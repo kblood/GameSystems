@@ -1,4 +1,5 @@
 import { finite, positive, vector } from '../host/system.js';
+import { VEHICLE_REVERSE_LIMIT_MPS } from '../vehicle/index.js';
 
 export const VEHICLE_DYNAMICS_TIERS = Object.freeze(['minimal', 'low', 'medium', 'high']);
 export const VEHICLE_DYNAMICS_STEP = 1 / 120;
@@ -17,6 +18,7 @@ export const ASTER_DYNAMICS = Object.freeze({
   handbrakeGrip: 0.56, maxSteerRad: 0.48,
   drag: 0.45, downforce: 0,
   finalDrive: 3.62, reverseRatio: 2.85, efficiency: 0.87,
+  reverseLimitMps: VEHICLE_REVERSE_LIMIT_MPS,
   ratios: Object.freeze([3.48, 2.08, 1.43, 1.08, 0.82]),
   torqueCurve: Object.freeze([[800, 142], [1700, 207], [3200, 258], [4600, 246], [5800, 198], [6600, 0]].map(Object.freeze)),
   idleRpm: 800, launchRpm: 1700, shiftUpRpm: 5650, shiftDownRpm: 2450,
@@ -45,6 +47,7 @@ export function dynamicsTuning(overrides = {}) {
     if (!Array.isArray(ASTER_DYNAMICS[key])) positive(value, key, ['antiRollNPerM', 'downforce', 'drag', 'rollingN'].includes(key));
   }
   for (const key of ['centerM', 'chassisSizeM', 'chassisOffsetM']) t[key] = vector(t[key], key);
+  if (t.reverseLimitMps > VEHICLE_REVERSE_LIMIT_MPS) throw new RangeError('Reverse limit exceeds the vehicle core limit');
   if (t.chassisSizeM.some(x => x <= 0) || t.wheelbaseM < 0.1 || t.compressionM >= t.restM ||
       t.efficiency > 1 || t.handbrakeGrip > 1 || t.maxSteerRad >= Math.PI / 2)
     throw new RangeError('Invalid chassis, suspension, steering or grip tuning');

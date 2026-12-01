@@ -1,6 +1,7 @@
 import { jsonState, stateId } from '../host/state.js';
 import { clamp, finite, positive, registry, vector } from '../host/system.js';
-import { add, copyMotion, dot, headingOf, horizontal, mul, multiplyQuaternion, norm, rotate, spinQuaternion, sub, yaw, ZERO } from './math.js';
+import { VEHICLE_REVERSE_LIMIT_MPS } from '../vehicle/index.js';
+import { add, copyMotion, dot, headingOf, horizontal, inverse, mul, multiplyQuaternion, norm, rotate, spinQuaternion, sub, yaw, ZERO } from './math.js';
 import { DAMAGE_ZONES, handleImpact, newDamage } from './damage.js';
 import { safeExit, seatLayout, seatWorld } from './seats.js';
 import { stepChassis } from './solver.js';
@@ -11,6 +12,9 @@ export { ASTER_DYNAMICS, DEFAULT_DISTANCE_LOD, VEHICLE_DYNAMICS_STEP, VEHICLE_DY
 const H = VEHICLE_DYNAMICS_STEP;
 const EPS = 1e-10;
 const SCHEMA = 'gamesystems.vehicle-dynamics.v1';
+const MINIMAL_GRADE = Math.PI / 6;
+const MINIMAL_GRADE_TAN = Math.tan(MINIMAL_GRADE);
+const MINIMAL_GRADE_COS = Math.cos(MINIMAL_GRADE);
 const longitudinalSpeed = (linear, quaternion) => dot(linear, horizontal(headingOf(quaternion)));
 
 function filterBits(value, label) {
@@ -63,7 +67,17 @@ export function createVehicleDynamicsSystem({
       if (!byOther.has(key) || byOther.get(key).speed < contact.speed) byOther.set(key, contact);
     });
     const t = car.tuning;
-    return physics.addBody({ type: 'box', size: t.chassisSizeM, offset: sub(t.chassisOffsetM, t.centerM) }, t.massKg,
+    const [width, height, length] = t.chassisSizeM;
+    const offset = sub(t.chassisOffsetM, t.centerM);
+    // Keep the roof height and footprint while giving the tires room to climb a grade break.
+    const clearance = height * 0.55;
+    const belly = height * 0.24;
+    const shape = [
+      { type: 'box', size: [width, height - clearance, length], offset: add(offset, [0, clearance / 2, 0]) },
+      { type: 'box', size: [width, belly, Math.min(t.wheelbaseM / 2, length)],
+        offset: add(offset, [0, clearance - (height + belly) / 2, 0]) },
+    ];
+    return physics.addBody(shape, t.massKg,
       { position: add(motion.position, rotate(motion.quaternion, t.centerM)), quaternion: motion.quaternion },
       { ...car.bodyOptions, velocity: motion.linear, spin: motion.angular, contacts: true });
   }
@@ -107,6 +121,27 @@ export function createVehicleDynamicsSystem({
     car.driveN = 0;
   }
 
+  function followGround(car, heading, travel) {
+    if (!physics?.raycast || !car.wheelRay.mask) return;
+    const { position, linear } = car.motion;
+    const [x, y, z] = position;
+    const gradeRise = travel * MINIMAL_GRADE_TAN;
+    const rise = car.tuning.radiusM * 0.5 + gradeRise;
+    const drop = car.tuning.droopM + gradeRise;
+    const hit = physics.raycast([x, y + rise, z], [x, y - drop, z], car.wheelRay);
+    if (!hit || hit.normal[1] < MINIMAL_GRADE_COS) return;
+    const [nx, ny, nz] = hit.normal;
+    const vertical = (vx, vz) => -(nx * vx + nz * vz) / ny;
+    const scale = Math.sqrt(2 * (1 + ny));
+    const tilt = [nz / scale, 0, -nx / scale, scale / 2];
+    const [fx, , fz] = horizontal(heading);
+    const localForward = rotate(inverse(tilt), [fx, vertical(fx, fz), fz]);
+    position[1] = hit.point[1];
+    linear[1] = vertical(linear[0], linear[2]);
+    car.motion.quaternion = multiplyQuaternion(tilt, yaw(Math.atan2(localForward[0], localForward[2])));
+    car.motion.angular = [0, car.minimalYawRate, 0];
+  }
+
   function moveMinimal(car, before) {
     const after = car.driver.state();
     const headingDelta = after.heading - before.heading;
@@ -122,6 +157,7 @@ export function createVehicleDynamicsSystem({
       linear: add(mul(horizontal(after.heading), after.speed), mul(residualVelocity, decay)),
       angular: add([0, car.minimalYawRate, 0], mul(residualSpin, decay)),
     };
+    followGround(car, after.heading, Math.hypot(car.motion.position[0] - before.position[0], car.motion.position[2] - before.position[2]));
     // Keep the bicycle direction independent of residual spin from the rigid body.
     car.driver.sync({ position: car.motion.position, heading: after.heading, speed: after.speed, travelSpeed: norm(car.motion.linear) });
     car.signedSpeed = dot(car.motion.linear, horizontal(headingOf(car.motion.quaternion)));
@@ -143,7 +179,7 @@ export function createVehicleDynamicsSystem({
       stopDestroyed(car, reportObserverError);
       const kinematic = car.body == null;
       const before = kinematic ? car.driver.state() : null;
-      const engine = car.driver.step(H, { kinematic, powerScale: powerScale(car) });
+      const engine = car.driver.step(H, { kinematic, powerScale: powerScale(car), reverseLimitMps: car.tuning.reverseLimitMps });
       if (Object.hasOwn(engine, 'observerError')) reportObserverError(engine.observerError);
       if (kinematic) moveMinimal(car, before);
       else {
@@ -357,7 +393,7 @@ export function createVehicleDynamicsSystem({
         const core = car.driver.state();
         const motion = car.body == null ? car.motion : readBody(car);
         const heading = car.body == null ? core.heading : headingOf(motion.quaternion);
-        const speed = car.body == null ? core.speed : clamp(dot(motion.linear, horizontal(heading)), -12, 58);
+        const speed = car.body == null ? core.speed : clamp(dot(motion.linear, horizontal(heading)), -VEHICLE_REVERSE_LIMIT_MPS, 58);
         return { id: car.id, motion, tuning: car.tuning, seats: [...car.seats.values()], pinned: car.pinned,
           lod: car.lod, gear: car.gear, rpm: car.rpm, steerRad: car.steerRad, treadSpeed: car.treadSpeed, damage: car.damage,
           occupants: [...car.occupants], minimalYawRate: car.minimalYawRate,
@@ -387,7 +423,7 @@ export function createVehicleDynamicsSystem({
         if (tier !== 'minimal') checkPhysics();
         const m = saved.coreMotion;
         finite(m.heading, 'heading');
-        if (finite(m.speed, 'speed') < -12 || m.speed > 58) throw new RangeError('Invalid core speed');
+        if (finite(m.speed, 'speed') < -VEHICLE_REVERSE_LIMIT_MPS || m.speed > 58) throw new RangeError('Invalid core speed');
         positive(m.distanceM, 'distanceM', true);
         finite(m.wheelAngle, 'wheel angle');
         const damage = validateDamage(saved.damage);

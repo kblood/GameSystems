@@ -1,6 +1,6 @@
 # Vehicle dynamics P1 test report
 
-Tested commit: `a2fd914` (`feature/vehicle-dynamics`) in the isolated `temp/gs-vehicle-dynamics` worktree. Runtime: Node v24.6.0 on AMD Ryzen 7 5700G. Dependencies were installed with `npm ci` in `webxr-demo`.
+The initial test run used `a2fd914` (`feature/vehicle-dynamics`) in the isolated `temp/gs-vehicle-dynamics` worktree. The follow-up results appear under Findings. Runtime was Node v24.6.0 on AMD Ryzen 7 5700G. Dependencies were installed with `npm ci` in `webxr-demo`.
 
 ## Results
 
@@ -19,7 +19,7 @@ The drive smoke uses the same script with its `puppeteer-core` resolver redirect
 ## Handling and stability probes
 
 - HIGH reached 100 km/h in **8.62 s**. Peak recorded speed was **34.13 m/s (122.9 km/h)**. Starting at 100 km/h and braking to below 0.05 m/s took **13.87 m** on the flat Cannon track.
-- Reverse input moved the car backward. A 4-second reverse test passed; a separate 10-second full-throttle run reached **−22.59 m/s**. This high reverse speed is not presently capped by the dynamics body and should be tuned for the game.
+- Reverse input moved the car backward. A 4-second reverse test passed, and a separate 10-second full-throttle run reached **−22.59 m/s** before the follow-up added the governor.
 - Steady cornering at **8, 14, and 20 m/s** remained finite and upright (up-axis dot stayed above 0.85). The 13 m/s regression also stays above 0.95. A handbrake turn returned to stable upright motion after the handbrake and steering were released.
 - Impacts with a wall at **30, 60, and 120 km/h** did not tunnel, produce non-finite state, or exceed the test's 1.5× incoming-speed component bound. Airborne motion and landing stayed finite and below 50 m/s and 50 rad/s.
 - The 30/60/90 FPS exact-replay test passed for all four tiers. A separate irregular-dt replay matched regular 60 FPS state within `1e-8`; promotion from MINIMAL to HIGH preserved position, orientation, linear momentum, and angular momentum within `1e-8`.
@@ -42,12 +42,27 @@ Five-run median, 12 continuously driven cars on a flat Cannon track:
 
 ### Open
 
-- **Medium — ramp-face traversal:** with the provided Cannon box shapes, a sedan initialized at 25 m/s and driven toward a 14° inclined slab (10 × 0.2 × 12 m, centered at `[0, 1.5, 20]`) stopped at about `z=18.2 m` instead of climbing over it. State remained finite, but the car took damage and did not clear the ramp. Reproduce with the ramp fixture in `tests/vehicle-dynamics-stress.test.js`. Validate the intended ramp collision profile or add a ramp-friendly collision shape before relying on arbitrary ramps in a game.
-- **Low — reverse speed:** sustained full reverse reached 22.59 m/s (81.3 km/h) in the separate 10-second probe. The game should tune reverse gearing or add a reverse speed limit before shipping.
 - **Low — event ordering:** `vehicle:stopped` precedes `vehicle:destroyed`. Consumers that coordinate VFX, audio, and mission state should tolerate that order. The behavior is now pinned by a regression assertion; no ordering contract is documented.
 
-No small production-code defect was confirmed strongly enough to change. The new regression coverage lives in the stress test file, plus an ordering assertion in the existing dynamics test.
+### Resolved in the follow-up
+
+- **Ramp traversal:** the original 14° fixture faced approaching traffic with its high end, about 3 m above the road. Approaching a slab from a driveable 0.15 m lip also reproduced the stoppage on the baseline. The chassis snagged the slab before suspension could raise it. The revised chassis clearance, lookahead and compression support let all four tiers clear 14° and 20° ramps with 0.15 m entry lips and connected crests at both 10 and 25 m/s. All four tiers also crossed a 0.15 m curb at 3 and 10 m/s. The traversal cases emitted zero damage events. The rigid chassis still stopped and emitted damage on true walls.
+- **Reverse speed:** in 12-second full-throttle runs, the rigid tiers peaked at 11.975 m/s and MINIMAL at 12.000 m/s. With `reverseLimitMps: 7.5`, the peaks were 7.478 and 7.500 m/s respectively.
+- **Braking:** a trace of the baseline showed the chassis nose hit the road during a stop from 100 km/h, which explains the 13.87 m stop. The revised chassis stays supported by the tires and stops in 39.53 m.
+
+### Follow-up verification
+
+The vehicle-dynamics, stress, core vehicle, Cannon adapter, vehicle physics, checkpoint, and extension-boundary suites passed **151/151**. The drive smoke passed **6/6** checks in both dev and production builds using the local Puppeteer package. The full suite reported **868 passed, 6 failed, and 33 skipped** out of 907. The six failures were the same five missing avatar-joint asset cases and the backpack CRLF/LF golden comparison.
+
+The table compares back-to-back five-run median benchmarks before and after the fix on the same flat track with 12 cars at 60 FPS. The baseline uses `1e66b82`. Each run uses 120 warm-up frames and 360 measured frames.
+
+| Tier | Rays/car/frame before | Rays/car/frame after | ms/frame before | ms/frame after | ms/car/frame after |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| HIGH | 8 | 16 | 0.882 | 1.355 | 0.1129 |
+| MEDIUM | 4 | 8 | 0.546 | 0.829 | 0.0691 |
+| LOW | 1 | 2 | 0.410 | 0.570 | 0.0475 |
+| MINIMAL | 0 | 2 | 0.118 | 0.227 | 0.0190 |
 
 ## Recommendation
 
-**No-go for production use as a general open-world vehicle model yet.** The core fixed-step behavior, resource cutoff, tier transfers, basic handling, and wall collision checks are stable in this test setup, so it is suitable for a controlled prototype or a course whose ramps are individually validated. Resolve or explicitly constrain ramp traversal and tune reverse speed before using it as a dependable game-driving system. The unavailable Contracts checkout and missing avatar assets also mean the full repository suite did not produce a clean environment-wide pass.
+The follow-up clears the ramp traversal and reverse-speed blockers for the tested geometry. The fixed-step replay, resource cutoff, tier transfers, basic handling, and wall collision checks are stable in the Cannon setup. Validate game-authored roads and ramps in the target physics adapter, especially narrow features and larger ledges. The full repository suite still needs the Contracts avatar assets and consistent golden-file line endings for a clean environment-wide pass.

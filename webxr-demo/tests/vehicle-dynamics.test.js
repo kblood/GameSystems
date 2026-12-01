@@ -160,15 +160,24 @@ test('dynamic and kinematic tiers transfer full pose and momentum in both direct
   for (const key of ['position', 'quaternion', 'linear', 'angular']) assert.ok(separation(state()[key], kinematic[key]) < 1e-10);
 });
 
-test('quality cost scales by fixed tire-update cadence, distance has hysteresis and pins override the cap', () => {
-  for (const [tier, rays] of [['high', 480], ['medium', 240], ['low', 60], ['minimal', 0]]) {
+test('flat-ground query costs scale with tier and movement, and LOD hysteresis respects pins', () => {
+  for (const [tier, parked, moving] of [['high', 480, 960], ['medium', 240, 480], ['low', 60, 120], ['minimal', 120, 120]]) {
     const physics = fakeVehiclePhysics();
-    const { drive } = setup({ physics, car: { tier } });
+    const { drive, inputs, vehicle } = setup({ physics, car: { tier } });
     frames(drive, 1);
-    assert.equal(physics.rays, rays, tier);
+    assert.equal(physics.rays, parked, tier);
     assert.equal(physics.bodyCount, Number(tier !== 'minimal'));
     assert.equal(physics.ticks, 120);
+    vehicle.start('car');
+    inputs({ throttle: 1 });
+    frames(drive, 2);
+    physics.rays = 0;
+    frames(drive, 1);
+    assert.equal(physics.rays, moving, tier);
   }
+  const noTerrain = fakeVehiclePhysics();
+  frames(setup({ physics: noTerrain, car: { tier: 'minimal', terrainMask: 0 } }).drive, 1);
+  assert.equal(noTerrain.rays, 0);
   const { drive, state } = setup({ physics: fakeVehiclePhysics() });
   drive.updateLOD([0, 0, 29]);
   assert.equal(state().tier, 'high');
@@ -352,7 +361,9 @@ test('checkpoint restores dynamics state and occupancy silently with the core ne
   const before = drive.capture();
   assert.throws(() => drive.restore(bad), /tread/);
   assert.deepEqual(drive.capture(), before);
-  const plan = drive.prepareRestore(snapshot);
+  const legacy = structuredClone(snapshot);
+  delete legacy.vehicles[0].tuning.reverseLimitMps;
+  const plan = drive.prepareRestore(legacy);
   plan.state('car').motion.position[0] = 999;
   const count = events.length;
   vehicle.prepareRestore(coreSnapshot).commit();

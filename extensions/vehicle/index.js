@@ -3,6 +3,8 @@ import {jsonState,booleanState,stateId} from '../host/state.js';
 export { createVehiclePhysicsAdapter, VEHICLE_COLLISION_BOUNDS } from './physics.js';
 
 // Engine-independent, finite-resource vehicle gameplay. Distance m, time s, fuel L, energy Wh.
+export const VEHICLE_REVERSE_LIMIT_MPS = 12;
+
 export const VEHICLE_PARTS = Object.freeze({
   door_fl: { node: 'Door_FL', axis: [0, 1, 0], angle: 1.18 },
   door_fr: { node: 'Door_FR', axis: [0, 1, 0], angle: -1.18 },
@@ -63,19 +65,19 @@ function modes(current, next) {
 }
 
 // Bounded RK4 bicycle integration; resource accounting remains separate from visual frame size.
-function move(s,seconds,force){
+function move(s,seconds,force,reverseLimitMps=VEHICLE_REVERSE_LIMIT_MPS){
   if(seconds<=0)return;const c=s.controls,rolling=.15+9*c.brake+(c.handbrake?13:0),drag=.00036,curve=Math.tan(c.steer*.48)/s.wheelbase;
   const count=Math.min(600,Math.max(1,Math.ceil(seconds*60))),h=seconds/count;
   const arc=t=>{const angle=s.heading+curve*s.speed*t;if(Math.abs(curve)<1e-12){s.position[0]+=Math.sin(s.heading)*s.speed*t;s.position[2]+=Math.cos(s.heading)*s.speed*t;}else{s.position[0]+=(Math.cos(s.heading)-Math.cos(angle))/curve;s.position[2]+=(Math.sin(angle)-Math.sin(s.heading))/curve;}s.heading=angle;s.distanceM+=Math.abs(s.speed*t);s.wheelAngle+=s.speed*t/.34;};
   function integrate(t){
     const sign=Math.sign(s.speed)||Math.sign(force),start=[s.speed,s.heading,s.position[0],s.position[2],s.distanceM,s.wheelAngle];
-    const derivative=v=>{const speed=clamp(v[0],-12,58),acceleration=force-sign*(rolling+drag*speed*speed);return [(speed>=58&&acceleration>0)||(speed<=-12&&acceleration<0)?0:acceleration,curve*speed,Math.sin(v[1])*speed,Math.cos(v[1])*speed,Math.abs(speed),speed/.34];};
+    const derivative=v=>{const speed=clamp(v[0],-reverseLimitMps,58),acceleration=force-sign*(rolling+drag*speed*speed);return [(speed>=58&&acceleration>0)||(speed<=-reverseLimitMps&&acceleration<0)?0:acceleration,curve*speed,Math.sin(v[1])*speed,Math.cos(v[1])*speed,Math.abs(speed),speed/.34];};
     const add=(a,k,n)=>a.map((v,i)=>v+k[i]*n),a=derivative(start),b=derivative(add(start,a,t/2)),d=derivative(add(start,b,t/2)),e=derivative(add(start,d,t));
-    const end=start.map((v,i)=>v+t*(a[i]+2*b[i]+2*d[i]+e[i])/6);s.speed=clamp(end[0],-12,58);s.heading=end[1];s.position[0]=end[2];s.position[2]=end[3];s.distanceM=end[4];s.wheelAngle=end[5];
+    const end=start.map((v,i)=>v+t*(a[i]+2*b[i]+2*d[i]+e[i])/6);s.speed=clamp(end[0],-reverseLimitMps,58);s.heading=end[1];s.position[0]=end[2];s.position[2]=end[3];s.distanceM=end[4];s.wheelAngle=end[5];
   }
   for(let i=0;i<count;i++){
     if(!s.speed&&Math.abs(force)<=rolling)break;
-    if((s.speed===58&&force>=rolling+drag*58**2)||(s.speed===-12&&force<=-rolling-drag*12**2)){arc(seconds-i*h);break;}
+    if((s.speed===58&&force>=rolling+drag*58**2)||(s.speed===-reverseLimitMps&&force<=-rolling-drag*reverseLimitMps**2)){arc(seconds-i*h);break;}
     const sign=Math.sign(s.speed),opposition=rolling-sign*force;
     const stopTime=sign&&opposition>0?Math.atan(Math.abs(s.speed)*Math.sqrt(drag/opposition))/Math.sqrt(drag*opposition):Infinity;
     const first=Math.min(h,stopTime);integrate(first);
@@ -236,12 +238,14 @@ export function createVehicleSystem({ emit = () => {}, quality = 'high' } = {}) 
           return { position: [...s.position], heading: s.heading, speed: s.speed, distanceM: s.distanceM,
             wheelAngle: s.wheelAngle, controls: { ...s.controls }, running: s.running, rpm: s.rpm };
         },
-        step(dt, { kinematic = false, powerScale = 1 } = {}) {
+        step(dt, { kinematic = false, powerScale = 1, reverseLimitMps = VEHICLE_REVERSE_LIMIT_MPS } = {}) {
           current();
           finite(powerScale, 'powerScale');
           if (powerScale < 0 || powerScale > 1) throw new RangeError('powerScale must be within [0, 1]');
+          positive(reverseLimitMps, 'reverse speed limit');
+          if (reverseLimitMps > VEHICLE_REVERSE_LIMIT_MPS) throw new RangeError('Reverse limit exceeds the vehicle core limit');
           const output = { throttle: 0 };
-          stepVehicles(dt, { s, kinematic, powerScale, output });
+          stepVehicles(dt, { s, kinematic, powerScale, reverseLimitMps, output });
           return output;
         },
         sync({ position, heading, speed, travelSpeed = Math.abs(speed), distanceM = s.distanceM, wheelAngle = s.wheelAngle }) {
@@ -249,7 +253,7 @@ export function createVehicleSystem({ emit = () => {}, quality = 'high' } = {}) 
           if (stepping) throw new Error('Cannot sync vehicle motion during step');
           positive(travelSpeed, 'travel speed', true);
           Object.assign(s, { position: vector(position), heading: finite(heading),
-            speed: clamp(finite(speed), -12, 58), distanceM: positive(distanceM, 'distanceM', true), wheelAngle: finite(wheelAngle) });
+            speed: clamp(finite(speed), -VEHICLE_REVERSE_LIMIT_MPS, 58), distanceM: positive(distanceM, 'distanceM', true), wheelAngle: finite(wheelAngle) });
           token.travelSpeed = travelSpeed;
         },
         detach() { if (motionDrivers.get(id) === token) motionDrivers.delete(id); },
@@ -275,7 +279,7 @@ export function createVehicleSystem({ emit = () => {}, quality = 'high' } = {}) 
         for(const[type,keys]of [['fuel',['amountL','capacityL','kind']],['power',['energyWh','capacityWh','voltage','enabled']]])for(const k of keys){const a=saved[type]?.[k]??null,b=future[type]?.[k]??null;if(typeof a==='number'?(!Number.isFinite(a)||typeof b!=='number'||!Number.isFinite(b)||Math.abs(a-b)>1e-7):a!==b)throw new Error('Vehicle resource snapshot disagrees with owner');}
         if(!saved.modes||Object.keys(saved.modes).length!==2||!Object.hasOwn(saved.modes,'fuel')||!Object.hasOwn(saved.modes,'power'))throw new Error('Invalid saved resource modes');
         const next={position:vector(saved.position),heading:finite(saved.heading),wheelAngle:finite(saved.wheelAngle),running:booleanState(saved.running),lights:booleanState(saved.lights),electrics:booleanState(saved.electrics),modes:modes({fuel:'adapter',power:'adapter'},saved.modes),adapterKey:saved.adapterKey,owned:saved.owned};
-        next.speed=finite(saved.speed);if(next.speed< -12||next.speed>58)throw new RangeError('Invalid saved speed');next.rpm=positive(saved.rpm,'rpm',true);if(next.rpm>6500)throw new RangeError('Invalid rpm');
+        next.speed=finite(saved.speed);if(next.speed< -VEHICLE_REVERSE_LIMIT_MPS||next.speed>58)throw new RangeError('Invalid saved speed');next.rpm=positive(saved.rpm,'rpm',true);if(next.rpm>6500)throw new RangeError('Invalid rpm');
         for(const k of ['distanceM','consumedL','drawnWh','chargedWh'])next[k]=positive(saved[k],k,true);
         next.spilledL=positive(saved.spilledL??0,'spilledL',true);
         if(saved.lastStop!==null)stateId(saved.lastStop);next.lastStop=saved.lastStop;
@@ -333,7 +337,7 @@ export function createVehicleSystem({ emit = () => {}, quality = 'high' } = {}) 
         const endPower=power.state();s.electrics=s.modes.power==='disabled'||(s.running&&s.alternatorW>=runningW)||(endPower.enabled!==false&&endPower.energyWh>1e-10);
         const throttle = c.throttle * c.gear * (driver?.powerScale ?? 1);
         if (!driver || driver.kinematic) {
-          move(s,runningTime,6200/s.massKg*throttle);move(s,dt-runningTime,0);
+          move(s,runningTime,6200/s.massKg*throttle,driver?.reverseLimitMps);move(s,dt-runningTime,0,driver?.reverseLimitMps);
         }
         if (driver) driver.output.throttle = throttle * runningTime / dt;
         for(const[name,p]of Object.entries(s.parts)){

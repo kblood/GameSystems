@@ -18,7 +18,7 @@ const DEPS = {
   'character-cc': ['humanoid'], 'character-vrm': ['humanoid'], checkpoint: ['host', 'supply'], coatings: ['host'],
   electricity: ['host'], 'fire-fx': [], flamethrower: [], flow: ['host'], furniture: ['host', 'mechanics', 'audio', 'backpack', 'grasp'], gore: ['host', 'humanoid'], grasp: [], hitreact: ['humanoid'], host: [], humanoid: [], materials: ['host'], mechanics: ['host'],
   missions: ['host'], 'pool-interest': ['host', 'pools'], pools: ['host', 'thermal'], smoke: ['host'], sprinklers: ['host'],
-  supply: ['host'], thermal: ['host'], tools: ['host'], vehicle: ['host'], 'vehicle-dynamics': ['host'], workshop: [],
+  supply: ['host'], thermal: ['host'], tools: ['host'], vehicle: ['host'], 'vehicle-dynamics': ['host', 'vehicle'], workshop: [],
 };
 /** Packages beyond three (three and three/addons/* are allowed everywhere except PURE). */
 const PACKAGES = { adapters: ['cannon-es'], 'character-vrm': ['@pixiv/three-vrm'] };

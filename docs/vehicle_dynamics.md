@@ -45,14 +45,14 @@ Rigid tiers use the host's optional world-space `applyForce` and `raycast` metho
 
 | Tier | Suspension and tire update | Rays per car per frame at 60 FPS | ms/frame for 12 cars | ms/car/frame |
 | --- | --- | ---: | ---: | ---: |
-| HIGH | Four wheel rays at 120 Hz, longitudinal wheel inertia, lateral slip angle, friction circle | 8 | 0.997 | 0.0831 |
-| MEDIUM | Four wheel rays at 60 Hz, direct longitudinal force and lateral slip damping | 4 | 0.717 | 0.0598 |
-| LOW | Two axle rays at 30 Hz, shared contact plane per axle and arcade lateral grip | 1 | 0.428 | 0.0357 |
-| MINIMAL | Core bicycle model, zero rigid bodies | 0 | 0.107 | 0.0090 |
+| HIGH | Four wheel samples at 120 Hz, longitudinal wheel inertia, lateral slip angle, friction circle | 16 | 1.355 | 0.1129 |
+| MEDIUM | Four wheel samples at 60 Hz, direct longitudinal force and lateral slip damping | 8 | 0.829 | 0.0691 |
+| LOW | Two axle samples at 30 Hz, shared contact plane per axle and arcade lateral grip | 2 | 0.570 | 0.0475 |
+| MINIMAL | Core bicycle model with a ground ray at 120 Hz, zero rigid bodies | 2 | 0.227 | 0.0190 |
 
-MEDIUM and LOW reuse contact samples between tire updates. All three rigid tiers still advance chassis collisions at 120 Hz and settle drive permission every fixed tick. LOW casts two rays every other 60 FPS frame and zero rays between them. The table excludes entry and exit queries.
+On flat roads the rigid tiers cast one suspension ray per sample while parked or below 0.5 m/s and add a lookahead ray while moving. MEDIUM and LOW reuse contact samples between tire updates. They refresh at 120 Hz on inclines and grade transitions when a car can travel more than a tire radius between scheduled samples. All three rigid tiers advance collisions and settle drive permission at 120 Hz. The table excludes entry and exit queries.
 
-The Node v24.6.0 benchmark on an AMD Ryzen 7 5700G ran 12 constantly driven cars on a flat Cannon track with no body impacts. The table reports the median of five runs of 360 frames after 120 warmup frames per run. It includes core settlement and world stepping. Rendering, scene-neighbor density, and headset performance vary independently.
+The Node v24.6.0 benchmark on an AMD Ryzen 7 5700G ran 12 constantly driven cars on a flat Cannon track with no body impacts. The table reports the median of five runs of 360 frames after 120 warmup frames per run. It includes core settlement and world stepping. The [test report](vehicle_dynamics_test_report.md) compares costs against the pre-fix revision.
 
 ```powershell
 cd webxr-demo
@@ -62,7 +62,7 @@ node scripts/vehicle-dynamics-bench.mjs
 
 The host's global quality caps the automatic tier. Call `updateLOD(observerPosition)` to select by distance or `setTier(id, 'high')` to pin a car to any tier, even above the cap. `setTier(id, null)` resumes automatic selection. Standalone callers can set the cap with `setQuality(tier)`. Tier names accept upper or lower case. Default boundaries are 25 m, 60 m, and 130 m, with a 5 m hysteresis on either side. Use `lodDistances` and `lodHysteresisM` to tune them.
 
-Switching between rigid tiers keeps the same body. MINIMAL stores the exact position, orientation, linear velocity, and angular velocity at the switch and transfers them to a new body on promotion. During the kinematic interval, the bicycle model drives forward motion and heading while residual side, vertical, and rotational velocities decay. Use MINIMAL for traffic whose route can tolerate the absence of suspension, collision resolution, and terrain following.
+Switching between rigid tiers keeps the same body. MINIMAL stores the exact position, orientation, linear velocity, and angular velocity at the switch and transfers them to a new body on promotion. During the kinematic interval, the bicycle model drives forward motion and heading. A ray-capable world lets MINIMAL match ride height and tilt to nearby ground up to 30° using the terrain mask. It still has no body, springs, or wall collision response. Set `terrainMask: 0` for a MINIMAL traffic route that supplies its own elevation or needs zero terrain queries. Residual motion decays when there is no support hit.
 
 ## Vehicle configuration and state
 
@@ -73,7 +73,13 @@ Switching between rigid tiers keeps the same body. MINIMAL stores the exact posi
 
 The default `ASTER_DYNAMICS` tuning is exported as data. Override fields through `add(id, { tuning })` and supply matching `massKg` and `wheelbase` on the core when changing them. The Aster has a 1,530 kg chassis, 2.82 m wheelbase, 1.834 m track, and 0.34 m wheel radius. Springs use a 0.26 m rest length, 0.17 m maximum compression and 0.16 m droop, a 34,000 N/m spring rate, and a 4,500 N·s/m damper. The anti-roll rate is 7,800 N/m and can be set to zero.
 
-The torque curve is a list of increasing `[rpm, Nm]` points. Five forward ratios, a reverse ratio, final drive, transmission efficiency, and RPM thresholds govern the front-wheel drive and automatic shifting. The HIGH tier solves virtual tread speed and longitudinal slip from wheel inertia and torque. Rear handbrake combines extra braking with reduced rear grip. Body drag is quadratic in planar speed. Set `downforce` above zero to add force along the chassis down axis proportional to speed squared.
+The torque curve is a list of increasing `[rpm, Nm]` points. Five forward ratios, a reverse ratio, final drive, transmission efficiency, and RPM thresholds govern the front-wheel drive and automatic shifting. `reverseLimitMps` defaults to the vehicle core limit of 12 m/s (43.2 km/h) and accepts lower positive values. Rigid tiers fade reverse motor torque near that speed. This preserves physical momentum from gravity, impacts, and game impulses. MINIMAL applies the limit inside the bicycle integrator. The HIGH tier solves virtual tread speed and longitudinal slip from wheel inertia and torque. Rear handbrake combines extra braking with reduced rear grip. Body drag is quadratic in planar speed. Set `downforce` above zero to add force along the chassis down axis proportional to speed squared.
+
+### Road geometry
+
+The chassis uses two boxes within the envelope set by `chassisSizeM` and `chassisOffsetM`. The higher underside at the bumpers gives the tires room to climb, and a lower central section preserves contact with shorter obstacles. Wheel and axle samples project the tire radius onto the support plane. Lookahead lets suspension start loading at an upcoming grade or step, and extra spring force past full compression supports the chassis while the visual wheel stays within its travel.
+
+Put the ramp's low end toward approaching traffic, include the ramp and road in the terrain mask, and connect the high end to a deck or continuous road when the route calls for a crest. The Aster tests use a 0.15 m curb, and 14° and 20° ramps with a 0.15 m entry lip. Higher ledges, hard landings, and walls can still contact the chassis and trigger damage.
 
 ## Damage and seat hooks
 
@@ -130,6 +136,6 @@ node --test tests/vehicle-dynamics.test.js
 
 Open `/drive.html` with `npm run dev` to drive the Aster on a flat track with two ramps, a barrier, and movable crates. Use W to accelerate, S to brake and reverse, A/D to steer, and Space for the rear handbrake.
 
-The real Cannon tests replay the same six-second input sequence at 30, 60 and 90 FPS for every tier. They compare position, quaternion, linear velocity, and angular velocity every 1/30 s with a tolerance of `1e-8` in the respective state units, and require exactly matching fuel totals. The HIGH sedan reaches 15.57 m/s over 31.35 m in four seconds at full throttle and stops over about 9.22 m on the flat test track. The tests also exercise cornering without rollover, droop, handbrake slip, power loss, tier transfer, impacts, seats, and checkpoints.
+The real Cannon tests replay the same six-second input sequence at 30, 60 and 90 FPS for every tier. They compare position, quaternion, linear velocity, and angular velocity every 1/30 s with a tolerance of `1e-8` in the respective state units, and require exactly matching fuel totals. The HIGH sedan reaches 15.70 m/s over 31.55 m in four seconds at full throttle. A full stop from 100 km/h takes 39.53 m on the flat track. The stress tests cover curb traversal at 3 and 10 m/s, ramp traversal at 10 and 25 m/s, wall impacts, and sustained reverse in every tier with either the default or a lower tuned limit.
 
-The solver uses a rigid chassis collision box and point contacts instead of simulating deforming tires or bodywork. Tire rays can miss narrow features between samples, particularly in LOW. Fast obstacle collisions depend on the host's collision solver and geometry. Damage events leave thermal, visual and character reactions to the game.
+The solver uses rigid shapes and point contacts. Tire rays can miss narrow features between samples, particularly in LOW. Fast obstacle collisions depend on the host's collision solver and geometry. Damage events leave thermal, visual and character reactions to the game.
