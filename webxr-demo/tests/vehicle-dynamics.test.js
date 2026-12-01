@@ -332,6 +332,8 @@ test('impacts emit one strongest report per pair with damage, smoke, fire and pe
   assert.equal(state().driveForceN, 0);
   for (const name of ['vehicle:engine-smoke', 'vehicle:engine-fire', 'vehicle:destroyed'])
     assert.equal(events.filter(([event]) => event === name).length, 1);
+  assert.ok(events.findIndex(([name]) => name === 'vehicle:stopped') < events.findIndex(([name]) => name === 'vehicle:destroyed'),
+    'the core stop notification is synchronous; dynamics damage notifications flush after the fixed tick');
 });
 
 test('checkpoint restores dynamics state and occupancy silently with the core neutralizing input', () => {
