@@ -7,8 +7,9 @@ import { createServer, preview } from 'vite';
 import { closeSmokeResources } from './smoke-cleanup.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
-const require = createRequire(new URL('../../../NightfallContractsWebXR-interaction/package.json', import.meta.url));
-const puppeteer = require('puppeteer-core');
+const require = createRequire(import.meta.url);
+const contracts = fileURLToPath(new URL('../../../NightfallContractsWebXR-interaction/', import.meta.url));
+const puppeteer = require(require.resolve('puppeteer-core', { paths: [root, contracts] }));
 const executablePath = process.env.CHROME_PATH || ['C:/Program Files/Google/Chrome/Application/chrome.exe',
   'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'].find(existsSync);
 if (!executablePath) throw new Error('Set CHROME_PATH to a Chromium executable');
@@ -35,6 +36,28 @@ try {
   await page.waitForFunction(() => window.__driveLab?.ready &&
     window.__driveLab.dynamics.state('aster').wheels.filter(w => w.grounded).length === 4, { timeout: 30000 });
   checks.push('real Aster GLB has four grounded wheels at spawn');
+  await page.select('#tier', 'minimal');
+  await page.click('[data-wheel="FL"]');
+  await page.waitForFunction(() => /^FL punctured/.test(document.querySelector('#tire-status').textContent));
+  await page.waitForFunction(() => /^FL flat/.test(document.querySelector('#tire-status').textContent), { timeout: 30000 });
+  const wheelShape = () => page.evaluate(() => {
+    const mesh = window.__driveLab.mesh;
+    return {
+      left: mesh.getObjectByName('Wheel_FL__Rubber_Tire').scale.x,
+      right: mesh.getObjectByName('Wheel_FR__Rubber_Tire').scale.x,
+      hub: mesh.getObjectByName('Steer_FL').position.y,
+    };
+  });
+  const flat = await wheelShape();
+  assert.ok(flat.left < flat.right && flat.hub < 0.32);
+  await page.click('#repair-tires');
+  await page.waitForFunction(() => /^FL intact/.test(document.querySelector('#tire-status').textContent));
+  const fixed = await wheelShape();
+  assert.equal(fixed.left, fixed.right);
+  assert.ok(fixed.hub > flat.hub);
+  await page.select('#tier', 'high');
+  await page.click('#reset');
+  checks.push('wheel control punctures and deflates the front-left tire, including visual sag, and repair restores it');
   const start = await page.evaluate(() => window.__driveLab.camera.position.z);
   await page.keyboard.down('w');
   await page.waitForFunction(() => window.__driveLab.dynamics.state('aster').speed > 5, { timeout: 30000 });

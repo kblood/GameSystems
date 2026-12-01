@@ -65,8 +65,17 @@ function modes(current, next) {
 }
 
 // Bounded RK4 bicycle integration; resource accounting remains separate from visual frame size.
-function move(s,seconds,force,reverseLimitMps=VEHICLE_REVERSE_LIMIT_MPS){
-  if(seconds<=0)return;const c=s.controls,rolling=.15+9*c.brake+(c.handbrake?13:0),drag=.00036,curve=Math.tan(c.steer*.48)/s.wheelbase;
+function move(s,seconds,force,reverseLimitMps=VEHICLE_REVERSE_LIMIT_MPS,traction){
+  if(seconds<=0)return;
+  const c=s.controls, drag=.00036;
+  const brakeScale=traction?.brakeScale??1;
+  const rolling=.15+9*c.brake*brakeScale+(c.handbrake?13*brakeScale:0)+(traction?.dragMps2??0);
+  const curve=Math.tan(c.steer*.48)/s.wheelbase+(traction?.pullPerM??0);
+  if(traction && force && traction.speedLimitMps<58){
+    // Fade motor output near the tire limit while allowing existing speed to decay.
+    const limit=force<0?Math.min(reverseLimitMps,traction.speedLimitMps):traction.speedLimitMps;
+    force*=clamp((limit-Math.sign(force)*s.speed)/Math.min(2,limit),0,1);
+  }
   const count=Math.min(600,Math.max(1,Math.ceil(seconds*60))),h=seconds/count;
   const arc=t=>{const angle=s.heading+curve*s.speed*t;if(Math.abs(curve)<1e-12){s.position[0]+=Math.sin(s.heading)*s.speed*t;s.position[2]+=Math.cos(s.heading)*s.speed*t;}else{s.position[0]+=(Math.cos(s.heading)-Math.cos(angle))/curve;s.position[2]+=(Math.sin(angle)-Math.sin(s.heading))/curve;}s.heading=angle;s.distanceM+=Math.abs(s.speed*t);s.wheelAngle+=s.speed*t/.34;};
   function integrate(t){
@@ -238,14 +247,21 @@ export function createVehicleSystem({ emit = () => {}, quality = 'high' } = {}) 
           return { position: [...s.position], heading: s.heading, speed: s.speed, distanceM: s.distanceM,
             wheelAngle: s.wheelAngle, controls: { ...s.controls }, running: s.running, rpm: s.rpm };
         },
-        step(dt, { kinematic = false, powerScale = 1, reverseLimitMps = VEHICLE_REVERSE_LIMIT_MPS } = {}) {
+        step(dt, { kinematic = false, powerScale = 1, reverseLimitMps = VEHICLE_REVERSE_LIMIT_MPS, traction } = {}) {
           current();
           finite(powerScale, 'powerScale');
           if (powerScale < 0 || powerScale > 1) throw new RangeError('powerScale must be within [0, 1]');
           positive(reverseLimitMps, 'reverse speed limit');
           if (reverseLimitMps > VEHICLE_REVERSE_LIMIT_MPS) throw new RangeError('Reverse limit exceeds the vehicle core limit');
+          if (traction !== undefined) {
+            positive(traction.brakeScale, 'brake scale', true);
+            positive(traction.dragMps2, 'extra rolling deceleration', true);
+            finite(traction.pullPerM, 'pull curvature');
+            positive(traction.speedLimitMps, 'traction speed limit');
+            if (traction.brakeScale > 1 || traction.speedLimitMps > 58) throw new RangeError('Invalid bicycle traction');
+          }
           const output = { throttle: 0 };
-          stepVehicles(dt, { s, kinematic, powerScale, reverseLimitMps, output });
+          stepVehicles(dt, { s, kinematic, powerScale, reverseLimitMps, traction, output });
           return output;
         },
         sync({ position, heading, speed, travelSpeed = Math.abs(speed), distanceM = s.distanceM, wheelAngle = s.wheelAngle }) {
@@ -337,7 +353,8 @@ export function createVehicleSystem({ emit = () => {}, quality = 'high' } = {}) 
         const endPower=power.state();s.electrics=s.modes.power==='disabled'||(s.running&&s.alternatorW>=runningW)||(endPower.enabled!==false&&endPower.energyWh>1e-10);
         const throttle = c.throttle * c.gear * (driver?.powerScale ?? 1);
         if (!driver || driver.kinematic) {
-          move(s,runningTime,6200/s.massKg*throttle,driver?.reverseLimitMps);move(s,dt-runningTime,0,driver?.reverseLimitMps);
+          move(s,runningTime,6200/s.massKg*throttle,driver?.reverseLimitMps,driver?.traction);
+          move(s,dt-runningTime,0,driver?.reverseLimitMps,driver?.traction);
         }
         if (driver) driver.output.throttle = throttle * runningTime / dt;
         for(const[name,p]of Object.entries(s.parts)){

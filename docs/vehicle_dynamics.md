@@ -43,16 +43,16 @@ Rigid tiers use the host's optional world-space `applyForce` and `raycast` metho
 
 ## Tiers and cost
 
-| Tier | Suspension and tire update | Rays per car per frame at 60 FPS | ms/frame for 12 cars | ms/car/frame |
-| --- | --- | ---: | ---: | ---: |
-| HIGH | Four wheel samples at 120 Hz, longitudinal wheel inertia, lateral slip angle, friction circle | 16 | 1.355 | 0.1129 |
-| MEDIUM | Four wheel samples at 60 Hz, direct longitudinal force and lateral slip damping | 8 | 0.829 | 0.0691 |
-| LOW | Two axle samples at 30 Hz, shared contact plane per axle and arcade lateral grip | 2 | 0.570 | 0.0475 |
-| MINIMAL | Core bicycle model with a ground ray at 120 Hz, zero rigid bodies | 2 | 0.227 | 0.0190 |
+| Tier | Suspension and tire update | Rays per car per frame at 60 FPS | Base ms/frame | Current intact ms/frame | Current FL flat ms/frame |
+| --- | --- | ---: | ---: | ---: | ---: |
+| HIGH | Four wheel samples at 120 Hz, longitudinal wheel inertia, lateral slip angle, friction circle | 16 | 1.558 | 1.436 | 1.281 |
+| MEDIUM | Four wheel samples at 60 Hz, direct longitudinal force and lateral slip damping | 8 | 0.971 | 1.013 | 0.811 |
+| LOW | Two axle samples at 30 Hz, shared contact plane per axle and arcade lateral grip | 2 | 0.673 | 0.651 | 0.500 |
+| MINIMAL | Core bicycle model with a ground ray at 120 Hz, zero rigid bodies | 2 | 0.268 | 0.232 | 0.232 |
 
 On flat roads the rigid tiers cast one suspension ray per sample while parked or below 0.5 m/s and add a lookahead ray while moving. MEDIUM and LOW reuse contact samples between tire updates. They refresh at 120 Hz on inclines and grade transitions when a car can travel more than a tire radius between scheduled samples. All three rigid tiers advance collisions and settle drive permission at 120 Hz. The table excludes entry and exit queries.
 
-The Node v24.6.0 benchmark on an AMD Ryzen 7 5700G ran 12 constantly driven cars on a flat Cannon track with no body impacts. The table reports the median of five runs of 360 frames after 120 warmup frames per run. It includes core settlement and world stepping. The [test report](vehicle_dynamics_test_report.md) compares costs against the pre-fix revision.
+The Node v24.6.0 benchmark on an AMD Ryzen 7 5700G ran 12 constantly driven cars on a flat Cannon track with automatic punctures disabled. The table reports the median of five runs of 360 frames after 120 warmup frames per run, including core settlement and world stepping. The base revision is `e654d33` with intact tires. The flat run applies a front-left puncture to each car at spawn and uses a one-tick deflation time. Ray counts were identical in all three conditions. Timing varied across repeated runs, and the flat run changes car speeds and paths. The [test report](vehicle_dynamics_test_report.md) records the earlier ramp and reverse-speed benchmarks.
 
 ```powershell
 cd webxr-demo
@@ -67,7 +67,7 @@ Switching between rigid tiers keeps the same body. MINIMAL stores the exact posi
 ## Vehicle configuration and state
 
 - `add(id, options)` attaches an existing core car. Options include `tier`, `seats`, `tuning`, `motion`, `group`, `mask`, `terrainMask`, `exitMask`, and `userData`. The default body group is 8. Body, wheel and exit masks default to all groups. Set a terrain mask to keep wheel rays on surfaces intended to support cars.
-- `state(id)` provides the ground-origin model pose, centre-of-mass velocity, angular velocity, signed forward speed, automatic gear, RPM, steering angle, motor force, per-wheel contact and slip, damage, and seat occupants. Position is in metres, linear velocity is in m/s, angular velocity is in rad/s, and force is in N. `driveForceN` measures available motor force at grounded drive wheels before grip limiting. Core state still exposes its bicycle-model speed bounds, legacy RPM and shared gameplay fields.
+- `state(id)` provides the ground-origin model pose, centre-of-mass velocity, angular velocity, signed forward speed, automatic gear, RPM, steering angle, motor force, per-wheel contact and slip, tire condition, chassis damage, and seat occupants. Position is in metres, linear velocity is in m/s, angular velocity is in rad/s, and force is in N. `driveForceN` measures available motor force at grounded drive wheels before grip limiting. Core state still exposes its bicycle-model speed bounds, legacy RPM and shared gameplay fields.
 - `body(id)` returns the opaque chassis handle, or `null` in MINIMAL. Fetch it again after promotion or checkpoint restore. Games can pass it to the adapter to apply an impulse.
 - `remove(id)` detaches the core, removes the body and clears seat claims. `dispose()` detaches all cars and the contact listener.
 
@@ -80,6 +80,30 @@ The torque curve is a list of increasing `[rpm, Nm]` points. Five forward ratios
 The chassis uses two boxes within the envelope set by `chassisSizeM` and `chassisOffsetM`. The higher underside at the bumpers gives the tires room to climb, and a lower central section preserves contact with shorter obstacles. Wheel and axle samples project the tire radius onto the support plane. Lookahead lets suspension start loading at an upcoming grade or step, and extra spring force past full compression supports the chassis while the visual wheel stays within its travel.
 
 Put the ramp's low end toward approaching traffic, include the ramp and road in the terrain mask, and connect the high end to a deck or continuous road when the route calls for a crest. The Aster tests use a 0.15 m curb, and 14° and 20° ramps with a 0.15 m entry lip. Higher ledges, hard landings, and walls can still contact the chassis and trigger damage.
+
+## Tire damage
+
+The four tire IDs are `FL`, `FR`, `RL`, and `RR`, also exported in `WHEEL_NAMES`. Each tire starts intact. Damage accumulates on a 0–1 scale. At 0.25 it punctures and loses pressure linearly over four seconds, including while parked. A flat becomes a bare rim after 12 cumulative seconds of driving at 2 m/s or more. Rigid tiers count wear while the wheel is grounded. Damage of 0.90 or more goes directly to rim from any earlier stage.
+
+- `wheelAt(id, worldPoint, radius?)` returns the nearest wheel ID within the given distance of its hub, or `null`. The default distance is 1.25 times the nominal tire radius. It uses sampled suspension hubs where available and estimated hubs otherwise, including in MINIMAL.
+- `damageTire(id, wheel, { amount, point, cause } = {})` applies normalized damage in `[0, 1]` and returns the resulting tire state. The default amount is the puncture threshold. `point` is an optional world-space hit position and `cause` is a string that defaults to `'damage'`.
+- `repairTires(id)` restores all four tires and returns their states.
+- `state(id).tires` is keyed by wheel ID in every tier. Each entry contains `state` (`intact`, `punctured`, `flat`, or `rim`), `damage`, `pressure` (0–1), `deflateSeconds`, `flatDriveSeconds`, `radiusM`, `radiusScale`, and `radiusDropM`.
+
+Route a world-space hit between dynamics steps using the wheel ID returned by `wheelAt`.
+
+```js
+const wheel = drive.wheelAt('aster', hitPoint);
+if (wheel) drive.damageTire('aster', wheel, { point: hitPoint, cause: 'bullet' });
+```
+
+`vehicle:tire-punctured`, `vehicle:tire-flat`, and `vehicle:tire-rim` report entry into the named stage. Each payload has `id`, `wheel`, the tire state fields, `amount`, `point`, and `cause`. Automatic transitions use cause `'deflation'` or `'wear'`, amount zero, and a null point. An immediate jump to rim emits the rim event.
+
+Override durations, thresholds, and the `flat` and `rim` profiles through `tuning.tireDamage`. The profiles interpolate from intact as pressure drops, reducing radius, grip, and tire stiffness. A flat uses 78% of the nominal radius and 26% of grip, and a rim uses 61% and 8%. Added rolling resistance acts at the impaired wheel's contact patch, so the car can pull toward that side. The reduced radius lowers the chassis and the grip loss increases stopping distance. MINIMAL approximates this with average ride drop and brake grip, added rolling resistance, curvature from the left/right drag imbalance, and a motor speed limit of 18 m/s on a flat or 9 m/s on a rim.
+
+`tireDamage.impactSpeedMps` defaults to zero, which disables automatic punctures. A positive value enables deterministic punctures from hard contacts near a hub and from lower-tread sweeps against steep obstacle faces, such as curbs and walls. The latter can add up to four rays per rigid car per fixed tick at speed. `impactRadiusScale` sets the range for matching a chassis contact to a hub, in units of nominal tire radius.
+
+Pass `{ tires: chassis.tires, tireRideDropM: chassis.tireRideDropM }` to `bindVehicleVisual(...).update(gameplay, options)` to shrink the authored rubber meshes and adjust the estimated hub offsets. `tireRideDropM` is the part of the drop already applied to the MINIMAL chassis. For rigid tiers, use `chassis.wheels[].position` for the steering pivots after calling the binding, as the drive lab does.
 
 ## Damage and seat hooks
 
@@ -107,7 +131,7 @@ Exit rays approximate the clearance of a standing avatar. Games with a capsule o
 
 ## Checkpoints
 
-Save dynamics and the existing vehicle provider together. `capture()` records the fixed tick and remainder, tier selection, pose, velocities, gearbox and tread state, damage, occupancy, and core motion alignment. Body handles and wheel ray hits are transient. The dynamics snapshot targets the same vehicle IDs, tuning and seat layouts. Restore rebuilds chassis bodies and resamples ground contacts on the next step.
+Save dynamics and the existing vehicle provider together. `capture()` records the fixed tick and remainder, tier selection, pose, velocities, gearbox and tread state, chassis damage, tire stages and timers, occupancy, and core motion alignment. Body handles and wheel ray hits are transient. The dynamics snapshot targets the same vehicle IDs, tuning and seat layouts. Restore rebuilds chassis bodies and resamples ground contacts on the next step. Older snapshots with no tire data restore intact tires with default tire tuning.
 
 ```js
 const saved = { vehicle: core.capture(), dynamics: drive.capture() };
@@ -120,7 +144,7 @@ vehiclePlan.notify();
 dynamicsPlan.notify();
 ```
 
-Use the existing staged resource states when restoring named external adapters. For coordinated saves, register both providers with the checkpoint system in the same commit order. Dynamics plans validate before commit, return a detached staged view through `state(id)), and emit `vehicle:dynamics-restored` when notified. The core restores reserves and panel state and neutralizes transient driver inputs. Restore other moving bodies through their own world providers.
+Use the existing staged resource states when restoring named external adapters. For coordinated saves, register both providers with the checkpoint system in the same commit order. Dynamics plans validate before commit, return a detached staged view through `state(id)`, and emit `vehicle:dynamics-restored` when notified. The core restores reserves and panel state and neutralizes transient driver inputs. Restore other moving bodies through their own world providers.
 
 ## Demo and verification
 
@@ -131,11 +155,20 @@ node scripts/drive-smoke.mjs --dev
 npx vite build --config vite.drive.config.js
 node scripts/copy-assets.mjs
 node scripts/drive-smoke.mjs
-node --test tests/vehicle-dynamics.test.js
+node --test 'tests/vehicle*.test.js' 'tests/*physics*.test.js' 'tests/*checkpoint*.test.js' tests/extension-boundaries.test.js
 ```
 
-Open `/drive.html` with `npm run dev` to drive the Aster on a flat track with two ramps, a barrier, and movable crates. Use W to accelerate, S to brake and reverse, A/D to steer, and Space for the rear handbrake.
+Open `/drive.html` with `npm run dev` to drive the Aster on a flat track with two ramps, a barrier, and movable crates. Use W to accelerate, S to brake and reverse, A/D to steer, and Space for the rear handbrake. The four puncture buttons apply hits to individual tires. Watch the pressure and stage in the dashboard, or use Repair tires to restore them while driving.
 
-The real Cannon tests replay the same six-second input sequence at 30, 60 and 90 FPS for every tier. They compare position, quaternion, linear velocity, and angular velocity every 1/30 s with a tolerance of `1e-8` in the respective state units, and require exactly matching fuel totals. The HIGH sedan reaches 15.70 m/s over 31.55 m in four seconds at full throttle. A full stop from 100 km/h takes 39.53 m on the flat track. The stress tests cover curb traversal at 3 and 10 m/s, ramp traversal at 10 and 25 m/s, wall impacts, and sustained reverse in every tier with either the default or a lower tuned limit.
+The real Cannon tests replay the same six-second input sequence at 30, 60 and 90 FPS for every tier. They compare position, quaternion, linear velocity, and angular velocity every 1/30 s with a tolerance of `1e-8` in the respective state units, and require exactly matching fuel totals. The separate damaged replay compares tire stages, timers, events, motion and fuel exactly in every tier. The stress tests cover curb traversal at 3 and 10 m/s, ramp traversal at 10 and 25 m/s, wall impacts, and sustained reverse in every tier with either the default or a lower tuned limit.
+
+On the Cannon flat track, a single front-left flat pulls the car left after two seconds from 10 m/s at 45% throttle with zero steer. Braking distances measure planar travel from 100 km/h until speed drops below 0.05 m/s.
+
+| Tier | Drift with FL flat | Braking on intact tires | Braking with FL flat |
+| --- | ---: | ---: | ---: |
+| HIGH | 1.127 m left | 39.53 m | 49.25 m |
+| MEDIUM | 0.908 m left | 39.20 m | 48.83 m |
+| LOW | 0.705 m left | 39.23 m | 48.86 m |
+| MINIMAL | 0.344 m left | 41.54 m | 48.21 m |
 
 The solver uses rigid shapes and point contacts. Tire rays can miss narrow features between samples, particularly in LOW. Fast obstacle collisions depend on the host's collision solver and geometry. Damage events leave thermal, visual and character reactions to the game.

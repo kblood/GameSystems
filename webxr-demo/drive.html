@@ -14,10 +14,12 @@
       padding: 18px; border: 1px solid #49545b; border-radius: 12px; background: #171f26ee; box-shadow: 0 12px 32px #10181c55; }
     h1 { margin: 0; font-size: 1.24rem; font-weight: 650; }
     #speed { display: inline-block; font-size: 2rem; font-variant-numeric: tabular-nums; margin: 8px 4px 8px 0; }
-    #readout { font: 0.83rem/1.5 ui-monospace, monospace; margin: 0 0 15px; }
+    #readout, #tire-status { font: 0.83rem/1.5 ui-monospace, monospace; margin: 0 0 15px; }
     .controls { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
     select, button { font: inherit; background: #28353e; color: inherit; border: 1px solid #63727b; border-radius: 5px; padding: 5px 8px; }
     button { cursor: pointer; }
+    .tires { margin-top: 12px; }
+    #tire-status { margin: 8px 0 0; white-space: pre-wrap; }
     #message { min-height: 1.4em; margin: 12px 0 0; color: #ffd18b; font-size: 0.83rem; }
     #keys { margin: 12px 0 0; font-size: 0.79rem; color: #bbc8cb; line-height: 1.6; }
   </style>
@@ -35,6 +37,15 @@
       </select>
       <button id="reset" type="button">Reset car</button>
     </div>
+    <div class="controls tires" role="group" aria-label="Puncture or repair tires">
+      <span>Puncture</span>
+      <button type="button" data-wheel="FL" aria-label="Puncture front left tire">FL</button>
+      <button type="button" data-wheel="FR" aria-label="Puncture front right tire">FR</button>
+      <button type="button" data-wheel="RL" aria-label="Puncture rear left tire">RL</button>
+      <button type="button" data-wheel="RR" aria-label="Puncture rear right tire">RR</button>
+      <button id="repair-tires" type="button">Repair tires</button>
+    </div>
+    <pre id="tire-status" aria-label="Tire condition"></pre>
     <p id="keys">W accelerate · S brake / reverse · A / D steer · Space handbrake</p>
     <p id="message" role="status">Loading Aster sedan…</p>
   </section>

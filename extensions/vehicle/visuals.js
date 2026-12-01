@@ -12,8 +12,9 @@ export function bindVehicleVisual(root, { THREE, strict = true } = {}) {
   });
   const wheels = ['FL', 'FR', 'RL', 'RR'].map(label => {
     const object = root.getObjectByName(`Wheel_${label}`), steer = root.getObjectByName(`Steer_${label}`);
-    return { object, steer, front: label.startsWith('F'), rest: object?.quaternion.clone(), steerRest: steer?.quaternion.clone(),
-      objectPosition: object?.position.clone(), steerPosition: steer?.position.clone() };
+    const tire = object?.getObjectByName(`Wheel_${label}__Rubber_Tire`);
+    return { label, object, steer, tire, tireScale: tire?.scale.clone(), front: label.startsWith('F'),
+      rest: object?.quaternion.clone(), steerRest: steer?.quaternion.clone(), steerPosition: steer?.position.clone() };
   });
   const wheelPivots = new Set(wheels.map(w => w.steer).filter(Boolean));
   if (strict && wheels.some(w => (w.steer && w.steer.parent !== modelRoot) || (w.object && w.object.parent !== w.steer)))
@@ -33,8 +34,9 @@ export function bindVehicleVisual(root, { THREE, strict = true } = {}) {
     }
   });
   const lightDefaults = new Map([...lampMaterials].map(m => [m, m.emissiveIntensity]));
+  let hasTireVisuals = false;
   return {
-    update(state, { moveRoot = false, suspension = null } = {}) {
+    update(state, { moveRoot = false, suspension = null, tires = null, tireRideDropM = 0 } = {}) {
       for (const h of hinges) if (h.object) h.object.quaternion.copy(h.rest).multiply(q.setFromAxisAngle(h.axis, h.angle * state.parts[h.key].fraction));
       for (const w of wheels) {
         if (w.object) w.object.quaternion.copy(w.rest).multiply(q.setFromAxisAngle(x, state.wheelAngle));
@@ -49,13 +51,26 @@ export function bindVehicleVisual(root, { THREE, strict = true } = {}) {
         chassis.position.set(0, bodyOffsetM, 0);
         chassis.rotation.set(pitchRad, 0, rollRad, 'XYZ');
         for (const w of wheels) {
-          const key = w.object?.name?.replace('Wheel_', '') ?? w.steer?.name?.replace('Steer_', '');
-          if (!key) continue;
+          if (!w.steer && !w.object) continue;
+          const key = w.label;
           const compression = Number(suspension.compressionM[{ FL: 'frontLeft', FR: 'frontRight', RL: 'rearLeft', RR: 'rearRight' }[key]]);
           if (!Number.isFinite(compression)) throw new TypeError(`Missing suspension compression for wheel ${key}`);
           const delta = compression - staticSagM;
           if (w.steer) w.steer.position.y = w.steerPosition.y + delta;
         }
+      }
+      if (tires !== null || hasTireVisuals) {
+        for (const w of wheels) {
+          const tire = tires?.[w.label], scale = tire?.radiusScale ?? 1;
+          const offsetM = tires ? tireRideDropM - (tire?.radiusDropM ?? 0) : 0;
+          if (w.steer) {
+            if (suspension !== null) w.steer.position.y += offsetM;
+            else w.steer.position.y = w.steerPosition.y + offsetM;
+          }
+          // The Aster tire mesh's local Y axis is the axle.
+          if (w.tire) w.tire.scale.set(w.tireScale.x * scale, w.tireScale.y, w.tireScale.z * scale);
+        }
+        hasTireVisuals = tires !== null;
       }
     },
     dispose() {
@@ -67,6 +82,7 @@ export function bindVehicleVisual(root, { THREE, strict = true } = {}) {
         if (w.steerPosition) w.steer.position.copy(w.steerPosition);
         if (w.rest) w.object.quaternion.copy(w.rest);
         if (w.steerRest) w.steer.quaternion.copy(w.steerRest);
+        if (w.tireScale) w.tire.scale.copy(w.tireScale);
       }
     },
   };

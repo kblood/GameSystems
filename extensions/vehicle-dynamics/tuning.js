@@ -6,6 +6,17 @@ export const VEHICLE_DYNAMICS_STEP = 1 / 120;
 export const WHEEL_NAMES = Object.freeze(['FL', 'FR', 'RL', 'RR']);
 export const DEFAULT_DISTANCE_LOD = Object.freeze([25, 60, 130]);
 
+const TIRE_DAMAGE = Object.freeze({
+  punctureAmount: 0.25, rimAmount: 0.9,
+  deflateSeconds: 4, flatDriveSeconds: 12, wearSpeedMps: 2,
+  impactSpeedMps: 0, impactRadiusScale: 1.75,
+  minimalPullPerM: 0.009,
+  flat: Object.freeze({ radiusScale: 0.78, grip: 0.26, longitudinalStiffness: 0.38, corneringStiffness: 0.32,
+    extraRollingN: 570, minimalSpeedLimitMps: 18 }),
+  rim: Object.freeze({ radiusScale: 0.61, grip: 0.08, longitudinalStiffness: 0.13, corneringStiffness: 0.12,
+    extraRollingN: 1040, minimalSpeedLimitMps: 9 }),
+});
+
 export const ASTER_DYNAMICS = Object.freeze({
   massKg: 1530, wheelbaseM: 2.82, trackM: 1.834, radiusM: 0.34,
   centerM: Object.freeze([0, 0.66, 0]),
@@ -22,6 +33,7 @@ export const ASTER_DYNAMICS = Object.freeze({
   ratios: Object.freeze([3.48, 2.08, 1.43, 1.08, 0.82]),
   torqueCurve: Object.freeze([[800, 142], [1700, 207], [3200, 258], [4600, 246], [5800, 198], [6600, 0]].map(Object.freeze)),
   idleRpm: 800, launchRpm: 1700, shiftUpRpm: 5650, shiftDownRpm: 2450,
+  tireDamage: TIRE_DAMAGE,
 });
 
 export const TIER_INTERVAL = Object.freeze({ high: 1, medium: 2, low: 4 });
@@ -38,13 +50,28 @@ export function distanceBands(value) {
   return bands;
 }
 
+function tireTuning(defaults, overrides) {
+  if (!overrides || typeof overrides !== 'object' || Array.isArray(overrides)) throw new TypeError('Invalid tireDamage tuning');
+  for (const key of Object.keys(overrides)) {
+    if (!Object.hasOwn(defaults, key)) throw new RangeError(`Unknown tireDamage parameter: ${key}`);
+  }
+  const result = {};
+  for (const [key, fallback] of Object.entries(defaults)) {
+    const value = Object.hasOwn(overrides, key) ? overrides[key] : fallback;
+    result[key] = typeof fallback === 'object' ? tireTuning(fallback, value) :
+      positive(value, `tireDamage.${key}`, ['impactSpeedMps', 'minimalPullPerM', 'extraRollingN'].includes(key));
+  }
+  return result;
+}
+
 export function dynamicsTuning(overrides = {}) {
   for (const key of Object.keys(overrides)) {
     if (!Object.hasOwn(ASTER_DYNAMICS, key)) throw new RangeError(`Unknown tuning parameter: ${key}`);
   }
   const t = { ...ASTER_DYNAMICS, ...overrides };
   for (const [key, value] of Object.entries(t)) {
-    if (!Array.isArray(ASTER_DYNAMICS[key])) positive(value, key, ['antiRollNPerM', 'downforce', 'drag', 'rollingN'].includes(key));
+    if (key !== 'tireDamage' && !Array.isArray(ASTER_DYNAMICS[key]))
+      positive(value, key, ['antiRollNPerM', 'downforce', 'drag', 'rollingN'].includes(key));
   }
   for (const key of ['centerM', 'chassisSizeM', 'chassisOffsetM']) t[key] = vector(t[key], key);
   if (t.reverseLimitMps > VEHICLE_REVERSE_LIMIT_MPS) throw new RangeError('Reverse limit exceeds the vehicle core limit');
@@ -72,5 +99,13 @@ export function dynamicsTuning(overrides = {}) {
   const sag = t.massKg * 9.81 / (4 * t.springNPerM);
   finite(sag, 'static sag');
   if (sag >= t.compressionM) throw new RangeError('Spring rate cannot support the vehicle within compression travel');
+  t.tireDamage = tireTuning(TIRE_DAMAGE, t.tireDamage);
+  const { flat, rim, punctureAmount, rimAmount } = t.tireDamage;
+  for (const key of ['radiusScale', 'grip', 'longitudinalStiffness', 'corneringStiffness']) {
+    if (!(rim[key] <= flat[key] && flat[key] <= 1)) throw new RangeError(`Invalid tireDamage ${key} progression`);
+  }
+  if (rimAmount <= punctureAmount || rimAmount > 1 || rim.extraRollingN < flat.extraRollingN ||
+      rim.minimalSpeedLimitMps > flat.minimalSpeedLimitMps || flat.minimalSpeedLimitMps > 58)
+    throw new RangeError('Invalid tireDamage progression');
   return t;
 }

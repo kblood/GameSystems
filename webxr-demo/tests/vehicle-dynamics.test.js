@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import asterSeats from '../../export/vehicles/aster_sedan.seats.json' with { type: 'json' };
 import vehicleExtension, { createVehicleSystem, createBatteryStore, createFuelStore } from '../../extensions/vehicle/index.js';
-import dynamicsExtension, { createVehicleDynamicsSystem, VEHICLE_DYNAMICS_STEP as H } from '../../extensions/vehicle-dynamics/index.js';
+import dynamicsExtension, { ASTER_DYNAMICS, createVehicleDynamicsSystem, VEHICLE_DYNAMICS_STEP as H,
+  VEHICLE_DYNAMICS_TIERS, WHEEL_NAMES } from '../../extensions/vehicle-dynamics/index.js';
 import { createHost } from '../../extensions/host/index.js';
 import { createCannonPhysics } from '../src/vendor/extensions/adapters/physics-cannon.js';
 import { fakeVehiclePhysics } from './helpers/vehicle-dynamics-physics.js';
@@ -374,4 +375,218 @@ test('checkpoint restores dynamics state and occupancy silently with the core ne
   assert.equal(vehicle.state('car').controls.throttle, 0);
   plan.notify();
   assert.equal(events.at(-1)[0], 'vehicle:dynamics-restored');
+});
+
+test('individual tires lose pressure on fixed ticks, wear only while driving flat, and repair', () => {
+  const { drive, vehicle, inputs, state, events } = setup({ physics: null,
+    car: { tier: 'minimal', tuning: { tireDamage: { deflateSeconds: 12 * H, flatDriveSeconds: 24 * H, wearSpeedMps: 1 } } } });
+  assert.throws(() => drive.damageTire('car', 'unknown'), /wheel/);
+  assert.throws(() => drive.damageTire('car', 'FL', { amount: 1.5 }), /damage/);
+  assert.throws(() => drive.damageTire('car', 'FL', { point: [0, 0] }), /point/);
+  assert.equal(drive.damageTire('car', 'FL', { amount: 0.125 }).state, 'intact');
+  const point = [-1, 0.3, 1.4];
+  assert.equal(drive.damageTire('car', 'FL', { amount: 0.125, cause: 'test-hit', point }).state, 'punctured');
+  point[0] = 9;
+  assert.deepEqual(events[0][1].point, [-1, 0.3, 1.4]);
+  assert.equal(events[0][1].cause, 'test-hit');
+  drive.step(6 * H);
+  assert.ok(Math.abs(state().tires.FL.pressure - 0.5) < 1e-12);
+  assert.ok(state().tires.FL.radiusM < ASTER_DYNAMICS.radiusM);
+  drive.step(5 * H);
+  assert.equal(state().tires.FL.state, 'punctured');
+  drive.step(H);
+  assert.equal(state().tires.FL.state, 'flat');
+  assert.equal(state().tires.FL.pressure, 0);
+  frames(drive, 0.5);
+  assert.equal(state().tires.FL.flatDriveSeconds, 0);
+  assert.equal(state().tires.FR.state, 'intact');
+  assert.equal(drive.damageTire('car', 'RR', { amount: 0.95 }).state, 'rim');
+  assert.equal(state().tires.RR.flatDriveSeconds, 0);
+  vehicle.start('car');
+  inputs({ throttle: 1 });
+  for (let i = 0; i < 120 && Math.abs(state().speed) < 1; i++) drive.step(H);
+  assert.ok(state().speed >= 1);
+  assert.equal(state().tires.FL.flatDriveSeconds, H);
+  drive.step(22 * H);
+  assert.equal(state().tires.FL.state, 'flat');
+  drive.step(H);
+  assert.equal(state().tires.FL.state, 'rim');
+  assert.deepEqual(events.filter(([name]) => name.startsWith('vehicle:tire-')).map(([name, detail]) =>
+    [name, detail.wheel, detail.cause]), [
+    ['vehicle:tire-punctured', 'FL', 'test-hit'], ['vehicle:tire-flat', 'FL', 'deflation'],
+    ['vehicle:tire-rim', 'RR', 'damage'], ['vehicle:tire-rim', 'FL', 'wear'],
+  ]);
+  const repaired = drive.repairTires('car');
+  repaired.FL.damage = 1;
+  assert.ok(Object.values(state().tires).every(tire => tire.state === 'intact' && tire.pressure === 1 && tire.damage === 0));
+  drive.step(H);
+  assert.equal(state().position[1], 0);
+});
+
+test('wheelAt maps rotated world-space hits to all four hubs with or without rigid samples', () => {
+  const { drive, state } = setup({ car: { tier: 'minimal', motion: { position: [10, 0, 20],
+    quaternion: [0, Math.SQRT1_2, 0, Math.SQRT1_2] } } });
+  const { trackM, wheelbaseM, radiusM } = ASTER_DYNAMICS;
+  for (const [i, wheel] of WHEEL_NAMES.entries()) {
+    const hub = [10 + (i < 2 ? 1 : -1) * wheelbaseM / 2, radiusM, 20 + (i % 2 ? -1 : 1) * trackM / 2];
+    assert.equal(drive.wheelAt('car', hub, 0.001), wheel);
+    hub[1] += radiusM;
+    assert.equal(drive.wheelAt('car', hub), wheel);
+    assert.equal(drive.wheelAt('car', hub, radiusM / 2), null);
+  }
+  assert.equal(drive.wheelAt('car', [10, 0.5, 20]), null);
+  drive.setTier('car', 'high');
+  drive.step(H);
+  for (const wheel of state().wheels) assert.equal(drive.wheelAt('car', wheel.position, 0.001), wheel.id);
+});
+
+test('a flat front-left pulls left, lowers the ride and lengthens a 100 km/h stop in every tier', t => {
+  function run(tier, speed, flat, controls, maxTicks) {
+    const sim = setup({ car: { tier, motion: { linear: [0, 0, speed] }, tuning: { tireDamage: { deflateSeconds: H } } } });
+    if (flat) sim.drive.damageTire('car', 'FL');
+    sim.vehicle.start('car');
+    sim.inputs(controls);
+    let distance = 0, previous = sim.state().position;
+    for (let i = 0; i < maxTicks; i++) {
+      sim.drive.step(H);
+      const { position, linear } = sim.state();
+      distance += Math.hypot(position[0] - previous[0], position[2] - previous[2]);
+      previous = position;
+      if (controls.brake && Math.hypot(linear[0], linear[2]) < 0.05) break;
+    }
+    return { ...sim.state(), distance };
+  }
+  for (const tier of VEHICLE_DYNAMICS_TIERS.toReversed()) {
+    const steerFree = { throttle: 0.45, steer: 0 }, fullBrake = { brake: 1, steer: 0 };
+    const healthy = run(tier, 10, false, steerFree, 240), flat = run(tier, 10, true, steerFree, 240);
+    const healthyBrake = run(tier, 100 / 3.6, false, fullBrake, 1200), flatBrake = run(tier, 100 / 3.6, true, fullBrake, 1200);
+    const parked = run(tier, 0, true, {}, 240);
+    assert.ok(Math.abs(healthy.position[0]) < 0.001 && flat.position[0] < -0.2, tier);
+    assert.ok(flat.speed < healthy.speed && parked.position[1] < -0.01, tier);
+    assert.ok(Math.hypot(flatBrake.linear[0], flatBrake.linear[2]) < 0.05, tier);
+    assert.ok(flatBrake.distance > healthyBrake.distance * 1.12, tier);
+    t.diagnostic(`${tier}: ${flat.position[0].toFixed(3)} m lateral drift, ${healthyBrake.distance.toFixed(2)} → ${flatBrake.distance.toFixed(2)} m braking, ${parked.position[1].toFixed(4)} m ride height`);
+  }
+});
+
+test('MINIMAL limits motor speed on a rim without immediately clipping carried momentum', () => {
+  const { drive, vehicle, inputs, state } = setup({ physics: null, car: { tier: 'minimal', motion: { linear: [0, 0, 13] } } });
+  drive.damageTire('car', 'RL', { amount: 1 });
+  vehicle.start('car');
+  inputs({ throttle: 1 });
+  drive.step(H);
+  assert.ok(state().speed > 12.9);
+  frames(drive, 10);
+  assert.ok(state().speed > 7 && state().speed < ASTER_DYNAMICS.tireDamage.rim.minimalSpeedLimitMps);
+  assert.equal(drive.body('car'), null);
+});
+
+test('hard curb and wall strikes can puncture the contacted tires when enabled', () => {
+  function strike(speed, impactSpeedMps, side = false) {
+    const linear = side ? [-speed, 0, 3] : [0, 0, speed];
+    const { drive, inputs, physics, events } = setup({ car: { tier: 'high', motion: { linear }, tuning: { tireDamage: { impactSpeedMps } } } });
+    const size = side ? [0.2, 2, 100] : [0.36, 0.15, 1];
+    const position = side ? [-3, 1, 0] : [-1.03, 0.075, 4];
+    physics.addBody({ type: 'box', size }, 0, { position }, { group: 1, contacts: false });
+    inputs({});
+    frames(drive, 0.5);
+    return events.filter(([name]) => name === 'vehicle:tire-punctured').map(([, detail]) => detail);
+  }
+  assert.deepEqual(strike(17, 0), []);
+  assert.deepEqual(strike(5, 12), []);
+  for (const strikes of [strike(17, 12), strike(16, 12, true)]) {
+    assert.ok(strikes.some(({ wheel }) => wheel === 'FL'));
+    assert.ok(strikes.every(({ wheel, cause, point }) => wheel.endsWith('L') && cause === 'impact' && point[0] < 0));
+    assert.equal(new Set(strikes.map(({ wheel }) => wheel)).size, strikes.length);
+  }
+
+  const physics = fakeVehiclePhysics();
+  const { drive, state } = setup({ physics, car: { tuning: { tireDamage: { impactSpeedMps: 12 } } } });
+  physics.contact({ a: drive.body('car'), speed: 13, point: [-0.92, 0.35, 1.4], normal: [-1, 0, 0], b: null });
+  physics.contact({ a: drive.body('car'), speed: 17, point: [0, 1.2, 2.2], normal: [0, 0, 1], b: null });
+  drive.step(H);
+  assert.equal(state().tires.FL.state, 'punctured');
+  assert.equal(state().tires.FR.state, 'intact');
+  const { health, engineDamage } = state();
+  assert.ok(health < 1);
+  drive.repairTires('car');
+  assert.equal(state().health, health);
+  assert.equal(state().engineDamage, engineDamage);
+});
+
+test('tire checkpoints preserve different stages, timers and tier transitions, with intact defaults for legacy data', () => {
+  const { drive, vehicle, inputs, state, events } = setup({ car: { tier: 'minimal', motion: { linear: [0, 0, 9] },
+    tuning: { tireDamage: { deflateSeconds: 0.2, flatDriveSeconds: 0.4 } } } });
+  inputs({});
+  drive.damageTire('car', 'FL');
+  frames(drive, 0.3);
+  drive.damageTire('car', 'FR');
+  drive.damageTire('car', 'RR', { amount: 0.95 });
+  frames(drive, 0.05);
+  drive.step(H / 3);
+  const snapshot = drive.capture(), coreSnapshot = vehicle.capture(), tireState = state().tires;
+  assert.deepEqual(WHEEL_NAMES.map(wheel => tireState[wheel].state), ['flat', 'punctured', 'intact', 'rim']);
+  const bad = structuredClone(snapshot);
+  bad.vehicles[0].tires[0].flatDriveSeconds = 99;
+  assert.throws(() => drive.prepareRestore(bad), /tire/);
+  assert.deepEqual(drive.capture(), snapshot);
+  frames(drive, 0.1);
+  const continued = state();
+  drive.setTier('car', 'low');
+  assert.deepEqual(state().tires, continued.tires);
+  drive.repairTires('car');
+  vehicle.prepareRestore(coreSnapshot).commit();
+  const plan = drive.prepareRestore(snapshot);
+  plan.state('car').tires[0].state = 'intact';
+  const eventCount = events.length;
+  plan.commit();
+  assert.deepEqual(drive.capture(), snapshot);
+  assert.deepEqual(state().tires, tireState);
+  assert.equal(events.length, eventCount);
+  frames(drive, 0.1);
+  assert.deepEqual(state(), continued);
+
+  const defaultTuning = setup({ car: { tier: 'minimal' } });
+  const legacy = defaultTuning.drive.capture();
+  delete legacy.vehicles[0].tires;
+  delete legacy.vehicles[0].minimalRideM;
+  delete legacy.vehicles[0].tuning.tireDamage;
+  defaultTuning.drive.damageTire('car', 'FL');
+  defaultTuning.drive.restore(legacy);
+  assert.ok(Object.values(defaultTuning.state().tires).every(tire => tire.state === 'intact'));
+
+  const rigid = setup({ car: { tier: 'high', motion: { linear: [0, 0, 9] },
+    tuning: { tireDamage: { deflateSeconds: 0.1 } } } });
+  rigid.inputs({});
+  rigid.drive.damageTire('car', 'FL');
+  frames(rigid.drive, 0.2);
+  const rigidSnapshot = rigid.drive.capture(), flatSeconds = rigid.state().tires.FL.flatDriveSeconds;
+  rigid.drive.repairTires('car');
+  rigid.drive.restore(rigidSnapshot);
+  assert.deepEqual(rigid.drive.capture(), rigidSnapshot);
+  rigid.drive.step(H);
+  assert.equal(rigid.state().tires.FL.flatDriveSeconds, flatSeconds + H);
+});
+
+test('damaged driving replays tire timelines, handling and fuel at 30, 60 and 90 FPS in every tier', () => {
+  function run(tier, fps) {
+    const { drive, vehicle, inputs, events, state } = setup({ car: { tier, tuning: { tireDamage: { deflateSeconds: 0.4, flatDriveSeconds: 0.6 } } } });
+    vehicle.start('car');
+    inputs({ throttle: 0.8 });
+    const trace = [];
+    for (let sample = 0; sample < 90; sample++) {
+      if (sample === 30) drive.damageTire('car', 'FL');
+      if (sample === 55) drive.damageTire('car', 'RR', { amount: 0.95 });
+      if (sample === 80) drive.repairTires('car');
+      for (let i = 0; i < fps / 30; i++) drive.step(1 / fps);
+      const { position, quaternion, linear, angular, tires } = state();
+      trace.push({ position, quaternion, linear, angular, tires });
+    }
+    assert.ok(events.some(([name, detail]) => name === 'vehicle:tire-rim' && detail.wheel === 'FL'));
+    return { trace, events, fuel: vehicle.state('car').fuel.amountL };
+  }
+  for (const tier of VEHICLE_DYNAMICS_TIERS) {
+    const baseline = run(tier, 60);
+    for (const fps of [30, 90]) assert.deepEqual(run(tier, fps), baseline, `${tier}, ${fps} FPS`);
+  }
 });

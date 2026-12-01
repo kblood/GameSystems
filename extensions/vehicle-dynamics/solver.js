@@ -15,7 +15,8 @@ function torqueAt(curve, rpm) {
 
 function gearbox(car, controls, throttle, signedSpeed, running) {
   const t = car.tuning;
-  const wheelRpm = Math.abs(signedSpeed) / t.radiusM * 60 / (2 * Math.PI);
+  const drivenRadius = t.radiusM * (car.tireProfiles[0].radiusScale + car.tireProfiles[1].radiusScale) / 2;
+  const wheelRpm = Math.abs(signedSpeed) / drivenRadius * 60 / (2 * Math.PI);
   if (controls.gear === 1) {
     const rpm = wheelRpm * t.finalDrive * t.ratios[car.gear];
     if (rpm > t.shiftUpRpm && car.gear < t.ratios.length - 1) car.gear++;
@@ -28,7 +29,7 @@ function gearbox(car, controls, throttle, signedSpeed, running) {
   // Fade reverse torque over the last part of the range without rewriting rigid-body momentum.
   const governor = controls.gear === -1 ?
     clamp((t.reverseLimitMps + signedSpeed) / Math.min(1, t.reverseLimitMps * 0.25), 0, 1) : 1;
-  return throttle * governor * torqueAt(t.torqueCurve, rpm) * ratio * t.finalDrive * t.efficiency / (2 * t.radiusM);
+  return throttle * governor * torqueAt(t.torqueCurve, rpm) * ratio * t.finalDrive * t.efficiency;
 }
 
 function wheelGeometry(car, centerPose, up, physics) {
@@ -41,19 +42,19 @@ function wheelGeometry(car, centerPose, up, physics) {
     Math.sign(car.signedSpeed) * Math.min(t.wheelbaseM * 1.15, t.radiusM * 0.65 + Math.abs(car.signedSpeed) * 0.12));
   const ray = origin => physics.raycast(add(origin, mul(UP, t.radiusM * 2)),
     add(origin, mul(up, -castLength)), car.wheelRay);
-  const lengthAt = (origin, hit) => {
+  const lengthAt = (origin, hit, radiusM) => {
     const alignment = hit ? dot(up, hit.normal) : 0;
     return alignment > 0.25 && hit.normal[1] > 0.6 ?
-      (dot(sub(origin, hit.point), hit.normal) - t.radiusM) / alignment : Infinity;
+      (dot(sub(origin, hit.point), hit.normal) - radiusM) / alignment : Infinity;
   };
-  const sample = origin => {
+  const sample = (origin, radiusM = t.radiusM) => {
     const base = ray(origin);
     if (Math.abs(car.signedSpeed) < 0.5) return { hit: base, lift: 0 };
     const ahead = ray(add(origin, sweep));
-    const baseLength = lengthAt(origin, base), aheadLength = lengthAt(origin, ahead);
+    const baseLength = lengthAt(origin, base, radiusM), aheadLength = lengthAt(origin, ahead, radiusM);
     // Let the leading tires load at a curb or break in slope before the bumper
     // reaches it. An established contact plane needs no additional lift.
-    const stepHeight = t.radiusM * 0.5;
+    const stepHeight = radiusM * 0.5;
     const rise = ahead ? -dot(sweep, ahead.normal) : 0;
     if (rise > 0 && aheadLength <= baseLength + rise && base && dot(base.normal, ahead.normal) < 0.99 &&
         aheadLength >= Math.min(baseLength, t.restM) - stepHeight)
@@ -67,17 +68,18 @@ function wheelGeometry(car, centerPose, up, physics) {
 
   return WHEEL_NAMES.map((name, i) => {
     const front = i < 2;
+    const tire = car.tireProfiles[i], radiusM = t.radiusM * tire.radiusScale;
     const origin = world([(i % 2 ? 1 : -1) * t.trackM / 2, mountHeight, (front ? 1 : -1) * t.wheelbaseM / 2]);
-    const { hit, lift } = axleHits ? axleHits[front ? 0 : 1] : sample(origin);
+    const { hit, lift } = axleHits ? axleHits[front ? 0 : 1] : sample(origin, radiusM);
     // At low quality the two wheels on each axle share the sampled ground plane.
-    const contactLength = lengthAt(origin, hit);
+    const contactLength = lengthAt(origin, hit, radiusM);
     const distance = contactLength - lift;
     const grounded = distance <= t.restM + t.droopM;
     const lengthM = grounded ? clamp(distance, t.restM - t.compressionM, t.restM + t.droopM) : t.restM + t.droopM;
     const hub = add(origin, mul(up, -lengthM));
-    return { name, front, grounded, compressionM: t.restM - lengthM,
+    return { name, front, tire, radiusM, grounded, compressionM: t.restM - lengthM,
       localHub: rotate(inverse(centerPose.quaternion), sub(hub, centerPose.position)),
-      ...(grounded ? { point: sub(add(origin, mul(up, -contactLength)), mul(hit.normal, t.radiusM)),
+      ...(grounded ? { point: sub(add(origin, mul(up, -contactLength)), mul(hit.normal, radiusM)),
         normal: hit.normal, ground: hit.handle, lift, stopM: Math.max(0, lengthM - distance) } : {}) };
   });
 }
@@ -110,18 +112,18 @@ function sampleTires(car, centerPose, velocity, physics, steer, dt) {
     w.slipAngle = Math.atan2(sideSpeed, Math.abs(w.longSpeed) + 2.5);
     const sideForce = car.tier === 'high' ? -w.slipAngle * t.corneringStiffnessN :
       -sideSpeed * t.massKg / (car.tier === 'medium' ? 0.39 : 0.26);
-    w.lateral = clamp(sideForce, -maxSideForce, maxSideForce);
+    w.lateral = clamp(sideForce * w.tire.corneringStiffness, -maxSideForce, maxSideForce);
   }
   car.steerRad = angle;
   car.wheels = wheels;
 }
 
 function highLongitudinal(car, i, w, motor, brake, grip, dt) {
-  const t = car.tuning, wheelMass = t.wheelInertia / t.radiusM ** 2;
+  const t = car.tuning, wheelMass = t.wheelInertia / w.radiusM ** 2;
   const rolling = t.rollingN * clamp(w.longSpeed * 4, -1, 1);
   const speed = car.treadSpeed[i];
   const slipDenominator = Math.max(3, Math.abs(w.longSpeed));
-  const stiffness = t.longitudinalStiffnessN / slipDenominator;
+  const stiffness = t.longitudinalStiffnessN * w.tire.longitudinalStiffness / slipDenominator;
   // Implicit wheel inertia and linear tire stiffness avoid an explicit stiff
   // spring at low speed. Braking may stop the tread but never reverses it.
   const free = speed + (motor - rolling) * dt / wheelMass;
@@ -144,8 +146,10 @@ export function stepChassis(car, centerPose, velocity, physics, core, throttle, 
   const t = car.tuning, interval = TIER_INTERVAL[car.tier], controls = core.controls;
   const crossing = interval > 1 && Math.abs(car.signedSpeed) * dt * interval > t.radiusM &&
     car.wheels.some(w => w.lift > 0 || (w.grounded && w.normal[1] < 0.99));
-  if (tick % interval === 0 || !car.wheels.length || crossing)
+  if (tick % interval === 0 || !car.wheels.length || crossing || car.resampleTires) {
     sampleTires(car, centerPose, velocity, physics, controls.steer, dt * (crossing ? 1 : interval));
+    car.resampleTires = false;
+  }
   const torque = gearbox(car, controls, throttle, car.signedSpeed, core.running);
   const { position, quaternion } = centerPose;
   let driveN = 0;
@@ -157,9 +161,9 @@ export function stepChassis(car, centerPose, velocity, physics, core, throttle, 
     }
     const handbrake = controls.handbrake && !w.front;
     const brake = controls.brake * t.brakeN * (w.front ? 1 : 0.74) + (handbrake ? t.handbrakeN : 0);
-    const drive = w.front ? torque : 0;
+    const drive = w.front ? torque / (2 * w.radiusM) : 0;
     driveN += drive;
-    const limit = w.load * t.grip * (handbrake ? t.handbrakeGrip : 1);
+    const limit = w.load * t.grip * w.tire.grip * (handbrake ? t.handbrakeGrip : 1);
     const lateralScale = handbrake ? 0.34 : 1;
     let longitudinal, lateral;
     if (car.tier === 'high') {
@@ -174,6 +178,10 @@ export function stepChassis(car, centerPose, velocity, physics, core, throttle, 
       w.slipRatio = 0;
       car.treadSpeed[i] = w.longSpeed;
     }
+    // Energy lost deforming the tire or scraping the rim acts at this wheel's contact patch.
+    if (w.tire.extraRollingN) {
+      longitudinal -= w.tire.extraRollingN * clamp(w.longSpeed * 4, -1, 1) * Math.min(1, w.load * 4 / (t.massKg * 9.81));
+    }
     const force = add(mul(w.normal, w.load), add(mul(w.forward, longitudinal), mul(w.side, lateral)));
     if (w.load > 0) {
       physics.applyForce(car.body, force, add(position, rotate(quaternion, w.localPoint)));
@@ -185,4 +193,32 @@ export function stepChassis(car, centerPose, velocity, physics, core, throttle, 
   const aero = t.downforce ? add(drag, mul(rotate(quaternion, [0, -1, 0]), t.downforce * speed ** 2)) : drag;
   if (norm(aero) > 0) physics.applyForce(car.body, aero);
   car.driveN = driveN;
+}
+
+// The chassis boxes clear the tires, so hard steps and wheel-height walls can
+// strike a tire before generating a body contact. Probe its leading lower tread.
+export function tireImpactProbes(car, pose, velocity, physics, dt) {
+  if (!car.impactRay.mask) return;
+  const threshold = car.tuning.tireDamage.impactSpeedMps;
+  const up = rotate(pose.quaternion, UP);
+  let hits;
+  for (let i = 0; i < car.wheels.length; i++) {
+    if (car.tires[i].state !== 'intact') continue;
+    const wheel = car.wheels[i];
+    const arm = rotate(pose.quaternion, wheel.localHub);
+    const hubVelocity = add(velocity.linear, cross(velocity.angular, arm));
+    const planar = [hubVelocity[0], 0, hubVelocity[2]], speed = norm(planar);
+    if (!speed || speed < threshold) continue;
+    const from = add(add(pose.position, arm), mul(up, -wheel.radiusM * 0.66));
+    const to = add(from, mul(planar, wheel.radiusM * 0.75 / speed + dt));
+    const hit = physics.raycast(from, to, car.impactRay);
+    if (!hit || Math.abs(hit.normal[1]) > 0.6) continue;
+    const relative = hit.handle == null ? hubVelocity : sub(hubVelocity, physics.velocity(hit.handle).linear);
+    const impactSpeed = -dot(relative, hit.normal);
+    if (impactSpeed >= threshold) {
+      hits ??= [];
+      hits[i] = { point: hit.point, speed: impactSpeed };
+    }
+  }
+  return hits;
 }

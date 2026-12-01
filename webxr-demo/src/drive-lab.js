@@ -4,7 +4,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { createCannonPhysics } from './vendor/extensions/adapters/physics-cannon.js';
 import { createVehicleSystem } from '../../extensions/vehicle/index.js';
 import { bindVehicleVisual } from '../../extensions/vehicle/visuals.js';
-import { createVehicleDynamicsSystem } from '../../extensions/vehicle-dynamics/index.js';
+import { createVehicleDynamicsSystem, WHEEL_NAMES } from '../../extensions/vehicle-dynamics/index.js';
 import asterSeats from '../../export/vehicles/aster_sedan.seats.json';
 import { bindPageLifecycle } from './page-lifecycle.js';
 
@@ -44,6 +44,7 @@ const dynamics = createVehicleDynamicsSystem({ vehicle, physics, emit(name, deta
     byId('message').textContent = `Impact · ${(detail.speed * 3.6).toFixed(0)} km/h`;
   } else if (name === 'vehicle:engine-fire') byId('message').textContent = 'Engine fire threshold reached';
   else if (name === 'vehicle:destroyed') byId('message').textContent = 'Vehicle destroyed · reset to continue';
+  else if (name.startsWith('vehicle:tire-')) byId('message').textContent = `${detail.wheel} tire · ${detail.state}`;
 } });
 const obstacles = [];
 function block(size, position, color, { angle = 0, mass = 0, solid = true, surface = 'concrete' } = {}) {
@@ -99,6 +100,17 @@ byId('tier').onchange = () => {
   dynamics.setTier(carId, byId('tier').value);
   byId('tier').blur();
 };
+for (const button of document.querySelectorAll('[data-wheel]')) {
+  button.onclick = () => {
+    dynamics.damageTire(carId, button.dataset.wheel, { cause: 'lab' });
+    button.blur();
+  };
+}
+byId('repair-tires').onclick = () => {
+  dynamics.repairTires(carId);
+  byId('message').textContent = 'Tires repaired';
+  byId('repair-tires').blur();
+};
 reset();
 
 new GLTFLoader().load('./assets/export/vehicles/aster_sedan_low.glb', gltf => {
@@ -115,9 +127,9 @@ new GLTFLoader().load('./assets/export/vehicles/aster_sedan_low.glb', gltf => {
     material.needsUpdate = true;
   });
   binding = bindVehicleVisual(mesh, { THREE });
-  wheelPivots = ['FL', 'FR', 'RL', 'RR'].map(id => {
+  wheelPivots = WHEEL_NAMES.map(id => {
     const node = mesh.getObjectByName(`Steer_${id}`);
-    return { node, rest: node.position.clone(), rotation: node.quaternion.clone() };
+    return { node, rotation: node.quaternion.clone() };
   });
   scene.add(mesh);
   ready = true;
@@ -137,12 +149,12 @@ function renderCar(state, core) {
     mesh.quaternion.copy(q);
     mesh.updateMatrixWorld(true);
     inverse.copy(q).invert();
-    binding.update(core);
+    binding.update(core, { tires: state.tires, tireRideDropM: state.tireRideDropM });
     for (let i = 0; i < wheelPivots.length; i++) {
-      const { node, rest, rotation } = wheelPivots[i];
+      const { node, rotation } = wheelPivots[i];
       const wheel = state.wheels[i];
       // The Aster steering pivots belong to the same ground-origin model frame.
-      node.position.copy(wheel ? local.fromArray(wheel.position).sub(p).applyQuaternion(inverse) : rest);
+      if (wheel) node.position.copy(local.fromArray(wheel.position).sub(p).applyQuaternion(inverse));
       if (i < 2) node.quaternion.copy(rotation).multiply(steerQ.setFromAxisAngle(up, state.steerRad));
     }
   }
@@ -184,6 +196,12 @@ function animate(time) {
     `Fuel ${core.fuel.amountL.toFixed(2)} L  ·  Health ${Math.round(state.health * 100)}%`,
     `Grounded wheels ${state.tier === 'minimal' ? '—' : `${state.wheels.filter(wheel => wheel.grounded).length}/4`}`,
   ].join('\n');
+  const condition = wheel => {
+    const { state: condition, pressure } = state.tires[wheel];
+    return `${wheel} ${condition}${condition === 'punctured' ? ` ${Math.round(pressure * 100)}%` : ''}`;
+  };
+  byId('tire-status').textContent = [WHEEL_NAMES.slice(0, 2), WHEEL_NAMES.slice(2)]
+    .map(axle => axle.map(condition).join('  ·  ')).join('\n');
 }
 renderer.setAnimationLoop(animate);
 

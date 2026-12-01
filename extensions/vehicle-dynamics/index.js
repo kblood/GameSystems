@@ -4,10 +4,11 @@ import { VEHICLE_REVERSE_LIMIT_MPS } from '../vehicle/index.js';
 import { add, copyMotion, dot, headingOf, horizontal, inverse, mul, multiplyQuaternion, norm, rotate, spinQuaternion, sub, yaw, ZERO } from './math.js';
 import { DAMAGE_ZONES, handleImpact, newDamage } from './damage.js';
 import { safeExit, seatLayout, seatWorld } from './seats.js';
-import { stepChassis } from './solver.js';
-import { DEFAULT_DISTANCE_LOD, distanceBands, dynamicsTuning, validateTier, VEHICLE_DYNAMICS_STEP, VEHICLE_DYNAMICS_TIERS } from './tuning.js';
+import { stepChassis, tireImpactProbes } from './solver.js';
+import { advanceTires, applyTireDamage, minimalTraction, nearestWheel, newTires, setTires, tireState, tireStates, validateTires } from './tires.js';
+import { DEFAULT_DISTANCE_LOD, distanceBands, dynamicsTuning, validateTier, VEHICLE_DYNAMICS_STEP, VEHICLE_DYNAMICS_TIERS, WHEEL_NAMES } from './tuning.js';
 
-export { ASTER_DYNAMICS, DEFAULT_DISTANCE_LOD, VEHICLE_DYNAMICS_STEP, VEHICLE_DYNAMICS_TIERS } from './tuning.js';
+export { ASTER_DYNAMICS, DEFAULT_DISTANCE_LOD, VEHICLE_DYNAMICS_STEP, VEHICLE_DYNAMICS_TIERS, WHEEL_NAMES } from './tuning.js';
 
 const H = VEHICLE_DYNAMICS_STEP;
 const EPS = 1e-10;
@@ -43,7 +44,7 @@ export function createVehicleDynamicsSystem({
   positive(lodHysteresisM, 'LOD hysteresis', true);
   positive(maxFrameDt, 'maxFrameDt');
   if (maxFrameDt < H || maxFrameDt > 1) throw new RangeError('maxFrameDt must cover at least one tick and at most one second');
-  const cars = registry(), bodies = new Map(), occupants = new Map(), contacts = new Map();
+  const cars = registry(), bodies = new Map(), occupants = new Map(), contacts = new Map(), tireContacts = new Map();
   let accumulator = 0, tick = 0, stepping = false, disposed = false;
   let unsubscribe = null;
 
@@ -58,10 +59,26 @@ export function createVehicleDynamicsSystem({
     if (missing.length) throw new TypeError(`Rigid-body vehicle physics requires: ${missing.join(', ')}`);
   }
 
+  function queueTireImpact(car, index, hit) {
+    if (!tireContacts.has(car)) tireContacts.set(car, []);
+    const hits = tireContacts.get(car);
+    if (!hits[index] || hit.speed > hits[index].speed) hits[index] = hit;
+  }
+
   function createBody(car, motion) {
     checkPhysics();
     unsubscribe ??= physics.onContact(contact => {
-      if (!stepping || !bodies.has(contact.a) || contact.speed < 2) return;
+      if (!stepping) return;
+      const car = bodies.get(contact.a);
+      if (!car) return;
+      const { impactSpeedMps, impactRadiusScale } = car.tuning.tireDamage;
+      if (impactSpeedMps && contact.speed >= impactSpeedMps) {
+        const local = contact.localPoint ? add(contact.localPoint, car.tuning.centerM) :
+          rotate(inverse(car.motion.quaternion), sub(contact.point, car.motion.position));
+        const index = nearestWheel(car, local, car.tuning.radiusM * impactRadiusScale);
+        if (index >= 0 && car.tires[index].state === 'intact') queueTireImpact(car, index, contact);
+      }
+      if (contact.speed < 2) return;
       if (!contacts.has(contact.a)) contacts.set(contact.a, new Map());
       const byOther = contacts.get(contact.a), key = contact.b ?? null;
       if (!byOther.has(key) || byOther.get(key).speed < contact.speed) byOther.set(key, contact);
@@ -89,6 +106,7 @@ export function createVehicleDynamicsSystem({
     }
     car.body = body;
     car.wheelRay.ignore = car.wheelRay.mask & car.bodyOptions.group ? body : undefined;
+    car.impactRay.ignore = body;
     if (body != null) bodies.set(body, car);
   }
 
@@ -112,8 +130,10 @@ export function createVehicleDynamicsSystem({
       syncCore(car, car.motion);
       bindBody(car, null);
       car.minimalYawRate = 0;
+      car.minimalRideM = car.activeTires ? minimalTraction(car).rideDropM : 0;
     } else if (car.body == null && tier !== 'minimal') {
       bindBody(car, createBody(car, car.motion));
+      car.minimalRideM = 0;
     }
     car.tier = tier;
     car.wheels = [];
@@ -124,7 +144,8 @@ export function createVehicleDynamicsSystem({
   function followGround(car, heading, travel) {
     if (!physics?.raycast || !car.wheelRay.mask) return;
     const { position, linear } = car.motion;
-    const [x, y, z] = position;
+    const [x, rootY, z] = position;
+    const y = rootY + car.minimalRideM;
     const gradeRise = travel * MINIMAL_GRADE_TAN;
     const rise = car.tuning.radiusM * 0.5 + gradeRise;
     const drop = car.tuning.droopM + gradeRise;
@@ -136,13 +157,13 @@ export function createVehicleDynamicsSystem({
     const tilt = [nz / scale, 0, -nx / scale, scale / 2];
     const [fx, , fz] = horizontal(heading);
     const localForward = rotate(inverse(tilt), [fx, vertical(fx, fz), fz]);
-    position[1] = hit.point[1];
+    position[1] = hit.point[1] - car.minimalRideM;
     linear[1] = vertical(linear[0], linear[2]);
     car.motion.quaternion = multiplyQuaternion(tilt, yaw(Math.atan2(localForward[0], localForward[2])));
     car.motion.angular = [0, car.minimalYawRate, 0];
   }
 
-  function moveMinimal(car, before) {
+  function moveMinimal(car, before, rideDropM) {
     const after = car.driver.state();
     const headingDelta = after.heading - before.heading;
     const residualVelocity = sub(car.motion.linear, mul(horizontal(before.heading), before.speed));
@@ -157,6 +178,8 @@ export function createVehicleDynamicsSystem({
       linear: add(mul(horizontal(after.heading), after.speed), mul(residualVelocity, decay)),
       angular: add([0, car.minimalYawRate, 0], mul(residualSpin, decay)),
     };
+    car.motion.position[1] += car.minimalRideM - rideDropM;
+    car.minimalRideM = rideDropM;
     followGround(car, after.heading, Math.hypot(car.motion.position[0] - before.position[0], car.motion.position[2] - before.position[2]));
     // Keep the bicycle direction independent of residual spin from the rigid body.
     car.driver.sync({ position: car.motion.position, heading: after.heading, speed: after.speed, travelSpeed: norm(car.motion.linear) });
@@ -179,13 +202,20 @@ export function createVehicleDynamicsSystem({
       stopDestroyed(car, reportObserverError);
       const kinematic = car.body == null;
       const before = kinematic ? car.driver.state() : null;
-      const engine = car.driver.step(H, { kinematic, powerScale: powerScale(car), reverseLimitMps: car.tuning.reverseLimitMps });
+      const traction = kinematic && car.activeTires ? minimalTraction(car) : undefined;
+      const engine = car.driver.step(H, { kinematic, powerScale: powerScale(car), reverseLimitMps: car.tuning.reverseLimitMps, traction });
       if (Object.hasOwn(engine, 'observerError')) reportObserverError(engine.observerError);
-      if (kinematic) moveMinimal(car, before);
+      if (kinematic) {
+        moveMinimal(car, before, traction?.rideDropM ?? 0);
+        if (car.activeTires) advanceTires(car, H, events);
+      }
       else {
         const pose = physics.pose(car.body), velocity = physics.velocity(car.body);
         car.signedSpeed = longitudinalSpeed(velocity.linear, pose.quaternion);
         stepChassis(car, pose, velocity, physics, car.driver.state(), engine.throttle, H, tick);
+        if (car.tuning.tireDamage.impactSpeedMps) {
+          tireImpactProbes(car, pose, velocity, physics, H)?.forEach((hit, index) => queueTireImpact(car, index, hit));
+        }
       }
     }
     stepPhysics?.(H);
@@ -196,7 +226,14 @@ export function createVehicleDynamicsSystem({
       const [x, , z] = sub(car.motion.position, old.position);
       const travel = Math.hypot(x, z);
       syncCore(car, car.motion, { distanceM: old.distanceM + travel, wheelAngle: old.wheelAngle + signedSpeed * H / car.tuning.radiusM });
+      if (car.activeTires) advanceTires(car, H, events);
     }
+    for (const [car, hits] of tireContacts) {
+      hits.forEach((contact, index) => {
+        applyTireDamage(car, index, { amount: car.tuning.tireDamage.punctureAmount, point: [...contact.point], cause: 'impact' }, events);
+      });
+    }
+    tireContacts.clear();
     for (const [body, hits] of contacts) {
       const car = bodies.get(body);
       for (const contact of hits.values()) events.push(...handleImpact(car, contact, physics, isPedestrian));
@@ -215,6 +252,7 @@ export function createVehicleDynamicsSystem({
       gear: core.controls.gear === 1 ? car.gear + 1 : core.controls.gear,
       wheels: car.wheels.map(w => ({ id: w.name, grounded: w.grounded, compressionM: w.compressionM,
         position: add(center, rotate(motion.quaternion, w.localHub)), slipAngle: w.slipAngle ?? 0, slipRatio: w.slipRatio ?? 0 })),
+      tires: tireStates(car), tireRideDropM: car.minimalRideM,
       health: car.damage.health, engineDamage: car.damage.engine, zones: { ...car.damage.zones },
       engineSmoke: car.damage.engine >= 0.38, engineFire: car.damage.engine >= 0.72, destroyed: car.damage.health === 0,
       occupants: Object.fromEntries(car.occupants),
@@ -244,11 +282,14 @@ export function createVehicleDynamicsSystem({
       const car = {
         id, tier: 'minimal', pinned: tier === null ? null : validateTier(tier), lod: 3, tuning: t,
         motion: initial, body: null, wheels: [], treadSpeed: [0, 0, 0, 0], gear: 0, rpm: 0, steerRad: 0,
-        signedSpeed: 0, driveN: 0, minimalYawRate: 0, damage: newDamage(), seats: seatLayout(seats, core.parts), occupants: new Map(),
+        signedSpeed: 0, driveN: 0, minimalYawRate: 0, minimalRideM: 0, resampleTires: false,
+        damage: newDamage(), seats: seatLayout(seats, core.parts), occupants: new Map(),
         bodyOptions: { group: filterBits(group, 'group'), mask: filterBits(mask, 'mask'), userData: { ...userData, vehicleId: id },
           linearDamping: 0, angularDamping: 0.25 },
         wheelRay: { mask: filterBits(terrainMask, 'terrainMask') }, exitRay: { mask: filterBits(exitMask, 'exitMask') },
       };
+      car.impactRay = { group: car.bodyOptions.group, mask: car.bodyOptions.mask };
+      setTires(car, newTires());
       car.driver = vehicle.attachMotion(id);
       try {
         changeTier(car, getTier(car, quality));
@@ -273,6 +314,34 @@ export function createVehicleDynamicsSystem({
     },
     state(id) { return state(cars.get(id)); },
     body(id) { return cars.get(id).body; },
+    damageTire(id, wheel, { amount, point = null, cause = 'damage' } = {}) {
+      mutable();
+      const car = cars.get(id), index = WHEEL_NAMES.indexOf(wheel);
+      if (index < 0) throw new RangeError(`Unknown vehicle wheel: ${wheel}`);
+      amount = positive(amount === undefined ? car.tuning.tireDamage.punctureAmount : amount, 'tire damage', true);
+      if (amount > 1) throw new RangeError('Tire damage must be within [0, 1]');
+      if (point !== null) point = vector(point, 'tire hit point');
+      stateId(cause, 'tire damage cause');
+      const events = [];
+      applyTireDamage(car, index, { amount, point, cause }, events);
+      const result = tireState(car, index);
+      for (const [name, detail] of events) emit(name, detail);
+      return result;
+    },
+    wheelAt(id, worldPoint, radius) {
+      const car = cars.get(id), point = vector(worldPoint, 'tire hit point');
+      radius = positive(radius === undefined ? car.tuning.radiusM * 1.25 : radius, 'wheel hit radius', true);
+      const motion = car.body == null ? car.motion : readBody(car);
+      const index = nearestWheel(car, rotate(inverse(motion.quaternion), sub(point, motion.position)), radius);
+      return WHEEL_NAMES[index] ?? null;
+    },
+    repairTires(id) {
+      mutable();
+      const car = cars.get(id);
+      if (car.activeTires) car.resampleTires = true;
+      setTires(car, newTires());
+      return tireStates(car);
+    },
     setQuality(value) {
       mutable();
       value = validateTier(value);
@@ -322,6 +391,7 @@ export function createVehicleDynamicsSystem({
       } finally {
         stepping = false;
         contacts.clear();
+        tireContacts.clear();
       }
       for (const [name, detail] of events) {
         try { emit(name, detail); } catch (error) { reportObserverError(error); }
@@ -396,7 +466,7 @@ export function createVehicleDynamicsSystem({
         const speed = car.body == null ? core.speed : clamp(dot(motion.linear, horizontal(heading)), -VEHICLE_REVERSE_LIMIT_MPS, 58);
         return { id: car.id, motion, tuning: car.tuning, seats: [...car.seats.values()], pinned: car.pinned,
           lod: car.lod, gear: car.gear, rpm: car.rpm, steerRad: car.steerRad, treadSpeed: car.treadSpeed, damage: car.damage,
-          occupants: [...car.occupants], minimalYawRate: car.minimalYawRate,
+          tires: car.tires, occupants: [...car.occupants], minimalYawRate: car.minimalYawRate, minimalRideM: car.minimalRideM,
           coreMotion: { heading, speed, distanceM: core.distanceM, wheelAngle: core.wheelAngle } };
       }) });
     },
@@ -427,6 +497,10 @@ export function createVehicleDynamicsSystem({
         positive(m.distanceM, 'distanceM', true);
         finite(m.wheelAngle, 'wheel angle');
         const damage = validateDamage(saved.damage);
+        const tires = validateTires(saved.tires, car.tuning.tireDamage);
+        const minimalRideM = positive(saved.minimalRideM === undefined ? 0 : saved.minimalRideM, 'saved tire ride drop', true);
+        if (minimalRideM > car.tuning.radiusM * (1 - car.tuning.tireDamage.rim.radiusScale) ||
+            (tier !== 'minimal' && minimalRideM !== 0)) throw new RangeError('Invalid saved tire ride drop');
         const occupation = new Map();
         if (!Array.isArray(saved.occupants)) throw new TypeError('Invalid saved occupancy');
         for (const [seat, occupant] of saved.occupants) {
@@ -442,8 +516,8 @@ export function createVehicleDynamicsSystem({
           throw new RangeError('Invalid saved RPM or steering angle');
         const next = { tier, pinned, lod: saved.lod, gear: saved.gear, motion: copyMotion(saved.motion), occupants: occupation,
           rpm, steerRad, treadSpeed: saved.treadSpeed,
-          damage, minimalYawRate: finite(saved.minimalYawRate, 'bicycle yaw rate') };
-        staged.set(car.id, { car, next, coreMotion: { ...m }, saved });
+          damage, minimalYawRate: finite(saved.minimalYawRate, 'bicycle yaw rate'), minimalRideM };
+        staged.set(car.id, { car, next, tires, coreMotion: { ...m }, saved: { ...saved, tires, minimalRideM } });
       }
       const plan = {
         state(id) {
@@ -468,10 +542,11 @@ export function createVehicleDynamicsSystem({
           }
           occupants.clear();
           for (const [id, owner] of savedOccupants) occupants.set(id, { ...owner });
-          for (const { car, next, coreMotion } of staged.values()) {
+          for (const { car, next, tires, coreMotion } of staged.values()) {
             bindBody(car, replacements.get(car));
             Object.assign(car, next, { damage: jsonState(next.damage), motion: copyMotion(next.motion),
-              occupants: new Map(next.occupants), treadSpeed: [...next.treadSpeed], wheels: [], driveN: 0 });
+              occupants: new Map(next.occupants), treadSpeed: [...next.treadSpeed], wheels: [], driveN: 0, resampleTires: false });
+            setTires(car, jsonState(tires));
             car.signedSpeed = dot(car.motion.linear, horizontal(headingOf(car.motion.quaternion)));
             car.driver.sync({ ...coreMotion, position: car.motion.position, travelSpeed: norm(car.motion.linear) });
           }
