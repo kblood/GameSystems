@@ -2,7 +2,7 @@ import { jsonState, stateId } from '../host/state.js';
 import { clamp, finite, positive, registry, vector } from '../host/system.js';
 import { VEHICLE_REVERSE_LIMIT_MPS } from '../vehicle/index.js';
 import { add, copyMotion, dot, headingOf, horizontal, inverse, mul, multiplyQuaternion, norm, rotate, spinQuaternion, sub, yaw, ZERO } from './math.js';
-import { DAMAGE_ZONES, handleImpact, newDamage } from './damage.js';
+import { applyBodyDamage, DAMAGE_ZONES, handleImpact, newDamage } from './damage.js';
 import { vehicleSeatLayout } from '../vehicle/definition.js';
 import { safeExit, seatWorld } from './seats.js';
 import { stepChassis, tireImpactProbes } from './solver.js';
@@ -36,10 +36,12 @@ function getTier(car, quality) {
 export function createVehicleDynamicsSystem({
   vehicle, physics = null, stepPhysics = physics?.stepFixed?.bind(physics), emit = () => {},
   quality = 'high', lodDistances = DEFAULT_DISTANCE_LOD, lodHysteresisM = 5, maxFrameDt = 0.25,
-  isPedestrian = () => false,
+  isPedestrian = () => false, enginePowerMultiplier = () => 1,
 } = {}) {
   if (typeof vehicle?.attachMotion !== 'function') throw new TypeError('Vehicle dynamics requires the vehicle core');
-  if (typeof emit !== 'function' || typeof isPedestrian !== 'function') throw new TypeError('Invalid vehicle dynamics callback');
+  if ([emit, isPedestrian, enginePowerMultiplier].some(callback => typeof callback !== 'function')) {
+    throw new TypeError('Invalid vehicle dynamics callback');
+  }
   quality = validateTier(quality);
   const bands = distanceBands(lodDistances);
   positive(lodHysteresisM, 'LOD hysteresis', true);
@@ -217,7 +219,9 @@ export function createVehicleDynamicsSystem({
       const kinematic = car.body == null;
       const before = kinematic ? car.driver.state() : null;
       const traction = kinematic && car.activeTires ? minimalTraction(car) : undefined;
-      const engine = car.driver.step(H, { kinematic, powerScale: powerScale(car), reverseLimitMps: car.tuning.reverseLimitMps, traction });
+      const basePower = powerScale(car);
+      const scale = basePower && car.damage.engine ? basePower * enginePowerMultiplier(car.damage.engine, tick, car.id) : basePower;
+      const engine = car.driver.step(H, { kinematic, powerScale: scale, reverseLimitMps: car.tuning.reverseLimitMps, traction });
       if (Object.hasOwn(engine, 'observerError')) reportObserverError(engine.observerError);
       if (kinematic) {
         moveMinimal(car, before, traction?.rideDropM ?? 0);
@@ -343,6 +347,36 @@ export function createVehicleDynamicsSystem({
     },
     state(id) { return state(cars.get(id)); },
     body(id) { return cars.get(id).body; },
+    damageBody(id, { amount, point, localPoint, cause = 'damage', destroy = false } = {}) {
+      mutable();
+      const car = cars.get(id);
+      amount = positive(amount, 'body damage', true);
+      if (amount > 1) throw new RangeError('Body damage must be within [0, 1]');
+      if (typeof destroy !== 'boolean') throw new TypeError('Invalid destroy flag');
+      stateId(cause, 'body damage cause');
+      point = vector(point, 'body hit point');
+      localPoint = vector(localPoint, 'local body hit point');
+      const events = applyBodyDamage(car, { amount, point, localPoint, cause, destroy });
+      let failed = false, firstError;
+      const report = error => {
+        if (failed) return;
+        failed = true;
+        firstError = error;
+      };
+      if (events.length) stopDestroyed(car, report);
+      for (const [name, detail] of events) {
+        try { emit(name, detail); } catch (error) { report(error); }
+      }
+      if (failed) throw firstError;
+      return events.length > 0;
+    },
+    setBodyDamage(id, damage) {
+      mutable();
+      const car = cars.get(id);
+      car.damage = jsonState(validateDamage(damage));
+      stopDestroyed(car, error => { throw error; });
+      return state(car);
+    },
     damageTire(id, wheel, { amount, point = null, cause = 'damage' } = {}) {
       mutable();
       const car = cars.get(id), index = WHEEL_NAMES.indexOf(wheel);

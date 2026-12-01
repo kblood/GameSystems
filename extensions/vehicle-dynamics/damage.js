@@ -20,17 +20,24 @@ export function handleImpact(car, contact, physics, isPedestrian) {
   const damage = Math.min(1, Math.max(0, speed - 4) ** 2 * 0.0024);
   if (!damage || !car.damage.health) return events;
   const cp = contact.localPoint ?? rotate(inverse(car.motion.quaternion), sub(point, physics.pose(car.body).position));
+  events.push(...applyBodyDamage(car, { amount: damage, point, localPoint: cp, speed, other }));
+  return events;
+}
+
+export function applyBodyDamage(car, { amount, point, localPoint: cp, speed, other, cause, destroy }) {
+  if ((!amount && !destroy) || !car.damage.health) return [];
   const [x, , z] = car.tuning.chassisSizeM;
   const zone = Math.abs(cp[2] / z) >= Math.abs(cp[0] / x) ?
     (cp[2] >= 0 ? 'front' : 'rear') : (cp[0] >= 0 ? 'right' : 'left');
   const previousEngine = car.damage.engine;
-  car.damage.zones[zone] = clamp(car.damage.zones[zone] + damage * 1.35, 0, 1);
-  car.damage.health = clamp(car.damage.health - damage, 0, 1);
-  car.damage.engine = clamp(previousEngine + damage * (zone === 'front' ? 1.25 : 0.34), 0, 1);
-  const detail = { id: car.id, zone, damage, health: car.damage.health, engineDamage: car.damage.engine, point, speed, other };
-  events.push(['vehicle:damaged', detail]);
-  if (previousEngine < 0.38 && car.damage.engine >= 0.38) events.push(['vehicle:engine-smoke', detail]);
-  if (previousEngine < 0.72 && car.damage.engine >= 0.72) events.push(['vehicle:engine-fire', detail]);
+  car.damage.zones[zone] = clamp(car.damage.zones[zone] + amount * 1.35, 0, 1);
+  car.damage.health = destroy ? 0 : clamp(car.damage.health - amount, 0, 1);
+  car.damage.engine = destroy ? 1 : clamp(previousEngine + amount * (zone === 'front' ? 1.25 : 0.34), 0, 1);
+  const detail = { id: car.id, zone, damage: amount, health: car.damage.health, engineDamage: car.damage.engine, point,
+    ...(cause === undefined ? { speed, other } : { cause }) };
+  const events = [['vehicle:damaged', detail]];
+  if (!destroy && previousEngine < 0.38 && car.damage.engine >= 0.38) events.push(['vehicle:engine-smoke', detail]);
+  if (!destroy && previousEngine < 0.72 && car.damage.engine >= 0.72) events.push(['vehicle:engine-fire', detail]);
   if (!car.damage.health) events.push(['vehicle:destroyed', detail]);
   return events;
 }

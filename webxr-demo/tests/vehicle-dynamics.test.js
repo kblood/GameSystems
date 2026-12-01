@@ -32,6 +32,55 @@ const frames = (drive, seconds, fps = 60) => {
 const magnitude = a => Math.hypot(...a);
 const separation = (a, b) => magnitude(a.map((x, i) => x - b[i]));
 
+test('direct body damage updates one car and preserves its chassis, tires and damage snapshot', () => {
+  const { drive, vehicle, events, state } = setup();
+  const body = drive.body('car');
+  vehicle.start('car');
+  const hit = { point: [0, 0.8, 2], localPoint: [0, 0.8, 2], cause: 'shot' };
+  assert.throws(() => drive.damageBody('car', { ...hit, amount: 1.01 }), RangeError);
+  assert.equal(drive.damageBody('car', { ...hit, amount: 0 }), false);
+  const before = state();
+  const first = events.length;
+  assert.equal(drive.damageBody('car', { ...hit, amount: 0.32 }), true);
+  assert.equal(drive.damageBody('car', { ...hit, amount: 0.27 }), true);
+  assert.equal(drive.body('car'), body);
+  assert.deepEqual(state().tires, before.tires);
+  assert.ok(Math.abs(state().zones.front - (0.32 + 0.27) * 1.35) < 1e-12);
+  assert.equal(state().engineDamage, 0.32 * 1.25 + 0.27 * 1.25);
+  assert.deepEqual(events.slice(first).map(([name]) => name),
+    ['vehicle:damaged', 'vehicle:engine-smoke', 'vehicle:damaged', 'vehicle:engine-fire']);
+  assert.equal(events.at(-1)[1].cause, 'shot');
+
+  const saved = drive.capture();
+  const changed = drive.setBodyDamage('car', { health: 1, engine: 0, zones: before.zones });
+  assert.equal(drive.body('car'), body);
+  assert.equal(changed.engineSmoke, false);
+  drive.prepareRestore(saved).commit();
+  assert.equal(state().engineFire, true);
+  drive.damageBody('car', { ...hit, amount: 1, cause: 'blast', destroy: true });
+  assert.equal(state().destroyed, true);
+  assert.equal(vehicle.state('car').running, false);
+  assert.equal(events.at(-1)[0], 'vehicle:destroyed');
+});
+
+test('the host multiplier can cut power for one fixed step on a damaged engine', () => {
+  const calls = [];
+  const { drive, vehicle, inputs, state } = setup({ enginePowerMultiplier(damage, tick, id) {
+    calls.push([damage, tick, id]);
+    return tick === 1 ? 0 : 1;
+  } });
+  vehicle.start('car');
+  inputs({ throttle: 1 });
+  drive.step(H);
+  assert.deepEqual(calls, []);
+  drive.setBodyDamage('car', { health: 0.8, engine: 0.6, zones: state().zones });
+  drive.step(H);
+  assert.equal(state().driveForceN, 0);
+  drive.step(H);
+  assert.ok(state().driveForceN > 0);
+  assert.deepEqual(calls, [[0.6, 1, 'car'], [0.6, 2, 'car']]);
+});
+
 test('real Cannon path, orientation, linear/angular velocity and fuel match at 30, 60 and 90 FPS', () => {
   function run(fps, tier) {
     const { drive, vehicle, inputs, state } = setup({ car: { tier } });
