@@ -108,13 +108,44 @@ Disabling the battery itself (`setEnabled(false)`, or `set_enabled(false)` in Go
 
 During `step`, vehicle, built-in battery and batched fuel observer errors are saved while all vehicles finish resource and motion updates; the first error is rethrown after the batch and the reentrancy guard is cleared. Battery observers see the completed engine/resource state, not a partially applied draw. Adapters without optional batching keep their synchronous behavior. Direct `stop()` calls keep their normal synchronous notification behavior.
 
+## Vehicle definitions
+
+Load the two sidecars once per model. The same validated, immutable definition configures every instance, its dynamics, and each visual LOD.
+
+```js
+import { createVehicleSystem, loadVehicleDefinition } from './extensions/vehicle/index.js';
+
+const definition = loadVehicleDefinition(vehicleJson, seatsJson);
+const cars = createVehicleSystem();
+cars.add('player', { definition });
+cars.definition('player'); // The validated definition
+cars.state('player').definitionId; // The authored model id
+```
+
+`loadVehicleDefinition` accepts parsed objects or JSON strings. `vehicleDefinition()` returns the built-in Aster, and `vehicleDefinition(json, seatsJson)` validates raw data or accepts a previously loaded definition. The Aster sidecars use schema 1. Its seven legacy part descriptors remain available as `VEHICLE_PARTS`. For schema 2, the part map declares the pivots, panel kinds, opening speeds, and lockability. The optional `slide` is a three-component displacement in the hinge parent's local frame, applied in proportion to the open fraction. The [model contract](vehicle_model_spec.md) describes the GLB and sidecar layout.
+
+`setPart` uses each definition's part IDs. Configured locks freeze panel motion, closing remains available while driving, and opening requires a travel speed at or below 0.5 m/s. Refueling requires travel speed at or below 0.1 m/s, an engine that is off, compatible fuel, and at least 80% opening of the part with kind `fuel_flap` when one is present.
+
+## Cargo
+
+Use `cargoState(id)` for the hold dimensions, contents, used volume, payload mass, and current access state. `canAccessCargo(id)` checks the authored trunk, hatch, or tailgate opening fraction and a travel speed at or below 0.5 m/s.
+
+```js
+cars.storeCargo('player', { id: 'toolbox', sizeM: [0.36, 0.22, 0.26], massKg: 8 });
+cars.takeCargo('player', 'toolbox');
+```
+
+Both methods return `{ ok: true, item }` on success or `{ ok: false, reason }` for a rejected transfer. Boxes can turn by 90 degrees to fit the usable dimensions and the maximum item dimensions. The combined item volume is limited by the authored litre capacity and the physical hold volume. Item IDs are unique across the cars in a core. Successful transfers emit `vehicle:cargo-stored` or `vehicle:cargo-taken` with `{ id, item }`. The underlying store uses measured volume and mass. Aster's hold dimensions are based on its modeled luggage well.
+
+Vehicle checkpoints record the model ID, cargo items, and indicator phase. Earlier Aster checkpoints without those fields restore with an empty hold and indicators off.
+
 ## Rendering and physical parts
 
 ```js
 import * as THREE from 'three';
 import { bindVehicleVisual } from './extensions/vehicle/visuals.js';
 
-const binding = bindVehicleVisual(gltf.scene, { THREE });
+const binding = bindVehicleVisual(gltf.scene, { THREE, definition });
 cars.setPart('player', 'hood', 1); // normalized open fraction, smoothed by step
 binding.update(cars.state('player')); // panel transforms, wheel spin, steering, lamps
 // Optional simple kinematic motion:
@@ -132,6 +163,10 @@ binding.dispose();
 
 Four `Steer_<FL/FR/RL/RR>` nodes contain corresponding `Wheel_*` spin pivots. Front steering rotates around +Y; rolling rotates around +X. Brake calipers remain on the steering carriers. Every render update derives rotation from the saved rest transform, avoiding accumulated errors. A strict bind rejects a model missing a required panel node.
 
+For schema 2, strict binding lists missing nodes. The closest LOD requires the authored seat, cargo, tire and lamp nodes, and every LOD requires `Body`, the panel pivots, and the steering and wheel pivots. The visual binding hides `CargoVolume` and drives head and tail lights from `setLights`, brake and reverse lamps from controls, and signals from `setIndicators(id, 'left' | 'right' | 'hazard' | 'off')`. Apply a per-car tint with `binding.setPaintTint(color)`, or pass `null` to restore the authored colour.
+
+Use `createVehicleVisualLOD({ definition, THREE, parent, load, release })` for asset streaming. Supply an async `load(filename, lod)` that returns a Three.js root and optionally a `release(root)` to dispose assets. Call `update(state, options)` as usual and `await setLOD(0 | 1 | 2)` to swap the model. The binding reapplies the latest gameplay pose, panel state, wheels, lamps, and tint to the new root. Schema 2 uses `<id>.glb`, `<id>_lod1.glb`, and `<id>_lod2.glb`. Aster uses its original `aster_sedan_low.glb` for lower detail.
+
 The lab offers high PBR transmission/shadows and a lower-cost geometry variant with alpha glass and shadows disabled. Quality switches reload only the visual asset; vehicle and adapter state remain alive. The high mesh is suited to close inspection. Browser smoke reports actual draw calls and rendered triangles for both modes in `webxr-demo/test-results/vehicle/report.json`.
 
 The delivered high model is 237,307 triangles / 5.59 MB; low is 79,803 triangles / 2.35 MB. Each has 76 material groups and 92 nodes. Desktop browser QA measured 156 draw calls / 475,386 rendered triangles for high and 83 / 80,261 for low, including the scene and additional render passes. Those are workload counts, not a headset frame-rate measurement.
@@ -145,7 +180,7 @@ Panel locks now freeze in-progress motion and pending opening targets pause whil
 The longitudinal/bicycle integration now uses bounded RK4 and analytic stop/cap handling. Fuel/power exhaustion
 limits engine contribution to the supported interval. Details and measured timestep checks: [vehicle_motion.md](vehicle_motion.md).
 
-The drivetrain uses a lightweight longitudinal/bicycle motion model. `createVehiclePhysicsAdapter()` adds a host-driven chassis sweep and four downward wheel rays per resolve step. The Aster root is at the ground plane; the chassis sweep uses a center offset of `[0, 0.78, 0]` and half extents `[1.14, 0.78, 2.41]`, while wheel rays use the authored 1.834 m track, 2.82 m wheelbase and 0.34 m radius. At the default root height on flat ground, a 0.08 m static sag yields neutral body offset. Rays stop at the full-extension distance; lower terrain therefore produces no contact until the host's suspension model is extended with droop. The adapter returns safe pose travel, damped suspension compression, and body heave/pitch/roll without requiring a particular physics engine. `reset()` clears transient spring position/velocity history; checkpoint restore samples suspension against the current terrain and reapplies both chassis and wheel transforms immediately, including while paused. `applyMotionResolution()` commits the clipped pose to the drivetrain, scales distance/wheel rotation to match accepted travel, and stops/neutralizes controls on a chassis hit. The Three.js binding separates the chassis from wheel pivots so contact and heave/pitch/roll can be shown without accumulated transforms. Positive heave is up; positive pitch and roll follow right-hand rotations around +X and +Z. The host owns collision masks and dynamic obstacles. The WebXR lab raycasts the floor/platform, drives the Aster model, and resolves a swept-box hit against a visible barrier. This remains a kinematic approximation: no tire slip, additional suspension droop, deformable bodywork, transmission simulation, or rigid-body driving solver. Use frame-sized `step(dt)` calls; the lab caps each visual frame to 0.1 s.
+The drivetrain uses a lightweight longitudinal/bicycle motion model. `createVehiclePhysicsAdapter()` adds a host-driven chassis sweep and four downward wheel rays per resolve step. Pass a schema 2 definition to use its wheel dimensions, suspension tuning and chassis envelope. The Aster root is at the ground plane; the chassis sweep uses a center offset of `[0, 0.78, 0]` and half extents `[1.14, 0.78, 2.41]`, while wheel rays use the authored 1.834 m track, 2.82 m wheelbase and 0.34 m radius. At the default root height on flat ground, a 0.08 m static sag yields neutral body offset. Rays stop at the full-extension distance; lower terrain therefore produces no contact until the host's suspension model is extended with droop. The adapter returns safe pose travel, damped suspension compression, and body heave/pitch/roll without requiring a particular physics engine. `reset()` clears transient spring position/velocity history; checkpoint restore samples suspension against the current terrain and reapplies both chassis and wheel transforms immediately, including while paused. `applyMotionResolution()` commits the clipped pose to the drivetrain, scales distance/wheel rotation to match accepted travel, and stops/neutralizes controls on a chassis hit. The Three.js binding separates the chassis from wheel pivots so contact and heave/pitch/roll can be shown without accumulated transforms. Positive heave is up; positive pitch and roll follow right-hand rotations around +X and +Z. The host owns collision masks and dynamic obstacles. The WebXR lab raycasts the floor/platform, drives the Aster model, and resolves a swept-box hit against a visible barrier. This remains a kinematic approximation: no tire slip, additional suspension droop, deformable bodywork, transmission simulation, or rigid-body driving solver. Use frame-sized `step(dt)` calls; the lab caps each visual frame to 0.1 s.
 The bicycle model requires a wheelbase of at least 0.1 m. Smaller values make the steering curvature singular or physically meaningless and are rejected when adding a vehicle.
 
 The source geometry, PBR exports, all seven pivots, opening clips, supply/power integration, resource conservation, start gates, locking, refueling access, collision resolution and suspension visuals are covered by focused tests. Browser smoke operates the actual lab controls, verifies opening transforms, drives the moving chassis into its barrier, checks four wheel contacts, refuels through the real supply adapter, swaps resource modes and changes mesh quality. Cycles views are inspected separately. No headset performance or tracked-hand interaction claim is made by the desktop lab.

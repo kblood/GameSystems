@@ -2,10 +2,9 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { createCannonPhysics } from './vendor/extensions/adapters/physics-cannon.js';
-import { createVehicleSystem } from '../../extensions/vehicle/index.js';
-import { bindVehicleVisual } from '../../extensions/vehicle/visuals.js';
+import { createVehicleSystem, loadVehicleDefinition } from '../../extensions/vehicle/index.js';
+import { createVehicleVisualLOD, vehicleModelFile } from '../../extensions/vehicle/visuals.js';
 import { createVehicleDynamicsSystem, WHEEL_NAMES } from '../../extensions/vehicle-dynamics/index.js';
-import asterSeats from '../../export/vehicles/aster_sedan.seats.json';
 import { bindPageLifecycle } from './page-lifecycle.js';
 
 const byId = id => document.getElementById(id);
@@ -71,7 +70,26 @@ for (let i = 0; i < 6; i++) block([0.85, 0.85, 0.85], [-2.5 + i, 0.426, 34 + i %
   i % 2 ? 0x9c5e38 : 0xe9aa53, { mass: 38, surface: 'wood' });
 
 const carId = 'aster', spawn = [0, 0.004, -46];
-let mesh, binding, ready = false, disposed = false, lastTime, wheelPivots = [];
+const modelJson = import.meta.glob('../../export/vehicles/*.vehicle.json', { eager: true, import: 'default' });
+const seatJson = import.meta.glob('../../export/vehicles/*.seats.json', { eager: true, import: 'default' });
+const glbUrls = import.meta.glob('../../export/vehicles/*.glb', { eager: true, query: '?url', import: 'default' });
+const asset = filename => `../../export/vehicles/${filename}`;
+const catalog = new Map(), picker = byId('model'), lodPicker = byId('model-lod');
+for (const raw of Object.values(modelJson)) {
+  const id = raw.id ?? raw.asset;
+  if (id !== 'aster_sedan' && (raw.schema !== 2 || !glbUrls[asset(`${id}.glb`)])) continue;
+  const label = raw.name ?? id.split('_').filter(Boolean).map(word => word[0].toUpperCase() + word.slice(1)).join(' ');
+  catalog.set(id, { raw, label });
+}
+for (const [id, { label }] of catalog) picker.add(new Option(label, id));
+let definition = loadVehicleDefinition(catalog.get('aster_sedan').raw, seatJson[asset('aster_sedan.seats.json')]);
+const loader = new GLTFLoader();
+const testBox = { id: 'lab-box', sizeM: [0.32, 0.18, 0.27], massKg: 24 };
+const box = new THREE.Mesh(new THREE.BoxGeometry(...testBox.sizeM), new THREE.MeshStandardMaterial({ color: 0xe9aa53 }));
+box.visible = false;
+scene.add(box);
+let visual, pending, mesh, ready = false, disposed = false, lastTime, wheelPivots = [];
+const partButtons = new Map();
 const keys = new Set(), driveKeys = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'Space']);
 function keyDown(event) {
   if (!driveKeys.has(event.code) || event.target.matches?.('select, button')) return;
@@ -87,12 +105,13 @@ addEventListener('blur', clearInput);
 function reset() {
   dynamics.remove(carId);
   vehicle.remove(carId);
-  vehicle.add(carId, { position: spawn });
-  dynamics.add(carId, { tier: byId('tier').value, terrainMask: 1, seats: asterSeats });
+  vehicle.add(carId, { position: spawn, definition });
+  dynamics.add(carId, { tier: byId('tier').value, terrainMask: 1 });
   vehicle.start(carId);
   reports.length = 0;
   camera.position.set(1.5, 3.7, spawn[2] - 7);
   byId('message').textContent = '';
+  clearInput();
   byId('reset').blur();
 }
 byId('reset').onclick = reset;
@@ -111,35 +130,109 @@ byId('repair-tires').onclick = () => {
   byId('message').textContent = 'Tires repaired';
   byId('repair-tires').blur();
 };
+function refreshParts() {
+  const container = byId('parts');
+  container.replaceChildren();
+  partButtons.clear();
+  for (const [id, part] of Object.entries(definition.parts)) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    const name = part.kind === 'door'
+      ? `${id.startsWith('door_f') ? 'Front' : 'Rear'} ${part.side ?? (id.endsWith('l') ? 'left' : 'right')} door`
+      : part.kind === 'fuel_flap' ? 'Fuel flap' : part.kind[0].toUpperCase() + part.kind.slice(1);
+    button.textContent = name;
+    button.dataset.part = id;
+    button.onclick = () => {
+      const current = vehicle.state(carId).parts[id];
+      if (!vehicle.setPart(carId, id, current.target >= 0.5 ? 0 : 1))
+        byId('message').textContent = current.locked ? 'Panel locked' : 'Slow down to open panels';
+      button.blur();
+    };
+    partButtons.set(id, button);
+    container.append(button);
+  }
+}
+
+function cargoAction(button, action) {
+  button.onclick = () => {
+    const result = action();
+    byId('message').textContent = result.ok ? '' : result.reason.replaceAll('-', ' ');
+    button.blur();
+  };
+}
+cargoAction(byId('store-box'), () => vehicle.storeCargo(carId, testBox));
+cargoAction(byId('take-box'), () => vehicle.takeCargo(carId, testBox.id));
+
+function showMesh() {
+  mesh = visual.root;
+  wheelPivots = WHEEL_NAMES.map(id => mesh.getObjectByName(`Steer_${id}`));
+}
+
+async function changeModel(id) {
+  pending?.dispose();
+  pending = undefined;
+  const { raw, label } = catalog.get(id);
+  let candidate;
+  try {
+    const next = loadVehicleDefinition(raw, seatJson[asset(`${id}.seats.json`)]);
+    const lods = (next.schema === 1 ? [0, 1] : [0, 1, 2]).filter(lod => glbUrls[asset(vehicleModelFile(next, lod))]);
+    candidate = createVehicleVisualLOD({ definition: next, THREE, parent: scene, release: releaseModel, async load(filename) {
+      const { scene: root } = await loader.loadAsync(glbUrls[asset(filename)]);
+      root.traverse(object => {
+        const material = object.material;
+        if (!object.isMesh || !material?.transmission) return;
+        material.transmission = 0;
+        material.transparent = true;
+        material.opacity = 0.22;
+        material.depthWrite = false;
+        material.metalness = 0;
+        material.needsUpdate = true;
+      });
+      return root;
+    } });
+    pending = candidate;
+    byId('message').textContent = `Loading ${label}…`;
+    const initialLOD = next.schema === 1 && lods.includes(1) ? 1 : 0;
+    if (!await candidate.setLOD(initialLOD) || disposed || pending !== candidate) return;
+    visual?.dispose();
+    visual = candidate;
+    pending = undefined;
+    definition = next;
+    lodPicker.replaceChildren(...lods.map(lod => new Option(`LOD ${lod}`, lod)));
+    lodPicker.value = initialLOD;
+    reset();
+    refreshParts();
+    showMesh();
+    ready = true;
+  } catch (error) {
+    if (disposed || (candidate && pending !== candidate)) return;
+    candidate?.dispose();
+    pending = undefined;
+    picker.value = definition.id;
+    byId('message').textContent = `Unable to load ${label}. ${error.message}`;
+  }
+}
+
+picker.value = definition.id;
+picker.onchange = () => { picker.blur(); changeModel(picker.value); };
+lodPicker.onchange = async () => {
+  lodPicker.blur();
+  const current = visual;
+  if (!current) return;
+  try {
+    if (await current.setLOD(Number(lodPicker.value)) && current === visual && !disposed) showMesh();
+  } catch (error) {
+    if (disposed || current !== visual) return;
+    lodPicker.value = current.lod;
+    byId('message').textContent = error.message;
+  }
+};
 reset();
+refreshParts();
+changeModel(definition.id);
 
-new GLTFLoader().load('./assets/export/vehicles/aster_sedan_low.glb', gltf => {
-  if (disposed) { releaseModel(gltf.scene); return; }
-  mesh = gltf.scene;
-  mesh.traverse(object => {
-    const material = object.material;
-    if (!object.isMesh || !material?.transmission) return;
-    material.transmission = 0;
-    material.transparent = true;
-    material.opacity = 0.22;
-    material.depthWrite = false;
-    material.metalness = 0;
-    material.needsUpdate = true;
-  });
-  binding = bindVehicleVisual(mesh, { THREE });
-  wheelPivots = WHEEL_NAMES.map(id => {
-    const node = mesh.getObjectByName(`Steer_${id}`);
-    return { node, rotation: node.quaternion.clone() };
-  });
-  scene.add(mesh);
-  ready = true;
-}, undefined, error => {
-  console.error(error);
-  byId('message').textContent = 'Unable to load the Aster sedan.';
-});
-
-const p = new THREE.Vector3(), q = new THREE.Quaternion(), inverse = new THREE.Quaternion();
-const local = new THREE.Vector3(), steerQ = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
+const p = new THREE.Vector3(), q = new THREE.Quaternion();
+const local = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
 const cameraGoal = new THREE.Vector3(), target = new THREE.Vector3(), forward = new THREE.Vector3();
 function renderCar(state, core) {
   p.fromArray(state.position);
@@ -148,15 +241,28 @@ function renderCar(state, core) {
     mesh.position.copy(p);
     mesh.quaternion.copy(q);
     mesh.updateMatrixWorld(true);
-    inverse.copy(q).invert();
-    binding.update(core, { tires: state.tires, tireRideDropM: state.tireRideDropM });
+    visual.update(core, { tires: state.tires, tireRideDropM: state.tireRideDropM, steerRad: state.steerRad });
     for (let i = 0; i < wheelPivots.length; i++) {
-      const { node, rotation } = wheelPivots[i];
-      const wheel = state.wheels[i];
-      // The Aster steering pivots belong to the same ground-origin model frame.
-      if (wheel) node.position.copy(local.fromArray(wheel.position).sub(p).applyQuaternion(inverse));
-      if (i < 2) node.quaternion.copy(rotation).multiply(steerQ.setFromAxisAngle(up, state.steerRad));
+      const node = wheelPivots[i], wheel = state.wheels[i];
+      if (node && wheel) node.position.copy(node.parent.worldToLocal(local.fromArray(wheel.position)));
     }
+  }
+}
+
+function renderCargo(core) {
+  for (const [id, button] of partButtons) button.setAttribute('aria-pressed', core.parts[id].target >= 0.5);
+  const cargo = vehicle.cargoState(carId);
+  const stored = cargo?.items.some(item => item.id === testBox.id);
+  byId('store-box').disabled = !cargo?.accessible || stored;
+  byId('take-box').disabled = !cargo?.accessible || !stored;
+  byId('cargo-status').textContent = cargo ? `${cargo.usedL.toFixed(1)} / ${cargo.capacityL.toFixed(0)} L · ${cargo.massKg.toFixed(0)} kg · ${cargo.accessible ? 'Accessible' : 'Closed or moving'}` : 'No cargo hold';
+  const marker = cargo?.node ? mesh?.getObjectByName(cargo.node) : mesh?.getObjectByName('Trunk')?.parent;
+  box.visible = !!(marker && stored);
+  if (box.visible) {
+    local.fromArray(cargo.node ? [0, 0, 0] : cargo.offsetM);
+    local.y += testBox.sizeM[1] / 2;
+    box.position.copy(marker.localToWorld(local));
+    marker.getWorldQuaternion(box.quaternion);
   }
 }
 
@@ -176,6 +282,7 @@ function animate(time) {
   dynamics.step(dt);
   const state = dynamics.state(carId), core = vehicle.state(carId);
   renderCar(state, core);
+  renderCargo(core);
   for (const { body, mesh: object } of obstacles) {
     const pose = physics.pose(body);
     object.position.fromArray(pose.position);
@@ -234,7 +341,8 @@ bindPageLifecycle({
     dynamics.dispose();
     vehicle.dispose();
     for (const body of obstacles) physics.remove(body.body);
-    binding?.dispose();
+    pending?.dispose();
+    visual?.dispose();
     releaseModel(scene);
     environment.dispose();
     renderer.dispose();

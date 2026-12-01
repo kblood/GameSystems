@@ -71,9 +71,11 @@ Switching between rigid tiers keeps the same body. MINIMAL stores the exact posi
 - `body(id)` returns the opaque chassis handle, or `null` in MINIMAL. Fetch it again after promotion or checkpoint restore. Games can pass it to the adapter to apply an impulse.
 - `remove(id)` detaches the core, removes the body and clears seat claims. `dispose()` detaches all cars and the contact listener.
 
-The default `ASTER_DYNAMICS` tuning is exported as data. Override fields through `add(id, { tuning })` and supply matching `massKg` and `wheelbase` on the core when changing them. The Aster has a 1,530 kg chassis, 2.82 m wheelbase, 1.834 m track, and 0.34 m wheel radius. Springs use a 0.26 m rest length, 0.17 m maximum compression and 0.16 m droop, a 34,000 N/m spring rate, and a 4,500 N·s/m damper. The anti-roll rate is 7,800 N/m and can be set to zero.
+Dynamics reads tuning and the seat layout from the core car's validated definition. Pass `add(id, { tuning, seats })` to override those fields. For legacy callers configuring a car without a definition, supply matching `massKg` and `wheelbase` to the core when overriding dynamics. The default `ASTER_DYNAMICS` tuning is exported as data. The Aster has a 1,530 kg chassis, 2.82 m wheelbase, 1.834 m track, and 0.34 m wheel radius. Springs use a 0.26 m rest length, 0.17 m maximum compression and 0.16 m droop, a 34,000 N/m spring rate, and a 4,500 N·s/m damper. The anti-roll rate is 7,800 N/m and can be set to zero.
 
 The torque curve is a list of increasing `[rpm, Nm]` points. Five forward ratios, a reverse ratio, final drive, transmission efficiency, and RPM thresholds govern the front-wheel drive and automatic shifting. `reverseLimitMps` defaults to the vehicle core limit of 12 m/s (43.2 km/h) and accepts lower positive values. Rigid tiers fade reverse motor torque near that speed. This preserves physical momentum from gravity, impacts, and game impulses. MINIMAL applies the limit inside the bicycle integrator. The HIGH tier solves virtual tread speed and longitudinal slip from wheel inertia and torque. Rear handbrake combines extra braking with reduced rear grip. Body drag is quadratic in planar speed. Set `downforce` above zero to add force along the chassis down axis proportional to speed squared.
+
+Cargo from the vehicle core increases the operating mass in every tier. The fixed tick updates the rigid body through the host adapter's optional `setMass` method. Adapters without it recreate the chassis with the same pose and velocities when the payload weight changes. The solver uses the loaded mass for suspension and tires while keeping the authored centre of mass. `state(id).massKg` reports combined chassis and payload mass.
 
 ### Road geometry
 
@@ -120,18 +122,20 @@ The strongest contact for each car–other pair is reported per fixed tick at sp
 
 Damage is normalized to 0–1. Engine damage scales motor output in every tier. The game uses these events to trigger smoke, fire, ejection, or knock-down behavior. The game can call `releaseOccupant(id, occupantId)` to clear a claim after resolving an ejection without running a normal door exit.
 
-The Aster sidecar has four seats authored from the cabin cushions and the four door pivots. Each layout supplies a model-local seat position and quaternion, door id, and ground-level `entry` and `exit` anchors. Add the layout when attaching the car. The core animates each accepted door request via `setPart`. The game can request door closure with the same API.
+The Aster sidecar has four seats authored from the cabin cushions and the four door pivots. Each layout supplies a model-local seat position and quaternion, door id, and ground-level `entry` and `exit` anchors. Load the matching seat sidecar with the vehicle definition. Callers can also supply a layout explicitly when attaching the car. The core animates each accepted door request via `setPart`. The game can request door closure with the same API.
 
 - `nearestEntry(position, { maxDistance = 2 })` finds the closest free entry on an upright, nearly stationary car with an unlocked door. It returns `{ vehicleId, seat, distance, position, quaternion, entry, exit, door }`, or `null`. The game should use the result to enforce player reach before calling `enter`.
 - `seatPose(id, seat)` returns a seat pose and door anchors in world space for avatar placement.
 - `enter(id, occupantId, seat)` claims a seat only when the car has an openable door and is safe to enter. Occupant IDs are unique across all registered cars. Success returns `{ ok: true, vehicleId, occupantId, seat, position, quaternion, entry, exit, door }` and emits `vehicle:entered`.
 - `exit(id, occupantId)` checks for reachable floor and ray clearance around the door and exit. It clears the claim only after an accepted door request. Success returns `{ ok: true, vehicleId, occupantId, seat, position, facing }` and emits `vehicle:exited`. Blockage, a locked door, or an unsafe chassis pose preserves occupancy. Failures from either call return `{ ok: false, reason }`.
 
+A two-door rear seat declares `requiresFrontSeatFolded: true` and points to its front door. Entry lookup skips a rear position with an occupied front seat. Enter and exit return `front-seat-occupied` while that front seat is in use, and a successful rear transfer identifies the empty front seat to fold in `foldedFrontSeat` on the result and event. Hosts can use that field to animate the fold before moving the avatar through the authored door anchors.
+
 Exit rays approximate the clearance of a standing avatar. Games with a capsule overlap query can also verify the returned pose against their character dimensions. The game owns positioning, animation, and recovery of occupants.
 
 ## Checkpoints
 
-Save dynamics and the existing vehicle provider together. `capture()` records the fixed tick and remainder, tier selection, pose, velocities, gearbox and tread state, chassis damage, tire stages and timers, occupancy, and core motion alignment. Body handles and wheel ray hits are transient. The dynamics snapshot targets the same vehicle IDs, tuning and seat layouts. Restore rebuilds chassis bodies and resamples ground contacts on the next step. Older snapshots with no tire data restore intact tires with default tire tuning.
+Save dynamics and the existing vehicle provider together. `capture()` records the fixed tick and remainder, tier selection, pose, velocities, gearbox and tread state, chassis damage, tire stages and timers, occupancy, and core motion alignment. Body handles and wheel ray hits are transient. The dynamics snapshot targets the same vehicle and definition IDs, tuning and seat layouts. It records payload mass to recreate the chassis when restoring or rolling back a checkpoint. Earlier Aster snapshots still restore. Restore rebuilds chassis bodies and resamples ground contacts on the next step. Older snapshots with no tire data restore intact tires with default tire tuning.
 
 ```js
 const saved = { vehicle: core.capture(), dynamics: drive.capture() };
@@ -158,7 +162,7 @@ node scripts/drive-smoke.mjs
 node --test 'tests/vehicle*.test.js' 'tests/*physics*.test.js' 'tests/*checkpoint*.test.js' tests/extension-boundaries.test.js
 ```
 
-Open `/drive.html` with `npm run dev` to drive the Aster on a flat track with two ramps, a barrier, and movable crates. Use W to accelerate, S to brake and reverse, A/D to steer, and Space for the rear handbrake. The four puncture buttons apply hits to individual tires. Watch the pressure and stage in the dashboard, or use Repair tires to restore them while driving.
+Open `/drive.html` with `npm run dev` to drive on a flat track with two ramps, a barrier, and movable crates. Use the model picker to switch between the Aster and any schema 2 car with a sidecar and GLB in `export/vehicles`. Change Detail to inspect the available visual LODs. At rest, the panel controls open and close every authored part. Open the rear load panel and use Store test box or Take test box to inspect the cargo capacity and payload. Use W to accelerate, S to brake and reverse, A/D to steer, and Space for the rear handbrake. The four puncture buttons apply hits to individual tires. Watch the pressure and stage in the dashboard, or use Repair tires to restore them while driving.
 
 The real Cannon tests replay the same six-second input sequence at 30, 60 and 90 FPS for every tier. They compare position, quaternion, linear velocity, and angular velocity every 1/30 s with a tolerance of `1e-8` in the respective state units, and require exactly matching fuel totals. The separate damaged replay compares tire stages, timers, events, motion and fuel exactly in every tier. The stress tests cover curb traversal at 3 and 10 m/s, ramp traversal at 10 and 25 m/s, wall impacts, and sustained reverse in every tier with either the default or a lower tuned limit.
 

@@ -60,9 +60,9 @@ try {
   checks.push('wheel control punctures and deflates the front-left tire, including visual sag, and repair restores it');
   const start = await page.evaluate(() => window.__driveLab.camera.position.z);
   await page.keyboard.down('w');
-  await page.waitForFunction(() => window.__driveLab.dynamics.state('aster').speed > 5, { timeout: 30000 });
-  assert.ok(await page.evaluate(z => window.__driveLab.camera.position.z > z + 1, start));
-  assert.ok(Number(await page.$eval('#speed', element => element.value)) > 12);
+  await page.waitForFunction(z => window.__driveLab.dynamics.state('aster').speed > 5 &&
+    window.__driveLab.camera.position.z > z + 1 && Number(document.querySelector('#speed').value) > 12,
+  { timeout: 30000 }, start);
   checks.push('native acceleration moves the chassis, dashboard and chase camera');
   await page.keyboard.down('a');
   await page.keyboard.down('Space');
@@ -72,12 +72,14 @@ try {
   await page.keyboard.up('a');
   await page.keyboard.up('w');
   checks.push('native steering and space handbrake reach the vehicle core');
-  for (const tier of ['medium', 'low', 'minimal', 'high']) {
-    await page.select('#tier', tier);
-    await page.waitForFunction(value => window.__driveLab.dynamics.state('aster').tier === value, {}, tier);
-    assert.equal(await page.evaluate(() => window.__driveLab.dynamics.body('aster') === null), tier === 'minimal');
-    assert.ok(await page.evaluate(() => window.__driveLab.dynamics.state('aster').speed > 2));
-  }
+  const tiers = await page.evaluate(() => ['medium', 'low', 'minimal', 'high'].map(tier => {
+    const select = document.querySelector('#tier');
+    select.value = tier;
+    select.dispatchEvent(new Event('change'));
+    const { dynamics } = window.__driveLab, state = dynamics.state('aster');
+    return [state.tier, dynamics.body('aster') === null, state.speed > 2];
+  }));
+  assert.deepEqual(tiers, [['medium', false, true], ['low', false, true], ['minimal', true, true], ['high', false, true]]);
   checks.push('dashboard changes all tiers while driving and restores the rigid body with momentum');
   await page.click('#reset');
   await page.keyboard.down('w');
@@ -87,6 +89,40 @@ try {
   assert.match(await page.$eval('#message', element => element.textContent), /Impact|destroyed|fire/i);
   await page.screenshot({ path: resolve(output, 'wall-impact.png') });
   checks.push('track barrier causes real collision damage and reports impact in the dashboard');
+  await page.select('#tier', 'minimal');
+  await page.click('#reset');
+  await page.evaluate(() => document.querySelectorAll('[data-part]').forEach(button => button.click()));
+  await page.waitForFunction(() => Object.values(window.__driveLab.vehicle.state('aster').parts).every(part => part.fraction === 1));
+  assert.equal(await page.$eval('#store-box', button => button.disabled), false);
+  await page.click('#store-box');
+  await page.waitForFunction(() => document.querySelector('#cargo-status').textContent.includes('24 kg'));
+  const low = await page.evaluate(() => window.__driveLab.mesh.uuid);
+  await page.select('#model-lod', '0');
+  await page.waitForFunction(uuid => window.__driveLab.mesh.uuid !== uuid, { timeout: 60000 }, low);
+  assert.equal(await page.evaluate(() => window.__driveLab.vehicle.cargoState('aster').items[0].id), 'lab-box');
+  assert.equal(await page.evaluate(() => window.__driveLab.vehicle.state('aster').parts.trunk.fraction), 1);
+  await page.click('#take-box');
+  await page.waitForFunction(() => document.querySelector('#cargo-status').textContent.includes('0 kg'));
+  await page.evaluate(() => document.querySelectorAll('[data-part]').forEach(button => button.click()));
+  await page.waitForFunction(() => Object.values(window.__driveLab.vehicle.state('aster').parts).every(part => part.fraction === 0));
+  checks.push('panel controls, test box storage and retrieval survive an Aster visual LOD swap');
+
+  const models = await page.$$eval('#model option', options => options.map(option => option.value).filter(id => id !== 'aster_sedan'));
+  for (const id of models) {
+    await page.select('#model', id);
+    await page.waitForFunction(id => window.__driveLab.vehicle.state('aster').definitionId === id, { timeout: 60000 }, id);
+    await page.evaluate(() => {
+      const { vehicle } = window.__driveLab;
+      const { part } = vehicle.definition('aster').cargo;
+      document.querySelector(`[data-part="${part}"]`).click();
+    });
+    await page.waitForFunction(() => !document.querySelector('#store-box').disabled);
+    await page.click('#store-box');
+    await page.waitForFunction(() => document.querySelector('#cargo-status').textContent.includes('24 kg'));
+    await page.click('#take-box');
+    await page.waitForFunction(() => document.querySelector('#cargo-status').textContent.includes('0 kg'));
+    checks.push(`model picker loads ${id} and makes its authored cargo opening usable`);
+  }
   assert.deepEqual(errors, []);
   checks.push('no browser, asset or HTTP errors');
   writeFileSync(resolve(output, 'report.json'), JSON.stringify({ passed: true, checks, errors }, null, 2));

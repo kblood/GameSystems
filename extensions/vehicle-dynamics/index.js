@@ -3,7 +3,8 @@ import { clamp, finite, positive, registry, vector } from '../host/system.js';
 import { VEHICLE_REVERSE_LIMIT_MPS } from '../vehicle/index.js';
 import { add, copyMotion, dot, headingOf, horizontal, inverse, mul, multiplyQuaternion, norm, rotate, spinQuaternion, sub, yaw, ZERO } from './math.js';
 import { DAMAGE_ZONES, handleImpact, newDamage } from './damage.js';
-import { safeExit, seatLayout, seatWorld } from './seats.js';
+import { vehicleSeatLayout } from '../vehicle/definition.js';
+import { safeExit, seatWorld } from './seats.js';
 import { stepChassis, tireImpactProbes } from './solver.js';
 import { advanceTires, applyTireDamage, minimalTraction, nearestWheel, newTires, setTires, tireState, tireStates, validateTires } from './tires.js';
 import { DEFAULT_DISTANCE_LOD, distanceBands, dynamicsTuning, validateTier, VEHICLE_DYNAMICS_STEP, VEHICLE_DYNAMICS_TIERS, WHEEL_NAMES } from './tuning.js';
@@ -65,7 +66,7 @@ export function createVehicleDynamicsSystem({
     if (!hits[index] || hit.speed > hits[index].speed) hits[index] = hit;
   }
 
-  function createBody(car, motion) {
+  function createBody(car, motion, massKg) {
     checkPhysics();
     unsubscribe ??= physics.onContact(contact => {
       if (!stepping) return;
@@ -94,7 +95,7 @@ export function createVehicleDynamicsSystem({
       { type: 'box', size: [width, belly, Math.min(t.wheelbaseM / 2, length)],
         offset: add(offset, [0, clearance - (height + belly) / 2, 0]) },
     ];
-    return physics.addBody(shape, t.massKg,
+    return physics.addBody(shape, massKg,
       { position: add(motion.position, rotate(motion.quaternion, t.centerM)), quaternion: motion.quaternion },
       { ...car.bodyOptions, velocity: motion.linear, spin: motion.angular, contacts: true });
   }
@@ -108,6 +109,16 @@ export function createVehicleDynamicsSystem({
     car.wheelRay.ignore = car.wheelRay.mask & car.bodyOptions.group ? body : undefined;
     car.impactRay.ignore = body;
     if (body != null) bodies.set(body, car);
+  }
+
+  function updateMass(car) {
+    const massKg = car.tuning.massKg + car.driver.cargoMassKg();
+    if (massKg === car.massKg) return;
+    if (car.body != null) {
+      if (typeof physics.setMass === 'function') physics.setMass(car.body, massKg);
+      else bindBody(car, createBody(car, readBody(car), massKg));
+    }
+    car.massKg = massKg;
   }
 
   function syncCore(car, motion, { distanceM, wheelAngle } = {}) {
@@ -132,7 +143,9 @@ export function createVehicleDynamicsSystem({
       car.minimalYawRate = 0;
       car.minimalRideM = car.activeTires ? minimalTraction(car).rideDropM : 0;
     } else if (car.body == null && tier !== 'minimal') {
-      bindBody(car, createBody(car, car.motion));
+      const massKg = car.tuning.massKg + car.driver.cargoMassKg();
+      bindBody(car, createBody(car, car.motion, massKg));
+      car.massKg = massKg;
       car.minimalRideM = 0;
     }
     car.tier = tier;
@@ -199,6 +212,7 @@ export function createVehicleDynamicsSystem({
   function advance(events, reportObserverError) {
     // All cars share the world, so each car applies forces before the single world tick.
     for (const car of cars.entries.values()) {
+      updateMass(car);
       stopDestroyed(car, reportObserverError);
       const kinematic = car.body == null;
       const before = kinematic ? car.driver.state() : null;
@@ -248,6 +262,7 @@ export function createVehicleDynamicsSystem({
     const center = add(motion.position, rotate(motion.quaternion, car.tuning.centerM));
     return {
       id: car.id, tier: car.tier, pinnedTier: car.pinned, ...copyMotion(motion),
+      massKg: car.tuning.massKg + car.driver.cargoMassKg(),
       speed: longitudinalSpeed(motion.linear, motion.quaternion), steerRad: car.steerRad, driveForceN: car.driveN, rpm: car.rpm,
       gear: core.controls.gear === 1 ? car.gear + 1 : core.controls.gear,
       wheels: car.wheels.map(w => ({ id: w.name, grounded: w.grounded, compressionM: w.compressionM,
@@ -264,6 +279,15 @@ export function createVehicleDynamicsSystem({
     return norm(motion.linear) <= 0.5 && norm(motion.angular) <= 0.6 && rotate(motion.quaternion, [0, 1, 0])[1] >= 0.75;
   };
 
+  function seatMap(layout, parts) {
+    return new Map((vehicleSeatLayout(layout, parts)?.seats ?? []).map(seat => [seat.id, seat]));
+  }
+
+  function frontSeatToFold(car, seat) {
+    if (!seat.requiresFrontSeatFolded) return undefined;
+    return car.frontSeats.get(seat.door);
+  }
+
   function clearSeatClaim(car, occupantId, seat) {
     car.occupants.delete(seat);
     occupants.delete(occupantId);
@@ -276,14 +300,18 @@ export function createVehicleDynamicsSystem({
       stateId(id);
       if (cars.entries.has(id)) throw new Error(`Duplicate dynamics id: ${id}`);
       const core = vehicle.state(id);
-      const t = dynamicsTuning(tuning);
+      const definition = vehicle.definition(id);
+      const t = dynamicsTuning(tuning, definition.dynamics);
+      const layout = seatMap(seats === undefined ? definition.seats : seats, definition.parts);
+      const frontSeats = new Map([...layout.values()].filter(seat => !seat.requiresFrontSeatFolded)
+        .map(seat => [seat.door, seat.id]));
       const initial = copyMotion({ position: core.position, quaternion: yaw(core.heading),
         linear: mul(horizontal(core.heading), core.speed), angular: ZERO, ...motion });
       const car = {
-        id, tier: 'minimal', pinned: tier === null ? null : validateTier(tier), lod: 3, tuning: t,
+        id, definition, tier: 'minimal', pinned: tier === null ? null : validateTier(tier), lod: 3, tuning: t,
         motion: initial, body: null, wheels: [], treadSpeed: [0, 0, 0, 0], gear: 0, rpm: 0, steerRad: 0,
         signedSpeed: 0, driveN: 0, minimalYawRate: 0, minimalRideM: 0, resampleTires: false,
-        damage: newDamage(), seats: seatLayout(seats, core.parts), occupants: new Map(),
+        damage: newDamage(), seats: layout, frontSeats, occupants: new Map(), massKg: t.massKg,
         bodyOptions: { group: filterBits(group, 'group'), mask: filterBits(mask, 'mask'), userData: { ...userData, vehicleId: id },
           linearDamping: 0, angularDamping: 0.25 },
         wheelRay: { mask: filterBits(terrainMask, 'terrainMask') }, exitRay: { mask: filterBits(exitMask, 'exitMask') },
@@ -292,6 +320,7 @@ export function createVehicleDynamicsSystem({
       setTires(car, newTires());
       car.driver = vehicle.attachMotion(id);
       try {
+        updateMass(car);
         changeTier(car, getTier(car, quality));
         syncCore(car, initial);
         car.treadSpeed.fill(car.signedSpeed);
@@ -410,7 +439,8 @@ export function createVehicleDynamicsSystem({
         if (!car.seats.size || !car.damage.health || !stoppedUpright(car)) continue;
         const parts = vehicle.state(car.id).parts;
         for (const seat of car.seats.values()) {
-          if (car.occupants.has(seat.id) || parts[seat.door].locked) continue;
+          const front = frontSeatToFold(car, seat);
+          if (car.occupants.has(seat.id) || car.occupants.has(front) || parts[seat.door].locked) continue;
           const anchor = seatWorld(car, seat);
           const distance = norm(sub(anchor.entry, from));
           if (distance > closest || (best && distance === closest)) continue;
@@ -428,10 +458,13 @@ export function createVehicleDynamicsSystem({
       if (car.occupants.has(seat) || occupants.has(occupantId)) return { ok: false, reason: 'occupied' };
       if (!car.damage.health) return { ok: false, reason: 'destroyed' };
       if (!stoppedUpright(car)) return { ok: false, reason: 'unsafe-pose' };
+      const foldedFrontSeat = frontSeatToFold(car, anchor);
+      if (car.occupants.has(foldedFrontSeat)) return { ok: false, reason: 'front-seat-occupied' };
       if (!vehicle.setPart(id, anchor.door, 1)) return { ok: false, reason: 'door' };
       car.occupants.set(seat, occupantId);
       occupants.set(occupantId, { id, seat });
-      const detail = { vehicleId: id, occupantId, seat, ...seatWorld(car, anchor) };
+      const detail = { vehicleId: id, occupantId, seat, ...seatWorld(car, anchor),
+        ...(foldedFrontSeat === undefined ? {} : { foldedFrontSeat }) };
       emit('vehicle:entered', detail);
       return { ok: true, ...detail };
     },
@@ -442,11 +475,14 @@ export function createVehicleDynamicsSystem({
       if (!stoppedUpright(car)) return { ok: false, reason: 'unsafe-pose' };
       const anchor = car.seats.get(occupation.seat);
       if (vehicle.state(id).parts[anchor.door].locked) return { ok: false, reason: 'door' };
+      const foldedFrontSeat = frontSeatToFold(car, anchor);
+      if (car.occupants.has(foldedFrontSeat)) return { ok: false, reason: 'front-seat-occupied' };
       const target = safeExit(car, anchor, physics);
       if (!target) return { ok: false, reason: 'blocked-exit' };
       if (!vehicle.setPart(id, anchor.door, 1)) return { ok: false, reason: 'door' };
       clearSeatClaim(car, occupantId, occupation.seat);
-      const detail = { vehicleId: id, occupantId, seat: occupation.seat, ...target };
+      const detail = { vehicleId: id, occupantId, seat: occupation.seat, ...target,
+        ...(foldedFrontSeat === undefined ? {} : { foldedFrontSeat }) };
       emit('vehicle:exited', detail);
       return { ok: true, ...detail };
     },
@@ -461,10 +497,11 @@ export function createVehicleDynamicsSystem({
       mutable();
       return jsonState({ schema: SCHEMA, tick, accumulator, quality, vehicles: [...cars.entries.values()].map(car => {
         const core = car.driver.state();
+        const cargoMassKg = car.driver.cargoMassKg();
         const motion = car.body == null ? car.motion : readBody(car);
         const heading = car.body == null ? core.heading : headingOf(motion.quaternion);
         const speed = car.body == null ? core.speed : clamp(dot(motion.linear, horizontal(heading)), -VEHICLE_REVERSE_LIMIT_MPS, 58);
-        return { id: car.id, motion, tuning: car.tuning, seats: [...car.seats.values()], pinned: car.pinned,
+        return { id: car.id, definitionId: car.definition.id, motion, ...(cargoMassKg ? { cargoMassKg } : {}), tuning: car.tuning, seats: [...car.seats.values()], pinned: car.pinned,
           lod: car.lod, gear: car.gear, rpm: car.rpm, steerRad: car.steerRad, treadSpeed: car.treadSpeed, damage: car.damage,
           tires: car.tires, occupants: [...car.occupants], minimalYawRate: car.minimalYawRate, minimalRideM: car.minimalRideM,
           coreMotion: { heading, speed, distanceM: core.distanceM, wheelAngle: core.wheelAngle } };
@@ -482,7 +519,9 @@ export function createVehicleDynamicsSystem({
       const staged = new Map(), savedOccupants = new Map();
       for (const saved of data.vehicles) {
         const car = cars.get(saved.id);
-        const layout = seatLayout({ schema: 'gamesystems.vehicle-seats.v1', seats: saved.seats }, vehicle.state(car.id).parts);
+        const definitionId = saved.definitionId === undefined && car.definition.schema === 1 ? car.definition.id : saved.definitionId;
+        if (definitionId !== car.definition.id) throw new Error('Vehicle dynamics definition differs');
+        const layout = seatMap({ schema: 'gamesystems.vehicle-seats.v1', seats: saved.seats }, car.definition.parts);
         if (staged.has(car.id) || !saved.tuning || JSON.stringify(dynamicsTuning(saved.tuning)) !== JSON.stringify(car.tuning) ||
             JSON.stringify([...layout.values()]) !== JSON.stringify([...car.seats.values()]))
           throw new Error('Vehicle dynamics tuning or seat topology differs');
@@ -514,7 +553,8 @@ export function createVehicleDynamicsSystem({
         const rpm = positive(saved.rpm, 'rpm', true), steerRad = finite(saved.steerRad, 'steerRad');
         if (rpm > Math.max(6500, car.tuning.torqueCurve.at(-1)[0]) || Math.abs(steerRad) > car.tuning.maxSteerRad)
           throw new RangeError('Invalid saved RPM or steering angle');
-        const next = { tier, pinned, lod: saved.lod, gear: saved.gear, motion: copyMotion(saved.motion), occupants: occupation,
+        const cargoMassKg = positive(saved.cargoMassKg === undefined ? 0 : saved.cargoMassKg, 'saved cargo mass', true);
+        const next = { tier, pinned, lod: saved.lod, massKg: car.tuning.massKg + cargoMassKg, gear: saved.gear, motion: copyMotion(saved.motion), occupants: occupation,
           rpm, steerRad, treadSpeed: saved.treadSpeed,
           damage, minimalYawRate: finite(saved.minimalYawRate, 'bicycle yaw rate'), minimalRideM };
         staged.set(car.id, { car, next, tires, coreMotion: { ...m }, saved: { ...saved, tires, minimalRideM } });
@@ -534,7 +574,7 @@ export function createVehicleDynamicsSystem({
           const replacements = new Map();
           try {
             for (const { car, next } of staged.values()) {
-              replacements.set(car, next.tier === 'minimal' ? null : createBody(car, next.motion));
+              replacements.set(car, next.tier === 'minimal' ? null : createBody(car, next.motion, next.massKg));
             }
           } catch (error) {
             for (const body of replacements.values()) if (body != null) physics.remove(body);

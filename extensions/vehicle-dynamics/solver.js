@@ -34,7 +34,7 @@ function gearbox(car, controls, throttle, signedSpeed, running) {
 
 function wheelGeometry(car, centerPose, up, physics) {
   const t = car.tuning;
-  const sag = t.massKg * 9.81 / (4 * t.springNPerM);
+  const sag = car.massKg * 9.81 / (4 * t.springNPerM);
   const mountHeight = t.radiusM + t.restM - sag;
   const castLength = t.radiusM + t.restM + t.droopM;
   const world = local => add(centerPose.position, rotate(centerPose.quaternion, sub(local, t.centerM)));
@@ -92,7 +92,7 @@ function sampleTires(car, centerPose, velocity, physics, steer, dt) {
   const angle = steer * t.maxSteerRad / speedLimit;
   const frontDirection = rotate(q, [Math.sin(angle), 0, Math.cos(angle)]);
   const rearDirection = rotate(q, [0, 0, 1]);
-  const maxLoad = t.massKg * 9.81;
+  const maxLoad = car.massKg * 9.81;
   const worldPointVelocity = point => add(velocity.linear, cross(velocity.angular, sub(point, centerPose.position)));
 
   for (let i = 0; i < wheels.length; i++) {
@@ -108,10 +108,10 @@ function sampleTires(car, centerPose, velocity, physics, steer, dt) {
     w.side = cross(w.normal, w.forward);
     w.localPoint = rotate(inverse(q), sub(w.point, centerPose.position));
     w.longSpeed = dot(relative, w.forward);
-    const sideSpeed = dot(relative, w.side), maxSideForce = Math.abs(sideSpeed) * t.massKg / (4 * dt);
+    const sideSpeed = dot(relative, w.side), maxSideForce = Math.abs(sideSpeed) * car.massKg / (4 * dt);
     w.slipAngle = Math.atan2(sideSpeed, Math.abs(w.longSpeed) + 2.5);
     const sideForce = car.tier === 'high' ? -w.slipAngle * t.corneringStiffnessN :
-      -sideSpeed * t.massKg / (car.tier === 'medium' ? 0.39 : 0.26);
+      -sideSpeed * car.massKg / (car.tier === 'medium' ? 0.39 : 0.26);
     w.lateral = clamp(sideForce * w.tire.corneringStiffness, -maxSideForce, maxSideForce);
   }
   car.steerRad = angle;
@@ -169,7 +169,7 @@ export function stepChassis(car, centerPose, velocity, physics, core, throttle, 
     if (car.tier === 'high') {
       [longitudinal, lateral] = highLongitudinal(car, i, w, drive, brake, { limit, lateral: lateralScale }, dt);
     } else {
-      const stopForce = w.longSpeed * t.massKg / (4 * dt * interval);
+      const stopForce = w.longSpeed * car.massKg / (4 * dt * interval);
       longitudinal = drive - Math.sign(stopForce) * Math.min(Math.abs(stopForce), brake + t.rollingN);
       lateral = w.lateral * lateralScale;
       const scale = Math.min(1, limit / Math.max(1e-12, Math.hypot(longitudinal, lateral)));
@@ -180,7 +180,7 @@ export function stepChassis(car, centerPose, velocity, physics, core, throttle, 
     }
     // Energy lost deforming the tire or scraping the rim acts at this wheel's contact patch.
     if (w.tire.extraRollingN) {
-      longitudinal -= w.tire.extraRollingN * clamp(w.longSpeed * 4, -1, 1) * Math.min(1, w.load * 4 / (t.massKg * 9.81));
+      longitudinal -= w.tire.extraRollingN * clamp(w.longSpeed * 4, -1, 1) * Math.min(1, w.load * 4 / (car.massKg * 9.81));
     }
     const force = add(mul(w.normal, w.load), add(mul(w.forward, longitudinal), mul(w.side, lateral)));
     if (w.load > 0) {

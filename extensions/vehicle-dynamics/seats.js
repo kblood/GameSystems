@@ -1,27 +1,11 @@
-import { stateId } from '../host/state.js';
-import { vector } from '../host/system.js';
-import { add, dot, mul, multiplyQuaternion, quaternion, rotate, sub, unit, UP } from './math.js';
-
-export function seatLayout(layout, parts) {
-  if (layout == null) return new Map();
-  if (layout.schema !== 'gamesystems.vehicle-seats.v1' || !Array.isArray(layout.seats)) throw new TypeError('Invalid vehicle seat layout');
-  const seats = new Map();
-  for (const seat of layout.seats) {
-    const id = stateId(seat.id, 'seat id');
-    if (seats.has(id) || !Object.hasOwn(parts, seat.door) || !seat.door.startsWith('door_'))
-      throw new Error('Duplicate seat or unknown seat door');
-    const entry = vector(seat.entry, 'door entry'), exit = vector(seat.exit, 'door exit');
-    if (Math.hypot(entry[0] - exit[0], entry[2] - exit[2]) < 0.05) throw new RangeError('Entry and exit anchors must be separated');
-    seats.set(id, { id, door: seat.door, position: vector(seat.position, 'seat position'), quaternion: quaternion(seat.quaternion), entry, exit });
-  }
-  return seats;
-}
+import { add, dot, mul, multiplyQuaternion, rotate, sub, unit, UP } from './math.js';
 
 export function seatWorld(car, seat) {
   const { position, quaternion } = car.motion;
   const world = local => add(position, rotate(quaternion, local));
   return { position: world(seat.position), quaternion: multiplyQuaternion(quaternion, seat.quaternion),
-    entry: world(seat.entry), exit: world(seat.exit), door: seat.door };
+    entry: world(seat.entry), exit: world(seat.exit), door: seat.door,
+    ...(seat.requiresFrontSeatFolded ? { requiresFrontSeatFolded: true } : {}) };
 }
 
 export function safeExit(car, seat, physics) {

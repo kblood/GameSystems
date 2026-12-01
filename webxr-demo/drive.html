@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Aster Driving Lab</title>
+  <title>Driving Lab</title>
   <link rel="icon" href="data:,">
   <style>
     :root { color-scheme: dark; font-family: system-ui, sans-serif; background: #222b33; color: #f5f2e7; }
@@ -11,14 +11,16 @@
     body { margin: 0; overflow: hidden; }
     canvas { display: block; }
     #dashboard { position: absolute; z-index: 1; left: 20px; top: 20px; width: min(335px, calc(100vw - 40px));
-      padding: 18px; border: 1px solid #49545b; border-radius: 12px; background: #171f26ee; box-shadow: 0 12px 32px #10181c55; }
+      max-height: calc(100dvh - 40px); overflow: auto; padding: 18px; border: 1px solid #49545b; border-radius: 12px; background: #171f26ee; box-shadow: 0 12px 32px #10181c55; }
     h1 { margin: 0; font-size: 1.24rem; font-weight: 650; }
     #speed { display: inline-block; font-size: 2rem; font-variant-numeric: tabular-nums; margin: 8px 4px 8px 0; }
     #readout, #tire-status { font: 0.83rem/1.5 ui-monospace, monospace; margin: 0 0 15px; }
     .controls { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
     select, button { font: inherit; background: #28353e; color: inherit; border: 1px solid #63727b; border-radius: 5px; padding: 5px 8px; }
     button { cursor: pointer; }
-    .tires { margin-top: 12px; }
+    .tires, #parts, .cargo { margin-top: 12px; }
+    #cargo-status { margin: 6px 0 0; font: 0.83rem/1.5 ui-monospace, monospace; }
+    button[aria-pressed="true"] { border-color: #efbe76; color: #ffd18b; }
     #tire-status { margin: 8px 0 0; white-space: pre-wrap; }
     #message { min-height: 1.4em; margin: 12px 0 0; color: #ffd18b; font-size: 0.83rem; }
     #keys { margin: 12px 0 0; font-size: 0.79rem; color: #bbc8cb; line-height: 1.6; }
@@ -26,9 +28,13 @@
 </head>
 <body>
   <section id="dashboard" aria-label="Driving controls">
-    <h1>Aster Driving Lab</h1>
+    <h1>Driving Lab</h1>
     <div><output id="speed">0</output> km/h</div>
     <pre id="readout"></pre>
+    <div class="controls">
+      <label for="model">Model</label><select id="model"></select>
+      <label for="model-lod">Detail</label><select id="model-lod"></select>
+    </div>
     <div class="controls">
       <label for="tier">Physics</label>
       <select id="tier">
@@ -46,6 +52,14 @@
       <button id="repair-tires" type="button">Repair tires</button>
     </div>
     <pre id="tire-status" aria-label="Tire condition"></pre>
+    <div class="controls" id="parts" role="group" aria-label="Vehicle panels"></div>
+    <div class="cargo" aria-label="Cargo">
+      <div class="controls">
+        <button id="store-box" type="button" disabled>Store test box</button>
+        <button id="take-box" type="button" disabled>Take test box</button>
+      </div>
+      <p id="cargo-status"></p>
+    </div>
     <p id="keys">W accelerate · S brake / reverse · A / D steer · Space handbrake</p>
     <p id="message" role="status">Loading Aster sedan…</p>
   </section>

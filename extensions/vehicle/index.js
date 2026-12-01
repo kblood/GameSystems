@@ -1,19 +1,15 @@
 import { registry, positive, finite, clamp, vector, extension, tierState } from '../host/system.js';
 import {jsonState,booleanState,stateId} from '../host/state.js';
+import { vehicleDefinition } from './definition.js';
+import { VEHICLE_REVERSE_LIMIT_MPS } from './dynamics-tuning.js';
+import { copyCargoItem, createCargo, restoreCargo } from './cargo.js';
 export { createVehiclePhysicsAdapter, VEHICLE_COLLISION_BOUNDS } from './physics.js';
+export { ASTER_VEHICLE_DEFINITION, loadVehicleDefinition, vehicleDefinition, VEHICLE_PARTS } from './definition.js';
+export { VEHICLE_REVERSE_LIMIT_MPS } from './dynamics-tuning.js';
 
 // Engine-independent, finite-resource vehicle gameplay. Distance m, time s, fuel L, energy Wh.
-export const VEHICLE_REVERSE_LIMIT_MPS = 12;
-
-export const VEHICLE_PARTS = Object.freeze({
-  door_fl: { node: 'Door_FL', axis: [0, 1, 0], angle: 1.18 },
-  door_fr: { node: 'Door_FR', axis: [0, 1, 0], angle: -1.18 },
-  door_rl: { node: 'Door_RL', axis: [0, 1, 0], angle: 1.18 },
-  door_rr: { node: 'Door_RR', axis: [0, 1, 0], angle: -1.18 },
-  hood: { node: 'Hood', axis: [1, 0, 0], angle: -1.10 },
-  trunk: { node: 'Trunk', axis: [1, 0, 0], angle: 1.18 },
-  fuel_flap: { node: 'FuelFlap', axis: [0, 1, 0], angle: -1.40 },
-});
+const INDICATORS = ['off', 'left', 'right', 'hazard'];
+const INDICATOR_PERIOD = 2 / 3;
 
 export function createFuelStore({ capacityL = 52, amountL = 28, kind = 'petrol' } = {}) {
   positive(capacityL, 'capacityL'); positive(amountL, 'amountL', true);
@@ -65,22 +61,23 @@ function modes(current, next) {
 }
 
 // Bounded RK4 bicycle integration; resource accounting remains separate from visual frame size.
-function move(s,seconds,force,reverseLimitMps=VEHICLE_REVERSE_LIMIT_MPS,traction){
+function move(s,seconds,force,reverseLimitMps=s.definition.dynamics.reverseLimitMps,traction){
   if(seconds<=0)return;
   const c=s.controls, drag=.00036;
   const brakeScale=traction?.brakeScale??1;
   const rolling=.15+9*c.brake*brakeScale+(c.handbrake?13*brakeScale:0)+(traction?.dragMps2??0);
-  const curve=Math.tan(c.steer*.48)/s.wheelbase+(traction?.pullPerM??0);
+  const curve=Math.tan(c.steer*s.definition.dynamics.maxSteerRad)/s.wheelbase+(traction?.pullPerM??0);
   if(traction && force && traction.speedLimitMps<58){
     // Fade motor output near the tire limit while allowing existing speed to decay.
     const limit=force<0?Math.min(reverseLimitMps,traction.speedLimitMps):traction.speedLimitMps;
     force*=clamp((limit-Math.sign(force)*s.speed)/Math.min(2,limit),0,1);
   }
+  const radius = s.definition.dynamics.radiusM;
   const count=Math.min(600,Math.max(1,Math.ceil(seconds*60))),h=seconds/count;
-  const arc=t=>{const angle=s.heading+curve*s.speed*t;if(Math.abs(curve)<1e-12){s.position[0]+=Math.sin(s.heading)*s.speed*t;s.position[2]+=Math.cos(s.heading)*s.speed*t;}else{s.position[0]+=(Math.cos(s.heading)-Math.cos(angle))/curve;s.position[2]+=(Math.sin(angle)-Math.sin(s.heading))/curve;}s.heading=angle;s.distanceM+=Math.abs(s.speed*t);s.wheelAngle+=s.speed*t/.34;};
+  const arc=t=>{const angle=s.heading+curve*s.speed*t;if(Math.abs(curve)<1e-12){s.position[0]+=Math.sin(s.heading)*s.speed*t;s.position[2]+=Math.cos(s.heading)*s.speed*t;}else{s.position[0]+=(Math.cos(s.heading)-Math.cos(angle))/curve;s.position[2]+=(Math.sin(angle)-Math.sin(s.heading))/curve;}s.heading=angle;s.distanceM+=Math.abs(s.speed*t);s.wheelAngle+=s.speed*t/radius;};
   function integrate(t){
     const sign=Math.sign(s.speed)||Math.sign(force),start=[s.speed,s.heading,s.position[0],s.position[2],s.distanceM,s.wheelAngle];
-    const derivative=v=>{const speed=clamp(v[0],-reverseLimitMps,58),acceleration=force-sign*(rolling+drag*speed*speed);return [(speed>=58&&acceleration>0)||(speed<=-reverseLimitMps&&acceleration<0)?0:acceleration,curve*speed,Math.sin(v[1])*speed,Math.cos(v[1])*speed,Math.abs(speed),speed/.34];};
+    const derivative=v=>{const speed=clamp(v[0],-reverseLimitMps,58),acceleration=force-sign*(rolling+drag*speed*speed);return [(speed>=58&&acceleration>0)||(speed<=-reverseLimitMps&&acceleration<0)?0:acceleration,curve*speed,Math.sin(v[1])*speed,Math.cos(v[1])*speed,Math.abs(speed),speed/radius];};
     const add=(a,k,n)=>a.map((v,i)=>v+k[i]*n),a=derivative(start),b=derivative(add(start,a,t/2)),d=derivative(add(start,b,t/2)),e=derivative(add(start,d,t));
     const end=start.map((v,i)=>v+t*(a[i]+2*b[i]+2*d[i]+e[i])/6);s.speed=clamp(end[0],-reverseLimitMps,58);s.heading=end[1];s.position[0]=end[2];s.position[2]=end[3];s.distanceM=end[4];s.wheelAngle=end[5];
   }
@@ -98,6 +95,8 @@ export function createVehicleSystem({ emit = () => {}, quality = 'high' } = {}) 
   const store = registry(), bindings=new Map(),tiers = tierState(quality), motionDrivers = new Map(); let disposed = false,stepping=false;
   function alive() { if (disposed) throw new Error('System is disposed'); }
   const movementSpeed = s => motionDrivers.get(s.id)?.travelSpeed ?? Math.abs(s.speed);
+  const canAccessCargo = s => !!s.cargo && movementSpeed(s) <= 0.5 &&
+    s.parts[s.definition.cargo.part].fraction >= s.definition.cargo.accessFraction;
   function stopVehicle(s,reason,dispatch=emit){const was=s.running;s.running=false;s.rpm=0;s.lastStop=reason;if(was)dispatch('vehicle:stopped',{id:s.id,reason});}
   const api = {
     get quality() { return tiers.quality; }, setQuality: tiers.setQuality,
@@ -105,26 +104,32 @@ export function createVehicleSystem({ emit = () => {}, quality = 'high' } = {}) 
     bindAdapters(id,key){alive();const pair=bindings.get(key);if(!pair)throw new Error('Unknown adapter key');const s=store.get(id);Object.assign(s,pair,{adapterKey:key,owned:false});return api.state(id);},
     add(id, options = {}) {
       alive();if(options.adapterKey!==undefined){const pair=bindings.get(options.adapterKey);if(!pair)throw new Error('Unknown adapter key');options={...options,...pair};}
-      const { fuel = createFuelStore(), power = createBatteryStore(), position = [0, 0, 0], heading = 0,
-        fuelKind = 'petrol', massKg = 1530, wheelbase = 2.82, idleLps = 0.00022, driveLps = 0.0022,
+      const definition = vehicleDefinition(options.definition);
+      const { fuel = createFuelStore(definition.fuel), power = createBatteryStore(definition.battery),
+        position = [0, 0, 0], heading = 0, fuelKind = definition.fuel.kind,
+        massKg = definition.dynamics.massKg, wheelbase = definition.dynamics.wheelbaseM,
+        idleLps = 0.00022, driveLps = 0.0022,
         starterWh = 0.35, alternatorW = 700, resourceModes = {} } = options;
       if (typeof fuelKind !== 'string' || !fuelKind) throw new TypeError('fuelKind required');
       if (positive(wheelbase, 'wheelbase') < 0.1) throw new RangeError('wheelbase must be at least 0.1 m');
       const owned=options.fuel===undefined&&options.power===undefined;
       const s = { id, fuel: adapter(fuel, 'fuel'), power: adapter(power, 'power'), fuelKind,adapterKey:options.adapterKey??null,
+        definition, cargo: definition.cargo ? createCargo(definition.cargo) : null,
         owned,inlineStores:owned?{fuel,power}:null,
         massKg: positive(massKg), wheelbase: positive(wheelbase), idleLps: positive(idleLps, 'idleLps', true),
         driveLps: positive(driveLps, 'driveLps', true), starterWh: positive(starterWh), alternatorW: positive(alternatorW, 'alternatorW', true),
         modes: modes({ fuel: 'adapter', power: 'adapter' }, resourceModes), position: vector(position), heading: finite(heading),
         running: false, lights: false, electrics: false, speed: 0, distanceM: 0, wheelAngle: 0, rpm: 0,
+        indicators: 'off', indicatorPhase: 0,
         controls: { throttle: 0, brake: 0, steer: 0, gear: 1, handbrake: true },
-        parts: Object.fromEntries(Object.keys(VEHICLE_PARTS).map(k => [k, { fraction: 0, target: 0, locked: false }])),
+        parts: Object.fromEntries(Object.keys(definition.parts).map(k => [k, { fraction: 0, target: 0, locked: false }])),
         consumedL: 0, spilledL:0,drawnWh: 0, chargedWh: 0, lastStop: null };
       store.add(id, s); return api.state(id);
     },
+    definition(id) { return store.get(id).definition; },
     state(id) {
       const s = store.get(id);
-      return { id, adapterKey:s.adapterKey,running: s.running, lights: s.lights, electrics: s.electrics, speed: s.speed, rpm: s.rpm,
+      return { id, definitionId: s.definition.id, indicators: s.indicators, indicatorPhase: s.indicatorPhase, adapterKey:s.adapterKey,running: s.running, lights: s.lights, electrics: s.electrics, speed: s.speed, rpm: s.rpm,
         position: [...s.position], heading: s.heading, distanceM: s.distanceM, wheelAngle: s.wheelAngle,
         controls: { ...s.controls }, parts: Object.fromEntries(Object.entries(s.parts).map(([k, v]) => [k, { ...v }])),
         fuel: { ...s.fuel.state() }, power: { ...s.power.state() }, modes: { ...s.modes },
@@ -215,15 +220,57 @@ export function createVehicleSystem({ emit = () => {}, quality = 'high' } = {}) 
     },
     stop(id, reason = 'ignition') { alive(); stopVehicle(store.get(id),reason); },
     setLights(id, value) { alive(); store.get(id).lights = !!value; },
+    setIndicators(id, value) {
+      alive();
+      if (!INDICATORS.includes(value)) throw new RangeError('Unknown vehicle indicator state');
+      const s = store.get(id);
+      if (s.indicators !== value) s.indicatorPhase = 0;
+      s.indicators = value;
+    },
     setPart(id, name, fraction) {
-      alive(); const s = store.get(id), part = s.parts[name]; if (!part) throw new RangeError(`Unknown vehicle part: ${name}`);
+      alive(); const s = store.get(id);
+      if (!Object.hasOwn(s.parts, name)) throw new RangeError(`Unknown vehicle part: ${name}`);
+      const part = s.parts[name];
       fraction = clamp(finite(fraction), 0, 1); if (part.locked || (movementSpeed(s) > 0.5 && fraction > part.fraction)) return false;
       part.target = fraction; return true;
     },
-    setLocked(id, name, value) { alive(); const part = store.get(id).parts[name]; if (!part) throw new RangeError('Unknown vehicle part'); part.locked = !!value; },
-    refuel(id, liters, kind = 'petrol') {
+    setLocked(id, name, value) {
+      alive();
+      const s = store.get(id);
+      if (!Object.hasOwn(s.parts, name)) throw new RangeError('Unknown vehicle part');
+      if (value && !s.definition.parts[name].lockable) return false;
+      s.parts[name].locked = !!value;
+    },
+    cargoState(id) {
+      const s = store.get(id);
+      return s.cargo ? { ...s.cargo.state(), accessible: canAccessCargo(s) } : null;
+    },
+    canAccessCargo(id) { return canAccessCargo(store.get(id)); },
+    storeCargo(id, item) {
+      alive();
+      const s = store.get(id);
+      if (!canAccessCargo(s)) return { ok: false, reason: s.cargo ? 'cargo-inaccessible' : 'no-cargo' };
+      const itemId = stateId(item?.id, 'cargo item id');
+      for (const car of store.entries.values()) {
+        if (car.cargo?.has(itemId)) return { ok: false, reason: 'duplicate-item' };
+      }
+      const result = s.cargo.store(item);
+      if (result.ok) emit('vehicle:cargo-stored', { id, item: copyCargoItem(result.item) });
+      return result;
+    },
+    takeCargo(id, itemId) {
+      alive();
+      const s = store.get(id);
+      if (!canAccessCargo(s)) return { ok: false, reason: s.cargo ? 'cargo-inaccessible' : 'no-cargo' };
+      const result = s.cargo.take(itemId);
+      if (result.ok) emit('vehicle:cargo-taken', { id, item: copyCargoItem(result.item) });
+      return result;
+    },
+    refuel(id, liters, kind) {
       alive(); positive(liters, 'liters', true); const s = store.get(id);
-      if (s.running || movementSpeed(s) > 0.1 || s.parts.fuel_flap.fraction < 0.8 || kind !== s.fuelKind) return 0;
+      kind = kind === undefined ? s.definition.fuel.kind : kind;
+      const flap = s.definition.fuelFlap;
+      if (s.running || movementSpeed(s) > 0.1 || (flap !== null && s.parts[flap].fraction < 0.8) || kind !== s.fuelKind) return 0;
       const amountL = transfer(s.fuel, 'refill', liters, kind); if (amountL) emit('vehicle:refueled', { id, amountL, kind }); return amountL;
     },
     charge(id, wh) { alive(); positive(wh, 'wh', true); const s = store.get(id); const actual = transfer(s.power, 'charge', wh); s.chargedWh += actual; return actual; },
@@ -247,6 +294,7 @@ export function createVehicleSystem({ emit = () => {}, quality = 'high' } = {}) 
           return { position: [...s.position], heading: s.heading, speed: s.speed, distanceM: s.distanceM,
             wheelAngle: s.wheelAngle, controls: { ...s.controls }, running: s.running, rpm: s.rpm };
         },
+        cargoMassKg() { current(); return s.cargo?.massKg ?? 0; },
         step(dt, { kinematic = false, powerScale = 1, reverseLimitMps = VEHICLE_REVERSE_LIMIT_MPS, traction } = {}) {
           current();
           finite(powerScale, 'powerScale');
@@ -282,12 +330,19 @@ export function createVehicleSystem({ emit = () => {}, quality = 'high' } = {}) 
         if(!s.owned&&s.adapterKey===null)throw new Error('External vehicle adapters need a registered key for checkpoint');
         const state=api.state(s.id);state.controls={gear:s.controls.gear,handbrake:s.controls.handbrake};
         const settings=Object.fromEntries(['fuelKind','massKg','wheelbase','idleLps','driveLps','starterWh','alternatorW'].map(k=>[k,s[k]]));
-        vehicles.push({...state,settings,owned:s.owned,...(s.owned?{resources:{fuel:s.fuel.capture(),power:s.power.capture()}}:{})});
+        vehicles.push({...state,settings,owned:s.owned,cargo:s.cargo?.capture()??[],...(s.owned?{resources:{fuel:s.fuel.capture(),power:s.power.capture()}}:{})});
       }return jsonState({schema:'gamesystems.vehicle.v1',vehicles});
     },
     prepareRestore(raw,{resourceStates={}}={}){
-      alive();const d=jsonState(raw);if(d.schema!=='gamesystems.vehicle.v1'||!Array.isArray(d.vehicles)||d.vehicles.length!==store.entries.size)throw new Error('Vehicle topology differs');const staged=new Map();
+      alive();const d=jsonState(raw);if(d.schema!=='gamesystems.vehicle.v1'||!Array.isArray(d.vehicles)||d.vehicles.length!==store.entries.size)throw new Error('Vehicle topology differs');const staged=new Map(),cargoIds=new Set();
       for(const saved of d.vehicles){const s=store.get(saved.id);booleanState(saved.owned);if(staged.has(saved.id)||(saved.owned&&!s.inlineStores))throw new Error('Vehicle ownership differs');
+        const definitionId = saved.definitionId === undefined && s.definition.schema === 1 ? s.definition.id : saved.definitionId;
+        if (definitionId !== s.definition.id) throw new Error('Vehicle definition differs');
+        const cargo = restoreCargo(s.definition.cargo, saved.cargo);
+        for (const item of cargo?.capture() ?? []) {
+          if (cargoIds.has(item.id)) throw new Error('Duplicate saved cargo item');
+          cargoIds.add(item.id);
+        }
         for(const k of ['fuelKind','massKg','wheelbase','idleLps','driveLps','starterWh','alternatorW'])if(saved.settings?.[k]!==s[k])throw new Error('Vehicle settings differ');
         let pair,plans=[],future;
         if(saved.owned){if(saved.adapterKey!==null)throw new Error('Owned stores cannot name external binding');const f=s.inlineStores.fuel.prepareRestore(saved.resources.fuel),p=s.inlineStores.power.prepareRestore(saved.resources.power);pair=s.inlineStores;plans=[f,p];future={fuel:f.state(),power:p.state()};}
@@ -295,17 +350,29 @@ export function createVehicleSystem({ emit = () => {}, quality = 'high' } = {}) 
         for(const[type,keys]of [['fuel',['amountL','capacityL','kind']],['power',['energyWh','capacityWh','voltage','enabled']]])for(const k of keys){const a=saved[type]?.[k]??null,b=future[type]?.[k]??null;if(typeof a==='number'?(!Number.isFinite(a)||typeof b!=='number'||!Number.isFinite(b)||Math.abs(a-b)>1e-7):a!==b)throw new Error('Vehicle resource snapshot disagrees with owner');}
         if(!saved.modes||Object.keys(saved.modes).length!==2||!Object.hasOwn(saved.modes,'fuel')||!Object.hasOwn(saved.modes,'power'))throw new Error('Invalid saved resource modes');
         const next={position:vector(saved.position),heading:finite(saved.heading),wheelAngle:finite(saved.wheelAngle),running:booleanState(saved.running),lights:booleanState(saved.lights),electrics:booleanState(saved.electrics),modes:modes({fuel:'adapter',power:'adapter'},saved.modes),adapterKey:saved.adapterKey,owned:saved.owned};
+        next.indicators = saved.indicators === undefined ? 'off' : saved.indicators;
+        next.indicatorPhase = positive(saved.indicatorPhase === undefined ? 0 : saved.indicatorPhase, 'indicator phase', true);
+        if (!INDICATORS.includes(next.indicators) || next.indicatorPhase >= 1 ||
+            (next.indicators === 'off' && next.indicatorPhase !== 0)) throw new RangeError('Invalid saved indicators');
         next.speed=finite(saved.speed);if(next.speed< -VEHICLE_REVERSE_LIMIT_MPS||next.speed>58)throw new RangeError('Invalid saved speed');next.rpm=positive(saved.rpm,'rpm',true);if(next.rpm>6500)throw new RangeError('Invalid rpm');
         for(const k of ['distanceM','consumedL','drawnWh','chargedWh'])next[k]=positive(saved[k],k,true);
         next.spilledL=positive(saved.spilledL??0,'spilledL',true);
         if(saved.lastStop!==null)stateId(saved.lastStop);next.lastStop=saved.lastStop;
         if(![-1,0,1].includes(saved.controls?.gear))throw new Error('Invalid gear');next.controls={throttle:0,brake:0,steer:0,gear:saved.controls.gear,handbrake:booleanState(saved.controls.handbrake)};
-        if(!saved.parts||Object.keys(saved.parts).length!==Object.keys(VEHICLE_PARTS).length)throw new Error('Vehicle panels differ');next.parts={};
-        for(const name of Object.keys(VEHICLE_PARTS)){const p=saved.parts[name];if(!p)throw new Error('Missing panel');const fraction=finite(p.fraction),target=finite(p.target);if(fraction<0||fraction>1||target<0||target>1)throw new RangeError('Invalid panel fraction');next.parts[name]={fraction,target,locked:booleanState(p.locked)};}
-        staged.set(s.id,{s,next,pair,plans,future:jsonState(future)});
+        const parts = Object.entries(s.definition.parts);
+        if (!saved.parts || Object.keys(saved.parts).length !== parts.length) throw new Error('Vehicle panels differ');
+        next.parts = Object.fromEntries(parts.map(([name, part]) => {
+          if (!Object.hasOwn(saved.parts, name) || !saved.parts[name]) throw new Error('Missing panel');
+          const panel = saved.parts[name], fraction = finite(panel.fraction), target = finite(panel.target);
+          const locked = booleanState(panel.locked);
+          if (fraction < 0 || fraction > 1 || target < 0 || target > 1 || (locked && !part.lockable))
+            throw new RangeError('Invalid saved panel state');
+          return [name, { fraction, target, locked }];
+        }));
+        staged.set(s.id,{s,next,cargo,pair,plans,future:jsonState(future)});
       }
-      return {state(id){const e=staged.get(id);if(!e)throw new Error('Unknown staged vehicle');return jsonState({...e.next,fuel:e.future.fuel,power:e.future.power});},
-        commit(){alive();for(const[id,e]of staged){if(store.get(id)!==e.s)throw new Error('Vehicle replaced after staging');}for(const e of staged.values()){for(const p of e.plans)p.commit();Object.assign(e.s,e.next,e.pair);}},
+      return {state(id){const e=staged.get(id);if(!e)throw new Error('Unknown staged vehicle');return jsonState({...e.next,definitionId:e.s.definition.id,cargo:e.cargo?.capture()??[],fuel:e.future.fuel,power:e.future.power});},
+        commit(){alive();for(const[id,e]of staged){if(store.get(id)!==e.s)throw new Error('Vehicle replaced after staging');}for(const e of staged.values()){for(const p of e.plans)p.commit();Object.assign(e.s,jsonState(e.next),e.pair,{cargo:restoreCargo(e.s.definition.cargo,e.cargo?.capture())});}},
         notify(){for(const id of staged.keys())emit('vehicle:restored',api.state(id));}};
     },
     restore(data,options){const p=api.prepareRestore(data,options);p.commit();p.notify();},
@@ -353,13 +420,15 @@ export function createVehicleSystem({ emit = () => {}, quality = 'high' } = {}) 
         const endPower=power.state();s.electrics=s.modes.power==='disabled'||(s.running&&s.alternatorW>=runningW)||(endPower.enabled!==false&&endPower.energyWh>1e-10);
         const throttle = c.throttle * c.gear * (driver?.powerScale ?? 1);
         if (!driver || driver.kinematic) {
-          move(s,runningTime,6200/s.massKg*throttle,driver?.reverseLimitMps,driver?.traction);
+          move(s,runningTime,6200/(s.massKg+(s.cargo?.massKg??0))*throttle,driver?.reverseLimitMps,driver?.traction);
           move(s,dt-runningTime,0,driver?.reverseLimitMps,driver?.traction);
         }
         if (driver) driver.output.throttle = throttle * runningTime / dt;
+        if (s.indicators !== 'off') s.indicatorPhase = (s.indicatorPhase + dt / INDICATOR_PERIOD) % 1;
         for(const[name,p]of Object.entries(s.parts)){
           if(p.locked||(Math.max(initialSpeed,Math.abs(s.speed))>.5&&p.target>p.fraction))continue;
-          const before=p.fraction;p.fraction+=clamp(p.target-p.fraction,-dt*1.4,dt*1.4);if(p.fraction!==before)report('vehicle:part',{id:s.id,part:name,fraction:p.fraction});
+          const travel = dt * s.definition.parts[name].openRate;
+          const before=p.fraction;p.fraction+=clamp(p.target-p.fraction,-travel,travel);if(p.fraction!==before)report('vehicle:part',{id:s.id,part:name,fraction:p.fraction});
         }
         s.rpm = s.running ? Math.min(6500, 800 + Math.abs(s.speed) * 105 + c.throttle * 1400) : 0;
         } finally { if(powerBatch){try{power.flush(powerBatchToken);}catch(error){rememberObserverError(error);}} }

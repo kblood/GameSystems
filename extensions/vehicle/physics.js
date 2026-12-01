@@ -1,4 +1,5 @@
 import { finite, positive, vector, clamp } from '../host/system.js';
+import { vehicleDefinition } from './definition.js';
 
 export const VEHICLE_COLLISION_BOUNDS = Object.freeze({
   halfExtentsM: Object.freeze([1.14, 0.78, 2.41]),
@@ -30,20 +31,22 @@ function criticallyDamped(position, velocity, target, omega, dt) {
  * wheel. The adapter resolves safe travel and computes damped wheel compression,
  * body heave, pitch and roll without depending on a particular physics engine.
  */
-export function createVehiclePhysicsAdapter({
-  sweepChassis,
-  raycastWheel,
-  wheelbaseM = 2.82,
-  trackWidthM = 1.834,
-  wheelRadiusM = 0.34,
-  suspensionRestLengthM = 0.24,
-  suspensionTravelM = 0.18,
-  staticSagM = 0.08,
-  springFrequencyHz = 8,
-  collisionSkinM = 0.015,
-  halfExtentsM = VEHICLE_COLLISION_BOUNDS.halfExtentsM,
-  chassisCenterOffsetM = [0, 0.78, 0],
-} = {}) {
+export function createVehiclePhysicsAdapter(options = {}) {
+  const definition = vehicleDefinition(options.definition);
+  const tuning = definition.schema === 2 ? definition.dynamics : null;
+  let {
+    sweepChassis, raycastWheel,
+    wheelbaseM = definition.dynamics.wheelbaseM,
+    trackWidthM = definition.dynamics.trackM,
+    wheelRadiusM = definition.dynamics.radiusM,
+    suspensionRestLengthM = tuning?.restM ?? 0.24,
+    suspensionTravelM = tuning?.compressionM ?? 0.18,
+    staticSagM = tuning ? tuning.massKg * 9.81 / (4 * tuning.springNPerM) : 0.08,
+    springFrequencyHz = 8,
+    collisionSkinM = 0.015,
+    halfExtentsM = tuning?.chassisSizeM.map(size => size / 2) ?? VEHICLE_COLLISION_BOUNDS.halfExtentsM,
+    chassisCenterOffsetM = tuning?.chassisOffsetM ?? [0, 0.78, 0],
+  } = options;
   if (typeof sweepChassis !== 'function' || typeof raycastWheel !== 'function')
     throw new TypeError('sweepChassis and raycastWheel callbacks are required');
   wheelbaseM = positive(wheelbaseM, 'wheelbaseM');

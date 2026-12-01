@@ -102,8 +102,8 @@ export function minimalTraction(car) {
     speedLimitMps = Math.min(speedLimitMps, p.minimalSpeedLimitMps);
   }
   const t = car.tuning;
-  return { brakeScale: grip / 4, dragMps2: rollingN / t.massKg,
-    pullPerM: imbalanceN / (t.massKg * 9.81 / 4) * t.tireDamage.minimalPullPerM,
+  return { brakeScale: grip / 4, dragMps2: rollingN / car.massKg,
+    pullPerM: imbalanceN / (car.massKg * 9.81 / 4) * t.tireDamage.minimalPullPerM,
     speedLimitMps, rideDropM: t.radiusM * (1 - radiusScale / 4) };
 }
 
