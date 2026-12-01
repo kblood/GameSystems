@@ -1,0 +1,485 @@
+import { jsonState, stateId } from '../host/state.js';
+import { clamp, finite, positive, registry, vector } from '../host/system.js';
+import { add, copyMotion, dot, headingOf, horizontal, mul, multiplyQuaternion, norm, rotate, spinQuaternion, sub, yaw, ZERO } from './math.js';
+import { DAMAGE_ZONES, handleImpact, newDamage } from './damage.js';
+import { safeExit, seatLayout, seatWorld } from './seats.js';
+import { stepChassis } from './solver.js';
+import { DEFAULT_DISTANCE_LOD, distanceBands, dynamicsTuning, validateTier, VEHICLE_DYNAMICS_STEP, VEHICLE_DYNAMICS_TIERS } from './tuning.js';
+
+export { ASTER_DYNAMICS, DEFAULT_DISTANCE_LOD, VEHICLE_DYNAMICS_STEP, VEHICLE_DYNAMICS_TIERS } from './tuning.js';
+
+const H = VEHICLE_DYNAMICS_STEP;
+const EPS = 1e-10;
+const SCHEMA = 'gamesystems.vehicle-dynamics.v1';
+const longitudinalSpeed = (linear, quaternion) => dot(linear, horizontal(headingOf(quaternion)));
+
+function filterBits(value, label) {
+  if (!Number.isInteger(value) || (value | 0) !== value) throw new RangeError(`${label} must be a signed 32-bit mask`);
+  return value;
+}
+
+function powerScale(car) {
+  return car.damage.health ? 1 - 0.85 * car.damage.engine : 0;
+}
+
+function getTier(car, quality) {
+  if (car.pinned !== null) return car.pinned;
+  return VEHICLE_DYNAMICS_TIERS[Math.min(VEHICLE_DYNAMICS_TIERS.indexOf(quality), car.lod)];
+}
+
+export function createVehicleDynamicsSystem({
+  vehicle, physics = null, stepPhysics = physics?.stepFixed?.bind(physics), emit = () => {},
+  quality = 'high', lodDistances = DEFAULT_DISTANCE_LOD, lodHysteresisM = 5, maxFrameDt = 0.25,
+  isPedestrian = () => false,
+} = {}) {
+  if (typeof vehicle?.attachMotion !== 'function') throw new TypeError('Vehicle dynamics requires the vehicle core');
+  if (typeof emit !== 'function' || typeof isPedestrian !== 'function') throw new TypeError('Invalid vehicle dynamics callback');
+  quality = validateTier(quality);
+  const bands = distanceBands(lodDistances);
+  positive(lodHysteresisM, 'LOD hysteresis', true);
+  positive(maxFrameDt, 'maxFrameDt');
+  if (maxFrameDt < H || maxFrameDt > 1) throw new RangeError('maxFrameDt must cover at least one tick and at most one second');
+  const cars = registry(), bodies = new Map(), occupants = new Map(), contacts = new Map();
+  let accumulator = 0, tick = 0, stepping = false, disposed = false;
+  let unsubscribe = null;
+
+  function mutable() {
+    if (disposed || stepping) throw new Error(disposed ? 'Vehicle dynamics is disposed' : 'Vehicle dynamics is stepping');
+  }
+
+  function checkPhysics() {
+    const required = ['addBody', 'pose', 'velocity', 'remove', 'applyForce', 'raycast', 'onContact'];
+    const missing = required.filter(name => typeof physics?.[name] !== 'function');
+    if (typeof stepPhysics !== 'function') missing.push('stepPhysics');
+    if (missing.length) throw new TypeError(`Rigid-body vehicle physics requires: ${missing.join(', ')}`);
+  }
+
+  function createBody(car, motion) {
+    checkPhysics();
+    unsubscribe ??= physics.onContact(contact => {
+      if (!stepping || !bodies.has(contact.a) || contact.speed < 2) return;
+      if (!contacts.has(contact.a)) contacts.set(contact.a, new Map());
+      const byOther = contacts.get(contact.a), key = contact.b ?? null;
+      if (!byOther.has(key) || byOther.get(key).speed < contact.speed) byOther.set(key, contact);
+    });
+    const t = car.tuning;
+    return physics.addBody({ type: 'box', size: t.chassisSizeM, offset: sub(t.chassisOffsetM, t.centerM) }, t.massKg,
+      { position: add(motion.position, rotate(motion.quaternion, t.centerM)), quaternion: motion.quaternion },
+      { ...car.bodyOptions, velocity: motion.linear, spin: motion.angular, contacts: true });
+  }
+
+  function bindBody(car, body) {
+    if (car.body != null) {
+      bodies.delete(car.body);
+      physics.remove(car.body);
+    }
+    car.body = body;
+    car.wheelRay.ignore = car.wheelRay.mask & car.bodyOptions.group ? body : undefined;
+    if (body != null) bodies.set(body, car);
+  }
+
+  function syncCore(car, motion, { distanceM, wheelAngle } = {}) {
+    const heading = headingOf(motion.quaternion);
+    car.signedSpeed = dot(motion.linear, horizontal(heading));
+    car.driver.sync({ position: motion.position, heading, speed: car.signedSpeed, travelSpeed: norm(motion.linear), distanceM, wheelAngle });
+  }
+
+  function readBody(car) {
+    const pose = physics.pose(car.body);
+    const velocity = physics.velocity(car.body);
+    return { position: sub(pose.position, rotate(pose.quaternion, car.tuning.centerM)),
+      quaternion: [...pose.quaternion], linear: [...velocity.linear], angular: [...velocity.angular] };
+  }
+
+  function changeTier(car, tier) {
+    if (car.tier === tier) return;
+    if (car.body != null && tier === 'minimal') {
+      car.motion = readBody(car);
+      syncCore(car, car.motion);
+      bindBody(car, null);
+      car.minimalYawRate = 0;
+    } else if (car.body == null && tier !== 'minimal') {
+      bindBody(car, createBody(car, car.motion));
+    }
+    car.tier = tier;
+    car.wheels = [];
+    car.treadSpeed.fill(car.signedSpeed);
+    car.driveN = 0;
+  }
+
+  function moveMinimal(car, before) {
+    const after = car.driver.state();
+    const headingDelta = after.heading - before.heading;
+    const residualVelocity = sub(car.motion.linear, mul(horizontal(before.heading), before.speed));
+    const residualSpin = sub(car.motion.angular, [0, car.minimalYawRate, 0]);
+    const decay = Math.exp(-2 * H);
+    car.minimalYawRate = headingDelta / H;
+    const attitude = multiplyQuaternion(spinQuaternion(add(residualSpin, [0, car.minimalYawRate, 0]), H), car.motion.quaternion);
+    const rootShift = sub(rotate(car.motion.quaternion, car.tuning.centerM), rotate(attitude, car.tuning.centerM));
+    car.motion = {
+      position: add(add(after.position, mul(residualVelocity, H)), rootShift),
+      quaternion: attitude,
+      linear: add(mul(horizontal(after.heading), after.speed), mul(residualVelocity, decay)),
+      angular: add([0, car.minimalYawRate, 0], mul(residualSpin, decay)),
+    };
+    // Keep the bicycle direction independent of residual spin from the rigid body.
+    car.driver.sync({ position: car.motion.position, heading: after.heading, speed: after.speed, travelSpeed: norm(car.motion.linear) });
+    car.signedSpeed = dot(car.motion.linear, horizontal(headingOf(car.motion.quaternion)));
+    car.rpm = after.rpm;
+    car.steerRad = after.controls.steer * car.tuning.maxSteerRad;
+  }
+
+  function stopDestroyed(car, reportObserverError) {
+    if (car.damage.health) return;
+    car.rpm = 0;
+    car.driveN = 0;
+    if (!car.driver.state().running) return;
+    try { vehicle.stop(car.id, 'destroyed'); } catch (error) { reportObserverError(error); }
+  }
+
+  function advance(events, reportObserverError) {
+    // All cars share the world, so each car applies forces before the single world tick.
+    for (const car of cars.entries.values()) {
+      stopDestroyed(car, reportObserverError);
+      const kinematic = car.body == null;
+      const before = kinematic ? car.driver.state() : null;
+      const engine = car.driver.step(H, { kinematic, powerScale: powerScale(car) });
+      if (Object.hasOwn(engine, 'observerError')) reportObserverError(engine.observerError);
+      if (kinematic) moveMinimal(car, before);
+      else {
+        const pose = physics.pose(car.body), velocity = physics.velocity(car.body);
+        car.signedSpeed = longitudinalSpeed(velocity.linear, pose.quaternion);
+        stepChassis(car, pose, velocity, physics, car.driver.state(), engine.throttle, H, tick);
+      }
+    }
+    stepPhysics?.(H);
+    for (const car of bodies.values()) {
+      car.motion = readBody(car);
+      const old = car.driver.state();
+      const signedSpeed = longitudinalSpeed(car.motion.linear, car.motion.quaternion);
+      const [x, , z] = sub(car.motion.position, old.position);
+      const travel = Math.hypot(x, z);
+      syncCore(car, car.motion, { distanceM: old.distanceM + travel, wheelAngle: old.wheelAngle + signedSpeed * H / car.tuning.radiusM });
+    }
+    for (const [body, hits] of contacts) {
+      const car = bodies.get(body);
+      for (const contact of hits.values()) events.push(...handleImpact(car, contact, physics, isPedestrian));
+      stopDestroyed(car, reportObserverError);
+    }
+    contacts.clear();
+  }
+
+  function state(car) {
+    const core = car.driver.state();
+    const motion = car.body == null ? car.motion : readBody(car);
+    const center = add(motion.position, rotate(motion.quaternion, car.tuning.centerM));
+    return {
+      id: car.id, tier: car.tier, pinnedTier: car.pinned, ...copyMotion(motion),
+      speed: longitudinalSpeed(motion.linear, motion.quaternion), steerRad: car.steerRad, driveForceN: car.driveN, rpm: car.rpm,
+      gear: core.controls.gear === 1 ? car.gear + 1 : core.controls.gear,
+      wheels: car.wheels.map(w => ({ id: w.name, grounded: w.grounded, compressionM: w.compressionM,
+        position: add(center, rotate(motion.quaternion, w.localHub)), slipAngle: w.slipAngle ?? 0, slipRatio: w.slipRatio ?? 0 })),
+      health: car.damage.health, engineDamage: car.damage.engine, zones: { ...car.damage.zones },
+      engineSmoke: car.damage.engine >= 0.38, engineFire: car.damage.engine >= 0.72, destroyed: car.damage.health === 0,
+      occupants: Object.fromEntries(car.occupants),
+    };
+  }
+
+  const stoppedUpright = car => {
+    const motion = car.body == null ? car.motion : readBody(car);
+    return norm(motion.linear) <= 0.5 && norm(motion.angular) <= 0.6 && rotate(motion.quaternion, [0, 1, 0])[1] >= 0.75;
+  };
+
+  function clearSeatClaim(car, occupantId, seat) {
+    car.occupants.delete(seat);
+    occupants.delete(occupantId);
+  }
+
+  const api = {
+    get quality() { return quality; },
+    add(id, { tuning, tier = null, seats, motion, group = 8, mask = -1, terrainMask = -1, exitMask = -1, userData = {} } = {}) {
+      mutable();
+      stateId(id);
+      if (cars.entries.has(id)) throw new Error(`Duplicate dynamics id: ${id}`);
+      const core = vehicle.state(id);
+      const t = dynamicsTuning(tuning);
+      const initial = copyMotion({ position: core.position, quaternion: yaw(core.heading),
+        linear: mul(horizontal(core.heading), core.speed), angular: ZERO, ...motion });
+      const car = {
+        id, tier: 'minimal', pinned: tier === null ? null : validateTier(tier), lod: 3, tuning: t,
+        motion: initial, body: null, wheels: [], treadSpeed: [0, 0, 0, 0], gear: 0, rpm: 0, steerRad: 0,
+        signedSpeed: 0, driveN: 0, minimalYawRate: 0, damage: newDamage(), seats: seatLayout(seats, core.parts), occupants: new Map(),
+        bodyOptions: { group: filterBits(group, 'group'), mask: filterBits(mask, 'mask'), userData: { ...userData, vehicleId: id },
+          linearDamping: 0, angularDamping: 0.25 },
+        wheelRay: { mask: filterBits(terrainMask, 'terrainMask') }, exitRay: { mask: filterBits(exitMask, 'exitMask') },
+      };
+      car.driver = vehicle.attachMotion(id);
+      try {
+        changeTier(car, getTier(car, quality));
+        syncCore(car, initial);
+        car.treadSpeed.fill(car.signedSpeed);
+        cars.add(id, car);
+      } catch (error) {
+        bindBody(car, null);
+        car.driver.detach();
+        throw error;
+      }
+      return state(car);
+    },
+    remove(id) {
+      mutable();
+      const car = cars.entries.get(id);
+      if (!car) return false;
+      bindBody(car, null);
+      car.driver.detach();
+      for (const occupant of car.occupants.values()) occupants.delete(occupant);
+      return cars.remove(id);
+    },
+    state(id) { return state(cars.get(id)); },
+    body(id) { return cars.get(id).body; },
+    setQuality(value) {
+      mutable();
+      value = validateTier(value);
+      for (const car of cars.entries.values()) changeTier(car, getTier(car, value));
+      quality = value;
+    },
+    setTier(id, value) {
+      mutable();
+      const car = cars.get(id);
+      const pinned = value === null ? null : validateTier(value);
+      changeTier(car, getTier({ ...car, pinned }, quality));
+      car.pinned = pinned;
+      return car.tier;
+    },
+    updateLOD(position) {
+      mutable();
+      position = vector(position, 'LOD observer position');
+      for (const car of cars.entries.values()) {
+        const distance = norm(sub(car.motion.position, position));
+        let lod = car.lod;
+        while (lod > 0 && distance > bands[3 - lod] + lodHysteresisM) lod--;
+        while (lod < 3 && distance < Math.max(0, bands[2 - lod] - lodHysteresisM)) lod++;
+        if (lod === car.lod) continue;
+        changeTier(car, getTier({ ...car, lod }, quality));
+        car.lod = lod;
+      }
+    },
+    step(dt) {
+      mutable();
+      positive(dt, 'dt', true);
+      if (!dt) return;
+      accumulator += Math.min(dt, maxFrameDt);
+      const events = [];
+      let failed = false, firstError;
+      const reportObserverError = error => {
+        if (failed) return;
+        failed = true;
+        firstError = error;
+      };
+      stepping = true;
+      try {
+        while (accumulator + EPS >= H) {
+          accumulator = Math.max(0, accumulator - H);
+          advance(events, reportObserverError);
+          tick++;
+        }
+      } finally {
+        stepping = false;
+        contacts.clear();
+      }
+      for (const [name, detail] of events) {
+        try { emit(name, detail); } catch (error) { reportObserverError(error); }
+      }
+      if (failed) throw firstError;
+    },
+    seatPose(id, seat) {
+      const car = cars.get(id), anchor = car.seats.get(seat);
+      if (!anchor) throw new Error(`Unknown vehicle seat: ${seat}`);
+      return seatWorld(car, anchor);
+    },
+    nearestEntry(position, { maxDistance = 2 } = {}) {
+      const from = vector(position);
+      let closest = positive(maxDistance, 'maxDistance', true), best = null;
+      for (const car of cars.entries.values()) {
+        if (!car.seats.size || !car.damage.health || !stoppedUpright(car)) continue;
+        const parts = vehicle.state(car.id).parts;
+        for (const seat of car.seats.values()) {
+          if (car.occupants.has(seat.id) || parts[seat.door].locked) continue;
+          const anchor = seatWorld(car, seat);
+          const distance = norm(sub(anchor.entry, from));
+          if (distance > closest || (best && distance === closest)) continue;
+          closest = distance;
+          best = { vehicleId: car.id, seat: seat.id, distance, ...anchor };
+        }
+      }
+      return best;
+    },
+    enter(id, occupantId, seat) {
+      mutable();
+      stateId(occupantId, 'occupant id');
+      const car = cars.get(id), anchor = car.seats.get(seat);
+      if (!anchor) return { ok: false, reason: 'seat' };
+      if (car.occupants.has(seat) || occupants.has(occupantId)) return { ok: false, reason: 'occupied' };
+      if (!car.damage.health) return { ok: false, reason: 'destroyed' };
+      if (!stoppedUpright(car)) return { ok: false, reason: 'unsafe-pose' };
+      if (!vehicle.setPart(id, anchor.door, 1)) return { ok: false, reason: 'door' };
+      car.occupants.set(seat, occupantId);
+      occupants.set(occupantId, { id, seat });
+      const detail = { vehicleId: id, occupantId, seat, ...seatWorld(car, anchor) };
+      emit('vehicle:entered', detail);
+      return { ok: true, ...detail };
+    },
+    exit(id, occupantId) {
+      mutable();
+      const car = cars.get(id), occupation = occupants.get(occupantId);
+      if (!occupation || occupation.id !== id) return { ok: false, reason: 'occupant' };
+      if (!stoppedUpright(car)) return { ok: false, reason: 'unsafe-pose' };
+      const anchor = car.seats.get(occupation.seat);
+      if (vehicle.state(id).parts[anchor.door].locked) return { ok: false, reason: 'door' };
+      const target = safeExit(car, anchor, physics);
+      if (!target) return { ok: false, reason: 'blocked-exit' };
+      if (!vehicle.setPart(id, anchor.door, 1)) return { ok: false, reason: 'door' };
+      clearSeatClaim(car, occupantId, occupation.seat);
+      const detail = { vehicleId: id, occupantId, seat: occupation.seat, ...target };
+      emit('vehicle:exited', detail);
+      return { ok: true, ...detail };
+    },
+    releaseOccupant(id, occupantId) {
+      mutable();
+      const car = cars.get(id), occupation = occupants.get(occupantId);
+      if (!occupation || occupation.id !== id) return false;
+      clearSeatClaim(car, occupantId, occupation.seat);
+      return true;
+    },
+    capture() {
+      mutable();
+      return jsonState({ schema: SCHEMA, tick, accumulator, quality, vehicles: [...cars.entries.values()].map(car => {
+        const core = car.driver.state();
+        const motion = car.body == null ? car.motion : readBody(car);
+        const heading = car.body == null ? core.heading : headingOf(motion.quaternion);
+        const speed = car.body == null ? core.speed : clamp(dot(motion.linear, horizontal(heading)), -12, 58);
+        return { id: car.id, motion, tuning: car.tuning, seats: [...car.seats.values()], pinned: car.pinned,
+          lod: car.lod, gear: car.gear, rpm: car.rpm, steerRad: car.steerRad, treadSpeed: car.treadSpeed, damage: car.damage,
+          occupants: [...car.occupants], minimalYawRate: car.minimalYawRate,
+          coreMotion: { heading, speed, distanceM: core.distanceM, wheelAngle: core.wheelAngle } };
+      }) });
+    },
+    prepareRestore(raw) {
+      mutable();
+      const data = jsonState(raw);
+      if (data.schema !== SCHEMA || !Array.isArray(data.vehicles) || data.vehicles.length !== cars.entries.size)
+        throw new Error('Vehicle dynamics topology differs');
+      if (!Number.isSafeInteger(data.tick) || data.tick < 0 || data.accumulator < 0 || data.accumulator >= H)
+        throw new RangeError('Invalid vehicle dynamics clock');
+      finite(data.accumulator, 'clock remainder');
+      const restoredQuality = validateTier(data.quality);
+      const staged = new Map(), savedOccupants = new Map();
+      for (const saved of data.vehicles) {
+        const car = cars.get(saved.id);
+        const layout = seatLayout({ schema: 'gamesystems.vehicle-seats.v1', seats: saved.seats }, vehicle.state(car.id).parts);
+        if (staged.has(car.id) || !saved.tuning || JSON.stringify(dynamicsTuning(saved.tuning)) !== JSON.stringify(car.tuning) ||
+            JSON.stringify([...layout.values()]) !== JSON.stringify([...car.seats.values()]))
+          throw new Error('Vehicle dynamics tuning or seat topology differs');
+        const pinned = saved.pinned === null ? null : validateTier(saved.pinned);
+        if (!Number.isInteger(saved.lod) || saved.lod < 0 || saved.lod > 3 || !Number.isInteger(saved.gear) ||
+            saved.gear < 0 || saved.gear >= car.tuning.ratios.length) throw new RangeError('Invalid saved LOD or gear');
+        const tier = getTier({ ...car, pinned, lod: saved.lod }, restoredQuality);
+        if (tier !== 'minimal') checkPhysics();
+        const m = saved.coreMotion;
+        finite(m.heading, 'heading');
+        if (finite(m.speed, 'speed') < -12 || m.speed > 58) throw new RangeError('Invalid core speed');
+        positive(m.distanceM, 'distanceM', true);
+        finite(m.wheelAngle, 'wheel angle');
+        const damage = validateDamage(saved.damage);
+        const occupation = new Map();
+        if (!Array.isArray(saved.occupants)) throw new TypeError('Invalid saved occupancy');
+        for (const [seat, occupant] of saved.occupants) {
+          stateId(occupant, 'occupant id');
+          if (!car.seats.has(seat) || occupation.has(seat) || savedOccupants.has(occupant)) throw new Error('Invalid saved seat occupancy');
+          occupation.set(seat, occupant);
+          savedOccupants.set(occupant, { id: car.id, seat });
+        }
+        if (!Array.isArray(saved.treadSpeed) || saved.treadSpeed.length !== 4 || !saved.treadSpeed.every(Number.isFinite))
+          throw new TypeError('Invalid wheel tread speeds');
+        const rpm = positive(saved.rpm, 'rpm', true), steerRad = finite(saved.steerRad, 'steerRad');
+        if (rpm > Math.max(6500, car.tuning.torqueCurve.at(-1)[0]) || Math.abs(steerRad) > car.tuning.maxSteerRad)
+          throw new RangeError('Invalid saved RPM or steering angle');
+        const next = { tier, pinned, lod: saved.lod, gear: saved.gear, motion: copyMotion(saved.motion), occupants: occupation,
+          rpm, steerRad, treadSpeed: saved.treadSpeed,
+          damage, minimalYawRate: finite(saved.minimalYawRate, 'bicycle yaw rate') };
+        staged.set(car.id, { car, next, coreMotion: { ...m }, saved });
+      }
+      const plan = {
+        state(id) {
+          if (!staged.has(id)) throw new Error(`Unknown staged vehicle dynamics id: ${id}`);
+          return jsonState(staged.get(id).saved);
+        },
+        commit() {
+          mutable();
+          if (cars.entries.size !== staged.size) throw new Error('Vehicle dynamics topology changed after staging');
+          for (const [id, { car }] of staged) {
+            if (cars.get(id) !== car) throw new Error('Vehicle dynamics changed after staging');
+            car.driver.state();
+          }
+          const replacements = new Map();
+          try {
+            for (const { car, next } of staged.values()) {
+              replacements.set(car, next.tier === 'minimal' ? null : createBody(car, next.motion));
+            }
+          } catch (error) {
+            for (const body of replacements.values()) if (body != null) physics.remove(body);
+            throw error;
+          }
+          occupants.clear();
+          for (const [id, owner] of savedOccupants) occupants.set(id, { ...owner });
+          for (const { car, next, coreMotion } of staged.values()) {
+            bindBody(car, replacements.get(car));
+            Object.assign(car, next, { damage: jsonState(next.damage), motion: copyMotion(next.motion),
+              occupants: new Map(next.occupants), treadSpeed: [...next.treadSpeed], wheels: [], driveN: 0 });
+            car.signedSpeed = dot(car.motion.linear, horizontal(headingOf(car.motion.quaternion)));
+            car.driver.sync({ ...coreMotion, position: car.motion.position, travelSpeed: norm(car.motion.linear) });
+          }
+          quality = restoredQuality;
+          tick = data.tick;
+          accumulator = data.accumulator;
+        },
+        notify() { for (const { car } of staged.values()) emit('vehicle:dynamics-restored', state(car)); },
+      };
+      return plan;
+    },
+    restore(data) { const plan = api.prepareRestore(data); plan.commit(); plan.notify(); },
+    dispose() {
+      if (disposed) return;
+      mutable();
+      for (const id of cars.entries.keys()) api.remove(id);
+      unsubscribe?.();
+      cars.dispose();
+      disposed = true;
+    },
+  };
+  return api;
+}
+
+function validateDamage(damage) {
+  if (!damage?.zones || Object.keys(damage.zones).length !== DAMAGE_ZONES.length) throw new TypeError('Invalid damage zones');
+  for (const n of [damage.health, damage.engine, ...DAMAGE_ZONES.map(zone => damage.zones[zone])]) {
+    if (finite(n, 'damage') < 0 || n > 1) throw new RangeError('Damage values must be within [0, 1]');
+  }
+  return damage;
+}
+
+export default function vehicleDynamicsExtension(options = {}) {
+  let api;
+  return {
+    id: 'vehicle-dynamics',
+    requires: ['vehicle'],
+    quality: VEHICLE_DYNAMICS_TIERS,
+    init(ctx) {
+      api = createVehicleDynamicsSystem({ ...options, vehicle: ctx.get('vehicle'), physics: ctx.physics, emit: ctx.emit, quality: ctx.quality });
+      return api;
+    },
+    update(dt) { api.step(dt); },
+    setQuality(value) { api.setQuality(value); },
+    dispose() { api?.dispose(); },
+  };
+}

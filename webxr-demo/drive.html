@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Aster Driving Lab</title>
+  <link rel="icon" href="data:,">
+  <style>
+    :root { color-scheme: dark; font-family: system-ui, sans-serif; background: #222b33; color: #f5f2e7; }
+    * { box-sizing: border-box; }
+    body { margin: 0; overflow: hidden; }
+    canvas { display: block; }
+    #dashboard { position: absolute; z-index: 1; left: 20px; top: 20px; width: min(335px, calc(100vw - 40px));
+      padding: 18px; border: 1px solid #49545b; border-radius: 12px; background: #171f26ee; box-shadow: 0 12px 32px #10181c55; }
+    h1 { margin: 0; font-size: 1.24rem; font-weight: 650; }
+    #speed { display: inline-block; font-size: 2rem; font-variant-numeric: tabular-nums; margin: 8px 4px 8px 0; }
+    #readout { font: 0.83rem/1.5 ui-monospace, monospace; margin: 0 0 15px; }
+    .controls { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+    select, button { font: inherit; background: #28353e; color: inherit; border: 1px solid #63727b; border-radius: 5px; padding: 5px 8px; }
+    button { cursor: pointer; }
+    #message { min-height: 1.4em; margin: 12px 0 0; color: #ffd18b; font-size: 0.83rem; }
+    #keys { margin: 12px 0 0; font-size: 0.79rem; color: #bbc8cb; line-height: 1.6; }
+  </style>
+</head>
+<body>
+  <section id="dashboard" aria-label="Driving controls">
+    <h1>Aster Driving Lab</h1>
+    <div><output id="speed">0</output> km/h</div>
+    <pre id="readout"></pre>
+    <div class="controls">
+      <label for="tier">Physics</label>
+      <select id="tier">
+        <option value="high">High</option><option value="medium">Medium</option>
+        <option value="low">Low</option><option value="minimal">Minimal</option>
+      </select>
+      <button id="reset" type="button">Reset car</button>
+    </div>
+    <p id="keys">W accelerate · S brake / reverse · A / D steer · Space handbrake</p>
+    <p id="message" role="status">Loading Aster sedan…</p>
+  </section>
+  <script type="module" src="/src/drive-lab.js"></script>
+</body>
+</html>

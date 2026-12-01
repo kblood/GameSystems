@@ -36,10 +36,17 @@
 //                                    the place to read poses and react to contacts (Godot: _physics_process)
 //   remove(handle)                   safe during a step and from listeners (deferred to the end of the step); further
 //                                    hold/release/setMass on a removed handle are ignored
+// Optional capabilities (not required by assertPhysicsAdapter):
+//   applyForce(handle, force, point?)   world force (N) for the next physics step, at world point or body centre
+//   applyImpulse(handle, impulse, point?) world impulse (N·s), at world point or body centre
+//   raycast(from, to, { group?, mask?, ignore?, skipBackfaces? }?) -> hit|null
+//       Closest hit on the world-space segment. group/mask are collision filter bits (default -1).
+//       ignore is one adapter handle. skipBackfaces defaults to true.
+//       Hit: { handle (null for engine-only bodies), point, normal, distanceM, fraction, surface }
 // Physics adapters reject non-finite or negative dt before changing the world; dt = 0 is a no-op.
 //
 // Vectors are world space, metres and radians. Handles are opaque; only the adapter reads them.
-// The game owns stepping (cannon adapter: step(dt)); it is not part of the interface extensions see.
+// The game owns stepping (cannon adapter: step(dt) or stepFixed(dt)); stepping is not required by the interface.
 
 export const PHYSICS_METHODS = Object.freeze(['addBody', 'pose', 'velocity', 'setMass', 'hold', 'release', 'isHeld', 'onContact', 'onStep', 'remove']);
 

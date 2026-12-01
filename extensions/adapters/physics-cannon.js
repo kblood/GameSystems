@@ -36,7 +36,7 @@ export function createCannonPhysics(world = new CANNON.World({ gravity: new CANN
   const contactListeners = new Set(), stepListeners = new Set();
   const contacts = [], removals = new Set();
   const inverse = new CANNON.Quaternion(), local = new CANNON.Vec3();
-  let stepping = false;
+  let stepping = false, exactStep = null;
   const alive = handle => handles.get(handle?.body) === handle;
 
   function onCollide(handle, e) {
@@ -134,10 +134,43 @@ export function createCannonPhysics(world = new CANNON.World({ gravity: new CANN
       handle.body.wakeUp();
     },
 
+    applyForce(handle, force, point) {
+      if (!alive(handle)) return;
+      const body = handle.body;
+      const relative = point ? new CANNON.Vec3(...vec(point)).vsub(body.position) : undefined;
+      body.applyForce(new CANNON.Vec3(...vec(force)), relative);
+    },
+
+    raycast(from, to, { group = -1, mask = -1, ignore, skipBackfaces = true } = {}) {
+      const start = new CANNON.Vec3(...vec(from)), end = new CANNON.Vec3(...vec(to));
+      const length = start.distanceTo(end);
+      if (!length) return null;
+      const filter = { collisionFilterGroup: group, collisionFilterMask: mask, skipBackfaces };
+      let closest = null;
+      function record(hit) {
+        if (hit.body === ignore?.body || (closest && hit.distance >= closest.distanceM)) return;
+        closest = { handle: handles.get(hit.body) ?? null, point: xyz(hit.hitPointWorld), normal: xyz(hit.hitNormalWorld),
+          distanceM: hit.distance, fraction: hit.distance / length, surface: hit.body.userData?.surface ?? null };
+      }
+      if (ignore) world.raycastAll(start, end, filter, record);
+      else {
+        const hit = new CANNON.RaycastResult();
+        if (world.raycastClosest(start, end, filter, hit)) record(hit);
+      }
+      return closest;
+    },
+
+    applyImpulse(handle, impulse, point) {
+      if (!alive(handle)) return;
+      const body = handle.body;
+      const relative = point ? new CANNON.Vec3(...vec(point)).vsub(body.position) : undefined;
+      body.applyImpulse(new CANNON.Vec3(...vec(impulse)), relative);
+    },
+
     // ---- optional ragdoll capability (extensions/hitreact ragdoll-driver.js; not part of the host interface)
     //   addJoint(a, b, { pivotA, pivotB, axisA, axisB, angle, twistAngle, maxForce?, collideConnected? }) -> joint
     //       a cone/twist joint; pivots and axes in each body's local frame, angle = cone half-angle, twistAngle (rad)
-    //   removeJoint(joint); applyImpulse(handle, impulse, point?) world N·s at a world point (default: the centre)
+    //   removeJoint(joint)
     //   applyTorque(handle, torque) world N·m for the next internal step (call it from onPreStep)
     //   setDamping(handle, linear, angular); onPreStep(cb) -> unsubscribe, cb(fixedStep) before every internal step
     addJoint(a, b, { pivotA, pivotB, axisA, axisB, angle = 0, twistAngle = 0, maxForce = 1e6, collideConnected = false } = {}) {
@@ -149,11 +182,6 @@ export function createCannonPhysics(world = new CANNON.World({ gravity: new CANN
       return { constraint };
     },
     removeJoint(joint) { if (joint?.constraint) { world.removeConstraint(joint.constraint); joint.constraint = null; } },
-    applyImpulse(handle, impulse, point = null) {
-      if (!alive(handle)) return;
-      const b = handle.body, [x, y, z] = vec(impulse), rel = point ? vec(point) : [b.position.x, b.position.y, b.position.z];
-      b.applyImpulse(new CANNON.Vec3(x, y, z), new CANNON.Vec3(rel[0] - b.position.x, rel[1] - b.position.y, rel[2] - b.position.z));
-    },
     applyTorque(handle, torque) {
       if (!alive(handle)) return;
       const [x, y, z] = vec(torque);
@@ -165,7 +193,7 @@ export function createCannonPhysics(world = new CANNON.World({ gravity: new CANN
       if (Number.isFinite(angular)) handle.body.angularDamping = angular;
     },
     onPreStep(cb) {
-      const listener = () => { try { cb(cfg.fixedStep); } catch (error) { console.error('Physics preStep listener failed', error); } };
+      const listener = () => { try { cb(exactStep ?? cfg.fixedStep); } catch (error) { console.error('Physics preStep listener failed', error); } };
       world.addEventListener('preStep', listener);
       return () => world.removeEventListener('preStep', listener);
     },
@@ -181,12 +209,22 @@ export function createCannonPhysics(world = new CANNON.World({ gravity: new CANN
     },
 
     /** Fixed-step world update; then deferred removals, then contact reports, then onStep listeners. */
-    step(dt) {
+    step(dt) { runStep(dt, false); },
+
+    /** One exact world step for games with their own accumulator. Do not mix clocks. */
+    stepFixed(dt) { runStep(dt, true); },
+  };
+  function runStep(dt, exact) {
       if (!Number.isFinite(dt) || dt < 0) throw new RangeError('Physics dt must be finite and nonnegative');
       if (dt === 0) return;
       stepping = true;
-      try { world.step(cfg.fixedStep, Math.min(dt, cfg.maxDt), cfg.maxSubSteps); } finally {
+      exactStep = exact ? dt : null;
+      try {
+        if (exact) world.step(dt);
+        else world.step(cfg.fixedStep, Math.min(dt, cfg.maxDt), cfg.maxSubSteps);
+      } finally {
         stepping = false;
+        exactStep = null;
         for (const body of removals) world.removeBody(body);
         removals.clear();
       }
@@ -202,7 +240,6 @@ export function createCannonPhysics(world = new CANNON.World({ gravity: new CANN
       for (const cb of [...stepListeners]) {
         try { cb(dt); } catch (error) { console.error('Physics step listener failed', error); }
       }
-    },
-  };
+  }
   return adapter;
 }

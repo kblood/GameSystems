@@ -1,0 +1,135 @@
+# Vehicle dynamics
+
+`extensions/vehicle-dynamics` adds a rigid chassis to cars registered with `extensions/vehicle`. The core owns ignition, signed drive direction, throttle, brakes, fuel and battery settlement, lights, and moving parts. Dynamics owns suspension, tires, transmission ratio, chassis pose, damage, and seat occupancy. A fuel or power cutoff partway through a tick reduces that tick's motor output to the supported interval.
+
+## Host setup
+
+```js
+import { createHost } from './extensions/host/index.js';
+import { createCannonPhysics } from './extensions/adapters/physics-cannon.js';
+import vehicle from './extensions/vehicle/index.js';
+import vehicleDynamics from './extensions/vehicle-dynamics/index.js';
+import asterSeats from './export/vehicles/aster_sedan.seats.json' with { type: 'json' };
+
+const physics = createCannonPhysics();
+const host = createHost({ physics });
+const core = await host.load(vehicle);
+const drive = await host.load(vehicleDynamics);
+
+physics.addBody({ type: 'box', size: [80, 0.2, 200] }, 0, {
+  position: [0, -0.1, 0],
+}, { group: 1, contacts: false });
+core.add('aster', { position: [0, 0, -20] });
+drive.add('aster', { seats: asterSeats, terrainMask: 1 });
+core.start('aster');
+core.setControls('aster', { throttle: 0.8, brake: 0, steer: 0, gear: 1, handbrake: false });
+
+function frame(dt, observerPosition) {
+  drive.updateLOD(observerPosition);
+  host.update(dt);
+  const chassis = drive.state('aster');
+  const gameplay = core.state('aster');
+  // Use chassis.position/quaternion for the model root.
+  // Use chassis.wheels for hub positions and gameplay.parts for the hinges.
+  return { chassis, gameplay };
+}
+```
+
+In standalone code, pass `{ vehicle: core, physics, emit }` to `createVehicleDynamicsSystem()`. Call `drive.step(dt)` once per frame. The core automatically excludes attached cars from its regular `step(dt)`, so unmanaged cars can still advance through that call. To unregister a car, call `drive.remove(id)` before `core.remove(id)`.
+
+The host or standalone dynamics update is the world clock at 120 Hz. Pass `stepPhysics(fixedDt)` for a custom world driver. Cannon uses its additive `stepFixed(fixedDt)` by default, which advances exactly one tick and delivers the adapter's usual contact and step reports. Run other fixed-step world systems via this callback or adapter hooks. Call the world step only through this path when using dynamics. Force application precedes the world tick. Contact and pose updates follow it. `dt` is in seconds, and a single frame advances at most `maxFrameDt` seconds, 0.25 by default.
+
+Rigid tiers use the host's optional world-space `applyForce` and `raycast` methods, plus body creation, pose, velocity, removal, and contact reports. The adapter also exposes `applyImpulse` for game code. The required base host interface is unchanged. For a minimal-only world, `createVehicleDynamicsSystem({ vehicle: core, quality: 'minimal' })` works without a physics adapter. A ray-capable world is needed for safe exits.
+
+## Tiers and cost
+
+| Tier | Suspension and tire update | Rays per car per frame at 60 FPS | ms/frame for 12 cars | ms/car/frame |
+| --- | --- | ---: | ---: | ---: |
+| HIGH | Four wheel rays at 120 Hz, longitudinal wheel inertia, lateral slip angle, friction circle | 8 | 0.997 | 0.0831 |
+| MEDIUM | Four wheel rays at 60 Hz, direct longitudinal force and lateral slip damping | 4 | 0.717 | 0.0598 |
+| LOW | Two axle rays at 30 Hz, shared contact plane per axle and arcade lateral grip | 1 | 0.428 | 0.0357 |
+| MINIMAL | Core bicycle model, zero rigid bodies | 0 | 0.107 | 0.0090 |
+
+MEDIUM and LOW reuse contact samples between tire updates. All three rigid tiers still advance chassis collisions at 120 Hz and settle drive permission every fixed tick. LOW casts two rays every other 60 FPS frame and zero rays between them. The table excludes entry and exit queries.
+
+The Node v24.6.0 benchmark on an AMD Ryzen 7 5700G ran 12 constantly driven cars on a flat Cannon track with no body impacts. The table reports the median of five runs of 360 frames after 120 warmup frames per run. It includes core settlement and world stepping. Rendering, scene-neighbor density, and headset performance vary independently.
+
+```powershell
+cd webxr-demo
+npm run sync
+node scripts/vehicle-dynamics-bench.mjs
+```
+
+The host's global quality caps the automatic tier. Call `updateLOD(observerPosition)` to select by distance or `setTier(id, 'high')` to pin a car to any tier, even above the cap. `setTier(id, null)` resumes automatic selection. Standalone callers can set the cap with `setQuality(tier)`. Tier names accept upper or lower case. Default boundaries are 25 m, 60 m, and 130 m, with a 5 m hysteresis on either side. Use `lodDistances` and `lodHysteresisM` to tune them.
+
+Switching between rigid tiers keeps the same body. MINIMAL stores the exact position, orientation, linear velocity, and angular velocity at the switch and transfers them to a new body on promotion. During the kinematic interval, the bicycle model drives forward motion and heading while residual side, vertical, and rotational velocities decay. Use MINIMAL for traffic whose route can tolerate the absence of suspension, collision resolution, and terrain following.
+
+## Vehicle configuration and state
+
+- `add(id, options)` attaches an existing core car. Options include `tier`, `seats`, `tuning`, `motion`, `group`, `mask`, `terrainMask`, `exitMask`, and `userData`. The default body group is 8. Body, wheel and exit masks default to all groups. Set a terrain mask to keep wheel rays on surfaces intended to support cars.
+- `state(id)` provides the ground-origin model pose, centre-of-mass velocity, angular velocity, signed forward speed, automatic gear, RPM, steering angle, motor force, per-wheel contact and slip, damage, and seat occupants. Position is in metres, linear velocity is in m/s, angular velocity is in rad/s, and force is in N. `driveForceN` measures available motor force at grounded drive wheels before grip limiting. Core state still exposes its bicycle-model speed bounds, legacy RPM and shared gameplay fields.
+- `body(id)` returns the opaque chassis handle, or `null` in MINIMAL. Fetch it again after promotion or checkpoint restore. Games can pass it to the adapter to apply an impulse.
+- `remove(id)` detaches the core, removes the body and clears seat claims. `dispose()` detaches all cars and the contact listener.
+
+The default `ASTER_DYNAMICS` tuning is exported as data. Override fields through `add(id, { tuning })` and supply matching `massKg` and `wheelbase` on the core when changing them. The Aster has a 1,530 kg chassis, 2.82 m wheelbase, 1.834 m track, and 0.34 m wheel radius. Springs use a 0.26 m rest length, 0.17 m maximum compression and 0.16 m droop, a 34,000 N/m spring rate, and a 4,500 N·s/m damper. The anti-roll rate is 7,800 N/m and can be set to zero.
+
+The torque curve is a list of increasing `[rpm, Nm]` points. Five forward ratios, a reverse ratio, final drive, transmission efficiency, and RPM thresholds govern the front-wheel drive and automatic shifting. The HIGH tier solves virtual tread speed and longitudinal slip from wheel inertia and torque. Rear handbrake combines extra braking with reduced rear grip. Body drag is quadratic in planar speed. Set `downforce` above zero to add force along the chassis down axis proportional to speed squared.
+
+## Damage and seat hooks
+
+The strongest contact for each car–other pair is reported per fixed tick at speeds of 2 m/s or more. Severe follow-up contacts can generate additional reports. The emitted payloads use the contact's world-space point and the other body's opaque handle, or `null` for engine-owned geometry.
+
+| Host event | Data and trigger |
+| --- | --- |
+| `vehicle:impact` | `{ id, other, point, normal, speed, impulse, surface }`. `impulse` is an estimated N·s vector pointing toward the other body. |
+| `vehicle:damaged` | `{ id, zone, damage, health, engineDamage, point, speed, other }` for impacts above 4 m/s. Four zones accumulate independently. Front impacts damage the engine more than other zones. |
+| `vehicle:engine-smoke`, `vehicle:engine-fire` | Damage payload when engine damage crosses 38% and 72% respectively. |
+| `vehicle:destroyed` | Damage payload when health reaches zero. The core stops with the reason `destroyed`, and the chassis loses motor power. |
+| `vehicle:pedestrian-hit` | `{ id, other, point, speed, impulse }` for contacts where the game's `isPedestrian(handle)` returns true. |
+| `vehicle:occupant-eject` | `{ id, occupantId, seat, point, speed, impulse }` per occupied seat in an impact of at least 14 m/s. The impulse points back into the car. |
+
+Damage is normalized to 0–1. Engine damage scales motor output in every tier. The game uses these events to trigger smoke, fire, ejection, or knock-down behavior. The game can call `releaseOccupant(id, occupantId)` to clear a claim after resolving an ejection without running a normal door exit.
+
+The Aster sidecar has four seats authored from the cabin cushions and the four door pivots. Each layout supplies a model-local seat position and quaternion, door id, and ground-level `entry` and `exit` anchors. Add the layout when attaching the car. The core animates each accepted door request via `setPart`. The game can request door closure with the same API.
+
+- `nearestEntry(position, { maxDistance = 2 })` finds the closest free entry on an upright, nearly stationary car with an unlocked door. It returns `{ vehicleId, seat, distance, position, quaternion, entry, exit, door }`, or `null`. The game should use the result to enforce player reach before calling `enter`.
+- `seatPose(id, seat)` returns a seat pose and door anchors in world space for avatar placement.
+- `enter(id, occupantId, seat)` claims a seat only when the car has an openable door and is safe to enter. Occupant IDs are unique across all registered cars. Success returns `{ ok: true, vehicleId, occupantId, seat, position, quaternion, entry, exit, door }` and emits `vehicle:entered`.
+- `exit(id, occupantId)` checks for reachable floor and ray clearance around the door and exit. It clears the claim only after an accepted door request. Success returns `{ ok: true, vehicleId, occupantId, seat, position, facing }` and emits `vehicle:exited`. Blockage, a locked door, or an unsafe chassis pose preserves occupancy. Failures from either call return `{ ok: false, reason }`.
+
+Exit rays approximate the clearance of a standing avatar. Games with a capsule overlap query can also verify the returned pose against their character dimensions. The game owns positioning, animation, and recovery of occupants.
+
+## Checkpoints
+
+Save dynamics and the existing vehicle provider together. `capture()` records the fixed tick and remainder, tier selection, pose, velocities, gearbox and tread state, damage, occupancy, and core motion alignment. Body handles and wheel ray hits are transient. The dynamics snapshot targets the same vehicle IDs, tuning and seat layouts. Restore rebuilds chassis bodies and resamples ground contacts on the next step.
+
+```js
+const saved = { vehicle: core.capture(), dynamics: drive.capture() };
+
+const vehiclePlan = core.prepareRestore(saved.vehicle);
+const dynamicsPlan = drive.prepareRestore(saved.dynamics);
+vehiclePlan.commit();
+dynamicsPlan.commit();
+vehiclePlan.notify();
+dynamicsPlan.notify();
+```
+
+Use the existing staged resource states when restoring named external adapters. For coordinated saves, register both providers with the checkpoint system in the same commit order. Dynamics plans validate before commit, return a detached staged view through `state(id)), and emit `vehicle:dynamics-restored` when notified. The core restores reserves and panel state and neutralizes transient driver inputs. Restore other moving bodies through their own world providers.
+
+## Demo and verification
+
+```powershell
+cd webxr-demo
+npm run sync
+node scripts/drive-smoke.mjs --dev
+npx vite build --config vite.drive.config.js
+node scripts/copy-assets.mjs
+node scripts/drive-smoke.mjs
+node --test tests/vehicle-dynamics.test.js
+```
+
+Open `/drive.html` with `npm run dev` to drive the Aster on a flat track with two ramps, a barrier, and movable crates. Use W to accelerate, S to brake and reverse, A/D to steer, and Space for the rear handbrake.
+
+The real Cannon tests replay the same six-second input sequence at 30, 60 and 90 FPS for every tier. They compare position, quaternion, linear velocity, and angular velocity every 1/30 s with a tolerance of `1e-8` in the respective state units, and require exactly matching fuel totals. The HIGH sedan reaches 15.57 m/s over 31.35 m in four seconds at full throttle and stops over about 9.22 m on the flat test track. The tests also exercise cornering without rollover, droop, handbrake slip, power loss, tier transfer, impacts, seats, and checkpoints.
+
+The solver uses a rigid chassis collision box and point contacts instead of simulating deforming tires or bodywork. Tire rays can miss narrow features between samples, particularly in LOW. Fast obstacle collisions depend on the host's collision solver and geometry. Damage events leave thermal, visual and character reactions to the game.

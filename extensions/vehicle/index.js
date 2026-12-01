@@ -84,8 +84,9 @@ function move(s,seconds,force){
 }
 
 export function createVehicleSystem({ emit = () => {}, quality = 'high' } = {}) {
-  const store = registry(), bindings=new Map(),tiers = tierState(quality); let disposed = false,stepping=false;
+  const store = registry(), bindings=new Map(),tiers = tierState(quality), motionDrivers = new Map(); let disposed = false,stepping=false;
   function alive() { if (disposed) throw new Error('System is disposed'); }
+  const movementSpeed = s => motionDrivers.get(s.id)?.travelSpeed ?? Math.abs(s.speed);
   function stopVehicle(s,reason,dispatch=emit){const was=s.running;s.running=false;s.rpm=0;s.lastStop=reason;if(was)dispatch('vehicle:stopped',{id:s.id,reason});}
   const api = {
     get quality() { return tiers.quality; }, setQuality: tiers.setQuality,
@@ -205,70 +206,57 @@ export function createVehicleSystem({ emit = () => {}, quality = 'high' } = {}) 
     setLights(id, value) { alive(); store.get(id).lights = !!value; },
     setPart(id, name, fraction) {
       alive(); const s = store.get(id), part = s.parts[name]; if (!part) throw new RangeError(`Unknown vehicle part: ${name}`);
-      fraction = clamp(finite(fraction), 0, 1); if (part.locked || (Math.abs(s.speed) > 0.5 && fraction > part.fraction)) return false;
+      fraction = clamp(finite(fraction), 0, 1); if (part.locked || (movementSpeed(s) > 0.5 && fraction > part.fraction)) return false;
       part.target = fraction; return true;
     },
     setLocked(id, name, value) { alive(); const part = store.get(id).parts[name]; if (!part) throw new RangeError('Unknown vehicle part'); part.locked = !!value; },
     refuel(id, liters, kind = 'petrol') {
       alive(); positive(liters, 'liters', true); const s = store.get(id);
-      if (s.running || Math.abs(s.speed) > 0.1 || s.parts.fuel_flap.fraction < 0.8 || kind !== s.fuelKind) return 0;
+      if (s.running || movementSpeed(s) > 0.1 || s.parts.fuel_flap.fraction < 0.8 || kind !== s.fuelKind) return 0;
       const amountL = transfer(s.fuel, 'refill', liters, kind); if (amountL) emit('vehicle:refueled', { id, amountL, kind }); return amountL;
     },
     charge(id, wh) { alive(); positive(wh, 'wh', true); const s = store.get(id); const actual = transfer(s.power, 'charge', wh); s.chargedWh += actual; return actual; },
     withdrawFuel(id,liters){alive();positive(liters,'liters',true);const s=store.get(id),actual=transfer(s.fuel,'consume',liters);s.spilledL+=actual;
       if(s.running&&s.modes.fuel==='adapter'&&s.fuel.state().amountL<=0)api.stop(id,'fuel-empty');return actual;
     },
-    step(dt) {
-      alive();if(stepping)throw new Error('Vehicle step is reentrant');positive(dt, 'dt', true);if(dt>86400)throw new RangeError('Vehicle update exceeds one-day catch-up budget'); if (!dt) return;
-      stepping=true;let observerError,observerFailed=false;
-      const rememberObserverError=error=>{if(!observerFailed){observerError=error;observerFailed=true;}};
-      const report=(event,data)=>{try{emit(event,data);}catch(error){rememberObserverError(error);}};
-      try{
-      // Resources use the whole elapsed interval. Motion is a lightweight bicycle model, not a collision solver.
-      for (const s of store.entries.values()) {
-        const initialSpeed=s.speed;
-        const power=s.power,powerBatch=s.modes.power==='adapter'&&typeof power.beginBatch==='function'&&typeof power.flush==='function';
-        const powerBatchToken=powerBatch?power.beginBatch():undefined;
-        try {
-        const c = s.controls,wasRunning=s.running,idleW=3+(s.lights?95:0),runningW=idleW+85;
-        const rate=s.idleLps+s.driveLps*c.throttle*(.25+Math.min(Math.abs(s.speed)/22,1));let runningTime=wasRunning?dt:0,fuelLimit=Infinity,powerLimit=Infinity,stopReason=null;
-        if (s.running && s.modes.fuel === 'adapter') {
-          const f = s.fuel.state();
-          if(f.kind&&f.kind!==s.fuelKind){runningTime=0;stopReason='wrong-fuel';}else{fuelLimit=f.amountL>0?(rate>0?f.amountL/rate:Infinity):0;runningTime=Math.min(runningTime,fuelLimit);}
-        }
-        const deficit=Math.max(0,runningW-s.alternatorW);
-        if(wasRunning&&s.modes.power==='adapter'&&deficit>0){const p=power.state();powerLimit=p.enabled===false?0:p.energyWh*3600/deficit;runningTime=Math.min(runningTime,powerLimit);}
-        let fuelUsed=0;
-        const fuelBatch=wasRunning&&s.modes.fuel==='adapter';
-        const fuelBatchToken=fuelBatch?s.fuel.beginBatch?.():undefined;
-        try {
-          if(fuelBatch){const need=rate*runningTime;fuelUsed=transfer(s.fuel,'consume',need);s.consumedL+=fuelUsed;if(rate>0&&fuelUsed<need-1e-10){runningTime=fuelUsed/rate;fuelLimit=runningTime;}}
-          if(s.modes.power==='adapter'){
-            const needWh=(deficit*runningTime+idleW*(dt-runningTime))/3600,drawn=transfer(power,'draw',needWh);s.drawnWh+=drawn;
-            if(deficit>0&&drawn*3600+1e-8<deficit*runningTime){runningTime=drawn*3600/deficit;powerLimit=runningTime;}
-          }
-          // A power adapter can return less than its advertised reserve after fuel was consumed. Return the fuel for
-          // the engine interval that could not run; both built-in and public fuel adapters expose this inverse sink.
-          if(rate>0&&fuelUsed>rate*runningTime+1e-10){const excess=fuelUsed-rate*runningTime,refunded=transfer(s.fuel,'refill',excess,s.fuelKind);fuelUsed-=refunded;s.consumedL-=refunded;
-            if(refunded<excess-1e-10)throw new Error('Fuel adapter violated its reversible transfer contract');}
-        } finally { if(fuelBatchToken!==undefined){try{s.fuel.flush?.(fuelBatchToken);}catch(error){rememberObserverError(error);}} }
-        if(s.modes.power==='adapter'){
-          const p=power.state();if(p.enabled!==false){const charge=transfer(power,'charge',Math.max(0,s.alternatorW-runningW)*runningTime/3600);s.chargedWh+=charge;}
-        }
-        if(wasRunning&&(runningTime<dt-1e-10||fuelLimit<=dt||powerLimit<=dt)){stopReason=stopReason??(powerLimit<fuelLimit?'power-loss':'fuel-empty');stopVehicle(s,stopReason,report);}
-        const endPower=power.state();s.electrics=s.modes.power==='disabled'||(s.running&&s.alternatorW>=runningW)||(endPower.enabled!==false&&endPower.energyWh>1e-10);
-        move(s,runningTime,6200/s.massKg*c.throttle*c.gear);move(s,dt-runningTime,0);
-        for(const[name,p]of Object.entries(s.parts)){
-          if(p.locked||(Math.max(Math.abs(initialSpeed),Math.abs(s.speed))>.5&&p.target>p.fraction))continue;
-          const before=p.fraction;p.fraction+=clamp(p.target-p.fraction,-dt*1.4,dt*1.4);if(p.fraction!==before)report('vehicle:part',{id:s.id,part:name,fraction:p.fraction});
-        }
-        s.rpm = s.running ? Math.min(6500, 800 + Math.abs(s.speed) * 105 + c.throttle * 1400) : 0;
-        } finally { if(powerBatch){try{power.flush(powerBatchToken);}catch(error){rememberObserverError(error);}} }
+    // Managed cars use the caller's fixed clock. The core retains ownership of
+    // controls, resource settlement and panels, even with kinematic motion disabled.
+    attachMotion(id) {
+      alive();
+      if (stepping || motionDrivers.has(id)) throw new Error('Vehicle motion is already managed or stepping');
+      const s = store.get(id), token = {};
+      motionDrivers.set(id, token);
+      function current() {
+        alive();
+        if (motionDrivers.get(id) !== token) throw new Error('Vehicle motion driver is detached');
       }
-      }finally{stepping=false;}
-      if(observerFailed)throw observerError;
+      return {
+        state() {
+          current();
+          return { position: [...s.position], heading: s.heading, speed: s.speed, distanceM: s.distanceM,
+            wheelAngle: s.wheelAngle, controls: { ...s.controls }, running: s.running, rpm: s.rpm };
+        },
+        step(dt, { kinematic = false, powerScale = 1 } = {}) {
+          current();
+          finite(powerScale, 'powerScale');
+          if (powerScale < 0 || powerScale > 1) throw new RangeError('powerScale must be within [0, 1]');
+          const output = { throttle: 0 };
+          stepVehicles(dt, { s, kinematic, powerScale, output });
+          return output;
+        },
+        sync({ position, heading, speed, travelSpeed = Math.abs(speed), distanceM = s.distanceM, wheelAngle = s.wheelAngle }) {
+          current();
+          if (stepping) throw new Error('Cannot sync vehicle motion during step');
+          positive(travelSpeed, 'travel speed', true);
+          Object.assign(s, { position: vector(position), heading: finite(heading),
+            speed: clamp(finite(speed), -12, 58), distanceM: positive(distanceM, 'distanceM', true), wheelAngle: finite(wheelAngle) });
+          token.travelSpeed = travelSpeed;
+        },
+        detach() { if (motionDrivers.get(id) === token) motionDrivers.delete(id); },
+      };
     },
-    remove(id) { alive(); return store.remove(id); },
+    step(dt) { stepVehicles(dt); },
+    remove(id) { alive(); motionDrivers.delete(id); return store.remove(id); },
     capture(){
       alive();const vehicles=[];for(const s of store.entries.values()){
         if(!s.owned&&s.adapterKey===null)throw new Error('External vehicle adapters need a registered key for checkpoint');
@@ -301,8 +289,66 @@ export function createVehicleSystem({ emit = () => {}, quality = 'high' } = {}) 
         notify(){for(const id of staged.keys())emit('vehicle:restored',api.state(id));}};
     },
     restore(data,options){const p=api.prepareRestore(data,options);p.commit();p.notify();},
-    dispose() { if(disposed)return;disposed = true; store.dispose();bindings.clear(); },
+    dispose() { if(disposed)return;disposed = true; store.dispose();bindings.clear();motionDrivers.clear(); },
   };
+  function stepVehicles(dt, driver) {
+      alive();if(stepping)throw new Error('Vehicle step is reentrant');positive(dt, 'dt', true);if(dt>86400)throw new RangeError('Vehicle update exceeds one-day catch-up budget'); if (!dt) return;
+      stepping=true;let observerError,observerFailed=false;
+      const rememberObserverError=error=>{if(!observerFailed){observerError=error;observerFailed=true;}};
+      const report=(event,data)=>{try{emit(event,data);}catch(error){rememberObserverError(error);}};
+      try{
+      // Resources use the whole elapsed interval. Motion is a lightweight bicycle model, not a collision solver.
+      for (const s of driver ? [driver.s] : store.entries.values()) {
+        if (!driver && motionDrivers.has(s.id)) continue;
+        const initialSpeed=movementSpeed(s);
+        const power=s.power,powerBatch=s.modes.power==='adapter'&&typeof power.beginBatch==='function'&&typeof power.flush==='function';
+        const powerBatchToken=powerBatch?power.beginBatch():undefined;
+        try {
+        const c = s.controls,wasRunning=s.running,idleW=3+(s.lights?95:0),runningW=idleW+85;
+        const rate=s.idleLps+s.driveLps*c.throttle*(.25+Math.min(Math.abs(s.speed)/22,1));let runningTime=wasRunning?dt:0,fuelLimit=Infinity,powerLimit=Infinity,stopReason=null;
+        if (s.running && s.modes.fuel === 'adapter') {
+          const f = s.fuel.state();
+          if(f.kind&&f.kind!==s.fuelKind){runningTime=0;stopReason='wrong-fuel';}else{fuelLimit=f.amountL>0?(rate>0?f.amountL/rate:Infinity):0;runningTime=Math.min(runningTime,fuelLimit);}
+        }
+        const deficit=Math.max(0,runningW-s.alternatorW);
+        if(wasRunning&&s.modes.power==='adapter'&&deficit>0){const p=power.state();powerLimit=p.enabled===false?0:p.energyWh*3600/deficit;runningTime=Math.min(runningTime,powerLimit);}
+        let fuelUsed=0;
+        const fuelBatch=wasRunning&&s.modes.fuel==='adapter';
+        const fuelBatchToken=fuelBatch?s.fuel.beginBatch?.():undefined;
+        try {
+          if(fuelBatch){const need=rate*runningTime;fuelUsed=transfer(s.fuel,'consume',need);s.consumedL+=fuelUsed;if(rate>0&&fuelUsed<need-1e-10){runningTime=fuelUsed/rate;fuelLimit=runningTime;}}
+          if(s.modes.power==='adapter'){
+            const needWh=(deficit*runningTime+idleW*(dt-runningTime))/3600,drawn=transfer(power,'draw',needWh);s.drawnWh+=drawn;
+            if(deficit>0&&drawn*3600+1e-8<deficit*runningTime){runningTime=drawn*3600/deficit;powerLimit=runningTime;}
+          }
+          // A power adapter can return less than its advertised reserve after fuel was consumed. Return the fuel for
+          // the engine interval that could not run; both built-in and public fuel adapters expose this inverse sink.
+          if(rate>0&&fuelUsed>rate*runningTime+1e-10){const excess=fuelUsed-rate*runningTime,refunded=transfer(s.fuel,'refill',excess,s.fuelKind);fuelUsed-=refunded;s.consumedL-=refunded;
+            if(refunded<excess-1e-10)throw new Error('Fuel adapter violated its reversible transfer contract');}
+        } finally { if(fuelBatchToken!==undefined){try{s.fuel.flush?.(fuelBatchToken);}catch(error){rememberObserverError(error);}} }
+        if(s.modes.power==='adapter'){
+          const p=power.state();if(p.enabled!==false){const charge=transfer(power,'charge',Math.max(0,s.alternatorW-runningW)*runningTime/3600);s.chargedWh+=charge;}
+        }
+        if(wasRunning&&(runningTime<dt-1e-10||fuelLimit<=dt||powerLimit<=dt)){stopReason=stopReason??(powerLimit<fuelLimit?'power-loss':'fuel-empty');stopVehicle(s,stopReason,report);}
+        const endPower=power.state();s.electrics=s.modes.power==='disabled'||(s.running&&s.alternatorW>=runningW)||(endPower.enabled!==false&&endPower.energyWh>1e-10);
+        const throttle = c.throttle * c.gear * (driver?.powerScale ?? 1);
+        if (!driver || driver.kinematic) {
+          move(s,runningTime,6200/s.massKg*throttle);move(s,dt-runningTime,0);
+        }
+        if (driver) driver.output.throttle = throttle * runningTime / dt;
+        for(const[name,p]of Object.entries(s.parts)){
+          if(p.locked||(Math.max(initialSpeed,Math.abs(s.speed))>.5&&p.target>p.fraction))continue;
+          const before=p.fraction;p.fraction+=clamp(p.target-p.fraction,-dt*1.4,dt*1.4);if(p.fraction!==before)report('vehicle:part',{id:s.id,part:name,fraction:p.fraction});
+        }
+        s.rpm = s.running ? Math.min(6500, 800 + Math.abs(s.speed) * 105 + c.throttle * 1400) : 0;
+        } finally { if(powerBatch){try{power.flush(powerBatchToken);}catch(error){rememberObserverError(error);}} }
+      }
+      }finally{stepping=false;}
+      if (observerFailed) {
+        if (!driver) throw observerError;
+        driver.output.observerError = observerError;
+      }
+  }
   return api;
 }
 export default options => extension('vehicle', createVehicleSystem, options);
