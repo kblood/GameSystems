@@ -1844,6 +1844,48 @@
       "engine": "godot 4.7",
       "desc": "Breakable glass panes: annealed/tempered/laminated/IGU/wired/bullet-resistant, 3-10 mm, true 2D fracture, crack mask shader, predicted bullet/thrown crossings, tiers HIGH/MEDIUM/LOW/MINIMAL",
       "license": "MIT"
+    },
+    {
+      "id": "vireo_coupe",
+      "family": "vehicle",
+      "kind": "car",
+      "file": "export/vehicles/vireo_coupe.glb",
+      "lod1": "export/vehicles/vireo_coupe_lod1.glb",
+      "lod2": "export/vehicles/vireo_coupe_lod2.glb",
+      "vehicle": "export/vehicles/vireo_coupe.vehicle.json",
+      "seats": "export/vehicles/vireo_coupe.seats.json",
+      "source": "src/vehicles/vireo_coupe.blend",
+      "script": "scripts/car_vireo_coupe.py",
+      "desc": "Original 2+2 front-engine coupe: 2 doors, hood over a detailed engine bay, lined trunk with Cargo volume, fuel flap, three LODs",
+      "license": "MIT"
+    },
+    {
+      "id": "mote_hatch",
+      "family": "vehicle",
+      "kind": "car",
+      "file": "export/vehicles/mote_hatch.glb",
+      "lod1": "export/vehicles/mote_hatch_lod1.glb",
+      "lod2": "export/vehicles/mote_hatch_lod2.glb",
+      "vehicle": "export/vehicles/mote_hatch.vehicle.json",
+      "seats": "export/vehicles/mote_hatch.seats.json",
+      "source": "src/vehicles/mote_hatch.blend",
+      "script": "scripts/car_mote_hatch.py",
+      "desc": "Original 3-door city hatchback (4.05 m): 2 doors, hood over a detailed engine bay, top-hinged hatch over a lined boot with Cargo volume, fuel flap, baked AO, three LODs",
+      "license": "MIT"
+    },
+    {
+      "id": "halden_suv",
+      "family": "vehicle",
+      "kind": "car",
+      "file": "export/vehicles/halden_suv.glb",
+      "lod1": "export/vehicles/halden_suv_lod1.glb",
+      "lod2": "export/vehicles/halden_suv_lod2.glb",
+      "vehicle": "export/vehicles/halden_suv.vehicle.json",
+      "seats": "export/vehicles/halden_suv.seats.json",
+      "source": "src/vehicles/halden_suv.blend",
+      "script": "scripts/car_halden_suv.py",
+      "desc": "Original mid-size AWD SUV (4.77 m): 4 doors, hood over a detailed engine bay, roof-hinged tailgate over a lined ~380 L cargo area with Cargo volume, fuel flap, baked tyre/paint/leather maps, three LODs",
+      "license": "MIT"
     }
   ]
 }
