@@ -165,6 +165,23 @@ for (const backend of ['cannon', 'jolt']) {
     close(p.velocity(body).angular[2], -0.25, 1e-5);
   });
 
+  test(`${backend}: compound body centre of mass defaults to its origin`, async t => {
+    // Equal and opposite impulses at ±1 m around the origin must give no linear velocity and pure spin
+    // only if the COM is the origin; a raised COM (volumetric centroid) would also pitch differently.
+    const p = await world(t, { gravity: [0, 0, 0] });
+    const body = p.addBody([{ ...box([2, 0.6, 4]), offset: [0, 0.8, 0] }, { ...box([2, 0.3, 2]), offset: [0, 0.3, 0] }],
+      100, {}, undamped);
+    p.applyImpulse(body, [0, 0, 10], [0, 1, 0]);
+    p.applyImpulse(body, [0, 0, -10], [0, -1, 0]);
+    const { linear, angular } = p.velocity(body);
+    close(Math.hypot(...linear), 0, 1e-5);
+    assert.ok(Math.abs(angular[0]) > 1e-3);
+    // A single impulse through the origin must not spin the body.
+    p.applyImpulse(body, [0, 0, 10], [0, 0, 0]);
+    const after = p.velocity(body);
+    close(after.angular[0], angular[0], 1e-5);
+  });
+
   test(`${backend}: force at a point produces torque`, async t => {
     // 1 kN up at x = +1 m on a 100 kg unit cube (I = m/6 = 16.67): ω_z = τ·dt / I = 1000·(1/120)/16.67 = 0.5.
     const p = await world(t, { gravity: [0, 0, 0] });

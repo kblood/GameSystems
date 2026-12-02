@@ -263,7 +263,10 @@ export function createJoltWorld(J, options = {}) {
       if (disposed || stepping) throw new Error('Cannot add a body to a disposed or stepping Jolt world');
       const terrain = [shape].flat().some(s => s.type === 'trimesh' || s.type === 'heightfield');
       if (terrain && (mass || opts.kinematic)) throw new TypeError('Terrain collision shapes require a static body');
-      const collider = buildBodyShape(shape, opts.centerOfMass);
+      // Contract: the body origin is pose.position and (like Cannon) the centre of mass unless overridden.
+      // Jolt would otherwise use the volumetric centroid of compound/offset shapes.
+      const dynamicBody = mass > 0 && !opts.kinematic && !terrain;
+      const collider = buildBodyShape(shape, opts.centerOfMass ?? (dynamicBody ? [0, 0, 0] : undefined));
       const type = opts.kinematic ? kinematic : mass ? dynamic : stationary;
       const group = opts.group ?? 1, mask = opts.mask ?? -1;
       try {
