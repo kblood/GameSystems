@@ -109,12 +109,16 @@ Pass `{ tires: chassis.tires, tireRideDropM: chassis.tireRideDropM }` to `bindVe
 
 ## Damage and seat hooks
 
-The strongest contact for each car–other pair is reported per fixed tick at speeds of 2 m/s or more. Severe follow-up contacts can generate additional reports. The emitted payloads use the contact's world-space point and the other body's opaque handle, or `null` for engine-owned geometry.
+A collision starts at a normal contact speed of at least 2 m/s. Dynamics sums normal impulse samples for each car–other pair over the first four fixed ticks and applies only the increase in damage as samples arrive. Continuous reports beyond that window cannot add damage. Cannon reads each manifold's normal equation multiplier after the solver and multiplies by the solver timestep to obtain N·s. The adapter falls back to relative normal speed times reduced mass when there is no solver impulse.
+
+Each car's severity is `deltaV = sum(J) / ownMass`, including cargo in the car's mass. For a central hit, `J ≈ (1 + restitution) * reducedMass * relativeNormalSpeed`. A rigid wall has infinite mass, so with low restitution the car's delta-v is close to its approach speed. For Cannon static barriers, the damage calculation caps delta-v at the onset speed times `1 + restitution` to discount solver impulses from overlap correction. In a car-to-car hit, the same impulse produces more delta-v in the lighter car. Light props transfer little impulse. A recognized pedestrian with no finite physics mass uses 80 kg for the car's damage estimate.
+
+Set `crushThresholdMps` (default 4), `crushCoefficient` (0.0024), and `crushStrength` (1) per vehicle. The impact event carries the onset point, speed and normal. The damage event also carries the accumulated `deltaV` and `localNormal`.
 
 | Host event | Data and trigger |
 | --- | --- |
-| `vehicle:impact` | `{ id, other, point, normal, speed, impulse, surface }`. `impulse` is an estimated N·s vector pointing toward the other body. |
-| `vehicle:damaged` | `{ id, zone, damage, health, engineDamage, point, speed, other }` for impacts above 4 m/s. Four zones accumulate independently. Front impacts damage the engine more than other zones. |
+| `vehicle:impact` | `{ id, other, point, normal, speed, impulse, surface }`. `impulse` is an N·s vector pointing toward the other body. |
+| `vehicle:damaged` | `{ id, zone, damage, health, engineDamage, point, speed, other }` when delta-v exceeds the tuned threshold. Four zones accumulate independently. Front impacts damage the engine more than other zones. |
 | `vehicle:engine-smoke`, `vehicle:engine-fire` | Damage payload when engine damage crosses 38% and 72% respectively. |
 | `vehicle:destroyed` | Damage payload when health reaches zero. The core stops with the reason `destroyed`, and the chassis loses motor power. |
 | `vehicle:pedestrian-hit` | `{ id, other, point, speed, impulse }` for contacts where the game's `isPedestrian(handle)` returns true. |

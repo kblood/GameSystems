@@ -78,10 +78,18 @@ export function createVehicleDynamicsSystem({
         const index = nearestWheel(car, local, car.tuning.radiusM * impactRadiusScale);
         if (index >= 0 && car.tires[index].state === 'intact') queueTireImpact(car, index, contact);
       }
-      if (contact.speed < 2) return;
+      if (contact.speed < 2 && !contact.continuation) return;
+      const otherMass = contact.otherMass ?? bodies.get(contact.b)?.massKg ?? Infinity;
+      const reducedMass = Number.isFinite(otherMass) ? car.massKg * otherMass / (car.massKg + otherMass) : car.massKg;
+      const pedestrian = contact.b != null && isPedestrian(contact.b);
+      const impulse = pedestrian && !Number.isFinite(otherMass)
+        ? Math.min(contact.impulse ?? Infinity, contact.speed * car.massKg * 80 / (car.massKg + 80))
+        : contact.impulse ?? contact.speed * reducedMass;
       if (!contacts.has(contact.a)) contacts.set(contact.a, new Map());
-      const byOther = contacts.get(contact.a), key = contact.b ?? null;
-      if (!byOther.has(key) || byOther.get(key).speed < contact.speed) byOther.set(key, contact);
+      const byOther = contacts.get(contact.a), key = contact.pair ?? contact.b ?? null;
+      const hit = byOther.get(key);
+      const representative = !hit || hit.contact.speed < contact.speed ? contact : hit.contact;
+      byOther.set(key, { contact: representative, impulse: (hit?.impulse ?? 0) + impulse });
     });
     const t = car.tuning;
     const [width, height, length] = t.chassisSizeM;
@@ -96,10 +104,11 @@ export function createVehicleDynamicsSystem({
     ];
     return physics.addBody(shape, massKg,
       { position: add(motion.position, rotate(motion.quaternion, t.centerM)), quaternion: motion.quaternion },
-      { ...car.bodyOptions, velocity: motion.linear, spin: motion.angular, contacts: true });
+      { ...car.bodyOptions, velocity: motion.linear, spin: motion.angular, contacts: true, collisionImpulse: true });
   }
 
   function bindBody(car, body) {
+    car.crashes = new Map();
     if (car.body != null) {
       bodies.delete(car.body);
       physics.remove(car.body);
@@ -251,7 +260,20 @@ export function createVehicleDynamicsSystem({
     tireContacts.clear();
     for (const [body, hits] of contacts) {
       const car = bodies.get(body);
-      for (const contact of hits.values()) events.push(...handleImpact(car, contact, physics, isPedestrian));
+      for (const [other, crash] of car.crashes) {
+        if (tick - crash.last > 1) car.crashes.delete(other);
+      }
+      for (const [other, { contact, impulse }] of hits) {
+        const previous = car.crashes.get(other);
+        const continuing = previous && tick - previous.last <= 1;
+        if (contact.continuation && !continuing) continue;
+        const crash = continuing ? previous : { start: tick, deltaV: 0, damage: 0, maxDeltaV: contact.maxDeltaV ?? Infinity };
+        crash.last = tick;
+        car.crashes.set(other, crash);
+        if (tick - crash.start >= 4) continue;
+        crash.deltaV = Math.min(crash.maxDeltaV, crash.deltaV + impulse / car.massKg);
+        events.push(...handleImpact(car, contact, crash, !continuing, physics, isPedestrian));
+      }
       stopDestroyed(car, reportObserverError);
     }
     contacts.clear();

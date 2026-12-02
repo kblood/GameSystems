@@ -36,12 +36,15 @@ export function createCannonPhysics(world = new CANNON.World({ gravity: new CANN
   const contactListeners = new Set(), stepListeners = new Set();
   const contacts = [], removals = new Set();
   const inverse = new CANNON.Quaternion(), local = new CANNON.Vec3();
-  let stepping = false, exactStep = null;
+  const impactPairs = new Map();
+  const pairKey = (a, b) => a.id < b.id ? a.id + ":" + b.id : b.id + ":" + a.id;
+  let stepping = false, exactStep = null, collectingImpulses = false;
   const alive = handle => handles.get(handle?.body) === handle;
 
   function onCollide(handle, e) {
     if (!contactListeners.size || !alive(handle)) return;
-    const speed = Math.abs(e.contact.getImpactVelocityAlongNormal());
+    const normalSpeed = e.contact.getImpactVelocityAlongNormal();
+    const speed = handle.collisionImpulse ? normalSpeed : Math.abs(normalSpeed);
     if (speed < cfg.contactSpeed) return;
     // Copy plain values: cannon reuses its contact objects after this callback.
     const body = handle.body, selfIsA = e.contact.bi === body, r = selfIsA ? e.contact.ri : e.contact.rj, n = e.contact.ni, sign = selfIsA ? 1 : -1;
@@ -49,11 +52,54 @@ export function createCannonPhysics(world = new CANNON.World({ gravity: new CANN
     body.quaternion.conjugate(inverse);
     const localPoint = xyz(inverse.vmult(r, local));
     const localNormal = xyz(inverse.vmult(new CANNON.Vec3(...normal), local));
-    const otherMass = e.body.mass || Infinity, selfMass = body.mass || Infinity;
+    const otherMass = e.body.type === CANNON.Body.DYNAMIC ? e.body.mass || Infinity : Infinity, selfMass = body.mass || Infinity;
     const reduced = Number.isFinite(otherMass) ? (Number.isFinite(selfMass) ? selfMass * otherMass / (selfMass + otherMass) : otherMass) : selfMass;
-    contacts.push({ a: handle, b: handles.get(e.body) ?? null, speed, point: [p.x + r.x, p.y + r.y, p.z + r.z], normal, localPoint, localNormal,
+    const report = { a: handle, b: handles.get(e.body) ?? null, speed, point: [p.x + r.x, p.y + r.y, p.z + r.z], normal, localPoint, localNormal,
       velocity: xyz(body.velocity), spin: xyz(body.angularVelocity), otherMass, impulse: Number.isFinite(reduced) ? speed * reduced : 0,
-      surface: e.body.userData?.surface ?? null });
+      surface: e.body.userData?.surface ?? null };
+    if (!handle.collisionImpulse) {
+      contacts.push(report);
+      return;
+    }
+    const key = pairKey(body, e.body);
+    if (!collectingImpulses) {
+      world.addEventListener('postStep', collectCollisionImpulses);
+      collectingImpulses = true;
+    }
+    let pair = impactPairs.get(key);
+    if (!pair || pair.remaining !== 4) {
+      pair = { reports: new Map(), remaining: 4, impulse: 0 };
+      impactPairs.set(key, pair);
+    }
+    report.pair = e.body;
+    // The solver can add a separation impulse to correct overlap in a rigid barrier.
+    if (e.body.type === CANNON.Body.STATIC) report.maxDeltaV = (1 + e.contact.restitution) * speed;
+    pair.reports.set(body, report);
+  }
+
+  function collectCollisionImpulses() {
+    if (!impactPairs.size) return;
+    const dt = exactStep ?? cfg.fixedStep;
+    for (const equation of world.contacts) {
+      if (!equation.enabled) continue;
+      const pair = impactPairs.get(pairKey(equation.bi, equation.bj));
+      if (pair) pair.impulse += Math.max(0, equation.multiplier * dt) || 0;
+    }
+    for (const [key, pair] of impactPairs) {
+      for (const [body, report] of pair.reports) {
+        if (!alive(report.a)) {
+          pair.reports.delete(body);
+          continue;
+        }
+        const onset = pair.remaining === 4;
+        if (onset || pair.impulse > 0) contacts.push({
+          ...report, speed: onset ? report.speed : 0,
+          impulse: pair.impulse || report.impulse, continuation: !onset,
+        });
+      }
+      if (!--pair.remaining || !pair.reports.size) impactPairs.delete(key);
+      pair.impulse = 0;
+    }
   }
 
   const adapter = {
@@ -61,7 +107,7 @@ export function createCannonPhysics(world = new CANNON.World({ gravity: new CANN
     get stepping() { return stepping; },
 
     addBody(shape, mass = 0, pose = {}, { userData = {}, linearDamping = 0.12, angularDamping = 0.18, group, mask, sleepTimeLimit,
-      velocity, spin, contacts: report = true } = {}) {
+      velocity, spin, contacts: report = true, collisionImpulse = false } = {}) {
       const body = new CANNON.Body({ mass, linearDamping, angularDamping });
       // Map per-body surface coefficients to Cannon's multiplicative combination: sqrt(muA * muB).
       body.material = new CANNON.Material({ friction: Math.sqrt(Math.max(0, cfg.friction ?? world.defaultContactMaterial.friction)), restitution: -1 });
@@ -74,7 +120,7 @@ export function createCannonPhysics(world = new CANNON.World({ gravity: new CANN
       if (velocity) body.velocity.set(...vec(velocity));
       if (spin) body.angularVelocity.set(...vec(spin));
       body.userData = userData;
-      const handle = { body, mass, userData };
+      const handle = { body, mass, userData, collisionImpulse };
       if (report) body.addEventListener('collide', e => onCollide(handle, e));
       handles.set(body, handle);
       world.addBody(body);
@@ -246,6 +292,10 @@ export function createCannonPhysics(world = new CANNON.World({ gravity: new CANN
       } finally {
         stepping = false;
         exactStep = null;
+        if (collectingImpulses && !impactPairs.size) {
+          world.removeEventListener('postStep', collectCollisionImpulses);
+          collectingImpulses = false;
+        }
         for (const body of removals) world.removeBody(body);
         removals.clear();
       }

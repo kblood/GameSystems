@@ -95,7 +95,9 @@ export function createDamageVisual({ THREE, root, rig = {}, quality = 'HIGH', de
       const radius = 0.55 + detail.damage * 0.65;
       if (geometry.boundingSphere.center.distanceTo(p) > geometry.boundingSphere.radius + radius) return;
       transform.copy(node.matrixWorld).invert().multiply(root.matrixWorld);
-      direction.fromArray(axes[detail.zone] ?? axes.front).transformDirection(transform);
+      if (detail.localNormal) direction.fromArray(detail.localNormal).negate();
+      else direction.fromArray(axes[detail.zone] ?? axes.front);
+      direction.transformDirection(transform);
       const position = node.geometry.attributes.position;
       const changed = dentVertices(position, p.toArray(), direction.toArray(), {
         radius, depth: Math.min(0.30, detail.damage * 0.40), limit: remaining,

@@ -348,11 +348,73 @@ test('real Cannon wall collision emits front damage and stops the chassis', () =
   const wall = physics.addBody({ type: 'box', size: [6, 2, 1] }, 0, { position: [0, 1, 22] }, { group: 1, contacts: false });
   vehicle.start('car');
   inputs({ throttle: 1 });
-  frames(drive, 4);
+  let slowestAfterImpact = Infinity;
+  for (let frame = 0; frame < 240; frame++) {
+    drive.step(1 / 60);
+    if (events.some(([name]) => name === 'vehicle:impact')) {
+      slowestAfterImpact = Math.min(slowestAfterImpact, Math.abs(state().speed));
+    }
+  }
   const impact = events.find(([name]) => name === 'vehicle:impact')[1];
   assert.equal(impact.other, wall);
   assert.ok(impact.speed > 10);
-  assert.ok(state().position[2] < 20 && state().health < 1 && state().zones.front > 0 && state().speed < 1);
+  assert.ok(state().position[2] < 20 && state().health < 1 && state().zones.front > 0);
+  assert.ok(slowestAfterImpact < 1, 'the collision arrests the car before it can accelerate again');
+});
+
+test('Cannon rigid-wall damage stays within one percentage point of the speed curve', () => {
+  for (const kmh of [30, 50]) {
+    const speed = kmh / 3.6;
+    const physics = createCannonPhysics(undefined, { restitution: 0 });
+    physics.world.gravity.setZero();
+    const { drive, state } = setup({ physics, car: { terrainMask: 0, motion: { linear: [0, 0, speed] } } });
+    physics.addBody({ type: 'box', size: [8, 5, 1] }, 0, { position: [0, 1, 3] }, { contacts: false });
+    for (let i = 0; i < 30; i++) drive.step(H);
+    assert.ok(Math.abs((1 - state().health) - 0.0024 * (speed - 4) ** 2) < 0.01);
+  }
+});
+
+test('crash delta-v splits by mass and preserves the rigid-wall curve', () => {
+  function collide(own, other, speed) {
+    const physics = fakeVehiclePhysics();
+    const { drive, state, events } = setup({ physics, car: { tuning: { massKg: own, springNPerM: 50000 } } });
+    physics.contact({ a: drive.body('car'), b: {}, speed, otherMass: other, point: [0, 0, 2], normal: [0, 0, 1] });
+    drive.step(H);
+    return { loss: 1 - state().health, deltaV: events.find(([name]) => name === 'vehicle:damaged')?.[1].deltaV };
+  }
+  const speed = 100 / 3.6;
+  assert.deepEqual(collide(1000, 1000, speed), collide(2400, 2400, speed));
+  const hatch = collide(1000, 2400, speed), suv = collide(2400, 1000, speed);
+  assert.ok(Math.abs(hatch.deltaV / suv.deltaV - 2.4) < 1e-10);
+  assert.ok(hatch.loss > suv.loss * 2.4);
+  for (const kmh of [30, 50]) {
+    const v = kmh / 3.6;
+    assert.ok(Math.abs(collide(1000, Infinity, v).loss - 0.0024 * (v - 4) ** 2) < 1e-10);
+  }
+  assert.equal(collide(1000, 80, 50 / 3.6).loss, 0);
+  assert.equal(collide(1000, 20, 50 / 3.6).loss, 0);
+});
+
+test('one collision sums substep impulses and ignores sustained resting contacts', () => {
+  function replay(samples) {
+    const physics = fakeVehiclePhysics();
+    const { drive, state } = setup({ physics });
+    const contact = { a: drive.body('car'), b: {}, point: [0, 0, 2], normal: [0, 0, 1] };
+    for (const [index, fraction] of samples.entries()) {
+      physics.contact({ ...contact, speed: index ? 0 : 10, impulse: state().massKg * 10 * fraction, continuation: index > 0 });
+      drive.step(H);
+    }
+    for (let i = samples.length; i < 4; i++) drive.step(H);
+    const afterCrash = state().health;
+    for (let i = 0; i < 120; i++) {
+      physics.contact({ ...contact, speed: 0, impulse: state().massKg, continuation: true });
+      drive.step(H);
+    }
+    assert.equal(state().health, afterCrash);
+    return afterCrash;
+  }
+  assert.equal(replay([0.5, 0.25, 0.25]), replay([0.5, 0.25, 0.25]));
+  assert.ok(Math.abs(replay([0.5, 0.25, 0.25]) - replay([1])) < 1e-12);
 });
 
 test('impacts emit one strongest report per pair with damage, smoke, fire and pedestrian/ejection hooks', () => {
@@ -363,19 +425,20 @@ test('impacts emit one strongest report per pair with damage, smoke, fire and pe
   inputs({ throttle: 1 });
   drive.step(H);
   const undamagedForce = state().driveForceN;
-  const bump = (speed, localPoint, b = pedestrian) => physics.contact({ a: drive.body('car'), b, speed,
-    point: localPoint, localPoint, normal: [0, 0, 1], impulse: 500, surface: null });
-  bump(14, [0, 0, 2]);
+  const bump = (speed, localPoint, b = null) => physics.contact({ a: drive.body('car'), b, speed,
+    point: localPoint, localPoint, normal: [0, 0, 1], impulse: b === pedestrian ? 500 : undefined, surface: null });
+  bump(14, [0, 0, 2], pedestrian);
+  bump(17, [0, 0, 2], pedestrian);
   bump(17, [0, 0, 2]);
   drive.step(H);
   assert.ok(state().engineSmoke && !state().engineFire);
   assert.ok(state().zones.front > 0 && state().zones.right === 0);
-  assert.equal(events.filter(([name]) => name === 'vehicle:impact').length, 1);
+  assert.equal(events.filter(([name]) => name === 'vehicle:impact').length, 2);
   assert.deepEqual(events.find(([name]) => name === 'vehicle:pedestrian-hit')[1].impulse, [0, 0, 500]);
   assert.equal(events.find(([name]) => name === 'vehicle:occupant-eject')[1].occupantId, 'alex');
   drive.step(H);
   assert.ok(state().driveForceN < undamagedForce);
-  bump(16, [0, 0, 2], null);
+  bump(16, [0, 0, 2], {});
   bump(10, [2, 0, 0], {});
   drive.step(H);
   assert.ok(state().engineFire && state().zones.right > 0);

@@ -29,8 +29,8 @@ export function newDamage() {
   return { health: 1, engine: 0, zones: Object.fromEntries(DAMAGE_ZONES.map(zone => [zone, 0])) };
 }
 
-export function impactAmount(speed) {
-  return Math.min(1, Math.max(0, speed - 4) ** 2 * 0.0024);
+export function impactAmount(deltaV, { crushThresholdMps = 4, crushCoefficient = 0.0024, crushStrength = 1 } = {}) {
+  return Math.min(1, Math.max(0, deltaV - crushThresholdMps) ** 2 * crushCoefficient / crushStrength);
 }
 
 export function accumulateDamage(state, { amount, localPoint: [x, , z], size, destroy }) {

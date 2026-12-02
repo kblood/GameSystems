@@ -31,6 +31,9 @@
 //         velocity     a's linear velocity at contact time; spin: a's angular velocity (optional: velocity() after the step)
 //         otherMass    mass of the other body (Infinity for static, kinematic or unknown)
 //         impulse      normal impulse (N·s); an estimate when the engine reports none (cannon: speed × reduced mass)
+//         pair         optional opaque key to distinguish engine-owned geometry
+//         continuation optional follow-up impulse for a previously reported collision
+//         maxDeltaV    optional severity ceiling in m/s for static overlap correction
 //         surface      the other body's userData.surface, or null
 //   onStep(cb) -> unsubscribe        cb(dt) after every step, after its contact reports (game-loop dt the step consumed);
 //                                    the place to read poses and react to contacts (Godot: _physics_process)
