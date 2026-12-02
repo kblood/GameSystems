@@ -15,7 +15,9 @@ function torqueAt(curve, rpm) {
 
 function gearbox(car, controls, throttle, signedSpeed, running) {
   const t = car.tuning;
-  const drivenRadius = t.radiusM * (car.tireProfiles[0].radiusScale + car.tireProfiles[1].radiusScale) / 2;
+  const front = (car.tireProfiles[0].radiusScale + car.tireProfiles[1].radiusScale) / 2;
+  const rear = (car.tireProfiles[2].radiusScale + car.tireProfiles[3].radiusScale) / 2;
+  const drivenRadius = t.radiusM * (front * (1 - t.rearDrive) + rear * t.rearDrive);
   const wheelRpm = Math.abs(signedSpeed) / drivenRadius * 60 / (2 * Math.PI);
   if (controls.gear === 1) {
     const rpm = wheelRpm * t.finalDrive * t.ratios[car.gear];
@@ -203,7 +205,7 @@ export function stepChassis(car, centerPose, velocity, physics, core, throttle, 
     }
     const handbrake = controls.handbrake && !w.front;
     const brake = controls.brake * t.brakeN * (w.front ? 1 : 0.74) + (handbrake ? t.handbrakeN : 0);
-    const drive = w.front ? torque / (2 * w.radiusM) : 0;
+    const drive = torque * (w.front ? 1 - t.rearDrive : t.rearDrive) / (2 * w.radiusM);
     driveN += drive;
     const limit = w.load * t.grip * w.tire.grip * (handbrake ? t.handbrakeGrip : 1);
     const lateralScale = handbrake ? 0.34 : 1;

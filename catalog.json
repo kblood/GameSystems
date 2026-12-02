@@ -1886,6 +1886,20 @@
       "script": "scripts/car_halden_suv.py",
       "desc": "Original mid-size AWD SUV (4.77 m): 4 doors, hood over a detailed engine bay, roof-hinged tailgate over a lined ~380 L cargo area with Cargo volume, fuel flap, baked tyre/paint/leather maps, three LODs",
       "license": "MIT"
+    },
+    {
+      "id": "tolvan_box",
+      "family": "vehicle",
+      "kind": "truck",
+      "file": "export/vehicles/tolvan_box.glb",
+      "lod1": "export/vehicles/tolvan_box_lod1.glb",
+      "lod2": "export/vehicles/tolvan_box_lod2.glb",
+      "vehicle": "export/vehicles/tolvan_box.vehicle.json",
+      "seats": "export/vehicles/tolvan_box.seats.json",
+      "source": "src/vehicles/tolvan_box.blend",
+      "script": "scripts/car_tolvan_box.py",
+      "desc": "Original Tolvan T75 cab-over 7.5 t box truck (7.62 m, 4.2 m wheelbase): 2 doors, 2 seats, front service flap, overhead roll-up rear door over a lined 25 m3 cargo box with Cargo volume, diesel filler, rear duals (visual), separate bumper/mirror/lamp/glass nodes, three LODs",
+      "license": "MIT"
     }
   ]
 }
