@@ -62,7 +62,20 @@ export function createDamageDebris({ scene, physics, group, mask, capacity = 24 
 export function createDamageVisual({ THREE, root, rig = {}, quality = 'HIGH', debris, emit = () => {} }) {
   const budget = DAMAGE_BUDGETS[quality] ?? DAMAGE_BUDGETS.MEDIUM;
   const geometries = new Map(), materials = new Set(), originals = new Map(), parts = new Map();
+  const bodyNames = rig.body && new Set(rig.body);
+  const bodyMaterials = rig.bodyMaterials && new Set(rig.bodyMaterials);
   let wrecked = false;
+
+  function dentable(node) {
+    if (!node.isMesh || !node.geometry.attributes.position || node.visible === false) return false;
+    if (bodyMaterials && ![node.material].flat().some(material => bodyMaterials.has(material.name))) return false;
+    if (!bodyNames) return !/glass|lamp|wheel|steer|seat|interior/i.test(node.name);
+    // glTF loaders may wrap a multi-primitive node in a group.
+    for (let ancestor = node; ancestor; ancestor = ancestor === root ? null : ancestor.parent) {
+      if (bodyNames.has(ancestor.name)) return true;
+    }
+    return false;
+  }
   const pivot = new THREE.Vector3(), direction = new THREE.Vector3();
   const axes = { front: [0, 0, -1], rear: [0, 0, 1], left: [1, 0, 0], right: [-1, 0, 0] };
   const transform = new THREE.Matrix4();
@@ -73,27 +86,28 @@ export function createDamageVisual({ THREE, root, rig = {}, quality = 'HIGH', de
     root.updateWorldMatrix(true, true);
     const worldPoint = root.localToWorld(pivot.fromArray(detail.localPoint));
     root.traverse(node => {
-      if (!remaining || !node.isMesh || !node.geometry.attributes.position || node.visible === false ||
-          (rig.body && !rig.body.includes(node.name)) ||
-          (!rig.body && /glass|lamp|wheel|steer|seat|interior/i.test(node.name))) return;
+      if (!remaining || !dentable(node)) return;
       const geometry = node.geometry;
       if (!geometry.boundingSphere) geometry.computeBoundingSphere();
       const p = node.worldToLocal(worldPoint.clone());
       const radius = 0.55 + detail.damage * 0.65;
       if (geometry.boundingSphere.center.distanceTo(p) > geometry.boundingSphere.radius + radius) return;
-      if (!geometries.has(node)) {
-        geometries.set(node, geometry);
-        node.geometry = geometry.clone();
-      }
       transform.copy(node.matrixWorld).invert().multiply(root.matrixWorld);
       direction.fromArray(axes[detail.zone] ?? axes.front).transformDirection(transform);
       const position = node.geometry.attributes.position;
       const changed = dentVertices(position, p.toArray(), direction.toArray(), {
         radius, depth: Math.min(0.30, detail.damage * 0.40), limit: remaining,
+        write(i, x, y, z) {
+          if (!geometries.has(node)) {
+            geometries.set(node, geometry);
+            node.geometry = geometry.clone();
+          }
+          node.geometry.attributes.position.setXYZ(i, x, y, z);
+        },
       });
       if (!changed) return;
       remaining -= changed;
-      position.needsUpdate = true;
+      node.geometry.attributes.position.needsUpdate = true;
       node.geometry.computeVertexNormals();
       node.geometry.computeBoundingSphere();
     });

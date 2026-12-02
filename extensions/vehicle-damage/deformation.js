@@ -6,7 +6,7 @@ export const DAMAGE_BUDGETS = Object.freeze({
 });
 
 // A deterministic strided sample bounds the scan as well as the number of writes.
-export function dentVertices(position, point, inward, { radius, depth, limit }) {
+export function dentVertices(position, point, inward, { radius, depth, limit, write = position.setXYZ.bind(position) }) {
   if (limit <= 0 || radius <= 0 || depth <= 0) return 0;
   let changed = 0;
   const stride = Math.max(1, Math.ceil(position.count / (limit * 8)));
@@ -15,7 +15,7 @@ export function dentVertices(position, point, inward, { radius, depth, limit }) 
     const fraction = Math.hypot(x - point[0], y - point[1], z - point[2]) / radius;
     if (fraction >= 1) continue;
     const push = depth * (1 - fraction) ** 2;
-    position.setXYZ(i, x + inward[0] * push, y + inward[1] * push, z + inward[2] * push);
+    write(i, x + inward[0] * push, y + inward[1] * push, z + inward[2] * push);
     changed++;
   }
   return changed;
