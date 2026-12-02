@@ -44,9 +44,21 @@ export function impactAmount(deltaV, { crushThresholdMps = 4, crushKneeMps = 1, 
   return Math.min(1, crushExcess(deltaV, crushThresholdMps, crushKneeMps) * crushCoefficient / crushStrength);
 }
 
-export function accumulateDamage(state, { amount, localPoint: [x, , z], size, destroy }) {
-  const zone = Math.abs(z / size[2]) >= Math.abs(x / size[0])
-    ? (z >= 0 ? 'front' : 'rear') : (x >= 0 ? 'right' : 'left');
+// The struck zone. A flat nose or flank is reported at a box corner, so the contact point alone cannot tell front from side: the
+// dominant horizontal axis of the contact normal (model frame, pointing out of the car) decides when there is one, and the point
+// otherwise (no normal, or a vertical one such as a roof or underbody scrape).
+const NORMAL_MIN_HORIZONTAL = 0.3;
+export function damageZone(localPoint, size, localNormal) {
+  if (localNormal && Math.hypot(localNormal[0], localNormal[2]) >= NORMAL_MIN_HORIZONTAL) {
+    return Math.abs(localNormal[2]) >= Math.abs(localNormal[0])
+      ? (localNormal[2] >= 0 ? 'front' : 'rear') : (localNormal[0] >= 0 ? 'right' : 'left');
+  }
+  const [x, , z] = localPoint;
+  return Math.abs(z / size[2]) >= Math.abs(x / size[0]) ? (z >= 0 ? 'front' : 'rear') : (x >= 0 ? 'right' : 'left');
+}
+
+export function accumulateDamage(state, { amount, localPoint, localNormal, size, destroy }) {
+  const zone = damageZone(localPoint, size, localNormal);
   state.zones[zone] = Math.min(1, state.zones[zone] + amount * 1.35);
   state.health = destroy ? 0 : Math.max(0, state.health - amount);
   state.engine = destroy ? 1 : Math.min(1, state.engine + amount * (zone === 'front' ? 1.25 : 0.34));

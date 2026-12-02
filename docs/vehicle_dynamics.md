@@ -126,7 +126,7 @@ Set `crushThresholdMps` (default 4), `crushKneeMps` (1), `crushCoefficient` (0.0
 | Host event | Data and trigger |
 | --- | --- |
 | `vehicle:impact` | `{ id, other, point, normal, speed, impulse, surface }`. `impulse` is an N·s vector pointing toward the other body. |
-| `vehicle:damaged` | `{ id, zone, damage, health, engineDamage, point, speed, other }` when delta-v exceeds the tuned threshold. Four zones accumulate independently. Front impacts damage the engine more than other zones. |
+| `vehicle:damaged` | `{ id, zone, damage, health, engineDamage, point, localPoint, localNormal, deltaV, speed, other }` (`localPoint` is in the model frame, the body-frame contact point plus `centerM`; `zone` follows the contact normal) when delta-v exceeds the tuned threshold. Four zones accumulate independently. Front impacts damage the engine more than other zones. |
 | `vehicle:engine-smoke`, `vehicle:engine-fire` | Damage payload when engine damage crosses 38% and 72% respectively. |
 | `vehicle:destroyed` | Damage payload when health reaches zero. The core stops with the reason `destroyed`, and the chassis loses motor power. |
 | `vehicle:pedestrian-hit` | `{ id, other, point, speed, impulse }` for contacts where the game's `isPedestrian(handle)` returns true. |

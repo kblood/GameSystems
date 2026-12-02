@@ -433,8 +433,9 @@ test('impacts emit one strongest report per pair with damage, smoke, fire and pe
   inputs({ throttle: 1 });
   drive.step(H);
   const undamagedForce = state().driveForceN;
-  const bump = (speed, localPoint, b = null) => physics.contact({ a: drive.body('car'), b, speed,
-    point: localPoint, localPoint, normal: [0, 0, 1], impulse: b === pedestrian ? 500 : undefined, surface: null });
+  // `localPoint` is in the body frame (the model frame sits centerM below it); the normal points out of the struck face.
+  const bump = (speed, localPoint, b = null, normal = [0, 0, 1]) => physics.contact({ a: drive.body('car'), b, speed,
+    point: localPoint, localPoint, normal, impulse: b === pedestrian ? 500 : undefined, surface: null });
   bump(14, [0, 0, 2], pedestrian);
   bump(17, [0, 0, 2], pedestrian);
   bump(17, [0, 0, 2]);
@@ -447,7 +448,7 @@ test('impacts emit one strongest report per pair with damage, smoke, fire and pe
   drive.step(H);
   assert.ok(state().driveForceN < undamagedForce);
   bump(16, [0, 0, 2], {});
-  bump(10, [2, 0, 0], {});
+  bump(10, [2, 0, 0], {}, [1, 0, 0]);
   drive.step(H);
   assert.ok(state().engineFire && state().zones.right > 0);
   bump(30, [0, 0, 2], null);

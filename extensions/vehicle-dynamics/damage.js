@@ -2,7 +2,7 @@ import { WHEEL_NAMES } from './tuning.js';
 import { nearestWheel, setTires, tireState } from './tires.js';
 import { accumulateDamage, impactAmount } from '../vehicle-damage/index.js';
 export { DAMAGE_ZONES, newDamage } from '../vehicle-damage/index.js';
-import { inverse, mul, rotate, sub } from './math.js';
+import { add, inverse, mul, rotate, sub } from './math.js';
 
 export function handleImpact(car, contact, crash, onset, physics, isPedestrian) {
   const { point, normal, speed, b: other, surface } = contact;
@@ -18,16 +18,24 @@ export function handleImpact(car, contact, crash, onset, physics, isPedestrian) 
   const damage = total - crash.damage;
   crash.damage = total;
   if (!damage || !car.damage.health) return events;
-  const cp = contact.localPoint ?? rotate(inverse(car.motion.quaternion), sub(point, physics.pose(car.body).position));
+  const cp = contactModelPoint(car, contact, physics);
   events.push(...applyBodyDamage(car, { amount: damage, point, localPoint: cp, speed, other, deltaV: crash.deltaV,
     localNormal: contact.localNormal ?? rotate(inverse(car.motion.quaternion), normal) }));
   return events;
 }
 
+// Contact points are reported in the physics body's frame, which sits `centerM` above the model origin that damage, visuals and
+// `damageBody` use. Returns the point in the model frame (the world point is converted when the contact carries no local one).
+export function contactModelPoint(car, contact, physics) {
+  if (contact.localPoint) return add(contact.localPoint, car.tuning.centerM);
+  const pose = physics.pose(car.body);
+  return add(rotate(inverse(pose.quaternion), sub(contact.point, pose.position)), car.tuning.centerM);
+}
+
 export function applyBodyDamage(car, { amount, point, localPoint: cp, speed, other, deltaV, localNormal, cause, destroy }) {
   if ((!amount && !destroy) || !car.damage.health) return [];
   const previousEngine = car.damage.engine;
-  const zone = accumulateDamage(car.damage, { amount, localPoint: cp, size: car.tuning.chassisSizeM, destroy });
+  const zone = accumulateDamage(car.damage, { amount, localPoint: cp, localNormal, size: car.tuning.chassisSizeM, destroy });
   const index = amount >= 0.62 ? nearestWheel(car, cp, car.tuning.radiusM * 1.65) : -1;
   const wheel = WHEEL_NAMES[index];
   if (wheel) {

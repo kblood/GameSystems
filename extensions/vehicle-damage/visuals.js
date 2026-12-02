@@ -1,5 +1,5 @@
 import { createCrackedGlassMap, projectGlassUV } from './glass.js';
-import { DAMAGE_BUDGETS, dentVertices, partDamage } from './deformation.js';
+import { DAMAGE_BUDGETS, dentCurve, dentIncrement, dentVertices, partDamage } from './deformation.js';
 
 export function createDamageDebris({ scene, physics, group, mask, capacity = 24 }) {
   const slots = [];
@@ -60,8 +60,13 @@ export function createDamageDebris({ scene, physics, group, mask, capacity = 24 
   };
 }
 
-export function createDamageVisual({ THREE, root, rig = {}, quality = 'HIGH', debris, emit = () => {} }) {
+// `dent` overrides the dent depth/radius curve (see DENT_CURVES): tier defaults, then `rig.dent` (one vehicle), then this option.
+export function createDamageVisual({ THREE, root, rig = {}, quality = 'HIGH', debris, emit = () => {}, dent: dentOptions }) {
   const budget = DAMAGE_BUDGETS[quality] ?? DAMAGE_BUDGETS.MEDIUM;
+  const curve = dentCurve(quality, rig.dent, dentOptions);
+  // Damage already dented per spot (zone + 0.4 m cell): hits within ~0.4 m add up, so a crash's follow-up reports deepen the same
+  // dent along the curve instead of each starting a new one.
+  const dented = new Map();
   const geometries = new Map(), materials = new Set(), originals = new Map(), parts = new Map();
   const bodyNames = rig.body && new Set(rig.body);
   const bodyMaterials = rig.bodyMaterials && new Set(rig.bodyMaterials);
@@ -84,6 +89,10 @@ export function createDamageVisual({ THREE, root, rig = {}, quality = 'HIGH', de
 
   function dent(detail) {
     if (!budget.vertices || !detail.localPoint || !detail.damage) return;
+    const key = `${detail.zone ?? ''}:${detail.localPoint.map(value => Math.round(value / 0.4)).join(',')}`;
+    const step = dentIncrement(dented.get(key) ?? 0, detail.damage, curve);
+    if (!step) return;
+    dented.set(key, Math.min(1, (dented.get(key) ?? 0) + detail.damage));
     let remaining = budget.vertices;
     root.updateWorldMatrix(true, true);
     const worldPoint = root.localToWorld(pivot.fromArray(detail.localPoint));
@@ -92,7 +101,7 @@ export function createDamageVisual({ THREE, root, rig = {}, quality = 'HIGH', de
       const geometry = node.geometry;
       if (!geometry.boundingSphere) geometry.computeBoundingSphere();
       const p = node.worldToLocal(worldPoint.clone());
-      const radius = 0.55 + detail.damage * 0.65;
+      const { radius } = step;
       if (geometry.boundingSphere.center.distanceTo(p) > geometry.boundingSphere.radius + radius) return;
       transform.copy(node.matrixWorld).invert().multiply(root.matrixWorld);
       if (detail.localNormal) direction.fromArray(detail.localNormal).negate();
@@ -100,7 +109,7 @@ export function createDamageVisual({ THREE, root, rig = {}, quality = 'HIGH', de
       direction.transformDirection(transform);
       const position = node.geometry.attributes.position;
       const changed = dentVertices(position, p.toArray(), direction.toArray(), {
-        radius, depth: Math.min(0.30, detail.damage * 0.40), limit: remaining,
+        radius, depth: step.depth, limit: remaining,
         write(i, x, y, z) {
           if (!geometries.has(node)) {
             geometries.set(node, geometry);
@@ -246,6 +255,7 @@ export function createDamageVisual({ THREE, root, rig = {}, quality = 'HIGH', de
         if (mode === 'detached') node.visible = true;
       }
       originals.clear();
+      dented.clear();
       crackMap?.dispose();
       crackMap = null;
       for (const material of materials) material.dispose();
