@@ -243,7 +243,10 @@ export function createJoltWorld(J, options = {}) {
     if (!alive(h) || !h.added || !h.body.IsDynamic()) return;
     const args = [nativeVec(value)];
     if (point) args.push(nativePoint(point));
-    using(args, (...args) => bodies[method](h.body.GetID(), ...args));
+    // AddForce/AddTorque overloads take a mandatory EActivation; without it a 3-arg call
+    // resolves to AddForce(id, force, activation) and silently drops the point (no torque).
+    const activation = method === 'AddImpulse' ? [] : [activate];
+    using(args, (...args) => bodies[method](h.body.GetID(), ...args, ...activation));
   }
   function setPose(h, target) {
     using([nativePoint(target.position ?? xyz(h.body.GetPosition())), nativeQuat(target.quaternion ?? adapter.pose(h).quaternion)],

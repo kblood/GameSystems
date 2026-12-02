@@ -165,6 +165,15 @@ for (const backend of ['cannon', 'jolt']) {
     close(p.velocity(body).angular[2], -0.25, 1e-5);
   });
 
+  test(`${backend}: force at a point produces torque`, async t => {
+    // 1 kN up at x = +1 m on a 100 kg unit cube (I = m/6 = 16.67): ω_z = τ·dt / I = 1000·(1/120)/16.67 = 0.5.
+    const p = await world(t, { gravity: [0, 0, 0] });
+    const body = p.addBody(box(), 100, {}, undamped);
+    p.applyForce(body, [0, 1000, 0], [1, 0, 0]);
+    tick(p, 1);
+    close(p.velocity(body).angular[2], 0.5, 1e-3);
+  });
+
   test(`${backend}: compound, capsule and static terrain descriptors`, async t => {
     const p = await world(t);
     const terrain = p.addBody({ type: 'heightfield', heights: [[0, 0], [0, 0]], elementSize: 4 });
