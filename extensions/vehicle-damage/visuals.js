@@ -187,7 +187,13 @@ export function createDamageVisual({ THREE, root, rig = {}, quality = 'HIGH', de
               mesh.material = Array.isArray(mesh.material) ? mesh.material.map(m => m.clone()) : mesh.material.clone();
             });
             node.matrixWorld.decompose(fragment.position, fragment.quaternion, fragment.scale);
-            if (!debris.burst(fragment, budget.debris)) fragment.traverse(mesh => {
+            let velocity;
+            if (part.wheel) {
+              root.getWorldPosition(pivot);
+              direction.copy(fragment.position).sub(pivot).setY(0).normalize();
+              velocity = [direction.x * 3, 1.8, direction.z * 3];
+            }
+            if (!debris.burst(fragment, budget.debris, velocity)) fragment.traverse(mesh => {
               if (!mesh.isMesh) return;
               mesh.geometry.dispose();
               for (const material of [mesh.material].flat()) material.dispose();
