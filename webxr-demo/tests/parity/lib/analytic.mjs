@@ -1,6 +1,7 @@
 // Closed-form / quasi-analytic references used to judge which backend is physically right. They take the same tuning numbers
 // the vehicle-dynamics solver uses (export/vehicles/*.vehicle.json "dynamics"), never a backend's output.
 import { G } from './rig.mjs';
+import { impactAmount } from '../../../../extensions/vehicle-damage/index.js';
 
 const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
 
@@ -50,8 +51,7 @@ export function understeerGradientDeg(d, speed) {
 }
 
 /** Rigid-wall crash damage fraction the vehicle-damage tuning promises for an impact at v m/s (extensions/vehicle-damage impactAmount). */
-export const wallDamage = (v, d = {}) =>
-  Math.min(1, Math.max(0, v - (d.crushThresholdMps ?? 4)) ** 2 * (d.crushCoefficient ?? 0.0024) / (d.crushStrength ?? 1));
+export const wallDamage = (v, d = {}) => impactAmount(v, d);
 export const crashDamage = wallDamage;
 
 /** Perfectly inelastic 1-D collision: both bodies leave at the mass-weighted velocity; delta-v is the share of the closing speed. */

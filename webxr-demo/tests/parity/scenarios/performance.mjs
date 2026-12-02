@@ -25,7 +25,10 @@ export const scenarios = [
       [`${p}.accel.topKmh`]: tail.mean() / KMH, [`${p}.accel.launchPitchDeg`]: peakPitch * deg,
       [`${p}.accel.launchSlip`]: peakSlip, [`${p}.accel.driftM`]: maxLateral };
     rig.dispose();
-    return { metrics, refs: { [`${p}.accel.topKmh`]: topSpeed(d) / KMH } };
+    // The car must reach the torque/drag balance (within 3 % below, never above it): a shift point above the torque fall-off
+    // used to pin the vireo in a gear that topped out at 238.6 km/h against 275.9.
+    const top = topSpeed(d) / KMH;
+    return { metrics, refs: { [`${p}.accel.topKmh`]: top }, bounds: { [`${p}.accel.topKmh`]: [0.97 * top, 1.005 * top] } };
   } },
 
   { id: 'brake100', perModel: true, async run({ backend }, model) {

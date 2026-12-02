@@ -1,6 +1,6 @@
 // Handling: steady-state cornering (lateral g, understeer gradient, roll), lane change (open- and closed-loop), rollover
 // threshold under a ramped lateral load, and resting on slopes.
-import { makeRig, H, G, KMH, SHORT, loadModel, planar, attitude, wrap, clamp, window as avgWindow, axisAngle, rotate } from '../lib/rig.mjs';
+import { makeRig, H, G, KMH, SHORT, loadModel, planar, attitude, wrap, clamp, window as avgWindow, axisAngle, rotate, qmul } from '../lib/rig.mjs';
 import { understeerGradientDeg, staticStability } from '../lib/analytic.mjs';
 
 const deg = 180 / Math.PI;
@@ -120,39 +120,46 @@ export const scenarios = [
     return { metrics, refs: {} };
   } },
 
-  { id: 'rollover', models: ['halden_suv', 'aster_sedan'], perModel: true, async run({ backend }, model) {
-    // A lateral load at the centre of mass ramps at 0.05 g/s while the tires have high grip (grip 3), so friction does not
-    // cap the load before the car tips: wheel lift and tip-over are set by track width, COM height and suspension roll.
+  { id: 'rollover', perModel: true, async run({ backend }, model) {
+    // A lateral load ramps at 0.05 g/s through the centre of mass while the tires have so much grip (grip 3) that friction cannot
+    // cap the load before the car tips: wheel lift and tip-over are set by track width, COM height and suspension roll, so they
+    // must land on the static stability factor (track / 2 / COM height). The load is applied over the wheelbase centre at COM
+    // height, where equal axle stiffnesses react it with no yaw moment, and a yaw spring-damper (an outrigger of the rig, not the
+    // car) holds the heading: a car pushed sideways is otherwise directionally unstable, spins to face the push and drives away.
     const p = SHORT[model], d = loadModel(model).dynamics;
     const rig = await makeRig(backend, { cars: [{ id: 'car', model }], tuning: { grip: 3 } });
     const car = rig.car(), body = rig.drive.body('car');
     rig.run(1.5, () => {});
-    const comHeight = car.com()[1] - 0;
-    let lift = null, tip = null, maxRoll = 0;
-    rig.run(40, r => {
+    const comHeight = car.com()[1] - 0, yawInertia = 2 * d.massKg; // ~ the real yaw inertia of these cars (aster 3151 on cannon, 2812 on Jolt for 1530 kg)
+    let lift = null, tip = null, maxRoll = 0, maxYaw = 0;
+    rig.run(45, r => {
       const t = r.seconds() - 1.5, aG = 0.05 * Math.max(0, t), s = car.state();
       const a = attitude(s.quaternion);
       if (lift === null && s.wheels.filter(w => !w.grounded).length >= 2) lift = aG;
       if (tip === null && Math.abs(a.roll) > 45 / deg) { tip = aG; return true; }
-      maxRoll = Math.max(maxRoll, Math.abs(a.roll));
-      rig.physics.applyForce(body, [d.massKg * G * aG, 0, 0], car.com());
+      maxRoll = Math.max(maxRoll, Math.abs(a.roll)); maxYaw = Math.max(maxYaw, Math.abs(a.heading));
+      const c = rotate(s.quaternion, [0, d.centerM[1], 0]);
+      rig.physics.applyForce(body, [d.massKg * G * aG, 0, 0], [s.position[0] + c[0], s.position[1] + c[1], s.position[2] + c[2]]);
+      rig.physics.applyTorque(body, [0, -yawInertia * (25 * a.heading + 10 * s.angular[1]), 0]);
     });
     const ref = staticStability(d.trackM, d.centerM[1]);
     const metrics = { [`${p}.rollover.tipG`]: tip ?? 9, [`${p}.rollover.liftG`]: lift ?? 9, [`${p}.rollover.comHeightM`]: comHeight,
       [`${p}.rollover.stableRollDeg`]: maxRoll * deg };
     rig.dispose();
-    // A rigid body tips at track/(2h) (the static ref). The raycast-wheel solver lifts its wheels later (tire forces act above the
-    // ground) and never rolls over under this load, so tipG stays at the 9 sentinel on both backends: liftG is the comparable
-    // number and the trip scenario (stress.mjs) is the usable rollover test.
-    return { metrics, refs: { [`${p}.rollover.tipG`]: ref, [`${p}.rollover.comHeightM`]: d.centerM[1] } };
+    // A rigid body lifts its inner wheels at the static limit and tips just after: the solver must agree within suspension
+    // compliance (roll lowers the limit, bump-stop travel raises it): lift within -3/+5 %, tip within -3/+8 %.
+    return { metrics, refs: { [`${p}.rollover.liftG`]: ref, [`${p}.rollover.tipG`]: ref, [`${p}.rollover.comHeightM`]: d.centerM[1] },
+      bounds: { [`${p}.rollover.liftG`]: [0.97 * ref, 1.05 * ref], [`${p}.rollover.tipG`]: [0.97 * ref, 1.08 * ref] } };
   } },
 
   { id: 'slope-rest', models: ['aster_sedan', 'halden_suv'], perModel: true, async run({ backend }, model) {
     const p = SHORT[model], d = loadModel(model).dynamics, metrics = {}, refs = {};
-    const place = async (degrees, controls, seconds = 10) => {
+    const place = async (degrees, controls, seconds = 10, { down = false, grip } = {}) => {
       const theta = degrees / deg, q = axisAngle([1, 0, 0], -theta), n = rotate(q, [0, 1, 0]);
-      const rig = await makeRig(backend, { cars: [{ id: 'car', model, position: n.map(x => x * 0.03), motion: { quaternion: q } }],
-        ground: false });
+      // The car faces uphill, or downhill (turned half a revolution about the slope normal).
+      const carQ = down ? qmul(axisAngle(n, Math.PI), q) : q;
+      const rig = await makeRig(backend, { cars: [{ id: 'car', model, position: n.map(x => x * 0.03), motion: { quaternion: carQ } }],
+        ground: false, tuning: grip === undefined ? null : { grip } });
       // Sloped slab through the origin: top surface passes through (0,0,0), long enough to roll 60 m either way.
       rig.physics.addBody({ type: 'box', size: [40, 0.4, 400] }, 0, { position: n.map(x => -0.2 * x), quaternion: q },
         { contacts: false, group: 1, userData: { surface: 'asphalt' } });
@@ -177,6 +184,16 @@ export const scenarios = [
       refs[`${p}.slope${degrees}.brakedCreepM`] = 0;
       refs[`${p}.slope${degrees}.handbrakeCreepM`] = 0;
     }
+    // Static friction hold. Handbrake only (rear wheels), facing downhill, on dry asphalt at 20 deg and on wet asphalt (grip 0.7)
+    // at 17 deg (a 30 % grade): it holds. On wet asphalt at 30 deg it is beyond the friction limit and the car slides.
+    const downhill = await place(20, { handbrake: true }, 10, { down: true });
+    metrics[`${p}.slope20.downhillHandbrakeCreepM`] = downhill.creep;
+    refs[`${p}.slope20.downhillHandbrakeCreepM`] = 0;
+    const wet17 = await place(17, { handbrake: true }, 10, { grip: 0.7 });
+    metrics[`${p}.wet17.handbrakeCreepM`] = wet17.creep;
+    refs[`${p}.wet17.handbrakeCreepM`] = 0;
+    const wet30 = await place(30, { handbrake: true }, 10, { grip: 0.7 });
+    metrics[`${p}.wet30.handbrakeSlideM`] = wet30.creep;
     const free = await place(10, {}, 4);
     // Free roll on 10 degrees: a = g sin(theta) minus rolling resistance (4 x rollingN) and drag, over the first 4 s after settling.
     const freeA = (free.speed - free.v1) / 4;
@@ -185,6 +202,7 @@ export const scenarios = [
     const flat = await place(0, {}, 20);
     metrics[`${p}.flat.idleCreepM`] = flat.creep;
     refs[`${p}.flat.idleCreepM`] = 0;
-    return { metrics, refs };
+    // Beyond the friction limit the car must slide (at least 5 m in 10 s: free fall on 30 deg would be 245 m).
+    return { metrics, refs, bounds: { [`${p}.wet30.handbrakeSlideM`]: [5, Infinity] } };
   } },
 ];

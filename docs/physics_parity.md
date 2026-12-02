@@ -62,16 +62,18 @@ Tolerances are per metric in `tests/parity/lib/specs.mjs`, each with its rationa
 | rollover search, tire puncture | one step (1 m/s) | search granularity |
 | open-loop sine offset/heading, handbrake-turn angles, inertia | info | chaotic or a different (more correct) number |
 
-## Current results (`feature/physics-jolt` at e60d0ca)
+## Current results (`feature/physics-jolt`, with the solver fixes below)
 
-`cannon` vs `jolt`: **637 metrics: 605 pass, 27 better, 5 info, 0 known, 0 regression.** Both backends run all scenarios without error.
+`cannon` vs `jolt`: **664 metrics: 630 pass, 27 better, 7 info, 0 known, 0 regression.** Both backends run all scenarios without error.
+(The first report, at e60d0ca, had 637 metrics: 605 pass, 27 better, 5 info; the 27 new metrics are the rollover threshold on all four cars,
+the slope-hold cases, the near-threshold T-bone and the top-speed validity bounds. The two new info rows are the adapters' reported delta-v for that T-bone.)
 
 Headline numbers (cannon / Jolt, analytic ref in brackets):
 
 | metric | aster | halden | mote | vireo |
 |---|---|---|---|---|
 | 0-100 km/h s | 8.575 / 8.575 | 8.40 / 8.40 | 8.867 / 8.867 | 6.133 / 6.133 |
-| top speed km/h | 213.5 / 213.5 [217] | 221 / 221 [226] | 198.8 / 198.8 [200.5] | 238.6 / 238.6 [275.9] |
+| top speed km/h | 213.5 / 213.5 [217] | 221.8 / 221.8 [226.4] | 198.8 / 198.8 [200.5] | 275.7 / 275.7 [275.9] (was 238.6) |
 | 100-0 distance m | 39.53 / 39.54 [38.1] | 39.59 / 39.59 [39.7] | 39.47 / 39.47 [39.6] | 34.69 / 34.69 [34.8] |
 | lateral g at 60 km/h | 0.567 / 0.570 | 0.505 / 0.512 | 0.627 / 0.635 | 0.519 / 0.525 |
 | understeer deg/g at 60 km/h | 0.43 / 0.39 | 0.83 / 0.74 [0.46] | 1.30 / 1.23 [1.17] | 0.81 / 0.74 [0.54] |
@@ -81,7 +83,7 @@ Headline numbers (cannon / Jolt, analytic ref in brackets):
 | wall 50 km/h rebound m/s [0] | 1.65 / 0.25 | 0.70 / 0.17 | | |
 
 Car-vs-car (cannon / Jolt, momentum ref): head-on dvA 11.4 / 11.0 [15.2], dvB 9.5 / 9.2 [12.6], ratio 1.203 / 1.203 [1.203];
-rear-end halden into mote dvB 10.0 / 8.9 [10.3], ratio 0.617 / 0.617; T-bone at 55 km/h dvA **28.5 / 6.8 [8.3]**, ratio 0.91 / 1.20 [1.20].
+rear-end halden into mote dvB 10.0 / 8.9 [10.3], ratio 0.617 / 0.617; T-bone at 55 km/h dvA **28.5 / 7.8 [8.3]**, ratio 0.91 / 1.20 [1.20].
 
 ### Where Jolt is "better" than cannon (27)
 
@@ -112,26 +114,68 @@ rear-end halden into mote dvB 10.0 / 8.9 [10.3], ratio 0.617 / 0.617; T-bone at 
    body origin that the solver treats as COM (`centerM`), so every tire force had the wrong lever arm. Symptoms: 100-0 distance +13%, wrong
    dive, wrong yaw balance. Caught by the mass-properties probe (COM y 0.43 vs 0). Dynamic bodies now default `centerOfMass` to the origin.
 
+## Solver fixes the harness led to (both backends)
+
+The four solver findings of the first report are fixed in `extensions/vehicle-dynamics`, `extensions/vehicle-damage` and the vireo data; all four
+show on cannon and Jolt alike, and the parity metrics now hold them.
+
+| issue | before (cannon / Jolt) | after (cannon / Jolt) | what changed |
+|---|---|---|---|
+| Slope creep, foot brake 10 / 20 deg (m in 10 s) | aster 0.36 / 0.71 m (0.036 m/s) | aster 0.00007 / 0.0001 m at 10 deg, 0.00007 / 0.0006 m at 20 deg | static friction hold (below) |
+| Handbrake at 20 deg (m in 10 s) | aster 16.4, halden 27.8 (both backends) | aster 0.0003 / 0.0001, halden 0.0003 / 0.0004 (cannon / Jolt) | same |
+| Handbrake, wet asphalt (`grip` 0.7), 17 deg (30 %) / 30 deg | slides | holds (0.0 m) / slides (over 5 m) | hold capped by the friction limit |
+| Rollover, lift g (halden / aster) vs static 1.17 / 1.39 | 1.62 / 1.72 g, no tip | 1.21 / 1.40 g lift, 1.24 / 1.43 g tip | the test, not the solver (below) |
+| Vireo top speed | 238.6 km/h [275.9] | 275.7 km/h | shift logic and data |
+| Crash damage at about 4 m/s delta-v | damage events on or off on a 0.75 m/s change | the same T-bone (40 km/h) reports 0.64 / 1.4 millihealth (Jolt / cannon), events on both | soft onset |
+
+**Static friction hold.** The raycast tire's slip stiffness made a braked car creep until the slip force carried the slope load. A braked,
+nearly stopped tire (contact-patch speed under 0.2 m/s, released above 0.6 m/s) now sticks through a stiff damped bristle anchor, capped by
+`load * grip * staticGripScale` (1.1) and by the brake force, so it holds up to the friction limit and slides beyond. All rigid tiers; launch
+from standstill (brake released or drive above the brake) is unchanged (0-60 identical to 0.1 %, uphill launch out of a hold within 5 %).
+Details in `docs/vehicle_dynamics.md`.
+
+**Rollover.** The solver was right and the test was wrong. The tire forces are applied at the contact patch already. The original ramp pushed
+the car sideways at its centre of mass with nothing holding the heading, and a car pushed sideways is directionally unstable: it yawed through
+90 degrees to face the push, rolled away in its own direction, and finally drove off the 800 m road (the "lift" at 1.62 g was the car leaving
+the ground box, with a roll angle under 3 degrees). The scenario now applies the load at the wheelbase centre at COM height (where equal axle
+stiffnesses react it with no yaw moment) and holds the heading with a yaw spring-damper that belongs to the rig. Then lift and tip land on the
+static stability factor track / 2 / COM height, on both backends and on all four cars:
+
+| car | static limit g | lift g (cannon / Jolt) | tip g (cannon / Jolt) |
+|---|---|---|---|
+| halden | 1.171 | 1.205 / 1.209 | 1.230 / 1.237 |
+| aster | 1.389 | 1.401 / 1.403 | 1.429 / 1.433 |
+| mote | 1.425 | 1.475 / 1.481 | 1.500 / 1.510 |
+| vireo | 1.610 | 1.660 / 1.663 | 1.686 / 1.691 |
+
+(0.05 g/s ramp; a slower 0.04 g/s ramp gives halden 1.169 / 1.171 lift.) The halden is the most rollover-prone, as its SUV proportions suggest. Bounds in the
+scenario: lift within -3 / +5 %, tip -3 / +8 % of the static limit. The kerb-trip scenario (`trip.*`) is unchanged by these fixes.
+
+**Vireo top speed.** The data, not the tires or drag: `shiftUpRpm` was 6700 while the torque curve falls to zero at 7200, so in fifth gear
+the car reached drag balance at 6634 rpm, below the shift point, and never selected sixth (238.6 km/h). The shift point is now 6300 (about the
+power peak) and the gearbox also shifts up as soon as the next gear delivers at least as much drive force, so a bad shift point in future data
+cannot cap a car (`shiftUpRpm: 7000` still reaches 275 km/h). The other three are within 2 % of their references as before.
+
+**Crash damage near the threshold.** `impactAmount` has a soft knee over 4 +/- 1 m/s (`crushKneeMps`, default 1, 0 restores the hard threshold) and
+is exactly the old curve from 5 m/s up, so the wall 30 / 50 km/h damage (0.0451 / 0.2347) and the mass-split table are unchanged. The 40 km/h
+T-bone (`crash.tbone40`, new) now reports a damage event on both backends. The reported delta-v still differs (cannon 4.75, Jolt 4.44 m/s
+after the adapter's accumulation change) and is informational; the graded outcome is the health loss, within 0.5 points. See `docs/vehicle_damage.md`.
+
 ## Open discrepancies and observations
 
 None of these is a Jolt regression; none fails the run.
 
-1. **Crash damage near the 4 m/s threshold is a cliff.** `impactAmount = max(0, dv - 4)^2 * 0.0024`. At 40 km/h the aster-into-halden T-bone gave
-   cannon dv 4.75 (health loss 0.0013) and Jolt 3.99 + 0.42 (health loss 0.0004, no damaged event reported). Both cars end with the same
-   measured delta-v (5.28 vs 5.31 m/s); the difference is that Jolt's first-contact impulse estimate (`sEstimateCollisionResponse`,
-   6113 N s vs cannon's 6465) is 5% lower and Jolt reports one continuation tick fewer. The scenario now uses 55 km/h (well above the
-   threshold) so it tests the mass split rather than the cliff. Possible follow-up for the adapter: accumulate the per-tick contact
-   impulse (`lambda` from the contact solver) instead of the first-manifold estimate.
-2. **Residual wall rebound on Jolt** (0.1 to 0.6 m/s, 120 km/h: 0.50 aster, 0.58 halden) is penetration recovery, not restitution.
+1. **Adapter impulse estimate near the damage threshold.** At 40 km/h the aster-into-halden T-bone gives cannon dv 4.75 and Jolt 4.44 m/s
+   (earlier, before the adapter accumulated per-tick impulses, 3.99). Both cars end with the same measured delta-v (5.28 / 5.31 m/s); the
+   remaining difference is the first-contact impulse estimate. With the soft knee it no longer decides whether damage happens.
+2. **Residual wall rebound on Jolt** (0.1 to 0.6 m/s, 120 km/h: 0.50 aster, 0.59 halden) is penetration recovery, not restitution.
    Tolerance for this metric is 0.5 m/s with lower-is-better, so it passes; reducing `maxPenetrationDistance`/baumgarte push-out would remove it.
-3. **Solver, same on both backends (so not caused by the migration):**
-   * Slope rest: with the foot brake the car still creeps at 0.04 to 0.07 m/s (0.36 m in the test window at 10 deg); the handbrake does not hold at 20 deg (16.4 m aster, 27.8 m halden).
-     The reference is 0; the metric is graded "lower is better".
-   * Vireo top speed 238.6 km/h against 275.9 km/h from the torque/drag balance (the other three are within 1.7%).
-   * Rollover: wheels lift at 1.62 g (halden) and 1.72 g (aster) of lateral load at the COM, against the static-stability limit of 1.17 / 1.39 g,
-     and the car never tips (`tipG` stays at the 9 sentinel). The lateral tire force is applied above the ground plane. `trip.*`
-     (sliding sideways into a 0.45 m kerb: 11 m/s halden on both) is the usable rollover test.
-   * Halden idle creep on a flat road 1.2 mm cannon, 2.0 mm Jolt in the window; both effectively zero.
+3. **Solver, same on both backends.**
+   * The holds assume dry or wet asphalt only through the `grip` tuning (there is no per-surface friction in the solver): wet asphalt is
+     `grip` about 0.7. Facing downhill on wet asphalt the handbrake holds exactly the 17 degree (30 %) grade and slides at 18 degrees.
+   * Halden idle creep on a flat road 1.2 mm cannon, 2.0 mm Jolt in the window; both effectively zero (no brake, so no hold).
+   * Rollover under a lateral load needs a heading hold in the test (see above); sliding sideways with free wheels is directionally unstable by
+     nature, and the solver reproduces that.
 4. **Harness limits.** Damage `dvA/dvB` are the delta-v the solver reports in `vehicle:damaged`, so they only exist when damage occurred;
    `measuredDv*` is read from the bodies and is always available. The wall-rebound and friction/bounce probes grade against analytic truth,
    so on a cannon-baseline run they read as "Jolt better" by design.

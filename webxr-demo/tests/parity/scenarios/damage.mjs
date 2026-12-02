@@ -114,6 +114,10 @@ export const scenarios = [
         b: { model: 'mote_hatch', position: [0, 0, 12], heading: 0, v: [0, 0, 0] }, axis: 2 },
       { id: 'tbone', a: { model: 'aster_sedan', position: [-14, 0, 30], heading: Math.PI / 2, v: [55 * KMH, 0, 0] },
         b: { model: 'halden_suv', position: [0, 0, 30], heading: 0, v: [0, 0, 0] }, axis: 0 },
+      // The same T-bone just above the 4 m/s crush threshold, where the old hard threshold made one backend report damage
+      // and the other none: with the soft onset both must report it.
+      { id: 'tbone40', a: { model: 'aster_sedan', position: [-14, 0, 30], heading: Math.PI / 2, v: [40 * KMH, 0, 0] },
+        b: { model: 'halden_suv', position: [0, 0, 30], heading: 0, v: [0, 0, 0] }, axis: 0 },
     ];
     for (const c of cases) {
       const rig = await makeRig(backend, { cars: [
@@ -144,6 +148,8 @@ export const scenarios = [
       metrics[`crash.${k}.healthLossA`] = 1 - sa.health; metrics[`crash.${k}.healthLossB`] = 1 - sb.health;
       metrics[`crash.${k}.momentumErr`] = Math.abs(ma * post[0] + mb * post[1] - ma * pre[0] - mb * pre[1]) / scale;
       metrics[`crash.${k}.measuredDvA`] = Math.abs(post[0] - pre[0]); metrics[`crash.${k}.measuredDvB`] = Math.abs(post[1] - pre[1]);
+      metrics[`crash.${k}.damagedEvents`] = da.n > 0 && db.n > 0 ? 1 : 0;
+      bounds[`crash.${k}.damagedEvents`] = [1, 1];
       refs[`crash.${k}.impact`] = 1;
       refs[`crash.${k}.dvA`] = ref.dv1; refs[`crash.${k}.dvB`] = ref.dv2;
       refs[`crash.${k}.dvRatioAB`] = mb / ma; refs[`crash.${k}.momentumErr`] = 0;
