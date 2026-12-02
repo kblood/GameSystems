@@ -68,3 +68,20 @@ test('debris expiration removes bodies from the world and resumes pooled bodies'
   debris.dispose();
   assert.equal(active.size, 0);
 });
+
+test('named glTF groups dent only the selected paint primitives', () => {
+  const panel = new THREE.Group();
+  panel.name = 'Body_Mesh';
+  const geometry = new THREE.BoxGeometry(1, 1, 1);
+  const paint = new THREE.MeshStandardMaterial({ name: 'Paint' });
+  const trim = new THREE.MeshStandardMaterial({ name: 'Trim' });
+  const painted = new THREE.Mesh(geometry, paint);
+  const unpainted = new THREE.Mesh(geometry, trim);
+  panel.add(painted, unpainted);
+  const visual = createDamageVisual({ THREE, root: panel, rig: { body: ['Body_Mesh'], bodyMaterials: ['Paint'] } });
+  visual.apply({ localPoint: [0, 0, 0.5], damage: 0.7, zone: 'front', health: 0.3 }, {}, true);
+  assert.notEqual(painted.geometry, geometry);
+  assert.equal(unpainted.geometry, geometry);
+  visual.dispose();
+  assert.equal(painted.geometry, geometry);
+});
