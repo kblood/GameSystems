@@ -85,3 +85,25 @@ test('named glTF groups dent only the selected paint primitives', () => {
   visual.dispose();
   assert.equal(painted.geometry, geometry);
 });
+
+test('glass cracks without authored UVs and restores the shared geometry on dispose', () => {
+  const geometry = new THREE.BoxGeometry(1, 1, 0.03);
+  geometry.deleteAttribute('uv');
+  const material = new THREE.MeshStandardMaterial({ transparent: true });
+  const window = new THREE.Mesh(geometry, material);
+  window.name = 'Window';
+  const rig = { parts: [{ node: 'Window', kind: 'glass', zone: 'left', open: 0.3, detach: 0.6 }] };
+  const damage = createDamageVisual({ THREE, root: window, rig });
+  damage.apply({ health: 0.8 }, { left: 0.4 });
+  assert.equal(damage.stats.parts.Window, 'cracked');
+  assert.equal(window.visible, true);
+  assert.notEqual(window.geometry, geometry);
+  assert.equal(window.geometry.attributes.uv.count, geometry.attributes.position.count);
+  assert.equal(window.material.map.image.width, 64);
+  damage.apply({ health: 0.5 }, { left: 0.7 });
+  assert.equal(window.visible, false);
+  damage.dispose();
+  assert.equal(window.geometry, geometry);
+  assert.equal(window.material, material);
+  assert.equal(window.visible, true);
+});

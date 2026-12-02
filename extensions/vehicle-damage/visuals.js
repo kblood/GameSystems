@@ -1,3 +1,4 @@
+import { createCrackedGlassMap, projectGlassUV } from './glass.js';
 import { DAMAGE_BUDGETS, dentVertices, partDamage } from './deformation.js';
 
 export function createDamageDebris({ scene, physics, group, mask, capacity = 24 }) {
@@ -64,7 +65,8 @@ export function createDamageVisual({ THREE, root, rig = {}, quality = 'HIGH', de
   const geometries = new Map(), materials = new Set(), originals = new Map(), parts = new Map();
   const bodyNames = rig.body && new Set(rig.body);
   const bodyMaterials = rig.bodyMaterials && new Set(rig.bodyMaterials);
-  let wrecked = false;
+  const projectedGlass = new Map();
+  let wrecked = false, crackMap;
 
   function dentable(node) {
     if (!node.isMesh || !node.geometry.attributes.position || node.visible === false) return false;
@@ -117,11 +119,25 @@ export function createDamageVisual({ THREE, root, rig = {}, quality = 'HIGH', de
     node.traverse(mesh => {
       if (!mesh.isMesh) return;
       if (!originals.has(mesh)) originals.set(mesh, mesh.material);
+      if (crack && !mesh.geometry.attributes.uv) {
+        projectedGlass.set(mesh, mesh.geometry);
+        mesh.geometry = mesh.geometry.clone();
+        projectGlassUV(THREE, mesh.geometry);
+      }
       const tint = material => {
         const copy = material.clone();
         copy.color?.set(color);
         copy.emissive?.set(0);
-        if (crack) { copy.roughness = 0.94; copy.opacity = 0.72; }
+        if (crack) {
+          copy.roughness = 0.94;
+          copy.opacity = 0.72;
+          if (mesh.geometry.attributes.uv) {
+            crackMap ??= createCrackedGlassMap(THREE);
+            copy.map = crackMap;
+            copy.transparent = true;
+            copy.depthWrite = false;
+          }
+        }
         materials.add(copy);
         return copy;
       };
@@ -207,6 +223,11 @@ export function createDamageVisual({ THREE, root, rig = {}, quality = 'HIGH', de
       }
     },
     dispose() {
+      for (const [mesh, original] of projectedGlass) {
+        mesh.geometry.dispose();
+        mesh.geometry = original;
+      }
+      projectedGlass.clear();
       for (const [node, original] of geometries) {
         node.geometry.dispose();
         node.geometry = original;
@@ -217,6 +238,8 @@ export function createDamageVisual({ THREE, root, rig = {}, quality = 'HIGH', de
         if (mode === 'detached') node.visible = true;
       }
       originals.clear();
+      crackMap?.dispose();
+      crackMap = null;
       for (const material of materials) material.dispose();
       geometries.clear();
       materials.clear();
