@@ -21,6 +21,7 @@ const scale = (a, k) => a.map(n => n * k);
 const dot = (a, b) => a.reduce((sum, n, i) => sum + n * b[i], 0);
 const compatible = (a, b) => Boolean((a.group & b.mask) && (b.group & a.mask));
 const pairKey = (a, b) => a < b ? a + ':' + b : b + ':' + a;
+const IMPACT_TICKS = 4; // Match the Cannon adapter's impact and continuation window.
 
 export async function createJoltPhysics(options) {
   return createJoltWorld(await preloadJolt(), options);
@@ -210,6 +211,7 @@ export function createJoltWorld(J, options = {}) {
         localNormal: xyz(inverse.MulVec3(n)),
         velocity: xyz(self.body.GetLinearVelocity()), spin: xyz(self.body.GetAngularVelocity()),
         otherMass: massOf(other), impulse, pair: other, surface: other.userData.surface ?? null,
+        ...(estimateImpulse && other.body.IsStatic() ? { maxDeltaV: (1 + cfg.restitution) * speed } : {}),
       }));
     }
     const previous = contacts.get(key);
@@ -584,9 +586,14 @@ export function createJoltWorld(J, options = {}) {
         reports.push(...contact.reports);
         continue;
       }
-      if (contact.speed >= cfg.contactSpeed && !recentImpacts.has(key)) recentImpacts.set(key, 4);
-      if (!recentImpacts.has(key)) continue;
-      const previous = impacts.get(key);
+      let pair = recentImpacts.get(key);
+      const onset = !pair;
+      if (onset) {
+        if (contact.speed < cfg.contactSpeed) continue;
+        pair = { remaining: IMPACT_TICKS };
+        recentImpacts.set(key, pair);
+      }
+      const previous = impacts.get(pair);
       if (previous) {
         previous.impulse += contact.impulse;
         if (previous.speed < contact.speed) {
@@ -594,13 +601,12 @@ export function createJoltWorld(J, options = {}) {
           previous.reports = contact.reports;
         }
       } else {
-        impacts.set(key, contact);
+        impacts.set(pair, { ...contact, continuation: !onset });
       }
     }
     contacts.clear();
-    for (const [key, remaining] of recentImpacts) {
-      if (remaining === 1) recentImpacts.delete(key);
-      else recentImpacts.set(key, remaining - 1);
+    for (const [key, pair] of recentImpacts) {
+      if (--pair.remaining === 0) recentImpacts.delete(key);
     }
   }
   function runStep(dt, exact) {
@@ -629,7 +635,7 @@ export function createJoltWorld(J, options = {}) {
       if (disposePending) adapter.dispose();
     }
     for (const impact of impacts.values()) {
-      const continuation = impact.speed < cfg.contactSpeed;
+      const { continuation } = impact;
       for (const report of impact.reports) reports.push({
         ...report, speed: continuation ? 0 : report.speed, impulse: impact.impulse, continuation,
       });
