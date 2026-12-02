@@ -58,3 +58,12 @@ A trailer needs:
 4. Traffic support: path following that tracks the trailer's off-tracking, and gap and junction checks that use the combined length.
 
 Cargo can stay per-body. A trailer is another `cargo` hold whose mass applies to its own body.
+
+## cannon-es at 7.5 t
+
+Measured against the 1.1 t Aster on the same flat track and in OpenCity:
+
+- Resting stability is unaffected. Braked to a stop from 8 m/s, the truck comes to rest in 1.37 s and the Aster in 1.15 s, in all three tiers. Neither shows residual body motion afterwards, with or without the brake held. The springs (150 kN/m, 9 kN·s/m per corner) give a damping ratio of about 0.3, close to the cars'.
+- The raycast suspension carries the gross mass within its travel. Laden static compression is 0.08 to 0.2 m on every wheel, and no chassis box contacts the ground.
+- In contacts, the mass ratio dominates. At 12 km/h the truck shoves a parked Aster 1.7 m sideways with no damage on either body. At 45 km/h into a 2 t SUV's flank, the SUV loses about 45 % health and can be rolled onto its roof, while the truck's mass-aware delta-v stays under its 5 m/s threshold and it takes no damage. Contact solving stays stable at this ratio, with no penetration or jitter, but the lighter body takes almost all of the impulse. That is physically right, but dramatic in play.
+- Rollover is the main behavioural difference. The car slides in an abrupt full-lock turn at 20 m/s, while the laden truck lifts its inside wheels and tips.
