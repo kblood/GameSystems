@@ -1,0 +1,21 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Physics backend benchmark</title>
+<pre id="result">Running…</pre>
+<script type="module">
+  import { run } from './physics-spike-scenes.mjs';
+
+  window.benchmark = (async () => {
+    const gl = document.createElement('canvas').getContext('webgl2');
+    const debug = gl?.getExtension('WEBGL_debug_renderer_info');
+    const renderer = debug ? gl.getParameter(debug.UNMASKED_RENDERER_WEBGL) : null;
+    const data = {
+      runtime: navigator.userAgent,
+      renderer,
+      crossOriginIsolated,
+      result: await run(() => performance.memory?.usedJSHeapSize ?? null),
+    };
+    document.querySelector('#result').textContent = JSON.stringify(data, null, 2);
+    return data;
+  })();
+</script>
