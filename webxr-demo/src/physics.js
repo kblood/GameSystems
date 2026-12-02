@@ -1,12 +1,17 @@
 import * as THREE from 'three';
+import { createDemoPhysics } from './physics-backend.js';
 import { createCannonPhysics } from './vendor/extensions/adapters/physics-cannon.js';
 
 // The demo's physics: the cannon adapter (GameSystems/extensions/adapters, the only module that imports cannon-es) with
 // the room's static boxes. Extensions get `adapter` as ctx.physics; the bottles extension creates its own bodies on it
 // and steps from adapter.onStep. hold/release/remove take adapter handles (a bottle's `entry`).
+const roomPhysics = { allowSleep: true, friction: 0.55, restitution: 0.12 };
+
 export class PhysicsWorld {
-  constructor() {
-    this.adapter = createCannonPhysics(undefined, { allowSleep: true, friction: 0.55, restitution: 0.12 });
+  static async create() { return new PhysicsWorld(await createDemoPhysics(roomPhysics)); }
+
+  constructor(adapter = createCannonPhysics(undefined, roomPhysics)) {
+    this.adapter = adapter;
     this.surfaces = []; // room meshes that receive liquid (pouring, puddles)
   }
 

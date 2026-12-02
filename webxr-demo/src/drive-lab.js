@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { createCannonPhysics } from './vendor/extensions/adapters/physics-cannon.js';
+import { createDemoPhysics } from './physics-backend.js';
 import { createVehicleSystem, loadVehicleDefinition } from '../../extensions/vehicle/index.js';
 import { createVehicleVisualLOD, vehicleModelFile } from '../../extensions/vehicle/visuals.js';
 import { createVehicleDynamicsSystem, WHEEL_NAMES } from '../../extensions/vehicle-dynamics/index.js';
@@ -33,7 +33,7 @@ function resize() {
 resize();
 addEventListener('resize', resize);
 
-const physics = createCannonPhysics();
+const physics = await createDemoPhysics();
 const vehicle = createVehicleSystem();
 const reports = [];
 const dynamics = createVehicleDynamicsSystem({ vehicle, physics, emit(name, detail) {
@@ -340,6 +340,7 @@ bindPageLifecycle({
     removeEventListener('blur', clearInput);
     dynamics.dispose();
     vehicle.dispose();
+    physics.dispose();
     for (const body of obstacles) physics.remove(body.body);
     pending?.dispose();
     visual?.dispose();

@@ -5,6 +5,8 @@
 //   addBody(shape, mass, pose, options?) -> handle
 //       shape: { type: 'box', size: [x, y, z] } | { type: 'sphere', radius }
 //              | { type: 'cylinder', radius, height, radiusBottom?, segments? }   (Y-up, centred, like three.js)
+//              | { type: 'capsule', radius, height }   (Y-up, height between the hemisphere centres)
+//              | { type: 'trimesh', vertices, indices? } | { type: 'heightfield', heights, elementSize? } (static)
 //              each with optional offset: [x, y, z] and orientation: [x, y, z, w] in the body frame;
 //              or an array of shapes (compound body).
 //       mass 0 = static. pose: { position, quaternion } (arrays or {x,y,z(,w)}); the body origin is pose.position.
@@ -46,6 +48,11 @@
 //       Closest hit on the world-space segment. group/mask are collision filter bits (default -1).
 //       ignore is one adapter handle. skipBackfaces defaults to true.
 //       Hit: { handle (null for engine-only bodies), point, normal, distanceM, fraction, surface }
+//   addJoint(a, b, options) / removeJoint(joint)    coneTwist (default), point, fixed, hinge or hitch
+//       pivotA/pivotB and axisA/axisB are body-local. collideConnected defaults to false.
+//   isSleeping(handle) / sleep(handle) / wake(handle) / dispose()
+//   setCCD(handle, enabled), setSolverIterations(handle, { velocity, position }) when advertised in capabilities.
+//   addBody options include kinematic, inertia (diagonal in kg·m²) and, when supported, centerOfMass, ccd and solverIterations.
 // Physics adapters reject non-finite or negative dt before changing the world; dt = 0 is a no-op.
 //
 // Vectors are world space, metres and radians. Handles are opaque; only the adapter reads them.

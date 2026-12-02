@@ -5,6 +5,7 @@
 // node_modules).
 import * as CANNON from 'cannon-es';
 import { vec, quat } from '../host/physics.js';
+import { terrainMesh } from '../host/physics-shapes.js';
 
 // world: allowSleep / friction / restitution are applied to the world (passed in or the default one) when given.
 export const CANNON_DEFAULTS = Object.freeze({ fixedStep: 1 / 120, maxSubSteps: 8, maxDt: 0.08, contactSpeed: 0.45 });
@@ -15,6 +16,7 @@ function makeShape(s) {
     case 'sphere': return new CANNON.Sphere(s.radius);
     // cannon-es cylinders are Y-up and centred, like three.js CylinderGeometry.
     case 'cylinder': return new CANNON.Cylinder(s.radius, s.radiusBottom ?? s.radius, s.height, s.segments ?? 10);
+    case 'trimesh': { const { vertices, indices } = terrainMesh(s); return new CANNON.Trimesh(vertices, indices); }
     default: throw new TypeError(`Unknown physics shape type: ${s?.type}`);
   }
 }
@@ -29,10 +31,14 @@ const xyz = v => [v.x, v.y, v.z];
 
 export function createCannonPhysics(world = new CANNON.World({ gravity: new CANNON.Vec3(0, -9.81, 0) }), options = {}) {
   const cfg = { ...CANNON_DEFAULTS, ...options };
+  if (cfg.gravity !== undefined) world.gravity.set(...vec(cfg.gravity));
+  if (cfg.velocityIterations !== undefined) world.solver.iterations = cfg.velocityIterations;
   if (cfg.allowSleep !== undefined) world.allowSleep = cfg.allowSleep;
   if (cfg.friction !== undefined) world.defaultContactMaterial.friction = cfg.friction;
   if (cfg.restitution !== undefined) world.defaultContactMaterial.restitution = cfg.restitution;
   const handles = new Map(); // CANNON.Body -> handle (bodies created through addBody)
+  const joints = new Set(), preStepListeners = new Set();
+  let disposed = false;
   const contactListeners = new Set(), stepListeners = new Set();
   const contacts = [], removals = new Set();
   const inverse = new CANNON.Quaternion(), local = new CANNON.Vec3();
@@ -40,6 +46,13 @@ export function createCannonPhysics(world = new CANNON.World({ gravity: new CANN
   const pairKey = (a, b) => a.id < b.id ? a.id + ":" + b.id : b.id + ":" + a.id;
   let stepping = false, exactStep = null, collectingImpulses = false;
   const alive = handle => handles.get(handle?.body) === handle;
+
+  function updateInertia({ body, inertia }) {
+    if (!inertia) return;
+    body.inertia.set(...vec(inertia));
+    body.invInertia.set(...vec(inertia).map(value => value > 0 ? 1 / value : 0));
+    body.updateInertiaWorld(true);
+  }
 
   function onCollide(handle, e) {
     if (!contactListeners.size || !alive(handle)) return;
@@ -104,23 +117,53 @@ export function createCannonPhysics(world = new CANNON.World({ gravity: new CANN
 
   const adapter = {
     world, CANNON,
+    backend: 'cannon',
+    capabilities: Object.freeze({ ccd: false, solverIterations: false, centerOfMass: false, inertia: true, hingeLimits: false, solvedContactImpulse: true }),
+    get bodyCount() { return handles.size; },
+    get jointCount() { return joints.size; },
     get stepping() { return stepping; },
 
     addBody(shape, mass = 0, pose = {}, { userData = {}, linearDamping = 0.12, angularDamping = 0.18, group, mask, sleepTimeLimit,
-      velocity, spin, contacts: report = true, collisionImpulse = false } = {}) {
+      velocity, spin, contacts: report = true, collisionImpulse = false, kinematic = false, inertia, allowSleep, friction } = {}) {
+      if (disposed) throw new Error('Cannot add a body to a disposed Cannon world');
       const body = new CANNON.Body({ mass, linearDamping, angularDamping });
+      if (allowSleep !== undefined) body.allowSleep = allowSleep;
+      if (cfg.sleepSpeedLimit !== undefined) body.sleepSpeedLimit = cfg.sleepSpeedLimit;
+      if (kinematic) body.type = CANNON.Body.KINEMATIC;
       // Map per-body surface coefficients to Cannon's multiplicative combination: sqrt(muA * muB).
-      body.material = new CANNON.Material({ friction: Math.sqrt(Math.max(0, cfg.friction ?? world.defaultContactMaterial.friction)), restitution: -1 });
-      if (sleepTimeLimit !== undefined) body.sleepTimeLimit = sleepTimeLimit;
+      body.material = new CANNON.Material({ friction: Math.sqrt(Math.max(0, friction ?? cfg.friction ?? world.defaultContactMaterial.friction)), restitution: -1 });
+      if ((sleepTimeLimit ?? cfg.sleepTimeLimit) !== undefined) body.sleepTimeLimit = sleepTimeLimit ?? cfg.sleepTimeLimit;
       if (group !== undefined) body.collisionFilterGroup = group;
       if (mask !== undefined) body.collisionFilterMask = mask;
-      for (const s of Array.isArray(shape) ? shape : [shape])
-        body.addShape(makeShape(s), new CANNON.Vec3(...vec(s.offset)), s.orientation ? new CANNON.Quaternion(...quat(s.orientation)) : undefined);
+      const shapes = Array.isArray(shape) ? shape : [shape];
+      const terrain = shapes.some(s => s.type === 'trimesh' || s.type === 'heightfield');
+      if (terrain && (mass || kinematic)) throw new TypeError('Terrain collision shapes require a static body');
+      for (const s of shapes) {
+        const offset = new CANNON.Vec3(...vec(s.offset)), rotation = new CANNON.Quaternion(...quat(s.orientation));
+        if (s.type === 'capsule') {
+          if (s.height > 0) body.addShape(makeShape({ ...s, type: 'cylinder' }), offset, rotation);
+          for (const y of s.height > 0 ? [-s.height / 2, s.height / 2] : [0]) {
+            const center = rotation.vmult(new CANNON.Vec3(0, y, 0)).vadd(offset);
+            body.addShape(new CANNON.Sphere(s.radius), center);
+          }
+        } else if (s.type === 'heightfield') {
+          terrainMesh(s);
+          const heights = s.heights ?? s.data;
+          const data = Array.from({ length: heights[0].length }, (_, x) => heights.map((_, z) => heights.at(-1 - z)[x]));
+          const localRotation = new CANNON.Quaternion();
+          localRotation.setFromAxisAngle(new CANNON.Vec3(1, 0, 0), -Math.PI / 2);
+          const origin = rotation.vmult(new CANNON.Vec3(0, 0, (heights.length - 1) * (s.elementSize ?? 1))).vadd(offset);
+          body.addShape(new CANNON.Heightfield(data, { elementSize: s.elementSize ?? 1 }), origin, rotation.mult(localRotation));
+        } else {
+          body.addShape(makeShape(s), offset, rotation);
+        }
+      }
       setPose(body, pose);
       if (velocity) body.velocity.set(...vec(velocity));
       if (spin) body.angularVelocity.set(...vec(spin));
       body.userData = userData;
-      const handle = { body, mass, userData, collisionImpulse };
+      const handle = { body, mass, userData, collisionImpulse, inertia, terrain };
+      if (inertia && mass && !kinematic) updateInertia(handle);
       if (report) body.addEventListener('collide', e => onCollide(handle, e));
       handles.set(body, handle);
       world.addBody(body);
@@ -143,15 +186,15 @@ export function createCannonPhysics(world = new CANNON.World({ gravity: new CANN
 
     /** Kept for release while held; applied now when dynamic (only when it changed by more than a gram). */
     setMass(handle, mass) {
-      if (!alive(handle)) return;
+      if (!alive(handle) || handle.terrain) return;
       handle.mass = mass;
       const b = handle.body;
-      if (b.type === CANNON.Body.DYNAMIC && Math.abs(b.mass - mass) > 0.001) { b.mass = mass; b.updateMassProperties(); }
+      if (b.type === CANNON.Body.DYNAMIC && Math.abs(b.mass - mass) > 0.001) { b.mass = mass; b.updateMassProperties(); updateInertia(handle); }
     },
 
     /** Kinematic: teleports to the target pose each call (cannon would integrate a kinematic velocity past it). */
     hold(handle, target) {
-      if (!alive(handle)) return;
+      if (!alive(handle) || handle.terrain) return;
       const b = handle.body;
       if (b.type !== CANNON.Body.KINEMATIC) { b.type = CANNON.Body.KINEMATIC; b.mass = 0; b.updateMassProperties(); }
       b.velocity.set(0, 0, 0); b.angularVelocity.set(0, 0, 0);
@@ -160,17 +203,21 @@ export function createCannonPhysics(world = new CANNON.World({ gravity: new CANN
     },
 
     release(handle, velocity, spin) {
-      if (!alive(handle)) return;
+      if (!alive(handle) || handle.terrain) return;
       const b = handle.body;
       b.type = CANNON.Body.DYNAMIC;
       b.mass = handle.mass ?? 0.5;
       b.updateMassProperties();
+      updateInertia(handle);
       b.velocity.set(...vec(velocity));
       b.angularVelocity.set(...vec(spin));
       b.wakeUp();
     },
 
-    isHeld: handle => handle.body.type === CANNON.Body.KINEMATIC,
+    isHeld: handle => alive(handle) && handle.body.type === CANNON.Body.KINEMATIC,
+    isSleeping: handle => alive(handle) && handle.body.sleepState === CANNON.Body.SLEEPING,
+    sleep(handle) { if (alive(handle)) handle.body.sleep(); },
+    wake(handle) { if (alive(handle)) handle.body.wakeUp(); },
 
     /** Optional capability: material friction; contact coefficient is the geometric mean of both surfaces. */
     setFriction(handle, coefficient) {
@@ -219,15 +266,31 @@ export function createCannonPhysics(world = new CANNON.World({ gravity: new CANN
     //   removeJoint(joint)
     //   applyTorque(handle, torque) world N·m for the next internal step (call it from onPreStep)
     //   setDamping(handle, linear, angular); onPreStep(cb) -> unsubscribe, cb(fixedStep) before every internal step
-    addJoint(a, b, { pivotA, pivotB, axisA, axisB, angle = 0, twistAngle = 0, maxForce = 1e6, collideConnected = false } = {}) {
+    addJoint(a, b, { pivotA, pivotB, axisA, axisB, angle = 0, twistAngle = 0, maxForce = 1e6, collideConnected = false, type = 'coneTwist' } = {}) {
       if (!alive(a) || !alive(b)) return null;
       const v = x => new CANNON.Vec3(...vec(x));
-      const constraint = new CANNON.ConeTwistConstraint(a.body, b.body, { pivotA: v(pivotA), pivotB: v(pivotB), axisA: v(axisA ?? [0, 1, 0]),
-        axisB: v(axisB ?? [0, 1, 0]), angle, twistAngle, maxForce, collideConnected });
+      const opts = { pivotA: v(pivotA), pivotB: v(pivotB), axisA: v(axisA ?? [0, 1, 0]), axisB: v(axisB ?? axisA ?? [0, 1, 0]),
+        angle, twistAngle, maxForce, collideConnected };
+      let constraint;
+      switch (type) {
+        case 'coneTwist': constraint = new CANNON.ConeTwistConstraint(a.body, b.body, opts); break;
+        case 'hinge':
+        case 'hitch': constraint = new CANNON.HingeConstraint(a.body, b.body, opts); break;
+        case 'point': constraint = new CANNON.PointToPointConstraint(a.body, opts.pivotA, b.body, opts.pivotB, maxForce); break;
+        case 'fixed': constraint = new CANNON.LockConstraint(a.body, b.body, opts); break;
+        default: throw new TypeError('Unknown joint type: ' + type);
+      }
+      constraint.collideConnected = collideConnected;
       world.addConstraint(constraint);
-      return { constraint };
+      const joint = { a, b, constraint };
+      joints.add(joint);
+      return joint;
     },
-    removeJoint(joint) { if (joint?.constraint) { world.removeConstraint(joint.constraint); joint.constraint = null; } },
+    removeJoint(joint) {
+      if (!joints.delete(joint)) return;
+      world.removeConstraint(joint.constraint);
+      joint.constraint = null;
+    },
     applyTorque(handle, torque) {
       if (!alive(handle)) return;
       const [x, y, z] = vec(torque);
@@ -240,8 +303,9 @@ export function createCannonPhysics(world = new CANNON.World({ gravity: new CANN
     },
     onPreStep(cb) {
       const listener = () => { try { cb(exactStep ?? cfg.fixedStep); } catch (error) { console.error('Physics preStep listener failed', error); } };
+      preStepListeners.add(listener);
       world.addEventListener('preStep', listener);
-      return () => world.removeEventListener('preStep', listener);
+      return () => { preStepListeners.delete(listener); world.removeEventListener('preStep', listener); };
     },
 
     onContact(cb) { contactListeners.add(cb); return () => contactListeners.delete(cb); },
@@ -271,8 +335,19 @@ export function createCannonPhysics(world = new CANNON.World({ gravity: new CANN
     remove(handle) {
       if (!alive(handle)) return;
       const b = handle.body;
+      for (const joint of joints) if (joint.a === handle || joint.b === handle) adapter.removeJoint(joint);
       handles.delete(b);
       if (stepping) removals.add(b); else if (b.world === world) world.removeBody(b);
+    },
+
+    dispose() {
+      if (disposed) return;
+      for (const handle of handles.values()) adapter.remove(handle);
+      for (const listener of preStepListeners) world.removeEventListener('preStep', listener);
+      world.removeEventListener('postStep', collectCollisionImpulses);
+      preStepListeners.clear(); contactListeners.clear(); stepListeners.clear();
+      impactPairs.clear(); contacts.length = 0;
+      disposed = true;
     },
 
     /** Fixed-step world update; then deferred removals, then contact reports, then onStep listeners. */
@@ -283,7 +358,7 @@ export function createCannonPhysics(world = new CANNON.World({ gravity: new CANN
   };
   function runStep(dt, exact) {
       if (!Number.isFinite(dt) || dt < 0) throw new RangeError('Physics dt must be finite and nonnegative');
-      if (dt === 0) return;
+      if (dt === 0 || disposed) return;
       stepping = true;
       exactStep = exact ? dt : null;
       try {

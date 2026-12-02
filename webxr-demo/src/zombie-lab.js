@@ -34,7 +34,7 @@ addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; cam
 // ---- room
 scene.add(new THREE.HemisphereLight(0xd8c8c0, 0x2a1d1a, 2.2));
 const lamp = new THREE.DirectionalLight(0xffe2c4, 2.6); lamp.position.set(2, 6, 3); scene.add(lamp);
-const physics = new PhysicsWorld();
+const physics = await PhysicsWorld.create();
 const room = [
   box(scene, physics, [10, 0.2, 14], [0, -0.1, -3], 0x3b3532, { surface: 'concrete' }),
   box(scene, physics, [10, 3.2, 0.2], [0, 1.6, -10], 0x4a4440),
@@ -375,4 +375,4 @@ window.__lab = {
 };
 window.__pageLifecycle = bindPageLifecycle({ suspend: () => renderer.setAnimationLoop(null), resume: () => renderer.setAnimationLoop(animate), resetClock: () => timer.getDelta(),
   keepActiveWhenHidden: () => renderer.xr.isPresenting,
-  dispose: () => { aiDebug.dispose(); world.dispose(); plugin.dispose?.(); pistol.dispose(); renderer.dispose(); } });
+  dispose: () => { aiDebug.dispose(); world.dispose(); plugin.dispose?.(); pistol.dispose(); physics.adapter.dispose(); renderer.dispose(); } });

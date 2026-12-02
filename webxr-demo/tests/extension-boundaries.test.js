@@ -61,6 +61,9 @@ for (const name of extensions) {
     for (const file of runtimeFiles(home)) {
       const where = relative(root, file).split(sep).join('/');
       for (const spec of specifiers(readFileSync(file, 'utf8'))) {
+        // Backend construction lives beside the host contract; extension code still receives an injected adapter.
+        if (where === 'host/physics-jolt.js' && spec === 'jolt-physics') continue;
+        if (where === 'host/physics-backends.js' && spec === '../adapters/physics-cannon.js') continue;
         if (spec.startsWith('.')) {
           const target = resolve(dirname(file), spec), rel = relative(root, target).split(sep);
           if (rel[0] === '..') { problems.push(`${where}: ${spec} leaves extensions/`); continue; }

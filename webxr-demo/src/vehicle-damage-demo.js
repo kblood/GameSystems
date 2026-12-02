@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { createCannonPhysics } from './vendor/extensions/adapters/physics-cannon.js';
+import { createDemoPhysics } from './physics-backend.js';
 import { accumulateDamage, engineStage, impactAmount, newDamage } from './vendor/extensions/vehicle-damage/index.js';
 import { createDamageDebris, createDamageVisual } from './vendor/extensions/vehicle-damage/visuals.js';
 
@@ -14,7 +14,7 @@ scene.add(new THREE.HemisphereLight('#ffffff', '#424c55', 2));
 const sun = new THREE.DirectionalLight('#fff1d2', 3);
 sun.position.set(-5, 9, 4);
 scene.add(sun);
-const physics = createCannonPhysics(undefined, { allowSleep: true });
+const physics = await createDemoPhysics({ allowSleep: true });
 const debris = createDamageDebris({ scene, physics, group: 2, mask: 1 });
 const status = document.querySelector('#status');
 const quality = document.querySelector('#quality');

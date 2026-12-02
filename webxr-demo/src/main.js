@@ -42,7 +42,7 @@ sun.shadow.camera.left = -6; sun.shadow.camera.right = 6; sun.shadow.camera.top 
 scene.add(sun);
 const lamp = new THREE.PointLight(0xffd6a0, 17, 6); lamp.position.set(0, 2.2, 1); scene.add(lamp);
 
-const physics = new PhysicsWorld();
+const physics = await PhysicsWorld.create();
 // Optional features are extensions (GameSystems/extensions/host); the core sends events, extensions react.
 const game = {};
 const host = createHost({ THREE, scene, renderer, camera, game, physics: physics.adapter, quality: 2,
