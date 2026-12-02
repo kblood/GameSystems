@@ -1,6 +1,6 @@
 # Physics parity: cannon vs jolt
 
-664 metrics: **630 pass**, 27 better, 7 info, 0 known, **0 regression**
+669 metrics: **635 pass**, 27 better, 7 info, 0 known, **0 regression**
 
 | metric | cannon | jolt | delta | tolerance | ref | verdict |
 |---|---:|---:|---:|---|---:|---|

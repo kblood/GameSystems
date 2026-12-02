@@ -79,9 +79,10 @@ export async function makeRig(backend, {
   const rig = { physics, vehicle, drive, events, backend, tick: 0, cars: new Map(), step };
   for (const spec of cars) {
     const { id, model, position = [0, 0, 0], heading = 0, motion, tuning: carTuning = tuning, tierOverride = tier,
-      group, terrainMask = 1, userData } = spec;
+      group, terrainMask = 1, userData, prepare } = spec;
     const loaded = loadModel(model);
     vehicle.add(id, { definition: loaded.definition, position, heading });
+    prepare?.(vehicle, id);
     drive.add(id, { terrainMask, tier: tierOverride, motion, tuning: carTuning ?? undefined,
       ...(group === undefined ? {} : { group }), ...(userData ? { userData } : {}) });
     const car = {

@@ -2,7 +2,7 @@
 import { MODELS } from './rig.mjs';
 
 export async function loadScenarios() {
-  const files = ['performance', 'handling', 'terrain', 'damage', 'stress', 'adapter'];
+  const files = ['performance', 'handling', 'terrain', 'damage', 'stress', 'adapter', 'truck'];
   const all = [];
   for (const f of files) {
     try { all.push(...(await import(`../scenarios/${f}.mjs`)).scenarios.map(s => ({ ...s, file: f }))); }

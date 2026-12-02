@@ -20,6 +20,9 @@
 const exact = { abs: 0, rel: 0 };
 
 export const RULES = [
+  { re: /^truck\.impact\..*DeltaV$/, rel: 0.15, abs: 0.4, why: 'Compound chassis contact resolution varies across engines.' },
+  { re: /^truck\.impact\..*Damage$/, abs: 0.06, why: 'Health loss reflects the difference in estimated crash impulse.' },
+  { re: /^truck\.rollover\.tipSpeedMps$/, abs: 2, why: 'Two speed increments allow for compound chassis roll inertia.' },
   // adapter probes: analytic truths of the host contract
   { re: /^adapter\.(force|impulse)\.(omega|linear)Ratio$/, rel: 0.02, trust: true, dir: 'target', why: 'Contract: a force at a point is linear force + torque r x F; analytic ratio 1. 2% for float32.' },
   { re: /^adapter\.(mass|com|inertia)\./, rel: 0.05, abs: 1e-3, dir: 'info', why: 'Mass properties: Jolt computes true composite inertia, cannon uses the bounding box; informational, effects show in handling metrics.' },

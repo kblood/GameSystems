@@ -67,3 +67,9 @@ Measured against the 1.1 t Aster on the same flat track and in OpenCity:
 - The raycast suspension carries the gross mass within its travel. Laden static compression is 0.08 to 0.2 m on every wheel, and no chassis box contacts the ground.
 - In contacts, the mass ratio dominates. At 12 km/h the truck shoves a parked Aster 1.7 m sideways with no damage on either body. At 45 km/h into a 2 t SUV's flank, the SUV loses about 45 % health and can be rolled onto its roof, while the truck's mass-aware delta-v stays under its 5 m/s threshold and it takes no damage. Contact solving stays stable at this ratio, with no penetration or jitter, but the lighter body takes almost all of the impulse. That is physically right, but dramatic in play.
 - Rollover is the main behavioural difference. The car slides in an abrupt full-lock turn at 20 m/s, while the laden truck lifts its inside wheels and tips.
+
+## Jolt parity
+
+The same authored compound collider, centre of mass, rear-drive split and crush strength run through both physics adapters. The truck tests exercise payload changes, acceleration, braking, lane changes, rollover and wall damage on each backend.
+
+In the 45 km/h Tolvan-versus-Aster parity fixture, the Aster gained 11.34 m/s forward speed on Cannon and 9.65 m/s on Jolt. Its health fell by 13.0% and 11.7% respectively. The Tolvan lost 2.96 m/s on Cannon and 2.53 m/s on Jolt, with no chassis damage on either. The laden full-lock test first tipped at 19 m/s on both backends, using 1 m/s increments.
