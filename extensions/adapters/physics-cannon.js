@@ -201,11 +201,32 @@ export function createCannonPhysics(world = new CANNON.World({ gravity: new CANN
     onContact(cb) { contactListeners.add(cb); return () => contactListeners.delete(cb); },
     onStep(cb) { stepListeners.add(cb); return () => stepListeners.delete(cb); },
 
+    // Small transient bodies can leave the broadphase and be reused between ticks.
+    suspendBody(handle) {
+      if (stepping || !alive(handle) || handle.body.world !== world) return false;
+      handle.body.sleep();
+      world.removeBody(handle.body);
+      return true;
+    },
+
+    resumeBody(handle, pose, velocity, spin) {
+      if (stepping || !alive(handle) || handle.body.world) return false;
+      const body = handle.body;
+      setPose(body, pose);
+      body.velocity.set(...vec(velocity));
+      body.angularVelocity.set(...vec(spin));
+      body.force.setZero();
+      body.torque.setZero();
+      body.wakeUp();
+      world.addBody(body);
+      return true;
+    },
+
     remove(handle) {
       if (!alive(handle)) return;
       const b = handle.body;
       handles.delete(b);
-      if (stepping) removals.add(b); else world.removeBody(b);
+      if (stepping) removals.add(b); else if (b.world === world) world.removeBody(b);
     },
 
     /** Fixed-step world update; then deferred removals, then contact reports, then onStep listeners. */

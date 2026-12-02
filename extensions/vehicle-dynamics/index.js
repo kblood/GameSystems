@@ -1,3 +1,4 @@
+import { enginePowerScale } from '../vehicle-damage/index.js';
 import { jsonState, stateId } from '../host/state.js';
 import { clamp, finite, positive, registry, vector } from '../host/system.js';
 import { VEHICLE_REVERSE_LIMIT_MPS } from '../vehicle/index.js';
@@ -22,10 +23,6 @@ const longitudinalSpeed = (linear, quaternion) => dot(linear, horizontal(heading
 function filterBits(value, label) {
   if (!Number.isInteger(value) || (value | 0) !== value) throw new RangeError(`${label} must be a signed 32-bit mask`);
   return value;
-}
-
-function powerScale(car) {
-  return car.damage.health ? 1 - 0.85 * car.damage.engine : 0;
 }
 
 function getTier(car, quality) {
@@ -219,7 +216,7 @@ export function createVehicleDynamicsSystem({
       const kinematic = car.body == null;
       const before = kinematic ? car.driver.state() : null;
       const traction = kinematic && car.activeTires ? minimalTraction(car) : undefined;
-      const basePower = powerScale(car);
+      const basePower = enginePowerScale(car.damage);
       const scale = basePower && car.damage.engine ? basePower * enginePowerMultiplier(car.damage.engine, tick, car.id) : basePower;
       const engine = car.driver.step(H, { kinematic, powerScale: scale, reverseLimitMps: car.tuning.reverseLimitMps, traction });
       if (Object.hasOwn(engine, 'observerError')) reportObserverError(engine.observerError);

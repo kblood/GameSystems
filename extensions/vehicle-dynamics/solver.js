@@ -74,7 +74,7 @@ function wheelGeometry(car, centerPose, up, physics) {
     // At low quality the two wheels on each axle share the sampled ground plane.
     const contactLength = lengthAt(origin, hit, radiusM);
     const distance = contactLength - lift;
-    const grounded = distance <= t.restM + t.droopM;
+    const grounded = car.tires[i].state !== 'detached' && distance <= t.restM + t.droopM;
     const lengthM = grounded ? clamp(distance, t.restM - t.compressionM, t.restM + t.droopM) : t.restM + t.droopM;
     const hub = add(origin, mul(up, -lengthM));
     return { name, front, tire, radiusM, grounded, compressionM: t.restM - lengthM,
@@ -204,6 +204,7 @@ export function tireImpactProbes(car, pose, velocity, physics, dt) {
   let hits;
   for (let i = 0; i < car.wheels.length; i++) {
     if (car.tires[i].state !== 'intact') continue;
+    if (car.tires[i].state === 'detached') continue;
     const wheel = car.wheels[i];
     const arm = rotate(pose.quaternion, wheel.localHub);
     const hubVelocity = add(velocity.linear, cross(velocity.angular, arm));

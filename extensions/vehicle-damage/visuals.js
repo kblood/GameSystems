@@ -1,0 +1,212 @@
+import { DAMAGE_BUDGETS, dentVertices, partDamage } from './deformation.js';
+
+export function createDamageDebris({ scene, physics, group, mask, capacity = 24 }) {
+  const slots = [];
+  let active = 0;
+  function release(slot) {
+    if (slot.body && !physics.suspendBody?.(slot.body)) {
+      physics.remove(slot.body);
+      slot.body = null;
+    }
+    scene.remove(slot.mesh);
+    slot.mesh.traverse(node => {
+      if (!node.isMesh) return;
+      node.geometry.dispose();
+      for (const material of [node.material].flat()) material.dispose();
+    });
+    slot.mesh = null;
+    active--;
+  }
+  return {
+    burst(mesh, limit, velocity = [0, 1.8, 0]) {
+      if (!limit || active >= Math.min(capacity, limit)) return false;
+      const slot = slots.find(slot => !slot.mesh) ?? {};
+      if (!slots.includes(slot)) slots.push(slot);
+      const pose = { position: mesh.position.toArray(), quaternion: mesh.quaternion.toArray() };
+      const spin = [1, 2, -1];
+      if (physics && (!slot.body || !physics.resumeBody?.(slot.body, pose, velocity, spin))) {
+        if (slot.body) physics.remove(slot.body);
+        slot.body = physics.addBody({ type: 'box', size: [0.23, 0.12, 0.24] }, 1, pose,
+          { group, mask, contacts: false, velocity, spin, sleepTimeLimit: 0.6 });
+      }
+      slot.mesh = mesh;
+      active++;
+      slot.life = 5;
+      scene.add(mesh);
+      return true;
+    },
+    step(dt) {
+      if (!active) return;
+      for (const slot of slots) {
+        if (!slot.mesh) continue;
+        slot.life -= dt;
+        if (slot.life <= 0) { release(slot); continue; }
+        if (!slot.body) continue;
+        const { position, quaternion } = physics.pose(slot.body);
+        slot.mesh.position.fromArray(position);
+        slot.mesh.quaternion.fromArray(quaternion);
+      }
+    },
+    get active() { return active; },
+    clear() { for (const slot of slots) if (slot.mesh) release(slot); },
+    dispose() {
+      for (const slot of slots) {
+        if (slot.mesh) release(slot);
+        if (slot.body) physics.remove(slot.body);
+      }
+      slots.length = 0;
+    },
+  };
+}
+
+export function createDamageVisual({ THREE, root, rig = {}, quality = 'HIGH', debris, emit = () => {} }) {
+  const budget = DAMAGE_BUDGETS[quality] ?? DAMAGE_BUDGETS.MEDIUM;
+  const geometries = new Map(), materials = new Set(), originals = new Map(), parts = new Map();
+  let wrecked = false;
+  const pivot = new THREE.Vector3(), direction = new THREE.Vector3();
+  const axes = { front: [0, 0, -1], rear: [0, 0, 1], left: [1, 0, 0], right: [-1, 0, 0] };
+  const transform = new THREE.Matrix4();
+
+  function dent(detail) {
+    if (!budget.vertices || !detail.localPoint || !detail.damage) return;
+    let remaining = budget.vertices;
+    root.updateWorldMatrix(true, true);
+    const worldPoint = root.localToWorld(pivot.fromArray(detail.localPoint));
+    root.traverse(node => {
+      if (!remaining || !node.isMesh || !node.geometry.attributes.position || node.visible === false ||
+          (rig.body && !rig.body.includes(node.name)) ||
+          (!rig.body && /glass|lamp|wheel|steer|seat|interior/i.test(node.name))) return;
+      const geometry = node.geometry;
+      if (!geometry.boundingSphere) geometry.computeBoundingSphere();
+      const p = node.worldToLocal(worldPoint.clone());
+      const radius = 0.55 + detail.damage * 0.65;
+      if (geometry.boundingSphere.center.distanceTo(p) > geometry.boundingSphere.radius + radius) return;
+      if (!geometries.has(node)) {
+        geometries.set(node, geometry);
+        node.geometry = geometry.clone();
+      }
+      transform.copy(node.matrixWorld).invert().multiply(root.matrixWorld);
+      direction.fromArray(axes[detail.zone] ?? axes.front).transformDirection(transform);
+      const position = node.geometry.attributes.position;
+      const changed = dentVertices(position, p.toArray(), direction.toArray(), {
+        radius, depth: Math.min(0.30, detail.damage * 0.40), limit: remaining,
+      });
+      if (!changed) return;
+      remaining -= changed;
+      position.needsUpdate = true;
+      node.geometry.computeVertexNormals();
+      node.geometry.computeBoundingSphere();
+    });
+  }
+
+  function paint(node, color, crack = false) {
+    node.traverse(mesh => {
+      if (!mesh.isMesh) return;
+      if (!originals.has(mesh)) originals.set(mesh, mesh.material);
+      const tint = material => {
+        const copy = material.clone();
+        copy.color?.set(color);
+        copy.emissive?.set(0);
+        if (crack) { copy.roughness = 0.94; copy.opacity = 0.72; }
+        materials.add(copy);
+        return copy;
+      };
+      mesh.material = Array.isArray(mesh.material) ? mesh.material.map(tint) : tint(mesh.material);
+    });
+  }
+
+  function sync(detail, zones, effects = false, tires = {}) {
+    if (quality === 'MINIMAL') return;
+    if (effects) dent(detail);
+    for (const part of rig.parts ?? []) {
+      const amount = Math.max(...[part.zone].flat().map(zone => zones[zone] ?? 0));
+      const mode = part.wheel ? (detail.wheel === part.wheel || tires[part.wheel]?.state === 'detached' ? 'detached' : null)
+        : partDamage(part, amount);
+      if (!mode) continue;
+      const node = root.getObjectByName(part.node);
+      if (!node) continue;
+      const previous = parts.get(part);
+      if (previous?.mode === 'detached') continue;
+      const base = previous?.base ?? node.quaternion.clone();
+      parts.set(part, { mode, base, node });
+      if (mode === 'open' && part.axis) {
+        node.quaternion.copy(base).multiply(new THREE.Quaternion().setFromAxisAngle(
+          direction.fromArray(part.axis).normalize(), part.angle ?? 0.65));
+      } else if (mode === 'cracked' && previous?.mode !== mode) {
+        paint(node, part.crackedColor ?? '#b7c8cb', true);
+      } else if (mode === 'detached') {
+        if (effects && debris && part.kind !== 'light') {
+          node.updateWorldMatrix(true, false);
+          if (part.kind === 'glass') {
+            new THREE.Box3().setFromObject(node).getCenter(pivot);
+            for (let i = 0; i < Math.min(7, budget.debris); i++) {
+              const shard = new THREE.Mesh(new THREE.TetrahedronGeometry(0.07 + (i % 3) * 0.02),
+                new THREE.MeshStandardMaterial({ color: '#b7d5df', transparent: true, opacity: 0.7 }));
+              shard.position.copy(pivot);
+              if (!debris.burst(shard, budget.debris, [Math.cos(i * 2.4) * 2, 1 + i * 0.24, Math.sin(i * 2.4) * 2])) {
+                shard.geometry.dispose();
+                shard.material.dispose();
+                break;
+              }
+            }
+          } else {
+            const fragment = node.clone(true);
+            fragment.traverse(mesh => {
+              if (!mesh.isMesh) return;
+              mesh.geometry = mesh.geometry.clone();
+              mesh.material = Array.isArray(mesh.material) ? mesh.material.map(m => m.clone()) : mesh.material.clone();
+            });
+            node.matrixWorld.decompose(fragment.position, fragment.quaternion, fragment.scale);
+            if (!debris.burst(fragment, budget.debris)) fragment.traverse(mesh => {
+              if (!mesh.isMesh) return;
+              mesh.geometry.dispose();
+              for (const material of [mesh.material].flat()) material.dispose();
+            });
+          }
+        }
+        node.visible = false;
+      }
+      if (!effects || previous?.mode === mode) continue;
+      const event = { ...detail, part: part.node, wheel: part.wheel, state: mode };
+      if (part.kind === 'glass') emit('damage:glass', event);
+      if (mode === 'detached') emit('damage:part-detached', event);
+    }
+    if (detail.health === 0 && !wrecked) {
+      wrecked = true;
+      paint(root, '#282726');
+    }
+  }
+
+  return {
+    apply: sync,
+    dent,
+    get stats() {
+      return { dentedMeshes: geometries.size, parts: Object.fromEntries([...parts].map(([part, record]) => [part.node, record.mode])) };
+    },
+    enforce() {
+      for (const { mode, base, node } of parts.values()) {
+        if (mode === 'detached') node.visible = false;
+      }
+      for (const [part, { mode, base, node }] of parts) {
+        if (mode === 'open' && part.axis) node.quaternion.copy(base).multiply(
+          new THREE.Quaternion().setFromAxisAngle(direction.fromArray(part.axis).normalize(), part.angle ?? 0.65));
+      }
+    },
+    dispose() {
+      for (const [node, original] of geometries) {
+        node.geometry.dispose();
+        node.geometry = original;
+      }
+      for (const [mesh, material] of originals) mesh.material = material;
+      for (const { node, base, mode } of parts.values()) {
+        node.quaternion.copy(base);
+        if (mode === 'detached') node.visible = true;
+      }
+      originals.clear();
+      for (const material of materials) material.dispose();
+      geometries.clear();
+      materials.clear();
+      parts.clear();
+    },
+  };
+}

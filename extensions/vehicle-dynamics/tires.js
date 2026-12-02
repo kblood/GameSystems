@@ -10,6 +10,7 @@ export function newTires() {
 }
 
 function profile(tuning, tire) {
+  if (tire.state === 'detached') return { ...tuning.rim, grip: 0 };
   if (tire.state === 'intact') return INTACT;
   if (tire.state !== 'punctured') return tuning[tire.state];
   const loss = tire.deflateSeconds / tuning.deflateSeconds;
@@ -52,6 +53,7 @@ function transition(car, index, state, detail, events) {
 
 export function applyTireDamage(car, index, detail, events) {
   const tire = car.tires[index], tuning = car.tuning.tireDamage;
+  if (tire.state === 'detached') return;
   tire.damage = clamp(tire.damage + detail.amount, 0, 1);
   if (tire.state !== 'rim' && tire.damage >= tuning.rimAmount) transition(car, index, 'rim', detail, events);
   else if (tire.state === 'intact' && tire.damage >= tuning.punctureAmount) transition(car, index, 'punctured', detail, events);
@@ -80,6 +82,7 @@ export function nearestWheel(car, localPoint, radius) {
   const t = car.tuning;
   let closest = radius * radius, wheel = -1;
   for (let i = 0; i < WHEEL_NAMES.length; i++) {
+    if (car.tires[i].state === 'detached') continue;
     const hub = car.wheels[i] ? add(car.wheels[i].localHub, t.centerM) :
       [(i % 2 ? 1 : -1) * t.trackM / 2, t.radiusM * car.tireProfiles[i].radiusScale + car.minimalRideM,
         (i < 2 ? 1 : -1) * t.wheelbaseM / 2];
@@ -118,6 +121,9 @@ export function validateTires(raw, tuning) {
     const punctureDamage = damage >= tuning.punctureAmount && damage < tuning.rimAmount;
     const tireState = { state, damage, deflateSeconds, flatDriveSeconds };
     switch (state) {
+      case 'detached':
+        if (damage === 1 && deflateSeconds === tuning.deflateSeconds && flatDriveSeconds === 0) return tireState;
+        break;
       case 'intact':
         if (damage < tuning.punctureAmount && deflateSeconds === 0 && flatDriveSeconds === 0) return tireState;
         break;
