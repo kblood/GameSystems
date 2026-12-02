@@ -30,6 +30,7 @@ export function createJoltWorld(J, options = {}) {
   const cfg = {
     fixedStep: 1 / 120, maxSubSteps: 8, maxDt: 0.08, contactSpeed: 0.45,
     allowSleep: true, friction: 0.3, restitution: 0,
+    baumgarte: 0.12, penetrationSlop: 0.02, maxPenetrationDistance: 0.08,
     ...JOLT_TIERS[options.tier ?? 'medium'], ...options,
   };
   if (!(cfg.fixedStep > 0) || !Number.isFinite(cfg.fixedStep)) throw new RangeError('fixedStep must be finite and positive');
@@ -46,7 +47,7 @@ export function createJoltWorld(J, options = {}) {
   const handles = new Map(), joints = new Set(), suppressed = new Map(), moving = new Map();
   const layerIds = new Map(), layers = [];
   const pre = new Set(), post = new Set(), contactListeners = new Set(), deferred = new Set();
-  const contacts = new Map();
+  const contacts = new Map(), recentImpacts = new Map();
   let stepping = false, disposed = false, disposePending = false, accumulator = 0;
   const alive = h => h && handles.get(h.key) === h && !deferred.has(h);
   const layersCompatible = (a, b) => compatible(layers[a], layers[b]);
@@ -84,6 +85,9 @@ export function createJoltWorld(J, options = {}) {
     settings.mNumVelocitySteps = cfg.velocityIterations;
     settings.mNumPositionSteps = cfg.positionIterations;
     settings.mAllowSleeping = cfg.allowSleep;
+    settings.mBaumgarte = cfg.baumgarte;
+    settings.mPenetrationSlop = cfg.penetrationSlop;
+    settings.mMaxPenetrationDistance = cfg.maxPenetrationDistance;
     if (cfg.sleepTimeLimit !== undefined) settings.mTimeBeforeSleep = cfg.sleepTimeLimit;
     if (cfg.sleepSpeedLimit !== undefined) settings.mPointVelocitySleepThreshold = cfg.sleepSpeedLimit;
     system.SetPhysicsSettings(settings);
@@ -185,17 +189,18 @@ export function createJoltWorld(J, options = {}) {
     const pointB = xyz(manifold.GetWorldSpaceContactPointOn2(0));
     const speed = using([nativePoint(pointA), nativePoint(pointB)], (pa, pb) =>
       dot(sub(xyz(unlocked.GetPointVelocity(a.body.GetID(), pa)), xyz(unlocked.GetPointVelocity(b.body.GetID(), pb))), normal));
-    if (speed < cfg.contactSpeed) return;
     const key = pairKey(a.key, b.key);
-    if (contacts.get(key)?.[0]?.speed >= speed) return;
+    const estimateImpulse = a.collisionImpulse || b.collisionImpulse;
+    if (speed < cfg.contactSpeed && (!estimateImpulse || (!recentImpacts.has(key) && !contacts.has(key)))) return;
     const reduced = 1 / (1 / massOf(a) + 1 / massOf(b));
-    let impulse = Number.isFinite(reduced) ? speed * reduced : 0;
-    if (a.collisionImpulse || b.collisionImpulse) {
+    let impulse = Number.isFinite(reduced) ? Math.max(0, speed * reduced) : 0;
+    if (estimateImpulse) {
       world.sEstimateCollisionResponse(a.body, b.body, manifold, estimate, settings);
       const impulses = estimate.mContactImpulse;
       let total = 0;
       for (let i = 0; i < impulses.size(); i++) total += impulses.at(i);
       if (total > 0) impulse = total;
+      if (!(impulse > 0)) return;
     }
     function report(self, other, point, normal) {
       const inverse = self.body.GetRotation().Conjugated();
@@ -207,10 +212,16 @@ export function createJoltWorld(J, options = {}) {
         otherMass: massOf(other), impulse, pair: other, surface: other.userData.surface ?? null,
       }));
     }
-    contacts.set(key, [
+    const previous = contacts.get(key);
+    const reports = previous?.speed >= speed ? previous.reports : [
       ...(a.contacts ? [report(a, b, pointA, normal)] : []),
       ...(b.contacts ? [report(b, a, pointB, scale(normal, -1))] : []),
-    ]);
+    ];
+    contacts.set(key, {
+      reports, speed: Math.max(previous?.speed ?? 0, speed),
+      impulse: estimateImpulse ? (previous?.impulse ?? 0) + impulse : reports[0].impulse,
+      estimateImpulse,
+    });
   };
   listener.OnContactRemoved = () => {};
   system.SetContactListener(listener);
@@ -258,6 +269,31 @@ export function createJoltWorld(J, options = {}) {
     capabilities: Object.freeze({ ccd: true, solverIterations: true, centerOfMass: true, inertia: true, hingeLimits: true, solvedContactImpulse: false }),
     get stepping() { return stepping; },
     get bodyCount() { return handles.size; },
+    setCollisionMask(h, mask) {
+      if (!alive(h) || h.mask === mask) return;
+      h.mask = mask;
+      bodies.SetObjectLayer(h.body.GetID(), layerFor(h.group, mask, h.body.IsStatic()));
+      bodies.InvalidateContactCache(h.body.GetID());
+    },
+    setVelocity(h, linear, angular) {
+      if (alive(h) && !h.body.IsStatic()) velocity(h, linear, angular);
+    },
+    setWorldQuality({ tier, sleepSpeedLimit, ccdSpeedThreshold }) {
+      const { velocityIterations, positionIterations } = JOLT_TIERS[tier];
+      const settings = system.GetPhysicsSettings();
+      settings.mNumVelocitySteps = velocityIterations;
+      settings.mNumPositionSteps = positionIterations;
+      settings.mPointVelocitySleepThreshold = sleepSpeedLimit;
+      system.SetPhysicsSettings(settings);
+      cfg.ccdSpeedThreshold = ccdSpeedThreshold;
+      if (ccdSpeedThreshold === undefined) {
+        for (const h of handles.values()) {
+          if (h.forceCCD || h.motionQuality === J.EMotionQuality_Discrete) continue;
+          bodies.SetMotionQuality(h.body.GetID(), J.EMotionQuality_Discrete);
+          h.motionQuality = J.EMotionQuality_Discrete;
+        }
+      }
+    },
     get jointCount() { return joints.size; },
     addBody(shape, mass = 0, pose = {}, opts = {}) {
       if (disposed || stepping) throw new Error('Cannot add a body to a disposed or stepping Jolt world');
@@ -279,6 +315,9 @@ export function createJoltWorld(J, options = {}) {
             desc.mAngularDamping = opts.angularDamping ?? 0.18;
             desc.mFriction = opts.friction ?? cfg.friction;
             desc.mRestitution = cfg.restitution;
+            if (opts.fixedRotation) {
+              desc.mAllowedDOFs = J.EAllowedDOFs_TranslationX | J.EAllowedDOFs_TranslationY | J.EAllowedDOFs_TranslationZ;
+            }
             desc.mLinearVelocity = v;
             desc.mAngularVelocity = w;
             desc.mMotionQuality = opts.ccd ? J.EMotionQuality_LinearCast : J.EMotionQuality_Discrete;
@@ -289,7 +328,8 @@ export function createJoltWorld(J, options = {}) {
             const body = bodies.CreateBody(desc);
             if (!J.getPointer(body)) throw new Error('Jolt body capacity exceeded');
             const h = { body, key: bodyKey(body), mass, group, mask, terrain, added: true, userData: opts.userData ?? {},
-              contacts: opts.contacts ?? true, collisionImpulse: opts.collisionImpulse, inertia: opts.inertia };
+              contacts: opts.contacts ?? true, collisionImpulse: opts.collisionImpulse, inertia: opts.inertia,
+              motionQuality: desc.mMotionQuality, forceCCD: opts.ccd };
             handles.set(h.key, h);
             if (type === dynamic && opts.inertia) setMassProperties(h);
             if (opts.solverIterations && type !== stationary) adapter.setSolverIterations(h, opts.solverIterations);
@@ -519,8 +559,19 @@ export function createJoltWorld(J, options = {}) {
     bodies.DestroyBody(id);
     delete J.getCache(J.Body)[pointer];
   }
-  function substep(dt, reports) {
+  function substep(dt, reports, impacts) {
     notify(pre, dt);
+    if (cfg.ccdSpeedThreshold !== undefined) {
+      const thresholdSquared = cfg.ccdSpeedThreshold ** 2;
+      for (const h of handles.values()) {
+        if (h.forceCCD || !h.added || !h.body.IsDynamic() || !h.body.IsActive()) continue;
+        const fast = h.body.GetLinearVelocity().LengthSq() >= thresholdSquared;
+        const quality = fast ? J.EMotionQuality_LinearCast : J.EMotionQuality_Discrete;
+        if (h.motionQuality === quality) continue;
+        bodies.SetMotionQuality(h.body.GetID(), quality);
+        h.motionQuality = quality;
+      }
+    }
     for (const [h, target] of moving) {
       if (alive(h) && h.added) using([nativePoint(target.position), nativeQuat(target.quaternion)], (p, q) =>
         bodies.MoveKinematic(h.body.GetID(), p, q, dt));
@@ -528,22 +579,44 @@ export function createJoltWorld(J, options = {}) {
     world.Step(dt, 1);
     for (const h of moving.keys()) if (alive(h)) velocity(h);
     moving.clear();
-    for (const batch of contacts.values()) reports.push(...batch);
+    for (const [key, contact] of contacts) {
+      if (!contact.estimateImpulse) {
+        reports.push(...contact.reports);
+        continue;
+      }
+      if (contact.speed >= cfg.contactSpeed && !recentImpacts.has(key)) recentImpacts.set(key, 4);
+      if (!recentImpacts.has(key)) continue;
+      const previous = impacts.get(key);
+      if (previous) {
+        previous.impulse += contact.impulse;
+        if (previous.speed < contact.speed) {
+          previous.speed = contact.speed;
+          previous.reports = contact.reports;
+        }
+      } else {
+        impacts.set(key, contact);
+      }
+    }
     contacts.clear();
+    for (const [key, remaining] of recentImpacts) {
+      if (remaining === 1) recentImpacts.delete(key);
+      else recentImpacts.set(key, remaining - 1);
+    }
   }
   function runStep(dt, exact) {
     if (!Number.isFinite(dt) || dt < 0) throw new RangeError('Physics dt must be finite and nonnegative');
     if (!dt || disposed) return;
     if (stepping) throw new Error('Physics stepping is already in progress');
     const reports = [];
+    const impacts = new Map();
     stepping = true;
     try {
-      if (exact) substep(dt, reports);
+      if (exact) substep(dt, reports, impacts);
       else {
         accumulator += Math.min(dt, cfg.maxDt);
         let count = 0;
         while (accumulator >= cfg.fixedStep && count < cfg.maxSubSteps) {
-          substep(cfg.fixedStep, reports);
+          substep(cfg.fixedStep, reports, impacts);
           accumulator -= cfg.fixedStep;
           count++;
         }
@@ -554,6 +627,12 @@ export function createJoltWorld(J, options = {}) {
       for (const h of deferred) removeBody(h);
       deferred.clear();
       if (disposePending) adapter.dispose();
+    }
+    for (const impact of impacts.values()) {
+      const continuation = impact.speed < cfg.contactSpeed;
+      for (const report of impact.reports) reports.push({
+        ...report, speed: continuation ? 0 : report.speed, impulse: impact.impulse, continuation,
+      });
     }
     for (const report of reports) if (alive(report.a)) notify(contactListeners, report);
     notify(post, dt);
