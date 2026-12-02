@@ -18,12 +18,17 @@ export const ASTER_DYNAMICS = Object.freeze({
   centerM: Object.freeze([0, 0.66, 0]),
   chassisSizeM: Object.freeze([1.98, 1.03, 4.56]),
   chassisOffsetM: Object.freeze([0, 0.86, 0]),
+  // Collider shape as fractions: the upper box starts chassisClearance * height above the chassis
+  // bottom; the belly box is chassisBelly * height tall and chassisBellyLength * wheelbase long.
+  chassisClearance: 0.55, chassisBelly: 0.24, chassisBellyLength: 0.5,
   restM: 0.26, compressionM: 0.17, droopM: 0.16,
   springNPerM: 34000, damperNsPerM: 4500, antiRollNPerM: 7800,
   grip: 1.02, longitudinalStiffnessN: 54000, corneringStiffnessN: 33000,
   wheelInertia: 1.25, brakeN: 5400, handbrakeN: 6200, rollingN: 26,
   handbrakeGrip: 0.56, maxSteerRad: 0.48,
   drag: 0.45, downforce: 0,
+  // Share of drive torque at the rear axle: 0 front-wheel drive, 1 rear-wheel drive.
+  rearDrive: 0,
   finalDrive: 3.62, reverseRatio: 2.85, efficiency: 0.87,
   reverseLimitMps: VEHICLE_REVERSE_LIMIT_MPS,
   ratios: Object.freeze([3.48, 2.08, 1.43, 1.08, 0.82]),
@@ -54,12 +59,13 @@ export function dynamicsTuning(overrides = {}, defaults = ASTER_DYNAMICS) {
   const t = { ...ASTER_DYNAMICS, ...defaults, ...overrides };
   for (const [key, value] of Object.entries(t)) {
     if (key !== 'tireDamage' && !Array.isArray(ASTER_DYNAMICS[key]))
-      positive(value, key, ['antiRollNPerM', 'downforce', 'drag', 'rollingN', 'crushThresholdMps'].includes(key));
+      positive(value, key, ['antiRollNPerM', 'downforce', 'drag', 'rollingN', 'crushThresholdMps', 'rearDrive'].includes(key));
   }
   for (const key of ['centerM', 'chassisSizeM', 'chassisOffsetM']) t[key] = vector(t[key], key);
   if (t.reverseLimitMps > VEHICLE_REVERSE_LIMIT_MPS) throw new RangeError('Reverse limit exceeds the vehicle core limit');
   if (t.chassisSizeM.some(x => x <= 0) || t.wheelbaseM < 0.1 || t.compressionM >= t.restM ||
-      t.efficiency > 1 || t.handbrakeGrip > 1 || t.maxSteerRad >= Math.PI / 2)
+      t.efficiency > 1 || t.handbrakeGrip > 1 || t.maxSteerRad >= Math.PI / 2 || t.rearDrive > 1 ||
+      t.chassisClearance >= 1 || t.chassisBelly > t.chassisClearance)
     throw new RangeError('Invalid chassis, suspension, steering or grip tuning');
   if (!Array.isArray(t.ratios) || !t.ratios.length) throw new RangeError('At least one forward gear is required');
   t.ratios = Array.from(t.ratios, (ratio, i) => {

@@ -95,11 +95,11 @@ export function createVehicleDynamicsSystem({
     const [width, height, length] = t.chassisSizeM;
     const offset = sub(t.chassisOffsetM, t.centerM);
     // Keep the roof height and footprint while giving the tires room to climb a grade break.
-    const clearance = height * 0.55;
-    const belly = height * 0.24;
+    const clearance = height * t.chassisClearance;
+    const belly = height * t.chassisBelly;
     const shape = [
       { type: 'box', size: [width, height - clearance, length], offset: add(offset, [0, clearance / 2, 0]) },
-      { type: 'box', size: [width, belly, Math.min(t.wheelbaseM / 2, length)],
+      { type: 'box', size: [width, belly, Math.min(t.wheelbaseM * t.chassisBellyLength, length)],
         offset: add(offset, [0, clearance - (height + belly) / 2, 0]) },
     ];
     return physics.addBody(shape, massKg,
