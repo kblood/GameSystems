@@ -217,7 +217,7 @@
     ],
     "idleRpm": 850,
     "launchRpm": 2000,
-    "shiftUpRpm": 6700,
+    "shiftUpRpm": 6300,
     "shiftDownRpm": 3000
   },
   "source": "src/vehicles/vireo_coupe.blend",

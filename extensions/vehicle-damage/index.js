@@ -29,8 +29,19 @@ export function newDamage() {
   return { health: 1, engine: 0, zones: Object.fromEntries(DAMAGE_ZONES.map(zone => [zone, 0])) };
 }
 
-export function impactAmount(deltaV, { crushThresholdMps = 4, crushCoefficient = 0.0024, crushStrength = 1 } = {}) {
-  return Math.min(1, Math.max(0, deltaV - crushThresholdMps) ** 2 * crushCoefficient / crushStrength);
+// Damage from collision delta-v: 0.0024 (dv - 4)^2 above the crush threshold, with a soft onset. Over the knee
+// (threshold +/- crushKneeMps) the curve is the quartic (u + k)^4 / (16 k^2), which meets 0 and (dv - 4)^2 with matching
+// slopes at k below and k above the threshold, so a small change of delta-v near 4 m/s changes the damage only a little
+// instead of switching damage and its events on and off. Set crushKneeMps to 0 for the hard threshold.
+export function crushExcess(deltaV, threshold = 4, knee = 1) {
+  const u = deltaV - threshold;
+  if (u >= knee) return u * u;
+  if (u <= -knee) return 0;
+  return (u + knee) ** 4 / (16 * knee * knee);
+}
+
+export function impactAmount(deltaV, { crushThresholdMps = 4, crushKneeMps = 1, crushCoefficient = 0.0024, crushStrength = 1 } = {}) {
+  return Math.min(1, crushExcess(deltaV, crushThresholdMps, crushKneeMps) * crushCoefficient / crushStrength);
 }
 
 export function accumulateDamage(state, { amount, localPoint: [x, , z], size, destroy }) {

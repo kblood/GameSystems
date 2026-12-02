@@ -6,6 +6,13 @@ export const VEHICLE_DYNAMICS_STEP = 1 / 120;
 export const WHEEL_NAMES = Object.freeze(['FL', 'FR', 'RL', 'RR']);
 export const DEFAULT_DISTANCE_LOD = Object.freeze([25, 60, 130]);
 
+// Static friction hold: engage below ENTER, release above EXIT (m/s of contact-patch speed), ignore pedals below MIN_BRAKE of
+// the brake force, and set the stiffness of the bristle anchor as the natural frequency (rad/s) of one wheel's share of the mass.
+export const HOLD_ENTER_MPS = 0.2;
+export const HOLD_EXIT_MPS = 0.6;
+export const HOLD_MIN_BRAKE = 0.02;
+export const HOLD_OMEGA = 14;
+
 export const TIER_INTERVAL = Object.freeze({ high: 1, medium: 2, low: 4 });
 
 export function validateTier(value) {

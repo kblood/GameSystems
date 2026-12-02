@@ -2438,7 +2438,7 @@ DYNAMICS = {
     'finalDrive': 3.46, 'reverseRatio': 3.2, 'efficiency': .88, 'reverseLimitMps': 11,
     'ratios': [3.82, 2.36, 1.69, 1.31, 1.0, .82],
     'torqueCurve': [[850, 180], [1800, 300], [3000, 355], [4800, 350], [6200, 305], [7200, 0]],
-    'idleRpm': 850, 'launchRpm': 2000, 'shiftUpRpm': 6700, 'shiftDownRpm': 3000,
+    'idleRpm': 850, 'launchRpm': 2000, 'shiftUpRpm': 6300, 'shiftDownRpm': 3000,
 }
 
 

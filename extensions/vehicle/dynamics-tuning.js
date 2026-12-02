@@ -22,7 +22,7 @@ export const ASTER_DYNAMICS = Object.freeze({
   springNPerM: 34000, damperNsPerM: 4500, antiRollNPerM: 7800,
   grip: 1.02, longitudinalStiffnessN: 54000, corneringStiffnessN: 33000,
   wheelInertia: 1.25, brakeN: 5400, handbrakeN: 6200, rollingN: 26,
-  handbrakeGrip: 0.56, maxSteerRad: 0.48,
+  handbrakeGrip: 0.56, staticGripScale: 1.1, maxSteerRad: 0.48,
   drag: 0.45, downforce: 0,
   finalDrive: 3.62, reverseRatio: 2.85, efficiency: 0.87,
   reverseLimitMps: VEHICLE_REVERSE_LIMIT_MPS,
@@ -30,7 +30,7 @@ export const ASTER_DYNAMICS = Object.freeze({
   torqueCurve: Object.freeze([[800, 142], [1700, 207], [3200, 258], [4600, 246], [5800, 198], [6600, 0]].map(Object.freeze)),
   idleRpm: 800, launchRpm: 1700, shiftUpRpm: 5650, shiftDownRpm: 2450,
   tireDamage: TIRE_DAMAGE,
-  crushThresholdMps: 4, crushCoefficient: 0.0024, crushStrength: 1,
+  crushThresholdMps: 4, crushKneeMps: 1, crushCoefficient: 0.0024, crushStrength: 1,
 });
 
 function tireTuning(defaults, overrides) {
@@ -54,7 +54,7 @@ export function dynamicsTuning(overrides = {}, defaults = ASTER_DYNAMICS) {
   const t = { ...ASTER_DYNAMICS, ...defaults, ...overrides };
   for (const [key, value] of Object.entries(t)) {
     if (key !== 'tireDamage' && !Array.isArray(ASTER_DYNAMICS[key]))
-      positive(value, key, ['antiRollNPerM', 'downforce', 'drag', 'rollingN', 'crushThresholdMps'].includes(key));
+      positive(value, key, ['antiRollNPerM', 'downforce', 'drag', 'rollingN', 'crushThresholdMps', 'crushKneeMps'].includes(key));
   }
   for (const key of ['centerM', 'chassisSizeM', 'chassisOffsetM']) t[key] = vector(t[key], key);
   if (t.reverseLimitMps > VEHICLE_REVERSE_LIMIT_MPS) throw new RangeError('Reverse limit exceeds the vehicle core limit');

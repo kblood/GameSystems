@@ -2,7 +2,14 @@
 
 Copy `extensions/vehicle-damage` into a project to use the headless damage state and optional visual layer. Vehicle dynamics invokes the same accumulation rules for contacts and `damageBody` for external hits.
 
-1. Initialize `newDamage()`. Apply `accumulateDamage(state, hit)` with a normalized amount, chassis dimensions, and a point in the model's local coordinate system. The model's front points along positive Z. Convert collision delta-v in m/s to amount with `impactAmount(deltaV, tuning)`. The default curve is `min(1, 0.0024 * max(0, deltaV - 4)^2)`. Divide by `crushStrength` before clamping to make a vehicle more resistant.
+1. Initialize `newDamage()`. Apply `accumulateDamage(state, hit)` with a normalized amount, chassis dimensions, and a point in the model's local coordinate system. The model's front points along positive Z. Convert collision delta-v in m/s to amount with `impactAmount(deltaV, tuning)`. The default curve is `min(1, 0.0024 * excess(deltaV - 4)^2 / crushStrength)`, where `excess` is the plain `max(0, u)` above `u = +crushKneeMps` (default 1 m/s) and a soft knee below it: for `-k < u < k` the squared term is `(u + k)^4 / (16 k^2)`, which meets 0 at `u = -k` and `u^2` at `u = k` with the same slope at both ends, and is 0 below `u = -k`. Divide by `crushStrength` before clamping to make a vehicle more resistant.
+
+| delta-v | 3 | 3.5 | 3.99 | 4.75 | 5 | 8.33 (30 km/h wall) | 13.89 (50 km/h wall) |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| health lost | 0 | 0.00001 | 0.00014 | 0.00141 | 0.0024 | 0.0451 | 0.2347 |
+| old hard threshold | 0 | 0 | 0 | 0.00135 | 0.0024 | 0.0451 | 0.2347 |
+
+Everything from threshold + knee up (5 m/s and above) is exactly the documented quadratic, so the wall 30 and 50 km/h values and the mass-split table (hatch/SUV 2.4 ratio, 100 km/h wall) are unchanged. Only the knee region differs, and there the old curve switched a damage event on and off: two physics backends whose first-contact impulse estimates differ by 5 % reported 3.99 and 4.75 m/s for the same 40 km/h T-bone, so one reported damage and the other did not. They now report 0.00014 and 0.00141 health, and the event exists on both. Set `crushKneeMps` to 0 to restore the hard threshold. `crushExcess(deltaV, threshold, knee)` exports the squared term.
 2. Compute the current stage with `engineStage(engine, wrecked, previous)`. Use `enginePowerScale` for base engine output and `engineMisfire` for the intermittent torque cut. Call `reportDamage` with id, zone, health, engineDamage and impact detail to publish zone, stage and wreck events.
 3. Arm a vehicle's engine thermal source with `startEngineFuse(thermal, id, options)`. Drive flames and explosion effects from thermal through the game's fire-fx integration. The smoke renderer accepts injected Three.js, scene, vehicle lookup and engine offsets.
 4. Save `captureDamage(state, stage, fuse)` and validate/copy it with `restoreDamage(snapshot)`. The shape uses the existing health, engine, zones, stage and optional fuse values. Dynamics persists detached wheels in its existing tire array.

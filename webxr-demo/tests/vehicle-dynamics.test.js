@@ -7,6 +7,7 @@ import dynamicsExtension, { ASTER_DYNAMICS, createVehicleDynamicsSystem, VEHICLE
 import { createHost } from '../../extensions/host/index.js';
 import { createCannonPhysics } from '../src/vendor/extensions/adapters/physics-cannon.js';
 import { fakeVehiclePhysics } from './helpers/vehicle-dynamics-physics.js';
+import { impactAmount } from '../../extensions/vehicle-damage/index.js';
 
 function cannonTrack() {
   const physics = createCannonPhysics();
@@ -393,6 +394,13 @@ test('crash delta-v splits by mass and preserves the rigid-wall curve', () => {
   }
   assert.equal(collide(1000, 80, 50 / 3.6).loss, 0);
   assert.equal(collide(1000, 20, 50 / 3.6).loss, 0);
+  // Soft onset around the 4 m/s threshold: no damage below 3 m/s, a little from 3, and a small change of delta-v near 4 m/s
+  // changes the damage a little (it used to switch on at exactly 4).
+  assert.equal(collide(1000, Infinity, 2.9).loss, 0);
+  const slow = collide(1000, Infinity, 3.6), nearly = collide(1000, Infinity, 3.99), over = collide(1000, Infinity, 4.2);
+  assert.ok(slow.loss > 0 && slow.deltaV !== undefined, 'damage and its event start below the old threshold');
+  assert.ok(Math.abs(slow.loss - impactAmount(3.6)) < 1e-12 && Math.abs(over.loss - impactAmount(4.2)) < 1e-12);
+  assert.ok(slow.loss < nearly.loss && nearly.loss < over.loss && over.loss - slow.loss < 5e-4);
 });
 
 test('one collision sums substep impulses and ignores sustained resting contacts', () => {

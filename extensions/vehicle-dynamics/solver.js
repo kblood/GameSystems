@@ -1,6 +1,6 @@
 import { clamp } from '../host/system.js';
 import { add, cross, dot, headingOf, horizontal, inverse, mul, norm, rotate, sub, unit, UP, ZERO } from './math.js';
-import { TIER_INTERVAL, WHEEL_NAMES } from './tuning.js';
+import { HOLD_ENTER_MPS, HOLD_EXIT_MPS, HOLD_MIN_BRAKE, HOLD_OMEGA, TIER_INTERVAL, WHEEL_NAMES } from './tuning.js';
 
 function torqueAt(curve, rpm) {
   for (let i = 1; i < curve.length; i++) {
@@ -19,7 +19,12 @@ function gearbox(car, controls, throttle, signedSpeed, running) {
   const wheelRpm = Math.abs(signedSpeed) / drivenRadius * 60 / (2 * Math.PI);
   if (controls.gear === 1) {
     const rpm = wheelRpm * t.finalDrive * t.ratios[car.gear];
-    if (rpm > t.shiftUpRpm && car.gear < t.ratios.length - 1) car.gear++;
+    // Shift up at the limit set in the data, or earlier once the next gear pulls at least as hard: a shift point
+    // above the torque fall-off would otherwise pin the car in a gear whose drive force only just beats drag.
+    const nextRpm = wheelRpm * t.finalDrive * (t.ratios[car.gear + 1] ?? 0);
+    const pullsHarder = car.gear < t.ratios.length - 1 && nextRpm >= t.shiftDownRpm &&
+      torqueAt(t.torqueCurve, nextRpm) * t.ratios[car.gear + 1] >= torqueAt(t.torqueCurve, rpm) * t.ratios[car.gear];
+    if ((rpm > t.shiftUpRpm || pullsHarder) && car.gear < t.ratios.length - 1) car.gear++;
     else if (rpm < t.shiftDownRpm && car.gear > 0) car.gear--;
   } else car.gear = 0;
   const ratio = controls.gear === -1 ? t.reverseRatio : t.ratios[car.gear];
@@ -108,7 +113,7 @@ function sampleTires(car, centerPose, velocity, physics, steer, dt) {
     w.side = cross(w.normal, w.forward);
     w.localPoint = rotate(inverse(q), sub(w.point, centerPose.position));
     w.longSpeed = dot(relative, w.forward);
-    const sideSpeed = dot(relative, w.side), maxSideForce = Math.abs(sideSpeed) * car.massKg / (4 * dt);
+    const sideSpeed = w.sideSpeed = dot(relative, w.side), maxSideForce = Math.abs(sideSpeed) * car.massKg / (4 * dt);
     w.slipAngle = Math.atan2(sideSpeed, Math.abs(w.longSpeed) + 2.5);
     const sideForce = car.tier === 'high' ? -w.slipAngle * t.corneringStiffnessN :
       -sideSpeed * car.massKg / (car.tier === 'medium' ? 0.39 : 0.26);
@@ -142,14 +147,49 @@ function highLongitudinal(car, i, w, motor, brake, grip, dt) {
   return [actual, lateral * friction];
 }
 
+
+// Static friction. A tire that is braked and nearly stationary sticks to the road through a stiff damped
+// bristle (an anchor deflection in the contact plane) instead of creeping at the slip speed that its slip
+// stiffness needs to carry the load. The bristle force is capped by the static friction limit and by what the
+// brake can hold, and the tire releases into the sliding model once it moves faster than HOLD_EXIT_MPS.
+function holdTire(car, i, w, drive, brake, dt, update) {
+  const t = car.tuning, hold = car.holds[i];
+  const speed = Math.hypot(w.longSpeed, w.sideSpeed);
+  const cap = Math.min(w.load * t.grip * w.tire.grip * t.staticGripScale, brake - Math.abs(drive));
+  if (!(cap > t.brakeN * HOLD_MIN_BRAKE) || speed >= (hold.active ? HOLD_EXIT_MPS : HOLD_ENTER_MPS)) {
+    hold.active = false;
+    hold.x = hold.y = 0;
+    return null;
+  }
+  hold.active = true;
+  if (update) {
+    hold.x += w.longSpeed * update;
+    hold.y += w.sideSpeed * update;
+  }
+  const mass = car.massKg / 4, stiffness = mass * HOLD_OMEGA ** 2, damping = 2 * mass * HOLD_OMEGA;
+  let x = -(stiffness * hold.x + damping * w.longSpeed), y = -(stiffness * hold.y + damping * w.sideSpeed);
+  const magnitude = Math.hypot(x, y);
+  if (magnitude > cap) {
+    // Past the friction limit the bristle slides: keep the force on the circle and re-seat the anchor under it.
+    x *= cap / magnitude;
+    y *= cap / magnitude;
+    hold.x = -(x + damping * w.longSpeed) / stiffness;
+    hold.y = -(y + damping * w.sideSpeed) / stiffness;
+  }
+  return [x, y];
+}
+
 export function stepChassis(car, centerPose, velocity, physics, core, throttle, dt, tick) {
   const t = car.tuning, interval = TIER_INTERVAL[car.tier], controls = core.controls;
   const crossing = interval > 1 && Math.abs(car.signedSpeed) * dt * interval > t.radiusM &&
     car.wheels.some(w => w.lift > 0 || (w.grounded && w.normal[1] < 0.99));
+  let sampledDt = 0;
   if (tick % interval === 0 || !car.wheels.length || crossing || car.resampleTires) {
-    sampleTires(car, centerPose, velocity, physics, controls.steer, dt * (crossing ? 1 : interval));
+    sampledDt = dt * (crossing ? 1 : interval);
+    sampleTires(car, centerPose, velocity, physics, controls.steer, sampledDt);
     car.resampleTires = false;
   }
+  car.holds ??= WHEEL_NAMES.map(() => ({ active: false, x: 0, y: 0 }));
   const torque = gearbox(car, controls, throttle, car.signedSpeed, core.running);
   const { position, quaternion } = centerPose;
   let driveN = 0;
@@ -157,6 +197,8 @@ export function stepChassis(car, centerPose, velocity, physics, core, throttle, 
     const w = car.wheels[i];
     if (!w.grounded) {
       car.treadSpeed[i] = car.signedSpeed;
+      car.holds[i].active = false;
+      car.holds[i].x = car.holds[i].y = 0;
       continue;
     }
     const handbrake = controls.handbrake && !w.front;
@@ -166,7 +208,12 @@ export function stepChassis(car, centerPose, velocity, physics, core, throttle, 
     const limit = w.load * t.grip * w.tire.grip * (handbrake ? t.handbrakeGrip : 1);
     const lateralScale = handbrake ? 0.34 : 1;
     let longitudinal, lateral;
-    if (car.tier === 'high') {
+    const held = holdTire(car, i, w, drive, brake, dt, sampledDt);
+    if (held) {
+      [longitudinal, lateral] = held;
+      w.slipRatio = 0;
+      car.treadSpeed[i] = w.longSpeed;
+    } else if (car.tier === 'high') {
       [longitudinal, lateral] = highLongitudinal(car, i, w, drive, brake, { limit, lateral: lateralScale }, dt);
     } else {
       const stopForce = w.longSpeed * car.massKg / (4 * dt * interval);

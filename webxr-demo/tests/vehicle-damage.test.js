@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
-import { accumulateDamage, captureDamage, engineMisfire, engineStage, newDamage, restoreDamage } from '../../extensions/vehicle-damage/index.js';
+import { accumulateDamage, captureDamage, crushExcess, engineMisfire, engineStage, impactAmount, newDamage, restoreDamage } from '../../extensions/vehicle-damage/index.js';
 import { dentVertices, partDamage } from '../../extensions/vehicle-damage/deformation.js';
 import { createDamageDebris, createDamageVisual } from '../../extensions/vehicle-damage/visuals.js';
 
@@ -106,4 +106,37 @@ test('glass cracks without authored UVs and restores the shared geometry on disp
   assert.equal(window.geometry, geometry);
   assert.equal(window.material, material);
   assert.equal(window.visible, true);
+});
+
+test('crash damage curve has a smooth onset and keeps the wall curve above it', () => {
+  const hard = dv => Math.min(1, Math.max(0, dv - 4) ** 2 * 0.0024);
+  // Beyond threshold + knee it is exactly the documented curve: the wall 30 and 50 km/h values and everything above them.
+  for (const kmh of [30, 50, 60, 120]) {
+    const dv = kmh / 3.6;
+    assert.equal(impactAmount(dv), hard(dv));
+  }
+  for (let dv = 5; dv <= 40; dv += 0.37) assert.ok(Math.abs(impactAmount(dv) - hard(dv)) < 1e-12);
+  // Below threshold - knee there is none; between them it rises monotonically from 0 to the curve at threshold + knee.
+  for (const dv of [0, 1, 2.5, 3]) assert.equal(impactAmount(dv), 0);
+  let previous = 0;
+  for (let dv = 3; dv <= 6; dv += 0.01) {
+    const amount = impactAmount(dv);
+    assert.ok(amount >= previous - 1e-15, `monotonic at ${dv}`);
+    previous = amount;
+  }
+  assert.equal(impactAmount(5), hard(5));
+  // Continuous with continuous slope: finite differences stay bounded and never jump (the hard curve's slope is 0 at 4 and
+  // 0.0048 at 5; the soft one reaches the same slope with no step at either end of the knee).
+  const slope = dv => (impactAmount(dv + 1e-6) - impactAmount(dv - 1e-6)) / 2e-6;
+  assert.ok(Math.abs(slope(3) - 0) < 1e-6 && Math.abs(slope(5) - 0.0048) < 1e-6 && Math.abs(slope(5 - 1e-3) - 0.0048) < 1e-4);
+  // A 0.75 m/s difference of delta-v at the old cliff moves the damage by 0.15 points of health, where the hard threshold
+  // turned damage and its event on and off (a crash with 3.99 m/s of delta-v against one with 4.75).
+  assert.ok(impactAmount(4.75) - impactAmount(3.99) < 0.0015);
+  assert.ok(impactAmount(4.75) > impactAmount(3.99) && impactAmount(3.99) > 0);
+  // crushKneeMps 0 restores the hard threshold; threshold, coefficient and strength still apply.
+  assert.equal(impactAmount(4.5, { crushKneeMps: 0 }), hard(4.5));
+  assert.equal(impactAmount(3.99, { crushKneeMps: 0 }), 0);
+  assert.equal(impactAmount(10, { crushThresholdMps: 6, crushStrength: 2 }), 0.0024 * 16 / 2);
+  assert.equal(crushExcess(9, 4, 1), 25);
+  assert.equal(impactAmount(100), 1);
 });
