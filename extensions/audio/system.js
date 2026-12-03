@@ -28,11 +28,15 @@ const px = p => (p ? (p.x ?? p[0]) : NaN), py = p => (p ? (p.y ?? p[1]) : NaN), 
  */
 export function createAudioSystem({ context = null, createContext = null, sharedContext = null, emit = () => {}, quality = 'high', data = DEFAULT_DATA,
   assetURL = path => path, fetchBuffer = null, acoustics = null, seed = 1, masterGain = 1,
-  delayBySpeed = false, speedOfSound = 343, maxDelay = 0.25 } = {}) {
+  delayBySpeed = false, speedOfSound = 343, maxDelay = 0.25, busGains = {}, filterAllTiers = false,
+  stereoOnLow = false, destination = null } = {}) {
   if (!AUDIO_TIERS.includes(quality)) throw new RangeError(`Unknown quality: ${quality}`);
   let tier = quality, cfg = AUDIO_QUALITY[tier], disposed = false, ctx = context, ownsContext = false, master = null, limiter = null;
   let rngState = (seed >>> 0) || 1, stolen = false, listenerRoom = null, volume = masterGain, delayOn = !!delayBySpeed, loopCheckAt = 0;
-  let retryPromise = null;
+  let retryPromise = null, voiceLimit = Infinity;
+  const busLevels = new Map(Object.entries(busGains));
+  const busNodes = new Map();
+  const voiceCap = () => Math.min(cfg.voices, voiceLimit);
   const loops = new Set(); // live loop handles (their room muffling follows the listener's room)
   const stats = { played: 0, delayed: 0, loopRefreshes: 0, contacts: 0, stolen: 0, rateLimited: 0, culled: 0, suspended: 0, silent: 0, unknown: 0, below: 0, unloaded: 0, loadErrors: 0, decoded: 0 };
   const voices = [], lastKey = new Map(), lastSource = new Map(), roomCache = new Map(), buffers = new Map(), pending = new Map(), failed = new Set();
@@ -74,7 +78,26 @@ export function createAudioSystem({ context = null, createContext = null, shared
     master = ctx.createGain(); master.gain.value = volume;
     let tail = master;
     if (cfg.limiter && ctx.createDynamicsCompressor) { limiter = ctx.createDynamicsCompressor(); master.connect(limiter); tail = limiter; }
-    tail.connect(ctx.destination);
+    tail.connect(destination?.(ctx) ?? ctx.destination);
+  }
+
+  function routeVoice(voice, bus) {
+    if (!busLevels.has(bus)) bus = null;
+    if (voice.bus === bus) return;
+    let node = master;
+    if (bus !== null) {
+      node = busNodes.get(bus);
+      if (!node) {
+        node = ctx.createGain();
+        node.gain.value = busLevels.get(bus);
+        node.connect(master);
+        busNodes.set(bus, node);
+      }
+    }
+    const output = voice.panner ?? voice.gain;
+    output.disconnect();
+    output.connect(node);
+    voice.bus = bus;
   }
 
   // ---- listener
@@ -108,13 +131,14 @@ export function createAudioSystem({ context = null, createContext = null, shared
   function makeVoice() {
     const v = { gain: ctx.createGain(), panner: null, filter: null, input: null, src: null, active: false, loop: false, gen: 0, dist: 1, priority: 0, start: 0, endsAt: 0, end: null };
     v.input = v.gain;
-    if (cfg.filter) { v.filter = ctx.createBiquadFilter(); v.filter.type = 'lowpass'; v.filter.frequency.value = AC.maxHz; v.filter.connect(v.gain); v.input = v.filter; }
+    if (cfg.filter || filterAllTiers) { v.filter = ctx.createBiquadFilter(); v.filter.type = 'lowpass'; v.filter.frequency.value = AC.maxHz; v.filter.connect(v.gain); v.input = v.filter; }
     if (cfg.spatial === 'hrtf') {
       const p = v.panner = ctx.createPanner(); p.panningModel = 'HRTF'; p.distanceModel = 'inverse';
       p.refDistance = SP.refDistance; p.rolloffFactor = SP.rolloff; p.maxDistance = SP.maxDistance;
       v.gain.connect(p); p.connect(master);
-    } else if (cfg.spatial === 'stereo' && ctx.createStereoPanner) { v.panner = ctx.createStereoPanner(); v.gain.connect(v.panner); v.panner.connect(master); }
+    } else if ((cfg.spatial === 'stereo' || stereoOnLow) && ctx.createStereoPanner) { v.panner = ctx.createStereoPanner(); v.gain.connect(v.panner); v.panner.connect(master); }
     else v.gain.connect(master);
+    v.bus = null;
     v.end = function onended() { if (this === v.src) endVoice(v); };
     voices.push(v);
     return v;
@@ -130,7 +154,7 @@ export function createAudioSystem({ context = null, createContext = null, shared
       if (v === protectedVoice) continue;
       if (!worst || v.priority < worst.priority || (v.priority === worst.priority && v.start < worst.start)) worst = v;
     }
-    if (voices.length < cfg.voices) return makeVoice();
+    if (voices.length < voiceCap()) return makeVoice();
     if (worst && worst.priority <= priority) { stolen = true; stats.stolen++; return worst; }
     return null;
   }
@@ -281,6 +305,7 @@ export function createAudioSystem({ context = null, createContext = null, shared
     const priority = o.priority ?? snd.priority;
     const v = acquire(priority, now, protectedVoice);
     if (!v) { stats.culled++; return null; }
+    routeVoice(v, o.bus);
     const wasActive = v.active, old = v.src;
     if (wasActive && old) { old.onended = null; try { old.stop(now + STEAL_FADE); } catch { /* ended */ } }
     const vol = gain * snd.gain * lossGain(loss) * place(v, x, y, z);
@@ -329,20 +354,20 @@ export function createAudioSystem({ context = null, createContext = null, shared
     get available() { return !!ctx; },
     get context() { return ctx; },
     get activeVoices() { let n = 0; for (let i = 0; i < voices.length; i++) if (voices[i].active) n++; return n; },
-    get voiceCap() { return cfg.voices; },
+    get voiceCap() { return voiceCap(); },
     get lastContact() { return last; },
     get listenerRoom() { return listenerRoom; },
     get delayBySpeed() { return delayOn; },
     set delayBySpeed(on) { delayOn = !!on; },
     get loopCount() { let n = 0; for (const h of loops) if (h.voice.gen === h.gen && h.voice.active) n++; return n; },
-    stats() { return { ...stats, tier, voiceCap: cfg.voices, voicesCreated: voices.length, active: api.activeVoices, cached: buffers.size }; },
+    stats() { return { ...stats, tier, voiceCap: voiceCap(), buses: Object.fromEntries(busLevels), voicesCreated: voices.length, active: api.activeVoices, cached: buffers.size }; },
     setQuality(next) {
       if (!AUDIO_TIERS.includes(next)) throw new RangeError(`Unknown quality: ${next}`);
       if (next === tier) return;
       api.stopAll(); teardownPool(); tier = next; cfg = AUDIO_QUALITY[next];
       if (ctx && master) {
         master.disconnect(); limiter?.disconnect(); limiter = null;
-        if (cfg.limiter && ctx.createDynamicsCompressor) { limiter = ctx.createDynamicsCompressor(); master.connect(limiter); limiter.connect(ctx.destination); } else master.connect(ctx.destination);
+        if (cfg.limiter && ctx.createDynamicsCompressor) { limiter = ctx.createDynamicsCompressor(); master.connect(limiter); limiter.connect(destination?.(ctx) ?? ctx.destination); } else master.connect(destination?.(ctx) ?? ctx.destination);
       }
       applyListener();
     },
@@ -353,6 +378,20 @@ export function createAudioSystem({ context = null, createContext = null, shared
       const resumeContext = ctx;
       return Promise.resolve(resumeContext.state === 'running' ? true : resumeContext.resume?.())
         .then(() => !disposed && ctx === resumeContext && resumeContext.state === 'running', () => false);
+    },
+    setVoiceLimit(limit) {
+      if (!(Number.isInteger(limit) && limit > 0) && limit !== Infinity) throw new RangeError('Invalid voice limit');
+      if (limit === voiceLimit) return;
+      if (limit < voiceCap()) { api.stopAll(); teardownPool(); }
+      voiceLimit = limit;
+    },
+    setBusGain(name, value) {
+      if (!busLevels.has(name) || !Number.isFinite(value)) return false;
+      const gain = clamp(value, 0, 2);
+      busLevels.set(name, gain);
+      const node = busNodes.get(name);
+      if (node) node.gain.setTargetAtTime(gain, clock(), 0.018);
+      return true;
     },
     setMasterGain(v) { volume = clamp(v, 0, 2); if (master) master.gain.value = volume; },
     preload,
@@ -434,6 +473,8 @@ export function createAudioSystem({ context = null, createContext = null, shared
       disposed = true; api.stopAll(); teardownPool();
       try { limiter?.disconnect(); master?.disconnect(); } catch { /* ignore */ }
       if (ownsContext) { try { ctx?.close?.(); } catch { /* ignore */ } }
+      for (const bus of busNodes.values()) bus.disconnect();
+      busNodes.clear();
       buffers.clear(); pending.clear(); failed.clear(); lastKey.clear(); lastSource.clear(); roomCache.clear(); loops.clear();
       for (const s of sounds.values()) s.buf.fill(null);
       master = limiter = null; ctx = null;

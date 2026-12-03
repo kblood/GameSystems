@@ -364,3 +364,23 @@ test('unlock helper resumes the context on the first gesture and removes its lis
   assert.equal(ctx.state, 'running');
   assert.equal(handlers.size, 0);
 });
+test('optional mixer routes pooled voices to buses and honors the active voice limit', async () => {
+  const { ctx, audio } = await make('low', { busGains: { effects: .5, voice: .25 },
+    filterAllTiers: true, stereoOnLow: true });
+  audio.setVoiceLimit(2);
+  assert.ok(audio.play('footstep_grass', { bus: 'effects', minGap: 0, priority: 8 }));
+  const filter = ctx.sources[0].outputs[0];
+  const panner = filter.outputs[0].outputs[0];
+  const effects = panner.outputs[0];
+  assert.equal(panner.kind, 'stereo');
+  assert.equal(effects.gain.value, .5);
+  assert.ok(audio.setBusGain('effects', .33));
+  assert.equal(effects.gain.value, .33);
+  assert.ok(audio.play('footstep_grass', { bus: 'voice', minGap: 0, priority: 8 }));
+  assert.equal(audio.play('footstep_grass', { bus: 'voice', minGap: 0, priority: 1 }), false);
+  assert.equal(audio.activeVoices, 2);
+  audio.setVoiceLimit(1);
+  assert.equal(audio.activeVoices, 0);
+  assert.equal(audio.stats().voiceCap, 1);
+  audio.dispose();
+});

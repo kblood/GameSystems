@@ -261,3 +261,16 @@ The retry batch waits for every job to settle, including exceptional custom-prov
 - Already-ended elements are retired before capacity decisions. Pending/paused elements still occupy a slot. Ordinary contact/pour/cap cues return false at capacity without spending cooldown. Only shatter/smallShatter (actual break keys) may replace the oldest nonbreak element; an all-break pool rejects new requests, preserving active break tails. No idle element is stolen and no second pool or queue exists.
 - Existing ended/error/rejection cleanup, synchronous admission bool, reset/dispose and late-callback idempotence remain. Weak per-element cue metadata does not retain retired elements. Priority does not change sound/gain/rate-limit defaults. Caller-supplied audio and advanced's separate WebAudio pool are unchanged. Stealing stops the selected ordinary tail immediately; asynchronous failure of the new request cannot restore it.
 - Canonical bottles synced through selected workflow. Source inspection and targeted git diff --check only; no tests/imports/runtime/browser or listening checks. Pending all-break saturation remains bounded but can stay silent until completion/error/reset; no automatic timeout/retry added.
+
+### Optional mixer routing
+
+Pass `busGains: { effects: 0.8, voice: 0.65 }` to configure named gain nodes.
+`play()` and `startLoop()` accept a `bus` name. Every bus shares the same voice
+budget and feeds the master, through the tier's compressor when enabled.
+`setBusGain(name, level)` smooths the level of both new and running voices.
+`setVoiceLimit(n)` can lower the active tier's cap. Lowering the effective cap
+retires the old pool. Use `Infinity` to restore the stock tier cap.
+
+`filterAllTiers` and `stereoOnLow` opt into muffling and stereo placement on
+lower tiers. `destination(context)` can supply a downstream node, for example
+an analyser connected to the hardware output.
