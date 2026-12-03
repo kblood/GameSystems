@@ -33,7 +33,7 @@ function getTier(car, quality) {
 export function createVehicleDynamicsSystem({
   vehicle, physics = null, stepPhysics = physics?.stepFixed?.bind(physics), emit = () => {},
   quality = 'high', lodDistances = DEFAULT_DISTANCE_LOD, lodHysteresisM = 5, maxFrameDt = 0.25,
-  isPedestrian = () => false, enginePowerMultiplier = () => 1,
+  isPedestrian = () => false, enginePowerMultiplier = () => 1, scrapeEvents = false,
 } = {}) {
   if (typeof vehicle?.attachMotion !== 'function') throw new TypeError('Vehicle dynamics requires the vehicle core');
   if ([emit, isPedestrian, enginePowerMultiplier].some(callback => typeof callback !== 'function')) {
@@ -270,6 +270,15 @@ export function createVehicleDynamicsSystem({
         const crash = continuing ? previous : { start: tick, deltaV: 0, damage: 0, maxDeltaV: contact.maxDeltaV ?? Infinity };
         crash.last = tick;
         car.crashes.set(other, crash);
+        if (scrapeEvents && continuing && tick % 6 === 0 && Math.abs(contact.normal[1]) < .48 && other != null && !isPedestrian(other)) {
+          const otherMotion = bodies.get(other)?.motion;
+          const relative = otherMotion ? sub(car.motion.linear, otherMotion.linear) : car.motion.linear;
+          const normalSpeed = dot(relative, contact.normal);
+          const tangentSpeed = Math.sqrt(Math.max(0, dot(relative, relative) - normalSpeed ** 2));
+          if (tangentSpeed > 2.4) {
+            events.push(['vehicle:scrape', { id: car.id, other, point: contact.point, surface: contact.surface, speed: tangentSpeed }]);
+          }
+        }
         if (tick - crash.start >= 4) continue;
         crash.deltaV = Math.min(crash.maxDeltaV, crash.deltaV + impulse / car.massKg);
         events.push(...handleImpact(car, contact, crash, !continuing, physics, isPedestrian));
