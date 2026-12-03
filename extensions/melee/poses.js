@@ -1,5 +1,5 @@
-import { addPose, bakeKeyed, blendPose, canonicalTarget, createPose, createSkeleton, fromCanonical,
-  identityPose, JOINT_INDEX, MASKS, qeuler, sampleClip, toCanonical } from '../anim-graph/index.js';
+import { addPose, ANIM_TIERS, bakeKeyed, blendPose, canonicalTarget, createPose, createSkeleton, fromCanonical,
+  identityPose, JOINT_INDEX, limitsFor, MASKS, qeuler, sampleClip, toCanonical } from '../anim-graph/index.js';
 import { MELEE_TIERS, MOVES } from './controller.js';
 
 const stance = {
@@ -58,6 +58,7 @@ const full = new Set(['kick', 'takedown', 'dodge', 'down', 'recover']);
 /** Samples a masked layer over the host locomotion pose. Bakes each observed move once per rig. */
 export function createMeleePose(rig) {
   const skeleton = createSkeleton(rig);
+  const limits = limitsFor(skeleton);
   const heightScale = skeleton.hipHeight / .93;
   const clips = new Map();
   const base = createPose(), overlay = createPose(), additive = createPose(), output = canonicalTarget();
@@ -106,6 +107,7 @@ export function createMeleePose(rig) {
       for (const [joint, angles] of Object.entries(offsets)) qeuler(additive.q, JOINT_INDEX[joint] * 4, ...angles);
       addPose(base, base, additive, .8, MASKS.upperBody);
     }
+    limits.view(ANIM_TIERS[tier].limits).apply(base);
     return toCanonical(base, output);
   };
 }
