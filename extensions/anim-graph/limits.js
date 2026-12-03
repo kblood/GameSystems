@@ -72,6 +72,9 @@ export function createJointLimits(skel, { profile = JOINT_LIMIT_PROFILE, overrid
   const kind = new Uint8Array(J), group = new Int8Array(J).fill(-1), toParent = new Uint8Array(J);
   const T = new Float32Array(J * 3), R = new Float32Array(J * 3), F = new Float32Array(J * 3), Sd = new Float32Array(J * 3);
   const lim = new Float32Array(J * 6), B = new Float32Array(J * 4);
+  // fast-path bounds: cos of the swing radius inside every quadrant's limit, tan of half the twist inside both twist limits
+  const cosIn = new Float32Array(J).fill(2), tanIn = new Float32Array(J);
+  const HP = new Float32Array(J * 3), EL = new Float32Array(J);   // hinges: rest bone off the hinge axis, its elevation
   let frames = null;
   const handDir = (side, what) => {
     frames ||= handFrames(skel);
@@ -87,8 +90,13 @@ export function createJointLimits(skel, { profile = JOINT_LIMIT_PROFILE, overrid
     const t = vnorm(rig.dir?.[name] || [0, 1, 0]);
     let r, f, s;
     if (e.type === 'hinge') {
+      // hinge: flexion is the turn about the hinge axis h (the bone sweeps a cone about h when it is not quite
+      // perpendicular to it, as a knee with an inward-angled shin does); side is the bone's elevation off that cone.
+      // F = the in-plane direction the rest bone turns toward (h x tp), S = h, HP = the rest bone projected off h.
       const h = vnorm(e.hinge === 'rig' || !e.hinge ? (rig.axes?.[name] || [1, 0, 0]) : e.hinge);
-      r = t; f = perpendicular(vcross(h, t), r); s = vnorm(vcross(r, f));
+      const tp = perpendicular(t, h);
+      r = t; f = vnorm(vcross(h, tp)); s = h;
+      HP.set(tp, j * 3); EL[j] = Math.asin(Math.max(-1, Math.min(1, vdot(t, h))));
     } else {
       r = e.ref === 'rest' || !e.ref ? t : vnorm(e.ref);
       const fd = typeof e.flexDir === 'string' ? handDir(side, e.flexDir) : e.flexDir || [0, 0, 1];
@@ -106,15 +114,32 @@ export function createJointLimits(skel, { profile = JOINT_LIMIT_PROFILE, overrid
     lim[k] = e.flex[0] * sc - rest; lim[k + 1] = e.flex[1] * sc - rest;
     lim[k + 2] = e.side[0] * sc; lim[k + 3] = e.side[1] * sc;
     lim[k + 4] = e.twist[0] * sc; lim[k + 5] = e.twist[1] * sc;
+    const inner = (lo, hi) => (lo < 0 && hi > 0 ? Math.min(-lo, hi) : 0);
+    const rIn = Math.min(inner(lim[k], lim[k + 1]), inner(lim[k + 2], lim[k + 3])) * 0.98;
+    cosIn[j] = rIn > 0 ? Math.cos(rIn) : 2;
+    tanIn[j] = Math.tan(inner(lim[k + 4], lim[k + 5]) * 0.49);
   }
 
   const sw = new Float32Array(4);           // scratch (single-threaded)
+  // results of the last limitQ: [0] excess angle (rad), [1] realised twist (rad). Numbers go through this array instead
+  // of return values, so hot callers never box a double at a call boundary (allocation-free per frame)
+  // [2] is an input: the twist reference of a check() called with useRef = 1
+  const OUT = new Float64Array(3);
   /**
    * Check / clamp one joint rotation (arr[off..off+3], joint j). apply = false only measures. parentArr/parentOff: the
-   * parent's rotation for twist hand-off (wrists). Returns the excess angle (rad: swing + twist beyond the limits).
+   * parent's rotation for twist hand-off (wrists); twistRef: last frame's realised twist (continuity past the wrap).
+   * Writes the excess angle (rad: swing + twist beyond the limits) to OUT[0], the realised twist to OUT[1]; returns 1 when
+   * the rotation was outside, else 0.
    */
   function limitQ(arr, off, j, apply, parentArr = null, parentOff = 0, twistRef = NaN) {
+    OUT[2] = twistRef;
+    return limitCore(arr, off, j, apply, parentArr, parentOff);
+  }
+  /** limitQ with the twist reference in OUT[2] (NaN = none): only Smi / object arguments, so nothing is boxed. */
+  function limitCore(arr, off, j, apply, parentArr, parentOff) {
+    const twistRef = OUT[2];
     const kd = kind[j];
+    OUT[0] = 0;
     if (!kd) return 0;
     const j3 = j * 3, j6 = j * 6;
     const tx = T[j3], ty = T[j3 + 1], tz = T[j3 + 2];
@@ -122,10 +147,21 @@ export function createJointLimits(skel, { profile = JOINT_LIMIT_PROFILE, overrid
     let x = arr[off], y = arr[off + 1], z = arr[off + 2], w = arr[off + 3];
     let cx = y * tz - z * ty, cy = z * tx - x * tz, cz = x * ty - y * tx;
     const dx = tx + 2 * (w * cx + y * cz - z * cy), dy = ty + 2 * (w * cy + z * cx - x * cz), dz = tz + 2 * (w * cz + x * cy - y * cx);
-    const fx = F[j3], fy = F[j3 + 1], fz = F[j3 + 2], sx = Sd[j3], sy = Sd[j3 + 1], sz = Sd[j3 + 2], rx = R[j3], ry = R[j3 + 1], rz = R[j3 + 2];
-    const u = dx * fx + dy * fy + dz * fz, v = dx * sx + dy * sy + dz * sz, c = dx * rx + dy * ry + dz * rz;
-    const rr = Math.sqrt(u * u + v * v), th = Math.atan2(rr, c);
-    const a = rr > 1e-9 ? th * u / rr : 0, b = rr > 1e-9 ? th * v / rr : 0;
+    const rx = R[j3], ry = R[j3 + 1], rz = R[j3 + 2], c = dx * rx + dy * ry + dz * rz;
+    // fast path: well inside the swing limits and the twist range (and no unwrap against the reference) = nothing to do
+    if (c > cosIn[j]) {
+      twistQuat(arr, off, j);
+      const s = sw[0] * rx + sw[1] * ry + sw[2] * rz, sww = sw[3];
+      if ((s < 0 ? -s : s) < tanIn[j] * (sww < 0 ? -sww : sww)) {
+        let t0 = 2 * Math.atan2(s, sww);
+        if (t0 > Math.PI) t0 -= TAU; else if (t0 <= -Math.PI) t0 += TAU;
+        if (!(twistRef === twistRef) || Math.abs(twistRef - t0) < Math.PI) { OUT[1] = t0; return 0; }
+      }
+    }
+    const fx = F[j3], fy = F[j3 + 1], fz = F[j3 + 2], sx = Sd[j3], sy = Sd[j3 + 1], sz = Sd[j3 + 2];
+    SA[0] = dx; SA[1] = dy; SA[2] = dz; SA[3] = c;
+    swingOf(j);
+    const a = SA[0], b = SA[1];
     let a2 = a, b2 = b;
     if (kd === LIMIT_KIND.cone) {
       const la = a >= 0 ? lim[j6 + 1] : -lim[j6], lb = b >= 0 ? lim[j6 + 3] : -lim[j6 + 2];
@@ -137,8 +173,15 @@ export function createJointLimits(skel, { profile = JOINT_LIMIT_PROFILE, overrid
     }
     let excess = Math.sqrt((a2 - a) * (a2 - a) + (b2 - b) * (b2 - b));
     if (excess > EPS && apply) {
-      const th2 = Math.sqrt(a2 * a2 + b2 * b2), cs = Math.cos(th2), sn = th2 > 1e-9 ? Math.sin(th2) / th2 : 1;
-      const ex = rx * cs + (fx * a2 + sx * b2) * sn, ey = ry * cs + (fy * a2 + sy * b2) * sn, ez = rz * cs + (fz * a2 + sz * b2) * sn;
+      let ex, ey, ez;
+      if (kd === LIMIT_KIND.cone) {
+        const th2 = Math.sqrt(a2 * a2 + b2 * b2), cs = Math.cos(th2), sn = th2 > 1e-9 ? Math.sin(th2) / th2 : 1;
+        ex = rx * cs + (fx * a2 + sx * b2) * sn; ey = ry * cs + (fy * a2 + sy * b2) * sn; ez = rz * cs + (fz * a2 + sz * b2) * sn;
+      } else {
+        // turn the rest bone a2 about the hinge (in its plane), then lift it off the plane to the clamped elevation
+        const be = EL[j] + b2, cb = Math.cos(be), sb = Math.sin(be), ca = Math.cos(a2), sa = Math.sin(a2);
+        ex = cb * (HP[j3] * ca + fx * sa) + sb * sx; ey = cb * (HP[j3 + 1] * ca + fy * sa) + sb * sy; ez = cb * (HP[j3 + 2] * ca + fz * sa) + sb * sz;
+      }
       // qc = minimal arc d -> e (both unit); q = qc * q
       const dd = dx * ex + dy * ey + dz * ez;
       let qx = dy * ez - dz * ey, qy = dz * ex - dx * ez, qz = dx * ey - dy * ex, qw = 1 + dd;
@@ -152,7 +195,8 @@ export function createJointLimits(skel, { profile = JOINT_LIMIT_PROFILE, overrid
       x = nx; y = ny; z = nz; w = nw;
     }
     // twist about R of q * B^-1 (applied about T)
-    let tw = twistOf(arr, off, j);
+    twistSet(arr, off, j);
+    let tw = TV[0];
     const lo = lim[j6 + 4], hi = lim[j6 + 5];
     // a twist far outside the range is ambiguous (+170 and -190 are the same rotation): with a reference (last frame's
     // unwrapped twist) take the turn nearest it, so a hand turning past the wrap stays clamped on the same side
@@ -164,53 +208,86 @@ export function createJointLimits(skel, { profile = JOINT_LIMIT_PROFILE, overrid
       if (kind[p]) {
         const e = tw < lo ? tw - lo : tw - hi;
         const ptx = T[p3], pty = T[p3 + 1], ptz = T[p3 + 2];
-        const ptw = twistOf(parentArr, parentOff, p);
+        twistSet(parentArr, parentOff, p);
+        const ptw = TV[0];
         let give = e > 0 ? Math.min(e, Math.max(0, lim[p6 + 5] - ptw)) : Math.max(e, Math.min(0, lim[p6 + 4] - ptw));
         if (give !== 0) {
           if (apply) {
             const hs = Math.sin(give / 2), hc = Math.cos(give / 2);
             // parent = parent * tw(T_p, give)
-            mulRight(parentArr, parentOff, ptx * hs, pty * hs, ptz * hs, hc);
+            MQ[0] = ptx * hs; MQ[1] = pty * hs; MQ[2] = ptz * hs; MQ[3] = hc;
+            mulRight(parentArr, parentOff);
             // child = tw(T_p, -give) * child
-            mulLeft(arr, off, -ptx * hs, -pty * hs, -ptz * hs, hc);
+            MQ[0] = -MQ[0]; MQ[1] = -MQ[1]; MQ[2] = -MQ[2];
+            mulLeft(arr, off);
             const want = tw - give;
-            tw = twistOf(arr, off, j);
+            twistSet(arr, off, j);
+            tw = TV[0];
             tw += TAU * Math.round((want - tw) / TAU);
           } else tw -= give;
         }
       }
     }
     const tw2 = tw < lo ? lo : tw > hi ? hi : tw;
-    limits.lastTwist = tw0 - (tw - tw2);      // the twist actually realised (hand-off included): the next frame's reference
+    OUT[1] = tw0 - (tw - tw2);                // the twist actually realised (hand-off included): the next frame's reference
     if (tw2 !== tw) {
       excess += Math.abs(tw2 - tw);
-      if (apply) { const h = (tw2 - tw) / 2, hs = Math.sin(h); mulRight(arr, off, tx * hs, ty * hs, tz * hs, Math.cos(h)); }
+      if (apply) { const h = (tw2 - tw) / 2, hs = Math.sin(h); MQ[0] = tx * hs; MQ[1] = ty * hs; MQ[2] = tz * hs; MQ[3] = Math.cos(h); mulRight(arr, off); }
     }
-    return excess;
+    OUT[0] = excess;
+    return excess > EPS ? 1 : 0;
   }
 
+  // swing in/out: SA[0..3] = bone direction d and c = d . R in, SA[0] flex, SA[1] side out (doubles passed as call
+  // arguments are boxed when the call is not inlined, so the hot path hands them over in a typed array)
+  const SA = new Float64Array(4);
+  /** Swing angles (SA[0] flex, SA[1] side) of the bone direction d = SA[0..2] for joint j (SA[3] = d . R). */
+  function swingOf(j) {
+    const j3 = j * 3, dx = SA[0], dy = SA[1], dz = SA[2], c = SA[3];
+    if (kind[j] === LIMIT_KIND.hinge) {
+      // flex: turn about the hinge axis from the rest bone (in the plane off the axis); side: elevation change off it
+      const u = dx * HP[j3] + dy * HP[j3 + 1] + dz * HP[j3 + 2], v = dx * F[j3] + dy * F[j3 + 1] + dz * F[j3 + 2];
+      const dh = dx * Sd[j3] + dy * Sd[j3 + 1] + dz * Sd[j3 + 2];
+      SA[0] = Math.atan2(v, u); SA[1] = Math.asin(dh > 1 ? 1 : dh < -1 ? -1 : dh) - EL[j];
+      return;
+    }
+    const u = dx * F[j3] + dy * F[j3 + 1] + dz * F[j3 + 2], v = dx * Sd[j3] + dy * Sd[j3 + 1] + dz * Sd[j3 + 2];
+    const rr = Math.sqrt(u * u + v * v), th = Math.atan2(rr, c);
+    SA[0] = rr > 1e-9 ? th * u / rr : 0; SA[1] = rr > 1e-9 ? th * v / rr : 0;
+  }
   /** (flex, side, twist) of a rotation for joint j into out[0..2] (rad; flex/side relative to the joint's reference). */
   function decompose(arr, off, j, out) {
     const j3 = j * 3, tx = T[j3], ty = T[j3 + 1], tz = T[j3 + 2];
     const x = arr[off], y = arr[off + 1], z = arr[off + 2], w = arr[off + 3];
     const cx = y * tz - z * ty, cy = z * tx - x * tz, cz = x * ty - y * tx;
     const dx = tx + 2 * (w * cx + y * cz - z * cy), dy = ty + 2 * (w * cy + z * cx - x * cz), dz = tz + 2 * (w * cz + x * cy - y * cx);
-    const u = dx * F[j3] + dy * F[j3 + 1] + dz * F[j3 + 2], v = dx * Sd[j3] + dy * Sd[j3 + 1] + dz * Sd[j3 + 2], c = dx * R[j3] + dy * R[j3 + 1] + dz * R[j3 + 2];
-    const rr = Math.sqrt(u * u + v * v), th = Math.atan2(rr, c);
-    out[0] = rr > 1e-9 ? th * u / rr : 0; out[1] = rr > 1e-9 ? th * v / rr : 0;
+    SA[0] = dx; SA[1] = dy; SA[2] = dz; SA[3] = dx * R[j3] + dy * R[j3 + 1] + dz * R[j3 + 2];
+    swingOf(j);
+    out[0] = SA[0]; out[1] = SA[1];
     out[2] = twistOf(arr, off, j);
     return out;
   }
+  // hot paths read twist through TV (a returned double would be boxed when the call is not inlined)
+  const TV = new Float64Array(1);
+  /** TV[0] = twist (-pi, pi] of a rotation for joint j: about R, of q * conj(B). */
+  function twistSet(arr, off, j) {
+    twistQuat(arr, off, j);
+    const j3 = j * 3;
+    let a = 2 * Math.atan2(sw[0] * R[j3] + sw[1] * R[j3 + 1] + sw[2] * R[j3 + 2], sw[3]);
+    if (a > Math.PI) a -= TAU; else if (a <= -Math.PI) a += TAU;
+    TV[0] = a;
+  }
   /** Twist of a rotation for joint j: about R, of q * conj(B). */
-  function twistOf(arr, off, j) {
-    const b = j * 4, j3 = j * 3;
+  function twistOf(arr, off, j) { twistSet(arr, off, j); return TV[0]; }
+  /** sw = q * conj(B): the rotation whose twist about R is the joint's twist. */
+  function twistQuat(arr, off, j) {
+    const b = j * 4;
     const x = arr[off], y = arr[off + 1], z = arr[off + 2], w = arr[off + 3];
     const bx = -B[b], by = -B[b + 1], bz = -B[b + 2], bw = B[b + 3];
     sw[0] = w * bx + x * bw + y * bz - z * by;
     sw[1] = w * by - x * bz + y * bw + z * bx;
     sw[2] = w * bz + x * by - y * bx + z * bw;
     sw[3] = w * bw - x * bx - y * by - z * bz;
-    return twistAngle(sw, 0, R[j3], R[j3 + 1], R[j3 + 2]);
   }
 
   const views = {};
@@ -228,33 +305,50 @@ export function createJointLimits(skel, { profile = JOINT_LIMIT_PROFILE, overrid
       get empty() { return list.length === 0; },
       has: j => mask[j] === 1,
       /** Excess angle (rad) of a rotation for joint j, without changing it. */
-      excess: (arr, off, j, parentArr = null, parentOff = 0, twistRef = NaN) => (mask[j] ? limitQ(arr, off, j, false, parentArr, parentOff, twistRef) : 0),
+      excess: (arr, off, j, parentArr = null, parentOff = 0, twistRef = NaN) => (mask[j] ? (limitQ(arr, off, j, false, parentArr, parentOff, twistRef), OUT[0]) : 0),
       /**
        * Clamp a rotation for joint j in place (parentArr/off: the parent's rotation for a wrist's twist hand-off; twistRef:
        * last frame's realised twist, for continuity past the wrap - limits.lastTwist holds this call's realised twist).
+       * Returns the excess before clamping (rad).
        */
-      clamp: (arr, off, j, parentArr = null, parentOff = 0, twistRef = NaN) => (mask[j] ? limitQ(arr, off, j, true, parentArr, parentOff, twistRef) : 0),
+      clamp: (arr, off, j, parentArr = null, parentOff = 0, twistRef = NaN) => (mask[j] ? (limitQ(arr, off, j, true, parentArr, parentOff, twistRef), OUT[0]) : 0),
+      /**
+       * Allocation-free check / clamp (apply 0/1): returns 1 when outside; excess and realised twist in limits.out[0..1].
+       * useRef 1: the twist reference (last frame's realised twist) is limits.out[2], set by the caller just before.
+       */
+      check: (arr, off, j, apply, parentArr = null, parentOff = 0, useRef = 0) => {
+        if (!mask[j]) { OUT[0] = 0; OUT[1] = NaN; return 0; }
+        if (useRef !== 1) OUT[2] = NaN;
+        return limitCore(arr, off, j, apply === 1 || apply === true, parentArr, parentOff);
+      },
+      /** Summed excess (rad) the last apply() found. */
+      excessSum: 0,
       /**
        * Clamp every limited joint of a pose (parents first). report: optional Float32Array(JOINT_COUNT) receiving each
-       * joint's excess before clamping (rad). measureOnly: report without changing the pose. Returns the summed excess.
+       * joint's excess before clamping (rad). measureOnly: report without changing the pose. Returns how many joints were
+       * outside their limits; the summed excess is in view.excessSum.
        */
       apply(pose, report = null, measureOnly = false) {
         const q = pose.q;
-        let sum = 0;
+        let sum = 0, n = 0;
         if (report) report.fill(0);
         for (let i = 0; i < list.length; i++) {
           const j = list[i], p = PARENT_INDEX[j];
-          const e = limitQ(q, j * 4, j, !measureOnly, p >= 0 && mask[p] ? q : null, p * 4);
-          if (report) report[j] = e;
-          sum += e;
+          OUT[2] = NaN;
+          n += limitCore(q, j * 4, j, !measureOnly, p >= 0 && mask[p] ? q : null, p * 4);
+          if (report) report[j] = OUT[0];
+          sum += OUT[0];
         }
-        return sum;
+        v.excessSum = sum;
+        return n;
       },
     };
     views[mode] = v;
     return v;
   }
-  const limits = { kind, group, T, R, F, S: Sd, B, lim, toParent, view, decompose, limitQ, twistOf, groupNames: GROUP_NAMES, lastTwist: 0 };
+  const limits = { kind, group, T, R, F, S: Sd, B, lim, toParent, view, decompose, limitQ, twistOf, groupNames: GROUP_NAMES, out: OUT,
+    /** Realised twist (rad) of the last check / clamp. */
+    get lastTwist() { return OUT[1]; } };
   return limits;
 }
 
@@ -264,14 +358,17 @@ export function limitsFor(skel) {
   return skel._limits;
 }
 
-function mulRight(a, o, bx, by, bz, bw) {        // a = a * b
+const MQ = new Float64Array(4);                   // the quaternion b of mulRight / mulLeft (no boxed double arguments)
+function mulRight(a, o) {                         // a = a * MQ
+  const bx = MQ[0], by = MQ[1], bz = MQ[2], bw = MQ[3];
   const ax = a[o], ay = a[o + 1], az = a[o + 2], aw = a[o + 3];
   a[o] = aw * bx + ax * bw + ay * bz - az * by;
   a[o + 1] = aw * by - ax * bz + ay * bw + az * bx;
   a[o + 2] = aw * bz + ax * by - ay * bx + az * bw;
   a[o + 3] = aw * bw - ax * bx - ay * by - az * bz;
 }
-function mulLeft(a, o, bx, by, bz, bw) {         // a = b * a
+function mulLeft(a, o) {                          // a = MQ * a
+  const bx = MQ[0], by = MQ[1], bz = MQ[2], bw = MQ[3];
   const ax = a[o], ay = a[o + 1], az = a[o + 2], aw = a[o + 3];
   a[o] = bw * ax + bx * aw + by * az - bz * ay;
   a[o + 1] = bw * ay - bx * az + by * aw + bz * ax;

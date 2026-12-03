@@ -12,9 +12,14 @@ const Q = { q1: 32, tw: 36, wu: 40, wl: 44, we: 48, a: 52, b: 56, c: 60, x: 76 }
 // pole turns (rad, about the reach axis, around the previous frame's turn) tried when the bend direction is out of limits;
 // the largest is the most the bend direction turns per solve, so it never jumps to a far solution in one frame (what still
 // does not fit is clamped and caught up over the next frames)
-const POLE_STEPS = new Float32Array([0.06, 0.12, 0.2, 0.3]);
+const POLE_STEPS = new Float32Array([0.1, 0.3]);
+const FIT = 0.01;                        // chain excess (rad) that counts as fitting; the clamp takes the rest
 const POLE_RELAX = 0.1;                  // per solve, the turn relaxes back toward the requested pole while it still fits
 const LIMB_SLOT = Object.freeze({ leftHand: 0, rightHand: 1, leftFoot: 2, rightFoot: 3 });
+const EXC = new Float64Array(1);         // evalPole's chain excess (written, not returned: no boxed doubles per frame)
+// solve inputs for solveCore / evalPole / rotatePole: [0] a, [1] b, [2] d, [3] phi. Doubles passed as arguments are
+// boxed whenever the call is not inlined; these run several times per limb per frame in the limit-aware pole search
+const G = new Float64Array(4);
 
 /**
  * Limit-aware IK state for one character: a joint-limit view (limits.js view(mode)) plus each limb's current pole turn,
@@ -87,7 +92,8 @@ export function solveLimb(skel, pose, fkState, limbName, target, to, weight, pol
   }
   S[V.p] = px / pl; S[V.p + 1] = py / pl; S[V.p + 2] = pz / pl;
   if (mem) { mem[m3] = S[V.p]; mem[m3 + 1] = S[V.p + 1]; mem[m3 + 2] = S[V.p + 2]; }
-  solveCore(L, P, A, a, b, d);
+  G[0] = a; G[1] = b; G[2] = d;
+  solveCore(L, P, A);
   const lv = limits && limits.view !== undefined ? limits.view : limits;
   const lim = lv && !lv.empty ? lv : null, state = lim && limits.phi ? limits.phi : null, slot = LIMB_SLOT[limbName];
   // last frame's realised wrist / ankle and shoulder / hip twists: clamps stay on the same side past the +-180 wrap
@@ -102,12 +108,15 @@ export function solveLimb(skel, pose, fkState, limbName, target, to, weight, pol
     S[V.flag] = endRot && endWeight > 0 ? 1 : 0;   // only an explicitly oriented hand / foot steers the elbow / knee
     S[V.p0] = S[V.p]; S[V.p0 + 1] = S[V.p + 1]; S[V.p0 + 2] = S[V.p + 2];
     cross(S, V.dp, S, V.dir, S, V.p0);
-    let phi = prev, ex = evalPole(lim, L, P, A, a, b, d, W, pi, ui, li, ei, prev);
-    if (ex < 1e-3) {
+    G[3] = prev; evalPole(lim, L, P, A, W, pi, ui, li, ei);
+    let phi = prev;
+    const ex = EXC[0];
+    if (ex < FIT) {
       // fits: relax toward the requested pole (phi = 0) while the relaxed turn still fits
       if (prev !== 0) {
         const r = Math.abs(prev) <= POLE_RELAX ? 0 : prev - Math.sign(prev) * POLE_RELAX;
-        if (evalPole(lim, L, P, A, a, b, d, W, pi, ui, li, ei, r) < 1e-3) phi = r;
+        G[3] = r; evalPole(lim, L, P, A, W, pi, ui, li, ei);
+        if (EXC[0] < FIT) phi = r;
       }
     } else {
       // search outward from last frame's turn (toward the requested pole first) for the nearest turn that fits, then
@@ -117,29 +126,33 @@ export function solveLimb(skel, pose, fkState, limbName, target, to, weight, pol
       for (let i = 0; i < POLE_STEPS.length && !found; i++) {
         const m = POLE_STEPS[i];
         for (let k = 0; k < 2 && !found; k++) {
-          const sg = k === 0 ? toward : -toward, e = evalPole(lim, L, P, A, a, b, d, W, pi, ui, li, ei, prev + m * sg);
-          if (e < 1e-3) { found = sg; hi = m; } else if (e < minEx) { minEx = e; minPhi = prev + m * sg; }
+          const sg = k === 0 ? toward : -toward;
+          G[3] = prev + m * sg; evalPole(lim, L, P, A, W, pi, ui, li, ei);
+          const e = EXC[0];
+          if (e < FIT) { found = sg; hi = m; } else if (e < minEx) { minEx = e; minPhi = prev + m * sg; }
         }
         if (!found) lo = m;
       }
       if (found) {
-        for (let it = 0; it < 4; it++) {
+        for (let it = 0; it < 3; it++) {
           const mid = (lo + hi) / 2;
-          if (evalPole(lim, L, P, A, a, b, d, W, pi, ui, li, ei, prev + mid * found) < 1e-3) hi = mid; else lo = mid;
+          G[3] = prev + mid * found; evalPole(lim, L, P, A, W, pi, ui, li, ei);
+          if (EXC[0] < FIT) hi = mid; else lo = mid;
         }
         phi = prev + hi * found;
       } else phi = minEx < ex * 0.8 ? minPhi : prev;   // nothing fits: the closest
     }
     phi = wrapPi(phi);
     if (state) state[slot] = phi;
-    rotatePole(phi); solveCore(L, P, A, a, b, d);
+    G[3] = phi; rotatePole(); solveCore(L, P, A);
   }
   // world -> parent-relative
   upperLocal(W, pi);
   qmulConjA(S, Q.b, S, Q.wu, S, Q.wl);
   if (lim) {
-    const ex = lim.has(ui) ? lim.clamp(S, Q.a, ui, null, 0, S[V.refU]) : 0;
-    if (state && lim.has(ui)) limits.tw[slot + 4] = lim.limits.lastTwist;
+    const O = lim.limits.out;              // check() results: [0] excess, [1] realised twist (no boxed returns)
+    let ex = 0;
+    if (lim.has(ui)) { O[2] = S[V.refU]; lim.check(S, Q.a, ui, 1, null, 0, 1); ex = O[0]; if (state) limits.tw[slot + 4] = O[1]; }
     if (ex > 1e-4) {
       // no bend direction fits: the upper joint stays at its limit, the lower one re-aims at the target from there
       if (pi >= 0) qmul(S, Q.wu, W, pi * 4, S, Q.a); else qcopy(S, Q.wu, S, Q.a);
@@ -150,13 +163,15 @@ export function solveLimb(skel, pose, fkState, limbName, target, to, weight, pol
       qmul(S, Q.wl, S, Q.q1, S, Q.wu);
       qmulConjA(S, Q.b, S, Q.wu, S, Q.wl);
     }
-    if (lim.has(li) && lim.clamp(S, Q.b, li) > 1e-4) qmul(S, Q.wl, S, Q.wu, S, Q.b);
+    if (lim.has(li) && lim.check(S, Q.b, li, 1) === 1 && O[0] > 1e-4) qmul(S, Q.wl, S, Q.wu, S, Q.b);
   }
   qmulConjA(S, Q.c, S, Q.wl, S, Q.we);
   if (lim && lim.has(ei)) {
     // only a requested end orientation hands its excess twist to the forearm / shin; a kept incoming one just clamps
-    lim.clamp(S, Q.c, ei, endRot && endWeight > 0 && lim.has(li) ? S : null, Q.b, S[V.ref]);
-    if (state) limits.tw[slot] = lim.limits.lastTwist;
+    const O = lim.limits.out;
+    O[2] = S[V.ref];
+    lim.check(S, Q.c, ei, 1, endRot && endWeight > 0 && lim.has(li) ? S : null, Q.b, 1);
+    if (state) limits.tw[slot] = O[1];
   }
   // blended by weight against the incoming locals
   const w = clamp(weight, 0, 1);
@@ -172,8 +187,9 @@ export function solveLimb(skel, pose, fkState, limbName, target, to, weight, pol
   fkFrom(skel, pose, W, P, ui);
   return dist / (a + b);
 }
-/** Two-bone solve for the unit pole in S[V.p]: world rotations of the upper (Q.wu) and lower (Q.wl) bones. */
-function solveCore(L, P, A, a, b, d) {
+/** Two-bone solve (bone lengths G[0], G[1], reach G[2]) for the unit pole in S[V.p]: world rotations of the upper (Q.wu) and lower (Q.wl) bones. */
+function solveCore(L, P, A) {
+  const a = G[0], b = G[1], d = G[2];
   const ca = clamp((a * a + d * d - b * b) / (2 * a * d), -1, 1), sa = Math.sqrt(1 - ca * ca);
   for (let c = 0; c < 3; c++) {
     S[V.mid + c] = P[A + c] + S[V.dir + c] * a * ca + S[V.p + c] * a * sa;
@@ -195,24 +211,28 @@ function solveCore(L, P, A, a, b, d) {
   qfromTo(S, Q.x, S, V.lr, S, V.l1);
   qmul(S, Q.wl, S, Q.x, S, Q.wu);
 }
-/** Solve with the pole turned by phi and return the chain's limit excess. */
-function evalPole(lim, L, P, A, a, b, d, W, pi, ui, li, ei, phi) {
-  rotatePole(phi); solveCore(L, P, A, a, b, d);
-  return chainExcess(lim, W, pi, ui, li, ei, S[V.flag] > 0);
+/** Solve with the pole turned by G[3]; the chain's limit excess goes to EXC[0]. */
+function evalPole(lim, L, P, A, W, pi, ui, li, ei) {
+  rotatePole(); solveCore(L, P, A);
+  chainExcess(lim, W, pi, ui, li, ei, S[V.flag] > 0);
 }
-/** Limit excess of the solved chain (Q.wu, Q.wl, end world Q.we): shoulder/hip + elbow/knee + wrist/ankle (with hand-off). */
+/** Limit excess of the solved chain (Q.wu, Q.wl, end world Q.we) into EXC[0]: shoulder/hip + elbow/knee + wrist/ankle (with hand-off). */
 function chainExcess(lim, W, pi, ui, li, ei, withEnd) {
   upperLocal(W, pi);
   qmulConjA(S, Q.b, S, Q.wu, S, Q.wl);
-  let e = lim.excess(S, Q.a, ui, null, 0, S[V.refU]) + lim.excess(S, Q.b, li);
-  if (withEnd) { qmulConjA(S, Q.c, S, Q.wl, S, Q.we); e += lim.excess(S, Q.c, ei, lim.has(li) ? S : null, Q.b, S[V.ref]); }
-  return e;
+  const O = lim.limits.out;
+  O[2] = S[V.refU];
+  lim.check(S, Q.a, ui, 0, null, 0, 1);
+  let e = O[0];
+  lim.check(S, Q.b, li, 0); e += O[0];
+  if (withEnd) { qmulConjA(S, Q.c, S, Q.wl, S, Q.we); O[2] = S[V.ref]; lim.check(S, Q.c, ei, 0, lim.has(li) ? S : null, Q.b, 1); e += O[0]; }
+  EXC[0] = e;
 }
 /** Q.a = the upper bone's parent-relative rotation for the world rotation in Q.wu. */
 function upperLocal(W, pi) { if (pi >= 0) qmulConjA(S, Q.a, W, pi * 4, S, Q.wu); else qcopy(S, Q.a, S, Q.wu); }
-/** S[V.p] = the original pole S[V.p0] turned by phi about the reach axis (V.dp = dir x p0). */
-function rotatePole(phi) {
-  const c = Math.cos(phi), s = Math.sin(phi);
+/** S[V.p] = the original pole S[V.p0] turned by G[3] about the reach axis (V.dp = dir x p0). */
+function rotatePole() {
+  const c = Math.cos(G[3]), s = Math.sin(G[3]);
   for (let k = 0; k < 3; k++) S[V.p + k] = S[V.p0 + k] * c + S[V.dp + k] * s;
 }
 function cross(o, oo, a, ao, b, bo) {

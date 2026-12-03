@@ -16,7 +16,8 @@
 // Groups decide which joints a quality tier limits (LIMIT_MODES).
 //
 // The ragdoll's physics cones (hitreact ragdoll.js RAGDOLL_JOINTS, from the Nightfall NPC profile) are tuned symmetric
-// cones for stability and stay separate; webxr-demo/tests/anim-graph-limits.test.js checks they stay inside this profile.
+// cones for stability and stay separate data: their centres and twist ranges lie inside this profile
+// (webxr-demo/tests/anim-graph-limits.test.js checks it), but the symmetric cones are wider than a hinge on its blocked side.
 
 /** Joint-limit groups each mode applies. */
 export const LIMIT_MODES = Object.freeze({
@@ -47,7 +48,7 @@ export const JOINT_LIMIT_PROFILE = Object.freeze({
   // hip: measured from straight down; flexion forward, abduction (+X, outward) / adduction
   leftUpperLeg: { type: 'cone', group: 'hip', ref: [0, -1, 0], flexDir: [0, 0, 1], sideDir: [1, 0, 0], flex: [-30, 130], side: [-30, 60], twist: [-45, 45] },
   // knee: absolute flexion 0..150 (5 deg hyperextension), bends backward only
-  leftLowerLeg: { type: 'hinge', group: 'knee', hinge: 'rig', flex: [-5, 150], side: [-4, 4], twist: [-30, 30] },
+  leftLowerLeg: { type: 'hinge', group: 'knee', hinge: 'rig', flex: [-5, 150], side: [-10, 10], twist: [-30, 30] },
   // ankle: dorsiflexion (+, toes up) / plantarflexion, toe-in/out, inversion/eversion as twist
   leftFoot: { type: 'cone', group: 'ankle', ref: 'rest', flexDir: [0, 1, 0], sideDir: [1, 0, 0], flex: [-50, 42], side: [-20, 20], twist: [-25, 25] },
 });

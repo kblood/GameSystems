@@ -143,7 +143,7 @@ function updateOverlay(seat, state) {
 }
 
 // ---------------------------------------------------------------- actors
-let tier = 'HIGH';
+let tier = 'HIGH', limitsOn = true, showViolations = true;
 const provider = ccCharacters({ assetsURL: new URL('avatar-assets/', location.href).href, quality: { npc: { cloth: false, skinUpgrade: true, shadows: true } } });
 const locoMachine = loco => AG.createStateMachine({ states: { move: { node: AG.blend1D({ samples: [{ clip: loco.idle, at: 0 },
   { clip: loco.walk, at: loco.walk.speed }], param: 'speed', matchSpeed: true }) } }, params: { speed: 0 } });
@@ -155,9 +155,47 @@ async function makeActor(options) {
   const loco = { idle: AG.fromAvatarClip(CLIPS.idle, ctx, { skeleton: skel }), walk: AG.fromAvatarClip(CLIPS.walk, ctx, { skeleton: skel }) };
   const sm = locoMachine(loco);
   const animator = AG.createAnimator({ skeleton: skel, stateMachine: sm, tier });
-  const actor = { character, skel, loco, sm, animator, runner: animator.runner, actions: AG.bakeVehicleActions(skel), binding: AG.bindCharacter(character),
-    root: { position: [0, 0, 0], yaw: 0 }, approach: AG.createApproach(), mode: 'loco', visible: true, scratch: AG.createPose() };
+  // two bakes: clamped to the joint limits at bake time (default) and raw, for the limits toggle
+  const baked = { on: AG.bakeVehicleActions(skel), off: AG.bakeVehicleActions(skel, { limits: false }) };
+  const actor = { character, skel, loco, sm, animator, runner: animator.runner, binding: AG.bindCharacter(character),
+    get actions() { return limitsOn ? baked.on : baked.off; },
+    root: { position: [0, 0, 0], yaw: 0 }, approach: AG.createApproach(), mode: 'loco', visible: true, scratch: AG.createPose(),
+    measure: AG.limitsFor(skel).view('all'), report: new Float32Array(AG.JOINT_COUNT), markers: violationMarkers(AG.limitsFor(skel).view('all').list) };
   return actor;
+}
+// ---------------------------------------------------------------- joint-limit violations
+// Per limited joint a marker sized and coloured by how far the pose was outside its limits: with limits on, what the final
+// clamp pass corrected this frame (the IK already solved inside the limits); with limits off, how far the raw pose is out.
+function violationMarkers(limited) {
+  const g = new THREE.Group(); scene.add(g);
+  const list = [];
+  for (const j of limited) {
+    const m = new THREE.Mesh(new THREE.SphereGeometry(0.03, 12, 8), new THREE.MeshBasicMaterial({ color: 0xffcc33, transparent: true, opacity: 0.85, depthTest: false }));
+    m.renderOrder = 12; m.visible = false; g.add(m); list.push({ j, name: AG.JOINT_NAMES[j], m });
+  }
+  return { g, list };
+}
+const VIOLATION_DEG = 1.5, RAD2DEG = 180 / Math.PI;
+/** Fill a.report for the presented pose and place the markers; returns { count, worst, worstDeg }. */
+function updateViolations(a, pose) {
+  const rep = a.report;
+  if (limitsOn) rep.set(a.mode === 'runner' ? a.runner.limitReport : a.animator.limitReport);
+  else a.measure.apply({ q: pose.q }, rep, true);
+  let count = 0, worst = '', worstDeg = 0;
+  for (const { j, name, m } of a.markers.list) {
+    const deg = rep[j] * RAD2DEG;
+    const on = a.visible && showViolations && deg > VIOLATION_DEG;
+    m.visible = on;
+    if (deg > VIOLATION_DEG) { count++; if (deg > worstDeg) { worstDeg = deg; worst = name; } }
+    if (!on) continue;
+    const bone = a.character.humanoid?.bones?.[name];
+    if (!bone) { m.visible = false; continue; }
+    bone.getWorldPosition(m.position);
+    m.scale.setScalar(0.7 + Math.min(2, deg / 15));
+    m.material.color.set(deg > 15 ? 0xff3344 : deg > 6 ? 0xff8a33 : 0xffd84a);
+  }
+  a.violations = { count, worst, worstDeg };
+  return a.violations;
 }
 const [driver, other] = await Promise.all([makeActor({ sex: 'male', hair: 'short02' }), makeActor({ sex: 'male', hair: 'short02', skin: 0.35, hairColor: '#6b3a1e' })]);
 const actors = [driver, other];
@@ -197,8 +235,9 @@ function standAtApproach(a, back = 0, side = 0) {
 function resetActor(a, visible) {
   a.visible = visible; a.mode = 'loco'; a.approach.cancel();
   a.sm = locoMachine(a.loco);
-  a.animator = AG.createAnimator({ skeleton: a.skel, stateMachine: a.sm, tier });
+  a.animator = AG.createAnimator({ skeleton: a.skel, stateMachine: a.sm, tier, limits: limitsOn });
   a.runner = a.animator.runner;
+  a.animator.reportLimits = true; a.runner.reportLimits = true;
 }
 const SCENARIOS = {
   sequence: {
@@ -270,6 +309,8 @@ function pair(label, seatId, passenger) {
       other.visible = true;
       const A = driver.actions, V = other.actions, m = c => (passenger ? c.mirrored : c);
       driver.mode = other.mode = 'runner';
+      // raw runners (no animator pass around them): they clamp themselves
+      driver.runner.deferLimits = other.runner.deferLimits = false;
       const seat = scenarioSeat(), prov = seat.provider(S.state);
       p = AG.createPairedAction(driver.runner, other.runner, { leaderClip: m(A.jack), followerClip: m(passenger ? V.jackedPassenger : V.jacked), anchors: prov, frame });
       const from = standAtApproach(driver);
@@ -323,6 +364,7 @@ function measureDuration(name) {
 function presentAll() {
   setDoor(S.doorId, S.state.doorFraction); setSteer(S.state.steer);
   for (const a of actors) present(a);
+  for (const a of actors) updateViolations(a, a.mode === 'runner' ? a.runner.pose : a.animator.pose);
   updateOverlay(scenarioSeat(), S.state);
 }
 
@@ -351,6 +393,12 @@ const readout = () => {
   const lines = [`${SCENARIOS[S.name].label} · ${car.asset} · ${tier}`, `t ${S.t.toFixed(2)} s / ${S.duration.toFixed(1)} · door ${S.state.doorFraction.toFixed(2)} · steer ${S.state.steer.toFixed(2)}`];
   if (r.active) lines.push(`A: ${r.clip?.name} @ ${r.t.toFixed(2)}`);
   if (other.visible && b.active) lines.push(`B: ${b.clip?.name} @ ${b.t.toFixed(2)}`);
+  for (const a of actors) {
+    if (!a.visible || !a.violations) continue;
+    const v = a.violations, who = a === driver ? 'A' : 'B';
+    lines.push(limitsOn ? `${who} limits on · final pass clamped ${v.count}${v.count ? ` · worst ${v.worst} ${v.worstDeg.toFixed(0)}°` : ''}`
+      : `${who} limits OFF · ${v.count} joints outside${v.count ? ` · worst ${v.worst} ${v.worstDeg.toFixed(0)}°` : ''}`);
+  }
   lines.push(`anim cost ${cost.toFixed(0)} µs/frame (both characters)`);
   lines.push(...S.events.slice(-7));
   $('readout').textContent = lines.join('\n');
@@ -374,6 +422,9 @@ $('step').onclick = () => { playing = false; $('pause').textContent = 'Play'; st
 $('speed').oninput = e => { speed = +e.target.value; $('speedv').textContent = `${speed.toFixed(2)}×`; };
 $('tier').onchange = e => { tier = e.target.value; seek(S.t); };
 $('anchors').onclick = () => { overlay.visible = !overlay.visible; $('anchors').classList.toggle('on', overlay.visible); presentAll(); };
+const setLimits = on => { limitsOn = !!on; $('limits').textContent = `Joint limits: ${limitsOn ? 'on' : 'off'}`; $('limits').classList.toggle('on', limitsOn); };
+$('limits').onclick = () => { setLimits(!limitsOn); seek(S.t); };
+$('violations').onclick = () => { showViolations = !showViolations; $('violations').classList.toggle('on', showViolations); presentAll(); };
 $('cam').onclick = () => setCamera(CAM_ORDER[(CAM_ORDER.indexOf(camName) + 1) % CAM_ORDER.length]);
 $('timeline').oninput = e => { playing = false; $('pause').textContent = 'Play'; seek(+e.target.value * S.duration); };
 $('car').onchange = async e => { await loadCar(e.target.value); await play(S.name); };
@@ -384,6 +435,7 @@ $('car').value = car.asset;
 if (params.has('anchors')) { overlay.visible = true; $('anchors').classList.add('on'); }
 if (params.get('tier')) { tier = params.get('tier').toUpperCase(); $('tier').value = tier; }
 if (params.get('cam')) camName = params.get('cam');
+if (params.get('limits') === 'off') setLimits(false);
 await play(params.get('act') || 'sequence');
 
 let acc = 0, last = performance.now();
@@ -407,6 +459,9 @@ window.__review = {
   play: (name, o) => play(name, o), seek: t => { playing = false; seek(t); renderer.render(scene, camera); },
   setCar: async a => { await loadCar(a); $('car').value = a; await play(S.name, { autoplay: false }); },
   setCamera, setAnchors: on => { overlay.visible = !!on; presentAll(); }, setTier: t => { tier = t; },
+  setLimits: on => { setLimits(on); seek(S.t); renderer.render(scene, camera); },
+  setViolations: on => { showViolations = !!on; $('violations').classList.toggle('on', showViolations); presentAll(); },
+  violations: () => actors.filter(a => a.visible).map(a => ({ ...a.violations })),
   setView: (pos, at) => { camera.position.fromArray(worldOf(pos)); controls.target.fromArray(worldOf(at)); controls.update(); },
   state: () => ({ name: S.name, t: S.t, duration: S.duration, door: S.state.doorFraction, events: [...S.events], car: car.asset,
     hips: actors.map(a => a.character.root.visible ? a.character.humanoid.bones.hips?.getWorldPosition(new THREE.Vector3()).toArray() : null) }),

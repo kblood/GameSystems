@@ -6,10 +6,12 @@
 //             body while running); source = state machine | node | fn(out, dt)
 //   additive  procedural deltas (breathing, lean, recoil, flinch) from additive.js, masked and weighted
 //   ik        game targets in the character frame: hands/feet (two-bone), look-at, ground-following feet
+//   limits    joint limits (limits.js): IK solves inside them (tier.limitIK) and one clamp pass after blending, warp and
+//             IK keeps every limited joint (tier.limits: all / limbs / hinges) anatomical; skipped on held frames
 // Tiers (tiers.js) switch work off; a far / MINIMAL animator re-evaluates at a capped rate and reports `changed = false`
 // on held frames so the binding can skip the skinning upload. Allocation-free per update.
 import { createPose, copyPose, blendPose, addPose } from './pose.js';
-import { createFK, fk } from './skeleton.js';
+import { createFK, fk, JOINT_COUNT } from './skeleton.js';
 import { solveLimb, lookAt, groundFeet } from './ik.js';
 import { createActionRunner } from './action.js';
 import { createAdditives } from './additive.js';
@@ -17,11 +19,19 @@ import { tierOf, tierAllowsIK } from './tiers.js';
 import { MASKS } from './masks.js';
 import { clamp } from './math.js';
 
-export function createAnimator({ skeleton, stateMachine = null, layers = [], tier = 'HIGH', far = false, additive = true }) {
+/**
+ * createAnimator({ skeleton, stateMachine, layers, tier, far, additive, limits }) -> animator.
+ *   limits: joint limits for this rig (createJointLimits(skel, { overrides }) for per-rig overrides; default the
+ *     skeleton's limitsFor(), false = none). animator.setLimits(on) toggles them; with animator.reportLimits = true each
+ *     evaluated frame writes every joint's excess before clamping (rad) to animator.limitReport (debug views).
+ */
+export function createAnimator({ skeleton, stateMachine = null, layers = [], tier = 'HIGH', far = false, additive = true, limits = true }) {
   let T = tierOf(tier), isFar = far;
   const pose = createPose(), layerPose = createPose(), addDelta = createPose(), prev = createPose(), prev2 = createPose();
   const fkState = createFK();
-  const runner = createActionRunner(skeleton, { tier: T });
+  const runner = createActionRunner(skeleton, { tier: T, limits });
+  runner.deferLimits = true;             // the animator clamps once, after its own IK
+  const limitReport = new Float32Array(JOINT_COUNT);
   const additives = additive ? createAdditives() : null;
   const L = layers.map(l => ({ mask: MASKS.full, weight: 1, target: l.weight ?? 1, rate: 0, ...l, weight: l.weight ?? 1 }));
   const ikTargets = { leftHand: mk(), rightHand: mk(), leftFoot: mk(), rightFoot: mk() };
@@ -33,7 +43,11 @@ export function createAnimator({ skeleton, stateMachine = null, layers = [], tie
     pose, skeleton, fk: fkState, runner, additives,
     get tier() { return T; }, get changed() { return changed; }, get actionActive() { return actionOn; },
     get stats() { return { evals, held }; },
+    // last evaluated frame: how many joints the clamp pass moved and their summed excess (rad)
+    limitReport, reportLimits: false, limitsHit: 0, limitExcess: 0,
     setTier(t) { T = tierOf(t); runner.setTier(T); },
+    setLimits(on) { runner.setLimits(on); },
+    get limitsOn() { return !!runner.limitView; },
     setFar(f) { isFar = !!f; },
     layer(name) { return L.find(l => l.name === name); },
     setLayerWeight(name, w, fade = 0.2) { const l = animator.layer(name); if (l) { l.target = w; l.rate = fade > 0 ? 1 / fade : Infinity; } },
@@ -84,9 +98,14 @@ export function createAnimator({ skeleton, stateMachine = null, layers = [], tie
       if (needIK) {
         fk(skeleton, pose, fkState.W, fkState.P);
         if (ground.w > 0 && T.groundFeet && !actionOn) groundFeet(skeleton, pose, fkState, ground.h, ground.w);
-        for (const e in ikTargets) { const k = ikTargets[e]; if (k.has && tierAllowsIK(T, e)) solveLimb(skeleton, pose, fkState, e, k.p, 0, k.w, k.pole, 0); }
+        const lik = runner.limitIK;
+        for (const e in ikTargets) { const k = ikTargets[e]; if (k.has && tierAllowsIK(T, e)) solveLimb(skeleton, pose, fkState, e, k.p, 0, k.w, k.pole, 0, null, 0, k.w, lik); }
         if (look.w > 0 && T.look) lookAt(skeleton, pose, fkState, look.p, 0, look.w);
       }
+      // joint limits: one clamp pass after blending, additives, warp and IK
+      const lv = runner.limitView;
+      if (lv) { animator.limitsHit = lv.apply(pose, animator.reportLimits ? limitReport : null); animator.limitExcess = lv.excessSum; }
+      else { if (animator.reportLimits) limitReport.fill(0); animator.limitsHit = 0; animator.limitExcess = 0; }
       copyPose(prev2, prev); copyPose(prev, pose); lastDt = step;
       return animator;
     },
