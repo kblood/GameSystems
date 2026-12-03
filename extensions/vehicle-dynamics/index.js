@@ -45,6 +45,7 @@ export function createVehicleDynamicsSystem({
   positive(maxFrameDt, 'maxFrameDt');
   if (maxFrameDt < H || maxFrameDt > 1) throw new RangeError('maxFrameDt must cover at least one tick and at most one second');
   const cars = registry(), bodies = new Map(), occupants = new Map(), contacts = new Map(), tireContacts = new Map();
+  let crashSerial = 0;
   let accumulator = 0, tick = 0, stepping = false, disposed = false;
   let unsubscribe = null;
 
@@ -267,7 +268,7 @@ export function createVehicleDynamicsSystem({
         const previous = car.crashes.get(other);
         const continuing = previous && tick - previous.last <= 1;
         if (contact.continuation && !continuing) continue;
-        const crash = continuing ? previous : { start: tick, deltaV: 0, damage: 0, maxDeltaV: contact.maxDeltaV ?? Infinity };
+        const crash = continuing ? previous : { id: ++crashSerial, start: tick, deltaV: 0, damage: 0, crumpled: 0, maxDeltaV: contact.maxDeltaV ?? Infinity };
         crash.last = tick;
         car.crashes.set(other, crash);
         if (tick - crash.start >= 4) continue;

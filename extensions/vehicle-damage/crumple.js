@@ -1,0 +1,327 @@
+// Model-agnostic crumple deformation for any vehicle Object3D.
+//
+// `createCrumple({ THREE, root })` discovers every mesh under `root` (all LOD levels, skinned or not, hidden or not), sorts them into
+// body, glass and lamps by name, material and transparency heuristics, and skips wheels, tires, brakes and the interior. Nothing has
+// to be named or prepared: a hit is a model-space contact point, an outward contact normal and a severity (the crash's delta-v, or a
+// damage amount for shots and blasts), and every vertex near the point is crushed towards a plane behind the contact:
+//
+//   h = (v - P) . n            height of the vertex over the contact plane (n points out of the car)
+//   d = D * f(lateral / R) * (1 + w * wrinkle(v))      local crush depth, f(t) = (1 - t^2)^2, w the tier's wrinkle amount
+//   v' = v - n * max(0, h + d)                         everything in front of the crushed plane is pushed back onto it
+//   v'' = v' + u * (h + d) * b * buckle(v)              surfaces running along n (hood, roof, wings) fold sideways
+//
+// where u is the vertex normal with its n component removed, b the tier's buckle amount and buckle(v) a smooth fold pattern biased
+// outwards. Faces that point into the hit (a door skin, a bumper face) have u = 0 and dish in cleanly; a hood or roof buckles.
+// so a flat face caves in, a curved bumper or wing flattens and folds, and points already crushed further do not move again (a
+// harder hit at the same spot deepens it, a softer one does nothing). The depth D grows with delta-v and is limited by the tier and
+// by the car's own extent along the push direction. Geometry is cloned on first write, so instances that share a loaded model never
+// share dents; normals are recomputed for the touched vertices only (seams that share a position and a similar original normal stay
+// smooth, hard edges stay hard). All of the work happens inside `hit`; an idle car costs nothing.
+const WHEEL = /wheel|tire|tyre|(^|[^t])rim($|[^a-z])|hub|brake|caliper|^steer_/i;
+const INTERIOR = /interior|seat|dash|steering|pedal|gauge|cabin_in/i;
+const GLASS = /glass|window|windshield|windscreen/i;
+const LAMP = /lamp|light|led|indicator|beacon/i;
+
+// Per-tier limits. `vertices` caps the vertices one hit may move (the dent shrinks to fit rather than thinning out), `wrinkle` is
+// the amplitude of the folds on the crushed surface, `buckle` how far crushed metal on surfaces along the push folds sideways (as a
+// fraction of its crush), `normals` recomputes shading normals for the touched vertices.
+export const CRUMPLE_TIERS = Object.freeze({
+  HIGH: Object.freeze({ vertices: 14000, wrinkle: 0.32, buckle: 0.5, normals: true }),
+  MEDIUM: Object.freeze({ vertices: 9000, wrinkle: 0.3, buckle: 0.45, normals: true }),
+  LOW: Object.freeze({ vertices: 3500, wrinkle: 0.22, buckle: 0.38, normals: true }),
+  MINIMAL: Object.freeze({ vertices: 1400, wrinkle: 0, buckle: 0.3, normals: true }),
+});
+
+// Crush depth from a crash's delta-v (m/s): depthPerMps * (dv - thresholdMps), at most maxDepthM and maxFraction of the car's extent
+// along the push. A 40 km/h hit into a parked car of the same mass (dv ~5 m/s) crushes ~13 cm over a ~0.65 m radius, the same speed
+// into a wall (dv ~11 m/s) ~32 cm, 70 km/h into a wall saturates. Damage amounts without a delta-v (shots, blasts) dent
+// damageDepthM * sqrt(damage). Visual only: health, zones and parts never read these numbers.
+export const CRUMPLE_CURVE = Object.freeze({
+  thresholdMps: 0.8, depthPerMps: 0.045, maxDepthM: 0.7, maxFraction: 0.36, radiusM: 0.48, radiusGain: 1.05,
+  damageDepthM: 0.3, minDepthM: 0.004,
+});
+
+export function crumpleCurve(...overrides) {
+  const curve = { ...CRUMPLE_CURVE };
+  for (const override of overrides) {
+    for (const [key, value] of Object.entries(override ?? {})) {
+      if (!(key in curve)) throw new RangeError(`Unknown crumple curve key: ${key}`);
+      if (!(Number.isFinite(value) && value >= 0)) throw new RangeError(`Crumple curve ${key} must be a non-negative number`);
+      curve[key] = value;
+    }
+  }
+  return curve;
+}
+
+export const crumpleDepth = (deltaV, curve = CRUMPLE_CURVE) =>
+  Math.min(curve.maxDepthM, Math.max(0, curve.depthPerMps * (deltaV - curve.thresholdMps)));
+export const damageDepth = (damage, curve = CRUMPLE_CURVE) => Math.min(curve.maxDepthM, curve.damageDepthM * Math.sqrt(Math.max(0, damage)));
+export const crumpleRadius = (depth, curve = CRUMPLE_CURVE) => curve.radiusM + curve.radiusGain * depth;
+const falloff = t => t >= 1 ? 0 : (1 - t * t) ** 2;
+// Smooth, deterministic folds: a function of position only, so vertices split along a UV or normal seam move together.
+const wrinkle = (x, y, z) => 0.6 * Math.sin(7.3 * x + 3.1 * z + 1.7) * Math.cos(6.1 * y - 4.3 * z) + 0.4 * Math.sin(11.9 * y + 5.3 * x - 2.1 * z);
+// Fold pattern for buckling, in [-0.25, 1]: mostly outwards (crushed sheet metal bulges), with a few creases pulled in.
+const buckle = (x, y, z) => 0.375 + 0.625 * Math.sin(5.7 * x - 4.9 * y + 6.3 * z + 0.4) * Math.cos(4.1 * x + 3.3 * z);
+
+const named = (node, root, pattern) => {
+  for (let at = node; at; at = at === root ? null : at.parent) if (pattern.test(at.name ?? '')) return true;
+  return false;
+};
+const materialsOf = node => [node.material].flat().filter(Boolean);
+
+// 'body' | 'glass' | 'lamp' | null (skipped). `wheels` lists extra node names to skip (e.g. a vehicle-dynamics wheel rig).
+export function classifyMesh(node, root, { wheels = [], skip } = {}) {
+  if (!node.isMesh || node.isInstancedMesh || !node.geometry?.attributes?.position) return null;
+  if (skip?.(node)) return null;
+  const wheelNames = wheels instanceof Set ? wheels : new Set(wheels);
+  for (let at = node; at; at = at === root ? null : at.parent) {
+    if (wheelNames.has(at.name) || WHEEL.test(at.name ?? '')) return null;
+  }
+  const materials = materialsOf(node);
+  if (named(node, root, INTERIOR) || materials.some(m => INTERIOR.test(m.name ?? ''))) return null;
+  if (materials.some(m => m.transmission > 0 || (m.transparent && (m.opacity ?? 1) < 0.95) || GLASS.test(m.name ?? '')) ||
+      named(node, root, GLASS)) return 'glass';
+  if (materials.some(m => LAMP.test(m.name ?? '')) || named(node, root, LAMP)) return 'lamp';
+  return 'body';
+}
+
+export function createCrumple({ THREE, root, quality = 'HIGH', wheels, skip, curve: curveOptions, onBreak = () => {} }) {
+  const tier = CRUMPLE_TIERS[quality] ?? CRUMPLE_TIERS.MEDIUM;
+  const curve = crumpleCurve(curveOptions);
+  const records = [];
+  const toModel = new THREE.Matrix4(), toNode = new THREE.Matrix4(), linear = new THREE.Matrix3(), normalToModel = new THREE.Matrix3();
+  const v = new THREE.Vector3(), w = new THREE.Vector3(), u = new THREE.Vector3(), center = new THREE.Vector3();
+  const bounds = new THREE.Box3(), meshBox = new THREE.Box3();
+  const spots = new Map(), dents = [], broken = new Set();
+  let stats = { hits: 0, vertices: 0, meshes: 0 };
+
+  root.updateWorldMatrix(true, true);
+  const rootInverse = root.matrixWorld.clone().invert();
+  root.traverse(node => {
+    const kind = classifyMesh(node, root, { wheels, skip });
+    if (!kind) return;
+    records.push({ node, kind, source: node.geometry, owned: null, pristine: null, groups: null });
+    if (!node.geometry.boundingBox) node.geometry.computeBoundingBox();
+    if (kind === 'body') bounds.union(meshBox.copy(node.geometry.boundingBox).applyMatrix4(toModel.multiplyMatrices(rootInverse, node.matrixWorld)));
+  });
+  if (bounds.isEmpty()) {
+    for (const { node } of records) bounds.union(meshBox.copy(node.geometry.boundingBox).applyMatrix4(toModel.multiplyMatrices(rootInverse, node.matrixWorld)));
+  }
+  const size = bounds.isEmpty() ? [2, 1.5, 4.5] : bounds.getSize(new THREE.Vector3()).toArray();
+  const middle = bounds.isEmpty() ? [0, 0.75, 0] : bounds.getCenter(new THREE.Vector3()).toArray();
+
+  const extentAlong = n => Math.abs(n[0]) * size[0] + Math.abs(n[1]) * size[1] + Math.abs(n[2]) * size[2];
+
+  // The outward normal of a hit without one: the dominant axis from the car's centre to the point, scaled by the car's size.
+  function outward(point) {
+    const r = point.map((value, i) => (value - middle[i]) / Math.max(0.1, size[i]));
+    const axis = r.map(Math.abs).indexOf(Math.max(...r.map(Math.abs)));
+    return [0, 1, 2].map(i => i === axis ? Math.sign(r[i]) || 1 : 0);
+  }
+
+  function writable(record) {
+    if (!record.owned) {
+      record.owned = record.source.clone();
+      record.node.geometry = record.owned;
+      const normal = record.owned.attributes.normal;
+      record.pristine = normal ? Float32Array.from({ length: normal.count * 3 }, (_, k) => normal.getComponent(Math.floor(k / 3), k % 3)) : null;
+    }
+    return record.owned;
+  }
+
+  // One crush pass. Returns the candidate list (record, index, push vector in node space) without writing anything.
+  function gather(P, n, D, R) {
+    const found = [];
+    const reach = R + D + 0.05;
+    for (const record of records) {
+      const { node } = record;
+      const geometry = node.geometry;
+      if (!geometry.boundingSphere) geometry.computeBoundingSphere();
+      toModel.multiplyMatrices(rootInverse, node.matrixWorld);
+      center.copy(geometry.boundingSphere.center).applyMatrix4(toModel);
+      const scale = toModel.getMaxScaleOnAxis();
+      if (center.distanceTo(w.set(...P)) > geometry.boundingSphere.radius * scale + reach) continue;
+      toNode.copy(toModel).invert();
+      linear.setFromMatrix4(toNode);
+      normalToModel.getNormalMatrix(toModel);
+      const position = geometry.attributes.position;
+      const normals = tier.buckle > 0 ? geometry.attributes.normal : null;
+      let push = [];
+      for (let i = 0; i < position.count; i++) {
+        v.fromBufferAttribute(position, i).applyMatrix4(toModel);
+        const dx = v.x - P[0], dy = v.y - P[1], dz = v.z - P[2];
+        const h = dx * n[0] + dy * n[1] + dz * n[2];
+        if (h < -D - 0.02) continue;
+        const lx = dx - h * n[0], ly = dy - h * n[1], lz = dz - h * n[2];
+        const lateral = Math.sqrt(lx * lx + ly * ly + lz * lz);
+        if (lateral >= R) continue;
+        const local = D * falloff(lateral / R) * (1 + tier.wrinkle * wrinkle(v.x, v.y, v.z));
+        const amount = h + local;
+        if (amount <= 1e-5) continue;
+        // Displacement in model space: back onto the plane, plus the buckle of a surface that runs along n. Then into node space (the
+        // inverse of the node's linear part).
+        w.set(-n[0] * amount, -n[1] * amount, -n[2] * amount);
+        if (normals) {
+          u.fromBufferAttribute(normals, i).applyMatrix3(normalToModel);
+          const along = u.x * n[0] + u.y * n[1] + u.z * n[2];
+          u.set(u.x - along * n[0], u.y - along * n[1], u.z - along * n[2]);
+          const side = u.length();
+          if (side > 0.3) w.addScaledVector(u, amount * tier.buckle * buckle(v.x, v.y, v.z) / side);
+        }
+        w.applyMatrix3(linear);
+        push.push(i, w.x, w.y, w.z, lateral, amount);
+      }
+      if (push.length) found.push({ record, push });
+    }
+    return found;
+  }
+
+  function count(found) { return found.reduce((sum, { push }) => sum + push.length / 6, 0); }
+
+  function relight(geometry, record, moved) {
+    const normal = geometry.attributes.normal;
+    if (!normal || !tier.normals) return;
+    const position = geometry.attributes.position, index = geometry.index;
+    const triangles = index ? index.count / 3 : position.count / 3;
+    const vertexAt = index ? k => index.getX(k) : k => k;
+    const touched = new Uint8Array(position.count);
+    for (let t = 0; t < triangles; t++) {
+      const a = vertexAt(3 * t), b = vertexAt(3 * t + 1), c = vertexAt(3 * t + 2);
+      if (moved[a] || moved[b] || moved[c]) touched[a] = touched[b] = touched[c] = 1;
+    }
+    const sums = new Map();
+    const pa = new THREE.Vector3(), pb = new THREE.Vector3(), pc = new THREE.Vector3(), face = new THREE.Vector3();
+    for (let t = 0; t < triangles; t++) {
+      const a = vertexAt(3 * t), b = vertexAt(3 * t + 1), c = vertexAt(3 * t + 2);
+      if (!touched[a] && !touched[b] && !touched[c]) continue;
+      pa.fromBufferAttribute(position, a); pb.fromBufferAttribute(position, b); pc.fromBufferAttribute(position, c);
+      face.subVectors(pc, pb).cross(pa.sub(pb)); // area-weighted
+      for (const vertex of [a, b, c]) {
+        if (!touched[vertex]) continue;
+        const sum = sums.get(vertex) ?? sums.set(vertex, [0, 0, 0]).get(vertex);
+        sum[0] += face.x; sum[1] += face.y; sum[2] += face.z;
+      }
+    }
+    // Split vertices at one position: share the sum with those whose original normal is similar (a UV seam), not a hard edge.
+    const groups = new Map();
+    const key = i => `${Math.round(position.getX(i) * 1e4)},${Math.round(position.getY(i) * 1e4)},${Math.round(position.getZ(i) * 1e4)}`;
+    for (const vertex of sums.keys()) {
+      const k = key(vertex);
+      (groups.get(k) ?? groups.set(k, []).get(k)).push(vertex);
+    }
+    const original = record.pristine;
+    for (const members of groups.values()) {
+      for (const vertex of members) {
+        let x = 0, y = 0, z = 0;
+        for (const other of members) {
+          const similar = other === vertex || !original ||
+            original[3 * vertex] * original[3 * other] + original[3 * vertex + 1] * original[3 * other + 1] + original[3 * vertex + 2] * original[3 * other + 2] > 0.6;
+          if (!similar) continue;
+          const sum = sums.get(other);
+          x += sum[0]; y += sum[1]; z += sum[2];
+        }
+        const length = Math.hypot(x, y, z);
+        if (length > 1e-12) normal.setXYZ(vertex, x / length, y / length, z / length);
+      }
+    }
+    normal.needsUpdate = true;
+  }
+
+  function crush(P, n, D, R) {
+    let radius = R;
+    let found = gather(P, n, D, radius);
+    // Too many vertices for the tier: shrink the dent (area ~ R^2) rather than thinning it out.
+    for (let tries = 0; tries < 4 && count(found) > tier.vertices; tries++) {
+      radius *= Math.sqrt(tier.vertices / count(found)) * 0.97;
+      found = gather(P, n, Math.min(D, radius), radius);
+    }
+    let vertices = 0;
+    for (const { record, push } of found) {
+      const geometry = writable(record);
+      const position = geometry.attributes.position;
+      const moved = new Uint8Array(position.count);
+      let deepest = 0;
+      for (let k = 0; k < push.length; k += 6) {
+        const i = push[k];
+        position.setXYZ(i, position.getX(i) + push[k + 1], position.getY(i) + push[k + 2], position.getZ(i) + push[k + 3]);
+        moved[i] = 1;
+        deepest = Math.max(deepest, push[k + 5]);
+      }
+      vertices += push.length / 6;
+      position.needsUpdate = true;
+      relight(geometry, record, moved);
+      geometry.computeBoundingSphere();
+      geometry.computeBoundingBox();
+      // Glass and lamps crushed past a few centimetres break once (the host cracks or darkens them).
+      if (record.kind !== 'body' && !broken.has(record.node) && deepest >= (record.kind === 'glass' ? 0.03 : 0.015)) {
+        broken.add(record.node);
+        onBreak(record.node, record.kind);
+      }
+    }
+    return { vertices, radius, meshes: found.length };
+  }
+
+  return {
+    get size() { return size; },
+    get meshes() { return records.map(({ node, kind }) => ({ name: node.name, kind })); },
+    get dents() { return dents.slice(); },
+    get stats() { return { ...stats, dents: dents.length, dentedMeshes: records.filter(r => r.owned).length, broken: broken.size }; },
+    // { localPoint (model frame), localNormal (out of the car), deltaV | damage, crash (one id per crash), zone }
+    hit({ localPoint, localNormal, deltaV, damage, crash, zone }) {
+      if (!localPoint || !records.length) return null;
+      let n = localNormal && Math.hypot(...localNormal) > 1e-6 ? localNormal : outward(localPoint);
+      const length = Math.hypot(...n);
+      n = n.map(value => value / length);
+      // The underbody bottoming out or scraping is not crushed (it would fold the sills up from below).
+      if (n[1] < -0.7) return null;
+      const depth = Number.isFinite(deltaV) ? crumpleDepth(deltaV, curve) : damageDepth(damage ?? 0, curve);
+      if (depth < curve.minDepthM) return null;
+      // Hits at one spot (zone + 0.5 m cell) accumulate: the reports of one crash replace each other (its delta-v only grows), a new
+      // crash adds to what earlier ones left, sqrt(a^2 + b^2).
+      const key = `${zone ?? ''}:${localPoint.map(value => Math.round(value / 0.5)).join(',')}`;
+      const spot = spots.get(key) ?? { crash: undefined, before: 0, current: 0, total: 0 };
+      if (crash === undefined || spot.crash !== crash) {
+        spot.before = spot.total;
+        spot.current = 0;
+        spot.crash = crash;
+      }
+      spot.current = Math.max(spot.current, depth);
+      spot.total = Math.hypot(spot.before, spot.current);
+      spots.set(key, spot);
+      const limit = Math.min(curve.maxDepthM, curve.maxFraction * extentAlong(n));
+      const D = Math.min(limit, spot.total);
+      const R = crumpleRadius(D, curve);
+      root.updateWorldMatrix(true, true);
+      rootInverse.copy(root.matrixWorld).invert();
+      const result = crush(localPoint, n, D, R);
+      dents.push({ point: [...localPoint], normal: n, depth: D, radius: result.radius });
+      stats = { hits: stats.hits + 1, vertices: stats.vertices + result.vertices, meshes: Math.max(stats.meshes, result.meshes) };
+      return { depth: D, ...result };
+    },
+    // Crush depth (m) at a model-space point: what a door, lamp or pane at that spot went through.
+    crushAt(point) {
+      let best = 0;
+      for (const { point: P, normal: n, depth, radius } of dents) {
+        const d = point.map((value, i) => value - P[i]);
+        const h = d[0] * n[0] + d[1] * n[1] + d[2] * n[2];
+        if (h < -depth - 0.35) continue;
+        const lateral = Math.hypot(d[0] - h * n[0], d[1] - h * n[1], d[2] - h * n[2]);
+        best = Math.max(best, depth * falloff(lateral / (radius * 1.15)));
+      }
+      return best;
+    },
+    reset() {
+      for (const record of records) {
+        if (!record.owned) continue;
+        record.node.geometry = record.source;
+        record.owned.dispose();
+        record.owned = record.pristine = null;
+      }
+      spots.clear();
+      dents.length = 0;
+      broken.clear();
+      stats = { hits: 0, vertices: 0, meshes: 0 };
+    },
+    dispose() { this.reset(); records.length = 0; },
+  };
+}

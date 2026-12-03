@@ -1,6 +1,135 @@
-# Vehicle damage
+# Vehicle damage: crumple any car model
 
-Copy `extensions/vehicle-damage` into a project to use the headless damage state and optional visual layer. Vehicle dynamics invokes the same accumulation rules for contacts and `damageBody` for external hits.
+`extensions/vehicle-damage` makes a vehicle model crumple where it is hit. It works on any three.js `Object3D`. The model does not need named panels, a split GLB or a damage rig.
+
+## Attach it to a car
+
+```js
+import { attachVehicleDamage } from './vendor/extensions/vehicle-damage/visuals.js';
+const damage = attachVehicleDamage(carRoot, { THREE, mass: 1400, quality: 'HIGH' });
+physics.onContact(c => c.a === carBody && damage.hit({ point: c.point, normal: c.normal, impulse: c.impulse }));
+```
+
+- `point` and `normal` are in world space. The normal points out of this car, towards what it hit. This is the `a` side of a GameSystems physics contact.
+- The severity is the car's delta-v, in one of three forms:
+  - `deltaV` in m/s.
+  - `impulse` in N·s, divided by `mass`.
+  - `speed`, the closing speed in m/s. Half of it is used, which matches a hit on a car of equal mass.
+- Several contact reports from one crash should pass the same `crash` id. They then deepen one dent instead of stacking up. Without an id, every call is treated as its own crash.
+- `damage.dispose()` restores the original geometry and materials.
+- `damage.reset()` removes the dents and keeps the attachment.
+
+If the host already has model-frame values, it can pass `localPoint` and `localNormal` instead of world values. vehicle-dynamics does this.
+
+## What it does by itself
+
+**Discovery.** `createCrumple` (in `crumple.js`) walks every mesh under the root, including all LOD levels and hidden, skinned or cloned meshes, and sorts each one:
+
+| Kind | Matched by | Behaviour |
+|---|---|---|
+| Skipped | The node or one of its ancestors is named like a wheel, tire, rim, hub, brake, caliper or `Steer_*`, or appears in the `wheels` list. Also skipped: interior names (seat, dash, steering) and `InstancedMesh`. | Never deformed. |
+| Glass | `transmission > 0`, transparent with opacity below 0.95, or named glass, window or windshield. | Crushed like the body. Cracks once it is pushed in more than 3 cm. |
+| Lamp | Named lamp, light, LED or indicator. | Crushed like the body. Goes dark once it is pushed in more than 1.5 cm. |
+| Body | Everything else. | Crushed. |
+
+**Crush model.** The work is done in model space. For a hit at point `P` with outward normal `n`:
+
+- Each vertex `v` has a height over the contact plane, `h = (v − P)·n`.
+- It also has a lateral distance from the contact axis, `l`.
+- Every vertex in front of the crushed plane is pushed back onto it: `v' = v − n·max(0, h + D·f(l/R)·(1 + w·wrinkle(v)))`, where `f(t) = (1 − t²)²`.
+
+Crushed vertices on surfaces that run along `n`, such as a hood or roof in a frontal hit or a sill in a side hit, also buckle sideways. They move along their own normal, with the `n` part removed, by `amount · buckle · fold(v)`. The fold pattern is smooth and runs from −0.25 to 1, so the metal mostly bulges out with a few creases pulled in. Faces that point into the hit, such as a door skin or bumper face, have nothing left once the `n` part is removed, so they dish in cleanly.
+
+The effect:
+
+- A bumper, nose or door flattens and caves in.
+- The hood and wings behind a crushed nose ripple up and down.
+- Smooth position-based folds (`wrinkle`) crease the crushed metal.
+- Vertices that are already crushed deeper do not move again.
+
+**Depth and radius.**
+
+- `D = 0.045 · (Δv − 0.8)` m. It is capped at 0.7 m, and at 36 % of the car's extent along `n` (about 0.65 m into the side of a 1.8 m wide car).
+- `R = 0.48 + 1.05·D` m.
+
+| Hit | Δv | Crush depth | Radius |
+|---|---|---|---|
+| 40 km/h into a parked car of the same mass | ≈ 5 m/s | ≈ 19 cm | ≈ 0.68 m |
+| 70 km/h into a parked car of the same mass | ≈ 9.5 m/s | ≈ 39 cm | ≈ 0.89 m |
+| 40 km/h into a wall | ≈ 11 m/s | ≈ 46 cm | ≈ 0.96 m |
+| 70 km/h into a wall | ≈ 19 m/s | Saturated at 0.7 m | ≈ 1.2 m |
+
+The buckle described above adds to what the eye reads: in the game, a 40 km/h hit on a parked car moves up to about 22 cm, measured as the largest vertex displacement.
+
+Shots and blasts have no Δv. They dent `0.3·√damage` m instead.
+
+**Accumulation.**
+
+- Within one crash (same `crash` id, same 0.5 m cell), the largest Δv is kept.
+- A new crash at the same spot adds to the earlier depth as √(a² + b²).
+
+**Shading.** Normals are recomputed only for the touched vertices. Vertices split along a seam keep one smooth normal when their original normals agree. Hard edges stay hard.
+
+**Instances.** Geometry is cloned the first time a vertex is written. Instances that share a loaded GLB never share dents.
+
+**Visual only.** Health, zones, the engine and gameplay never read the crush.
+
+## Quality tiers
+
+Every tier crumples. `vertices` is the most vertices one hit may move. When a hit would move more, the dent shrinks to fit (`R` is reduced) rather than thinning out into spikes.
+
+| Tier | Vertices per hit | Folds | Buckle | Debris pool |
+|---|---|---|---|---|
+| HIGH | 14 000 | 0.32 | 0.50 | 24 |
+| MEDIUM | 9 000 | 0.30 | 0.45 | 10 |
+| LOW | 3 500 | 0.22 | 0.38 | 3 |
+| MINIMAL | 1 400 | none | 0.30 | 0 |
+
+LOW and MINIMAL normally render lighter LOD meshes, so their smaller caps still cover the whole dent. All the work happens inside `hit()`, so an idle car costs nothing.
+
+## Optional descriptors
+
+A `rig` passed to `createDamageVisual` or `attachVehicleDamage` only adds behaviour on top of the crumple. Without one, the car still crumples everywhere it is hit.
+
+| Key | Effect |
+|---|---|
+| `rig.parts` | Named nodes that pop open, sag, crack or fall off. A part reacts to whichever is worse: the zone damage from physics, or the crush measured at its centre (`crushMode`). |
+| `rig.wheels` | Extra node names to keep rigid. |
+| `rig.dent` | Overrides keys of `CRUMPLE_CURVE` for this vehicle. |
+
+Each entry in `rig.parts` takes these fields:
+
+| Field | Meaning |
+|---|---|
+| `node` | The node name. |
+| `kind` | `panel`, `glass`, `light` or `wheel`. |
+| `zone` | The zone the part belongs to. |
+| `axis`, `angle` | The hinge. |
+| `open`, `detach` | Zone-damage thresholds. |
+| `crushOpen`, `crushDetach` | Crush thresholds in metres. |
+
+Default crush thresholds by part kind:
+
+| Part | Opens or cracks at | Falls off at |
+|---|---|---|
+| Panel (hood, trunk, bumper) | 8 cm | 30 cm |
+| Door or mirror (vertical hinge) | 36 cm (they jam rather than swing) | Never |
+| Glass pane | 3.5 cm | 17 cm |
+| Light | — | 12 cm |
+
+## vehicle-dynamics
+
+vehicle-dynamics emits `vehicle:crumple` as `{ id, crash, deltaV, localPoint, localNormal, point, speed, other, surface }`.
+
+- The event is first sent once a crash's Δv reaches 1.2 m/s, and again each time it grows by 0.4 m/s. Health damage starts only around 3 m/s, so a 30–40 km/h knock now folds metal while costing almost no health.
+- `vehicle:damaged` from a crash carries the same `crash` id.
+- Contacts are reported at the centroid of the contact manifold, on both Jolt and Cannon. Before this change they used one corner, which put the dent of a head-on crash on a headlamp.
+
+A host forwards both events to `createDamageVisual(...).apply(detail, zones, true, tires)` or `.dent(detail)`.
+
+## Damage state (headless)
+
+The gameplay side (health, zones, engine stages, fire) is separate from the crumple and is unchanged:
 
 1. Initialize `newDamage()`. Apply `accumulateDamage(state, hit)` with a normalized amount, chassis dimensions, and a point in the model's local coordinate system and, for contacts, the contact normal in that frame (`localNormal`, pointing out of the car). The zone is the dominant horizontal axis of the normal when there is one (a flat nose or flank is reported at a box corner, so the point alone would file it under a side zone), otherwise the point (`damageZone(localPoint, size, localNormal)`). The model's front points along positive Z. Convert collision delta-v in m/s to amount with `impactAmount(deltaV, tuning)`. The default curve is `min(1, 0.0024 * excess(deltaV - 4)^2 / crushStrength)`, where `excess` is the plain `max(0, u)` above `u = +crushKneeMps` (default 1 m/s) and a soft knee below it: for `-k < u < k` the squared term is `(u + k)^4 / (16 k^2)`, which meets 0 at `u = -k` and `u^2` at `u = k` with the same slope at both ends, and is 0 below `u = -k`. Divide by `crushStrength` before clamping to make a vehicle more resistant.
 
@@ -13,17 +142,9 @@ Everything from threshold + knee up (5 m/s and above) is exactly the documented 
 2. Compute the current stage with `engineStage(engine, wrecked, previous)`. Use `enginePowerScale` for base engine output and `engineMisfire` for the intermittent torque cut. Call `reportDamage` with id, zone, health, engineDamage and impact detail to publish zone, stage and wreck events.
 3. Arm a vehicle's engine thermal source with `startEngineFuse(thermal, id, options)`. Drive flames and explosion effects from thermal through the game's fire-fx integration. The smoke renderer accepts injected Three.js, scene, vehicle lookup and engine offsets.
 4. Save `captureDamage(state, stage, fuse)` and validate/copy it with `restoreDamage(snapshot)`. The shape uses the existing health, engine, zones, stage and optional fuse values. Dynamics persists detached wheels in its existing tire array.
-5. For rendered cars, call `createDamageVisual({ THREE, root, rig, quality, debris, emit })`, then `apply(detail, zones, true, tires)` on impacts. On model replacement apply the current zone and tire state with effects disabled. Call `enforce()` after the host writes panel poses. Dispose the binding before releasing a model. Create one debris manager per world and step it with the physics clock.
 
-The rig is a plain descriptor with optional `body` mesh or group names, optional `bodyMaterials` names to restrict denting to matching materials, and a `parts` array. Use each glTF node's unique name in `node`, specify its `kind` (panel, glass, light or wheel), and select a `zone` or array of zones. `open` and `detach` are normalized zone thresholds. Glass cracks at `open`. A hinged panel also takes a local `axis` and opening `angle` in radians. A wheel uses its tire label in `wheel`. Name panels at their hinge pivots. A missing node is skipped. An omitted rig allows denting eligible body meshes.
+## Events and lifecycle
 
-The visual layer publishes `damage:glass` and `damage:part-detached`. Headless notifications are `damage:zone`, `damage:stage` and `damage:wrecked`. Keep debris in a collision group whose mask only includes terrain if it should pass through cars and players.
+The visual layer publishes `damage:glass`, `damage:lamp` (auto-detected lamps that go dark) and `damage:part-detached`. Headless notifications are `damage:zone`, `damage:stage` and `damage:wrecked`. Keep debris in a collision group whose mask only includes terrain if it should pass through cars and players. Create one debris manager (`createDamageDebris`) per world and step it with the physics clock. Call `enforce()` after the host writes panel poses, and dispose the binding before releasing a model. On a model replacement (LOD change), replay the recorded hits with `dent(detail)` in their original order: the crumple is deterministic, so the replay rebuilds the same shape.
 
-| Quality | Dent writes per impact | Concurrent debris cap |
-|---|---:|---:|
-| HIGH | 768 | 24 |
-| MEDIUM | 256 | 10 |
-| LOW | 0 | 3 |
-| MINIMAL | 0 | 0 |
-
-Dent radius and depth scale with the damage at a spot along a configurable curve (`DENT_CURVES` in `deformation.js`): the visible dent is `min(1, dentScale * sqrt(damage))` (damage accumulated within ~0.4 m of the same spot and zone, so follow-up reports of one crash deepen one dent), depth is `min(maxDepthM, dent * depthM)` and radius `radiusM + dent * radiusGainM`. The default `dentScale` of 2.5 turns the ~1 % damage of a 40 km/h car-vs-car hit into a quarter-strength dent (about 10 cm deep, 0.7 m wide) instead of a sub-centimetre mark; 16 % damage saturates. Override any key per tier (`DENT_CURVES`), per vehicle (`rig.dent`) or per call (`createDamageVisual({ dent })`, later sources win); the curve is visual only and never changes damage amounts, zones or part thresholds. A collision dents inward along the local contact normal. Dent writes and sampling are bounded. Cloning and normal recomputation cost scale with the affected mesh size. Use dedicated outer shell meshes to limit the cost. Debris expires after five seconds. The demo is at `webxr-demo/vehicle-damage.html` and uses procedural meshes and a repeatable barrier impact.
+The demo is at `webxr-demo/vehicle-damage.html`.
