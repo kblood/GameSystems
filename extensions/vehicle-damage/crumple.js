@@ -129,6 +129,25 @@ export function createCrumple({ THREE, root, quality = 'HIGH', wheels, skip, cur
   const onBody = (point, n) => point.map((value, i) => n[i] ? middle[i] + n[i] * size[i] / 2
     : Math.min(middle[i] + size[i] * 0.42, Math.max(middle[i] - size[i] * 0.3, value)));
 
+  // A guessed point sits on the bounding face, but a curved body (tumblehome, a door inside its arches or mirrors) is often several
+  // centimetres further in, more than a light scrape's dent reaches. Slide the point along -n onto the outermost body vertex near it.
+  function onSurface(P, n, R) {
+    let best = -Infinity;
+    for (const record of records) {
+      if (record.kind !== 'body') continue;
+      const position = record.node.geometry.attributes.position;
+      toModel.multiplyMatrices(rootInverse, record.node.matrixWorld);
+      for (let i = 0; i < position.count; i++) {
+        v.fromBufferAttribute(position, i).applyMatrix4(toModel);
+        const dx = v.x - P[0], dy = v.y - P[1], dz = v.z - P[2];
+        const h = dx * n[0] + dy * n[1] + dz * n[2];
+        if (h <= best) continue;
+        if ((dx - h * n[0]) ** 2 + (dy - h * n[1]) ** 2 + (dz - h * n[2]) ** 2 < R * R) best = h;
+      }
+    }
+    return Number.isFinite(best) ? P.map((value, i) => value + n[i] * Math.min(0, best)) : P;
+  }
+
   function writable(record) {
     if (!record.owned) {
       record.owned = record.source.clone();
@@ -311,6 +330,7 @@ export function createCrumple({ THREE, root, quality = 'HIGH', wheels, skip, cur
       const R = crumpleRadius(D, curve);
       root.updateWorldMatrix(true, true);
       rootInverse.copy(root.matrixWorld).invert();
+      if (guessed) localPoint = onSurface(localPoint, n, Math.max(0.12, 0.35 * R));
       const result = crush(localPoint, n, D, R);
       dents.push({ point: [...localPoint], normal: n, depth: D, radius: result.radius });
       stats = { hits: stats.hits + 1, vertices: stats.vertices + result.vertices, meshes: Math.max(stats.meshes, result.meshes) };

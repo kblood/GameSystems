@@ -84,6 +84,22 @@ test('a hit without a normal reported low in the body frame dents the side or re
   }
 });
 
+test('a light hit without a normal dents a curved body whose panels sit inside its widest point (mirrors, arches)', () => {
+  // The bounding box is set by a mirror-wide flare: the door skin is 6 cm inside the face the guessed point lands on, further than
+  // a PIT scrape's ~1.3 cm dent reaches. The point is slid onto the panel first.
+  const { root, mesh, geometry } = boxCar();
+  const flare = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.2, 0.3), mesh.material);
+  flare.name = 'Body_Flare';
+  flare.position.set(0.9, 1.1, 1.0);
+  root.add(flare);
+  root.updateMatrixWorld(true);
+  const visual = createDamageVisual({ THREE, root, quality: 'MEDIUM' });
+  visual.apply({ localPoint: [0.95, 0.3, -0.5], damage: 0.002, cause: 'pit' }, {}, true, []);
+  const { count, peak } = moved(geometry.attributes.position, mesh.geometry.attributes.position);
+  assert.ok(count > 10 && peak > 0.008, `${count} vertices, ${peak} m`);
+  visual.dispose();
+});
+
 test('a contact on the side reported with a lengthwise normal dents near the contact, not the whole nose', () => {
   const { root, mesh, geometry } = boxCar();
   const visual = createDamageVisual({ THREE, root, quality: 'LOW' });
