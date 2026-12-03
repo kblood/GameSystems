@@ -51,6 +51,11 @@ test('stamina debits on commitment, regens after delay and breaks a depleted for
   assert.ok(fighter.receive(MOVES.kick, 1).broken);
   assert.equal(fighter.stamina, 0);
   assert.equal(fighter.staggered, true);
+  fighter.rest(10);
+  assert.equal(fighter.stamina, 0);
+  for (let i = 0; i < 7; i++) fighter.update(.1);
+  fighter.rest(10);
+  assert.equal(fighter.stamina, 100);
 });
 
 test('dodge avoidance is restricted to its timeline and target cycling is stable', () => {

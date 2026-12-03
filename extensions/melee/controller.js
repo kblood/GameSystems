@@ -72,6 +72,10 @@ export function createMelee({ contact = () => false } = {}) {
       }
       return { blocked: true, damage: damage * .12, impulse: 0 };
     },
+    /** Account for time that the host slept with no action or guard to advance. */
+    rest(elapsed) {
+      if (!action && !stagger && !blocking && energy < 100 && Number.isFinite(elapsed) && elapsed > 0) time += elapsed;
+    },
     update(dt) {
       if (!api.active || !Number.isFinite(dt) || dt <= 0) return false;
       const before = action;
