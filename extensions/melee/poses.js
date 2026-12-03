@@ -1,5 +1,5 @@
-import { bakeKeyed, blendPose, canonicalTarget, createPose, createSkeleton, fromCanonical, MASKS,
-  sampleClip, toCanonical } from '../anim-graph/index.js';
+import { addPose, bakeKeyed, blendPose, canonicalTarget, createPose, createSkeleton, fromCanonical,
+  identityPose, JOINT_INDEX, MASKS, qeuler, sampleClip, toCanonical } from '../anim-graph/index.js';
 import { MELEE_TIERS, MOVES } from './controller.js';
 
 const stance = {
@@ -59,7 +59,7 @@ export function createMeleePose(rig) {
   const skeleton = createSkeleton(rig);
   const heightScale = skeleton.hipHeight / .93;
   const clips = new Map();
-  const base = createPose(), overlay = createPose(), output = canonicalTarget();
+  const base = createPose(), overlay = createPose(), additive = createPose(), output = canonicalTarget();
   let lastKind, lastSample = -Infinity, clock = 0, weight = 0;
 
   function clip(kind) {
@@ -83,13 +83,14 @@ export function createMeleePose(rig) {
     return baked;
   }
 
-  return (pose, { action, blocking, staggered, reaction, collapse }, dt, tier) => {
+  return (pose, { action, blocking, staggered, reaction, collapse, offsets }, dt, tier) => {
     const kind = reaction === 'downed' ? 'down' : reaction === 'recovering' ? 'recover' :
       action?.kind ?? (blocking ? 'guard' : staggered ? 'stagger' : null);
     clock += dt;
-    if (!kind && weight <= 0) return null;
+    const flinch = tier === 'HIGH' && offsets && Object.keys(offsets).length;
+    if (!kind && weight <= 0 && !flinch) return null;
     weight = kind ? Math.min(1, weight + dt * 15) : Math.max(0, weight - dt * 12);
-    if (!weight) return null;
+    if (!weight && !flinch) return null;
     if (kind && (kind !== lastKind || clock - lastSample >= 1 / MELEE_TIERS[tier].poseHz - .001)) {
       const t = kind === 'down' ? collapse : kind === 'recover' ? 1 - collapse : action?.t ?? 0;
       const baked = clip(kind);
@@ -98,7 +99,12 @@ export function createMeleePose(rig) {
       lastSample = clock;
     }
     fromCanonical(base, pose);
-    blendPose(base, base, overlay, weight, full.has(lastKind) ? null : MASKS.upperBody);
+    if (weight) blendPose(base, base, overlay, weight, full.has(lastKind) ? null : MASKS.upperBody);
+    if (flinch) {
+      identityPose(additive);
+      for (const [joint, angles] of Object.entries(offsets)) qeuler(additive.q, JOINT_INDEX[joint] * 4, ...angles);
+      addPose(base, base, additive, .8, MASKS.upperBody);
+    }
     return toCanonical(base, output);
   };
 }
