@@ -6,7 +6,7 @@ const stance = {
   pelvis: [0, .89, 0],
   lh: [.25, 1.41, .32], rh: [-.27, 1.38, .25],
   lf: [.17, .082, .19], rf: [-.19, .082, -.17],
-  spine: [.09, -.12, 0], gripL: 1, gripR: 1,
+  spine: [.09, -.12, 0], hip: [0, 0], head: [0, 0], rfPitch: 0, gripL: 1, gripR: 1,
 };
 const shots = {
   jab: [
@@ -57,7 +57,7 @@ const full = new Set(['kick', 'takedown', 'dodge', 'down', 'recover']);
 /** Samples a masked layer over the host locomotion pose. Bakes each observed move once per rig. */
 export function createMeleePose(rig) {
   const skeleton = createSkeleton(rig);
-  const heightScale = rig.H.hips[1] / .93;
+  const heightScale = skeleton.hipHeight / .93;
   const clips = new Map();
   const base = createPose(), overlay = createPose(), output = canonicalTarget();
   let lastKind, lastSample = -Infinity, clock = 0, weight = 0;
