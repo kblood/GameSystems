@@ -72,6 +72,18 @@ test('a frontal crush buckles the top surface up and down while the front face o
   visual.dispose();
 });
 
+test('a hit without a normal reported low in the body frame dents the side or rear, never counts as the underbody', () => {
+  // Hosts that compute the point from the body origin (a staged police PIT) report it at sill height or below the model's floor.
+  for (const localPoint of [[0.85, 0.5, -1.9], [0.9, 0, -2.2], [0.95, -0.2, 0.4]]) {
+    const { root, mesh, geometry } = boxCar();
+    const visual = createDamageVisual({ THREE, root, quality: 'MEDIUM' });
+    visual.apply({ localPoint, damage: 0.004, cause: 'pit' }, {}, true, []);
+    const { count, peak } = moved(geometry.attributes.position, mesh.geometry.attributes.position);
+    assert.ok(count > 20 && peak > 0.015, `${localPoint}: ${count} vertices, ${peak} m`);
+    visual.dispose();
+  }
+});
+
 test('the same crash deepens one dent, a second crash adds to it, a softer one changes nothing', () => {
   const { root, mesh } = boxCar();
   const visual = createDamageVisual({ THREE, root });

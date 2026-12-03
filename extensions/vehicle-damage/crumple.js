@@ -8,7 +8,7 @@
 //   h = (v - P) . n            height of the vertex over the contact plane (n points out of the car)
 //   d = D * f(lateral / R) * (1 + w * wrinkle(v))      local crush depth, f(t) = (1 - t^2)^2, w the tier's wrinkle amount
 //   v' = v - n * max(0, h + d)                         everything in front of the crushed plane is pushed back onto it
-//   v'' = v' + u * (h + d) * b * buckle(v)              surfaces running along n (hood, roof, wings) fold sideways
+//   v'' = v' + u * min(h + d, D) * b * buckle(v)       surfaces running along n (hood, roof, wings) fold sideways
 //
 // where u is the vertex normal with its n component removed, b the tier's buckle amount and buckle(v) a smooth fold pattern biased
 // outwards. Faces that point into the hit (a door skin, a bumper face) have u = 0 and dish in cleanly; a hood or roof buckles.
@@ -112,12 +112,19 @@ export function createCrumple({ THREE, root, quality = 'HIGH', wheels, skip, cur
 
   const extentAlong = n => Math.abs(n[0]) * size[0] + Math.abs(n[1]) * size[1] + Math.abs(n[2]) * size[2];
 
-  // The outward normal of a hit without one: the dominant axis from the car's centre to the point, scaled by the car's size.
+  // The outward normal of a hit without one: the dominant axis from the car's centre to the point, scaled by the car's size. Never
+  // downwards: a host that reports a point in its body frame (origin at the centre of mass or the floor) puts side and rear hits low,
+  // and those are side and rear hits, not underbody scrapes. Only a point well above the roof line counts as a hit from above.
   function outward(point) {
     const r = point.map((value, i) => (value - middle[i]) / Math.max(0.1, size[i]));
+    if (r[1] < 0.5) r[1] = 0;
     const axis = r.map(Math.abs).indexOf(Math.max(...r.map(Math.abs)));
     return [0, 1, 2].map(i => i === axis ? Math.sign(r[i]) || 1 : 0);
   }
+  // A guessed hit point is moved onto the body: onto its bounding face along the guessed normal, and across it into the panel area
+  // (a point below the sills goes up to their height), so the dent lands on metal rather than in the air beside it.
+  const onBody = (point, n) => point.map((value, i) => n[i] ? middle[i] + n[i] * size[i] / 2
+    : Math.min(middle[i] + size[i] * 0.42, Math.max(middle[i] - size[i] * 0.3, value)));
 
   function writable(record) {
     if (!record.owned) {
@@ -166,7 +173,9 @@ export function createCrumple({ THREE, root, quality = 'HIGH', wheels, skip, cur
           const along = u.x * n[0] + u.y * n[1] + u.z * n[2];
           u.set(u.x - along * n[0], u.y - along * n[1], u.z - along * n[2]);
           const side = u.length();
-          if (side > 0.3) w.addScaledVector(u, amount * tier.buckle * buckle(v.x, v.y, v.z) / side);
+          // Not for downward-facing panels (an undertray or valance would fold into the road), and never more than the dent's own
+          // depth times the buckle amount (a part sticking out ahead of the contact is pushed back far, but must not fold as far).
+          if (side > 0.3 && u.y > -0.5 * side) w.addScaledVector(u, Math.min(amount, D) * tier.buckle * buckle(v.x, v.y, v.z) / side);
         }
         w.applyMatrix3(linear);
         push.push(i, w.x, w.y, w.z, lateral, amount);
@@ -269,7 +278,9 @@ export function createCrumple({ THREE, root, quality = 'HIGH', wheels, skip, cur
     // { localPoint (model frame), localNormal (out of the car), deltaV | damage, crash (one id per crash), zone }
     hit({ localPoint, localNormal, deltaV, damage, crash, zone }) {
       if (!localPoint || !records.length) return null;
-      let n = localNormal && Math.hypot(...localNormal) > 1e-6 ? localNormal : outward(localPoint);
+      const guessed = !(localNormal && Math.hypot(...localNormal) > 1e-6);
+      let n = guessed ? outward(localPoint) : localNormal;
+      if (guessed) localPoint = onBody(localPoint, n);
       const length = Math.hypot(...n);
       n = n.map(value => value / length);
       // The underbody bottoming out or scraping is not crushed (it would fold the sills up from below).
