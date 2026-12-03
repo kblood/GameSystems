@@ -13,7 +13,7 @@ const root = fileURLToPath(new URL('../../extensions/', import.meta.url));
 
 /** Extensions an extension's runtime may import (its public API or a named file). Every extension folder is listed. */
 const DEPS = {
-  ai: [],
+  ai: [], 'anim-graph': ['humanoid'],
   acoustics: ['host'], audio: ['host'], adapters: ['host'], alarms: ['host'], avatar: ['humanoid'], backpack: ['host'], bottles: ['host'], cameras: ['host'],
   'character-cc': ['humanoid'], 'character-vrm': ['humanoid'], checkpoint: ['host', 'supply'], coatings: ['host'],
   electricity: ['host'], 'fire-fx': [], flamethrower: [], flow: ['host'], furniture: ['host', 'mechanics', 'audio', 'backpack', 'grasp'], gore: ['host', 'humanoid'], grasp: [], hitreact: ['humanoid'], host: [], humanoid: [], materials: ['host'], mechanics: ['host'],
@@ -24,7 +24,7 @@ const DEPS = {
 const PACKAGES = { adapters: ['cannon-es'], 'character-vrm': ['@pixiv/three-vrm'] };
 /** Extensions that must stay engine-free: no three.js import at all. */
 // fire-fx and flamethrower take THREE as a parameter, so they never import it.
-const PURE = ['humanoid', 'grasp', 'host', 'ai', 'hitreact', 'audio', 'backpack', 'fire-fx', 'flamethrower', 'vehicle-dynamics'];
+const PURE = ['humanoid', 'grasp', 'host', 'ai', 'anim-graph', 'hitreact', 'audio', 'backpack', 'fire-fx', 'flamethrower', 'vehicle-dynamics'];
 
 const extensions = readdirSync(root, { withFileTypes: true }).filter(e => e.isDirectory()).map(e => e.name).sort();
 
