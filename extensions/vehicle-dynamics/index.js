@@ -258,8 +258,8 @@ export function createVehicleDynamicsSystem({
       stopDestroyed(car, reportObserverError);
       const kinematic = car.body == null;
       const before = kinematic ? car.driver.state() : null;
-      let traction = kinematic && car.activeTires ? minimalTraction(car) : undefined;
-      if (kinematic && surfaceGrip !== 1) traction = { ...traction, brakeScale: (traction?.brakeScale ?? 1) * surfaceGrip };
+      const traction = kinematic && (car.activeTires || surfaceGrip !== 1) ? minimalTraction(car) : undefined;
+      if (traction) traction.brakeScale *= surfaceGrip;
       const basePower = enginePowerScale(car.damage);
       const scale = basePower && car.damage.engine ? basePower * enginePowerMultiplier(car.damage.engine, tick, car.id) : basePower;
       const engine = car.driver.step(H, { kinematic, powerScale: scale, reverseLimitMps: car.tuning.reverseLimitMps, traction });

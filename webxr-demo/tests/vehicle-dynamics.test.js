@@ -711,3 +711,21 @@ test('damaged driving replays tire timelines, handling and fuel at 30, 60 and 90
     for (const fps of [30, 90]) assert.deepEqual(run(tier, fps), baseline, `${tier}, ${fps} FPS`);
   }
 });
+
+test('wet surface grip lengthens braking without preventing a stop', t => {
+  function stop(tier, grip) {
+    const sim = setup({ car: { tier, motion: { linear: [0, 0, 100 / 3.6] } } });
+    sim.drive.setSurfaceGrip(grip);
+    sim.vehicle.start('car');
+    sim.inputs({ brake: 1 });
+    for (let tick = 0; tick < 1200 && Math.abs(sim.state().speed) > 0.05; tick++) sim.drive.step(H);
+    assert.ok(Math.hypot(...sim.state().linear) < 0.15, tier);
+    return sim.state().position[2];
+  }
+  for (const tier of VEHICLE_DYNAMICS_TIERS) {
+    const dry = stop(tier, 1);
+    const wet = stop(tier, 0.88);
+    assert.ok(wet > dry * 1.05, tier);
+    t.diagnostic(`${tier}: ${dry.toFixed(2)} m dry, ${wet.toFixed(2)} m wet`);
+  }
+});
