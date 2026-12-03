@@ -60,7 +60,7 @@ export function createActionRunner(skel, { tier = 'HIGH' } = {}) {
   const position = new Float32Array(3), quaternion = new Float32Array([0, 0, 0, 1]);
   const targets = Array.from({ length: 8 }, () => ({ name: '', effector: '', weight: 0, world: new Float32Array(3) }));
   let clip = null, t = 0, speed = 1, anchors = null, frame = null, onEvent = null, active = false, done = false;
-  let leader = null, follow = null, followOffset = new Float32Array(3), targetCount = 0;
+  let leader = null, leaderClip = null, follow = null, followOffset = new Float32Array(3), targetCount = 0;
   const grabPoint = new Float32Array(3); // action-space position of this runner's `follow.joint` (read by a leader)
 
   // ---- action space <-> world / character frame ----
@@ -131,7 +131,7 @@ export function createActionRunner(skel, { tier = 'HIGH' } = {}) {
     setTier(x) { T = tierOf(x); },
     start(c, opts = {}) {
       clip = c; t = opts.startAt ?? 0; speed = opts.speed ?? 1; anchors = opts.anchors || (() => false);
-      frame = opts.frame || null; onEvent = opts.onEvent || null; leader = opts.leader || null; follow = opts.follow || null;
+      frame = opts.frame || null; onEvent = opts.onEvent || null; leader = opts.leader || null; leaderClip = leader ? leader.clip : null; follow = opts.follow || null;
       active = true; done = false; followOffset.fill(0);
       if (leader) { leader._followers = leader._followers || []; }
       buildWarp(opts.from);
@@ -147,7 +147,9 @@ export function createActionRunner(skel, { tier = 'HIGH' } = {}) {
     update(dt) {
       if (!active) return runner;
       const t0 = t;
-      if (leader && leader.active && !leader.done) t = leader.t; else t = clip.loop ? t + dt * speed : Math.min(clip.duration, t + dt * speed);
+      // detach for good once the leader finishes or its runner moves on to another clip (attacker chains into enter)
+      if (leader && (!leader.active || leader.done || leader.clip !== leaderClip)) leader = null;
+      if (leader) t = leader.t; else t = clip.loop ? t + dt * speed : Math.min(clip.duration, t + dt * speed);
       if (onEvent && t > t0) eventsBetween(clip, t0, t, onEvent);
       if (t >= clip.duration && !clip.loop) done = true;
       sampleClip(clip, t, pose);
@@ -157,12 +159,12 @@ export function createActionRunner(skel, { tier = 'HIGH' } = {}) {
       const off = warp.sample(t, W4);
       rootA[0] = M4[0] + off[0]; rootA[1] = M4[1] + off[1]; rootA[2] = M4[2] + off[2]; rootA[3] = M4[3] + off[3];
       // follower: pulled toward the leader's hand (the offset the leader's contact could not absorb)
-      if (leader && follow) {
-        const w = ramp(follow, t);
+      // (kept after the leader detaches: the accumulated offset relaxes instead of popping)
+      if (follow) {
+        const w = leader ? ramp(follow, t) : 0;
         // integrate the gap the leader's hand could not close (hand vs. grab joint + the contact's grip offset), so an
         // out-of-reach pull drags the follower; relax slowly once released
-        const go = leader.grabOffset;
-        if (w > 0 && leader.handPoint) for (let k = 0; k < 3; k++) followOffset[k] += (leader.handPoint[k] - grabPoint[k] - go[k]) * w * Math.min(1, dt * 10);
+        if (w > 0 && leader.handPoint) for (let k = 0; k < 3; k++) followOffset[k] += (leader.handPoint[k] - grabPoint[k] - leader.grabOffset[k]) * w * Math.min(1, dt * 10);
         else for (let k = 0; k < 3; k++) followOffset[k] *= Math.max(0, 1 - dt * 0.5);
         rootA[0] += followOffset[0]; rootA[1] += followOffset[1]; rootA[2] += followOffset[2];
       }

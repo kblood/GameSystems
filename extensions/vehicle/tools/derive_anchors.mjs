@@ -98,7 +98,8 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   let stale = 0;
   for (const asset of ASSETS) {
     const file = resolve(DIR, `${asset}.anchors.json`), text = JSON.stringify(deriveAnchors(asset), null, 1) + '\n';
-    if (check) { if (!existsSync(file) || readFileSync(file, 'utf8') !== text) { console.error(`stale: ${file}`); stale++; } continue; }
+    // line endings ignored: a Windows checkout (core.autocrlf) has CRLF copies of the same data
+    if (check) { if (!existsSync(file) || readFileSync(file, 'utf8').replace(/\r\n/g, '\n') !== text) { console.error(`stale: ${file}`); stale++; } continue; }
     writeFileSync(file, text); console.log(`wrote ${file}`);
   }
   if (stale) process.exit(1);

@@ -42,7 +42,7 @@ export default defineConfig({
   server: { fs: { allow: [sourceRoot] } },
   build: { target: 'es2022', rollupOptions: { input: {
     vehicleDamage: resolve(projectRoot, 'vehicle-damage.html'),
-    bottles: resolve(projectRoot, 'index.html'), systems: resolve(projectRoot, 'systems.html'), fire: resolve(projectRoot, 'fire.html'), vehicle: resolve(projectRoot, 'vehicle.html'), security: resolve(projectRoot, 'security.html'), zombie: resolve(projectRoot, 'zombie.html'), furniture: resolve(projectRoot, 'furniture.html'),
+    bottles: resolve(projectRoot, 'index.html'), systems: resolve(projectRoot, 'systems.html'), fire: resolve(projectRoot, 'fire.html'), vehicle: resolve(projectRoot, 'vehicle.html'), security: resolve(projectRoot, 'security.html'), zombie: resolve(projectRoot, 'zombie.html'), furniture: resolve(projectRoot, 'furniture.html'), animGraph: resolve(projectRoot, 'anim-graph.html'),
   } } },
   worker: { format: 'es' },
 });

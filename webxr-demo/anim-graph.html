@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Vehicle Entry Review</title>
+<link rel="icon" href="data:,">
+<style>
+:root{--bg:#12191d;--panel:#172126ee;--line:#425761;--text:#e6eef1;--muted:#acbdc4;--btn:#2b424b;--btn-hi:#3c5c66;--accent:#8ec6d7}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px system-ui,sans-serif;overflow:hidden}canvas{display:block}
+aside{position:absolute;left:16px;top:16px;width:300px;max-height:calc(100vh - 32px);overflow:auto;padding:18px;background:var(--panel);border:1px solid var(--line);border-radius:12px}
+h1{font-size:22px;font-weight:500;margin:4px 0 8px}.eyebrow{font-size:10px;letter-spacing:2.5px;color:var(--accent)}p{font-size:12px;color:var(--muted);line-height:1.5;margin:6px 0}
+.row{display:flex;gap:6px;margin:6px 0}.row>*{flex:1}.grid{display:grid;grid-template-columns:1fr 1fr;gap:5px;margin:6px 0}
+button,select{font:inherit;font-size:12px;background:var(--btn);color:var(--text);border:1px solid #526c75;border-radius:5px;padding:7px;cursor:pointer}button:hover{background:var(--btn-hi)}button.on{background:#4b7380;border-color:var(--accent)}
+label{display:block;font-size:12px;color:#b9cdd5;margin:8px 0}input[type=range]{width:100%;accent-color:var(--accent)}
+#readout{white-space:pre-line;font:11px/1.6 ui-monospace,monospace;background:#0e1518;padding:9px;border-radius:6px;margin-top:10px;min-height:120px}
+#message{position:absolute;bottom:18px;left:50%;transform:translateX(-50%);background:var(--panel);padding:10px 18px;border-radius:7px;font-size:12px;max-width:80vw;text-align:center}
+#timeline{position:absolute;left:340px;right:16px;bottom:62px}@media(max-width:800px){aside{width:220px;padding:12px;left:8px;top:8px}#timeline{left:16px;bottom:110px}}
+</style></head><body>
+<aside><span class="eyebrow">GAMESYSTEMS / ANIM-GRAPH</span><h1>Vehicle entry review</h1>
+<p>Original keyed actions played through anim-graph on a CharacterCreator body. Drag to orbit, scroll to zoom.</p>
+<label>Car <select id="car"><option value="aster_sedan">Aster sedan</option><option value="halden_suv">Halden SUV</option><option value="tolvan_box">Tolvan box truck</option><option value="mote_hatch">Mote hatch</option><option value="vireo_coupe">Vireo coupe</option></select></label>
+<div class="grid">
+<button data-act="sequence">Walk up + enter</button><button data-act="enter">Enter</button>
+<button data-act="idle">Seated idle</button><button data-act="exit">Exit</button>
+<button data-act="jack">Carjack (driver)</button><button data-act="passenger">Passenger enter</button>
+<button data-act="jackPassenger">Pull-out (passenger)</button><button data-act="full">Enter → idle → exit</button>
+</div>
+<div class="row"><button id="replay">Replay</button><button id="pause">Pause</button><button id="step">Step</button></div>
+<label>Speed <span id="speedv">1.00×</span><input id="speed" type="range" min="0.05" max="1" step="0.05" value="1"></label>
+<label>Quality tier <select id="tier"><option>HIGH</option><option>MEDIUM</option><option>LOW</option><option>MINIMAL</option></select></label>
+<div class="row"><button id="anchors">Anchors + IK targets</button><button id="cam">Camera: side</button></div>
+<div id="readout"></div></aside>
+<input id="timeline" type="range" min="0" max="1" step="0.001" value="0" aria-label="Scrub">
+<div id="message">Loading…</div>
+<script type="module" src="/src/anim-graph-review.js"></script></body></html>
