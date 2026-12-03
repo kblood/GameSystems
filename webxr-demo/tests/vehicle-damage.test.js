@@ -84,6 +84,15 @@ test('a hit without a normal reported low in the body frame dents the side or re
   }
 });
 
+test('a contact on the side reported with a lengthwise normal dents near the contact, not the whole nose', () => {
+  const { root, mesh, geometry } = boxCar();
+  const visual = createDamageVisual({ THREE, root, quality: 'LOW' });
+  visual.dent({ localPoint: [0.88, 0.66, 0.71], localNormal: [0, 0, 1], deltaV: 4.6, crash: 1, zone: 'front' });
+  const { peak } = moved(geometry.attributes.position, mesh.geometry.attributes.position);
+  assert.ok(peak < 0.45, `peak ${peak}`);
+  visual.dispose();
+});
+
 test('the same crash deepens one dent, a second crash adds to it, a softer one changes nothing', () => {
   const { root, mesh } = boxCar();
   const visual = createDamageVisual({ THREE, root });

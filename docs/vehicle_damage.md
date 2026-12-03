@@ -36,6 +36,7 @@ If the host already has model-frame values, it can pass `localPoint` and `localN
 
 - Each vertex `v` has a height over the contact plane, `h = (v − P)·n`.
 - It also has a lateral distance from the contact axis, `l`.
+- Only vertices up to `max(0.3 m, 1.5·D)` in front of the contact plane take part. The contact is on the surface, so metal far ahead of it, such as the nose when the contact is on a door, is not part of this dent.
 - Every vertex in front of the crushed plane is pushed back onto it: `v' = v − n·max(0, h + D·f(l/R)·(1 + w·wrinkle(v)))`, where `f(t) = (1 − t²)²`.
 
 Crushed vertices on surfaces that run along `n`, such as a hood or roof in a frontal hit or a sill in a side hit, also buckle sideways. They move along their own normal, with the `n` part removed, by `min(amount, D) · buckle · fold(v)`. Downward-facing panels, such as an undertray or lower valance, do not buckle, so they never fold into the road. The fold pattern is smooth and runs from −0.25 to 1, so the metal mostly bulges out with a few creases pulled in. Faces that point into the hit, such as a door skin or bumper face, have nothing left once the `n` part is removed, so they dish in cleanly.

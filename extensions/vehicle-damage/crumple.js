@@ -12,7 +12,10 @@
 //
 // where u is the vertex normal with its n component removed, b the tier's buckle amount and buckle(v) a smooth fold pattern biased
 // outwards. Faces that point into the hit (a door skin, a bumper face) have u = 0 and dish in cleanly; a hood or roof buckles.
-// so a flat face caves in, a curved bumper or wing flattens and folds, and points already crushed further do not move again (a
+// Only vertices within max(0.3 m, 1.5 D) in front of the contact plane are touched: the contact is on the surface, so metal far
+// ahead of it (the nose, for a contact on the door) is not part of this dent.
+//
+// So a flat face caves in, a curved bumper or wing flattens and folds, and points already crushed further do not move again (a
 // harder hit at the same spot deepens it, a softer one does nothing). The depth D grows with delta-v and is limited by the tier and
 // by the car's own extent along the push direction. Geometry is cloned on first write, so instances that share a loaded model never
 // share dents; normals are recomputed for the touched vertices only (seams that share a position and a similar original normal stay
@@ -140,6 +143,7 @@ export function createCrumple({ THREE, root, quality = 'HIGH', wheels, skip, cur
   function gather(P, n, D, R) {
     const found = [];
     const reach = R + D + 0.05;
+    const band = Math.max(0.3, 1.5 * D);
     for (const record of records) {
       const { node } = record;
       const geometry = node.geometry;
@@ -158,7 +162,10 @@ export function createCrumple({ THREE, root, quality = 'HIGH', wheels, skip, cur
         v.fromBufferAttribute(position, i).applyMatrix4(toModel);
         const dx = v.x - P[0], dy = v.y - P[1], dz = v.z - P[2];
         const h = dx * n[0] + dy * n[1] + dz * n[2];
-        if (h < -D - 0.02) continue;
+        // Only the metal around the contact: behind the crushed plane nothing moves, and far in front of the contact plane is not
+        // where the contact is (a glancing or side contact reported with a lengthwise normal would otherwise shove the whole nose
+        // back onto a plane through the door).
+        if (h < -D - 0.02 || h > band) continue;
         const lx = dx - h * n[0], ly = dy - h * n[1], lz = dz - h * n[2];
         const lateral = Math.sqrt(lx * lx + ly * ly + lz * lz);
         if (lateral >= R) continue;
