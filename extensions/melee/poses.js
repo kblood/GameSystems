@@ -5,6 +5,7 @@ import { MELEE_TIERS, MOVES } from './controller.js';
 const stance = {
   pelvis: [0, .89, 0],
   lh: [.25, 1.41, .32], rh: [-.27, 1.38, .25],
+  lhPole: [.28, -.93, -.13], rhPole: [-.28, -.93, -.13],
   lf: [.17, .082, .19], rf: [-.19, .082, -.17],
   spine: [.09, -.12, 0], hip: [0, 0], head: [0, 0], rfPitch: 0, gripL: 1, gripR: 1,
 };
