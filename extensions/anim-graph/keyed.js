@@ -14,10 +14,11 @@
 // Channels omitted on a key carry over from the previous key (keys are filled forward), so a key only lists what
 // changes. Positions/directions are action space (vehicle clips: car local, driver door at -X).
 import { createPose, identityPose } from './pose.js';
-import { createFK, fk, JOINT_INDEX as JI } from './skeleton.js';
-import { solveLimb, applyGrip, gripTable, handFrames, handRotation } from './ik.js';
+import { createFK, fk, fkFrom, JOINT_INDEX as JI } from './skeleton.js';
+import { solveLimb, applyGrip, gripTable, handFrames, handRotation, createLimitIK } from './ik.js';
 import { bakeClip } from './clip.js';
-import { qeuler, qrotInv, qyaw, qident, qcopy } from './math.js';
+import { qeuler, qrotInv, qyaw, qident, qcopy, qslerp, smooth01 } from './math.js';
+import { limitsFor } from './limits.js';
 
 const VEC = ['pelvis', 'lh', 'rh', 'lf', 'rf', 'lhPole', 'rhPole', 'lfPole', 'rfPole', 'hip', 'spine', 'head', 'shrug'];
 const ROT = ['lhRot', 'rhRot'];
@@ -68,9 +69,14 @@ export function keySampler(keys) {
   for (const c of VEC) { const n = F[0][c].length, f = []; for (let i = 0; i < n; i++) f.push(monotone(ts, F.map(k => k[c][i]))); S[c] = t => f.map(g => g(t)); }
   for (const c of ROT) {
     if (!F.some(k => k[c])) continue;
-    const parts = [0, 1].map(p => [0, 1, 2].map(i => monotone(ts, F.map(k => (k[c] ? k[c][p][i] : 0)))));
+    // keys without a hand orientation borrow the nearest keyed one (so the directions interpolate sanely) and the
+    // orientation fades in / out by weight (poseFromChannels slerps from the relaxed hand), instead of snapping
+    const filled = F.map(k => k[c]);
+    for (let i = 1; i < filled.length; i++) if (!filled[i]) filled[i] = filled[i - 1];
+    for (let i = filled.length - 2; i >= 0; i--) if (!filled[i]) filled[i] = filled[i + 1];
+    const parts = [0, 1].map(p => [0, 1, 2].map(i => monotone(ts, filled.map(r => r[p][i]))));
     const has = monotone(ts, F.map(k => (k[c] ? 1 : 0)));
-    S[c] = t => (has(t) > 0.5 ? parts.map(g => g.map(h => h(t))) : null);
+    S[c] = t => { const w = has(t); return w > 1e-3 ? { dirs: parts.map(g => g.map(h => h(t))), w: Math.min(1, w) } : null; };
   }
   return { keys: F, ch: (c, t) => S[c]?.(t), duration: ts[ts.length - 1] };
 }
@@ -105,35 +111,50 @@ export function poseFromChannels(ctx, v, pose) {
   for (const [limb, key, pole, pitch, fyaw] of LEGS) {
     toChar(s.t, v[key]);
     qeuler(s.rot, 0, v[pitch], v[fyaw], 0);
-    solveLimb(skel, pose, fkState, limb, s.t, 0, 1, Float32Array.from(v[pole]), 0, s.rot, 0, 1);
+    s.pole.set(v[pole]);
+    solveLimb(skel, pose, fkState, limb, s.t, 0, 1, s.pole, 0, s.rot, 0, 1, ctx.limits);
   }
   // arms: wrist targets; hand orientation from lhRot/rhRot, else straight along the forearm
   for (const [limb, key, pole, rotKey, side] of ARMS) {
     toChar(s.t, v[key]);
-    const r = v[rotKey];
-    if (r) { dirChar(s.f, r[0]); dirChar(s.k, r[1]); handRotation(s.rot, 0, frames, side, s.f, 0, s.k, 0); }
-    solveLimb(skel, pose, fkState, limb, s.t, 0, 1, Float32Array.from(v[pole]), 0, r ? s.rot : null, 0, 1);
-    if (!r) { qident(pose.q, skel.limbs[limb].end * 4); }
+    const r = v[rotKey], Lb = skel.limbs[limb], e4 = Lb.end * 4;
+    if (r) { dirChar(s.f, r.dirs[0]); dirChar(s.k, r.dirs[1]); handRotation(s.rot, 0, frames, side, s.f, 0, s.k, 0); }
+    // relaxed hand = straight along the forearm; a keyed orientation fades in from it: solve relaxed, then re-solve toward
+    // the orientation part-way from the relaxed hand, so the elbow and forearm twist follow the fade instead of jumping
+    const w = r ? smooth01(r.w) : 0;
+    s.pole.set(v[pole]);
+    solveLimb(skel, pose, fkState, limb, s.t, 0, 1, s.pole, 0, w >= 1 ? s.rot : null, 0, 1, ctx.limits);
+    if (w < 1) qident(pose.q, e4);
+    if (w > 0 && w < 1) {
+      fkFrom(skel, pose, fkState.W, fkState.P, Lb.end);
+      qslerp(s.rot, 0, fkState.W, e4, s.rot, 0, w);
+      solveLimb(skel, pose, fkState, limb, s.t, 0, 1, s.pole, 0, s.rot, 0, 1, ctx.limits);
+    }
   }
+  // joints the keys set directly (spine, neck, shrug) and anything the IK could not keep inside: one clamp pass
+  if (ctx.limits) ctx.limits.view.apply(pose);
   applyGrip(pose, grip, 'left', v.gripL, 1);
   applyGrip(pose, grip, 'right', v.gripR, 1);
   return root;
 }
+
 const LEGS = [['leftFoot', 'lf', 'lfPole', 'lfPitch', 'lfYaw'], ['rightFoot', 'rf', 'rfPole', 'rfPitch', 'rfYaw']];
 const ARMS = [['leftHand', 'lh', 'lhPole', 'lhRot', 'left'], ['rightHand', 'rh', 'rhPole', 'rhRot', 'right']];
 
-export function keyedContext(skel) {
+export function keyedContext(skel, { limits = true } = {}) {
   const frames = handFrames(skel);
   return { skel, fkState: createFK(), frames, grip: gripTable(skel, frames),
-    scratch: { yawQ: new Float32Array(4), a: new Float32Array(3), b: new Float32Array(3), t: new Float32Array(3), f: new Float32Array(3), k: new Float32Array(3), rot: new Float32Array(4) } };
+    limits: limits === false || limits == null ? null : createLimitIK((limits === true ? limitsFor(skel) : limits).view('all')),
+    scratch: { yawQ: new Float32Array(4), a: new Float32Array(3), b: new Float32Array(3), t: new Float32Array(3), f: new Float32Array(3), k: new Float32Array(3), rot: new Float32Array(4), pole: new Float32Array(3) } };
 }
 
 /**
  * Bake a keyed action for one skeleton. spec = { name, keys, events, markers, curves: { name: [[t, v], ...] }, fps,
- * loop, mirror (also bake .mirrored), meta }. Returns the baked clip (clip.js) with root motion and effector tracks.
+ * loop, mirror (also bake .mirrored), meta, limits (true = the skeleton's default joint limits, false = none, or a
+ * createJointLimits() result): the IK poses every frame inside the limits and a clamp pass catches the directly keyed joints }. Returns the baked clip (clip.js) with root motion and effector tracks.
  */
 export function bakeKeyed(skel, spec) {
-  const K = keySampler(spec.keys), ctx = keyedContext(skel);
+  const K = keySampler(spec.keys), ctx = keyedContext(skel, { limits: spec.limits ?? true });
   const duration = spec.duration ?? K.duration;
   const curves = {};
   for (const [n, pts] of Object.entries(spec.curves || {})) {
