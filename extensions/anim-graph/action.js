@@ -20,8 +20,9 @@
 // anchors: (name, out, offset) => boolean writes an action-space point. Allocation-free per update.
 import { createPose, copyPose } from './pose.js';
 import { sampleClip, sampleMotion, sampleCurve, sampleEffector, eventsBetween, EFFECTOR_INDEX } from './clip.js';
-import { createFK, fk, JOINT_INDEX } from './skeleton.js';
-import { solveLimb, lookAt, applyGrip, gripTable, handFrames, handRotation } from './ik.js';
+import { createFK, fk, JOINT_INDEX, JOINT_COUNT } from './skeleton.js';
+import { solveLimb, lookAt, applyGrip, gripTable, handFrames, handRotation, createLimitIK } from './ik.js';
+import { limitsFor } from './limits.js';
 import { createInertializer } from './inertial.js';
 import { createWarp } from './warp.js';
 import { tierOf, tierAllowsIK } from './tiers.js';
@@ -42,15 +43,21 @@ export function staticAnchors(map) {
 }
 
 /**
- * createActionRunner(skeleton, { tier }) -> runner.
+ * createActionRunner(skeleton, { tier, limits }) -> runner.
+ *   limits: joint limits (limits.js createJointLimits; default the skeleton's limitsFor(), false = none). The tier picks the
+ *     mode (tier.limits) and whether the contact IK solves inside them (tier.limitIK); update() ends with one clamp pass
+ *     unless runner.deferLimits (an animator that clamps after its own IK sets it). runner.setLimits(on) toggles them.
  *   runner.start(clip, { anchors, frame: { position, quaternion } (world transform of action space, arrays read each
  *     update), from: { position, yaw } (world, current root), fromPose (current pose, for an inertialized entry),
  *     blend = 0.25, speed = 1, startAt = 0, onEvent(event), leader (paired follower), follow })
  *   runner.update(dt) -> runner   (pose: runner.pose, world root: runner.position + runner.quaternion)
  *   runner.cancel() ; runner.active ; runner.done ; runner.t ; runner.curve(name) ; runner.targets (debug)
  */
-export function createActionRunner(skel, { tier = 'HIGH' } = {}) {
+export function createActionRunner(skel, { tier = 'HIGH', limits = true } = {}) {
   let T = tierOf(tier);
+  const JL = limits === false || limits == null ? null : limits === true ? limitsFor(skel) : limits;
+  let limitsOn = !!JL, LV = JL ? JL.view(T.limits) : null;
+  const lik = JL ? createLimitIK(LV) : null;
   const grabOffset = new Float32Array(3);
   const pose = createPose(), fkState = createFK(), inert = createInertializer(), warp = createWarp(24);
   const frames = handFrames(skel), grip = gripTable(skel, frames);
@@ -128,11 +135,18 @@ export function createActionRunner(skel, { tier = 'HIGH' } = {}) {
     get active() { return active; }, get done() { return done; }, get t() { return t; }, get clip() { return clip; },
     get targetCount() { return targetCount; }, get tier() { return T; },
     get warpOffset() { return warp.sample(t, W4); },
-    setTier(x) { T = tierOf(x); },
+    /** The active joint-limit view (null when off), its limit-aware IK state, and the deferred final clamp flag. */
+    get limitView() { return limitsOn && LV && !LV.empty ? LV : null; }, get limitIK() { return limitsOn && T.limitIK && lik && !LV.empty ? lik : null; },
+    deferLimits: false,
+    /** With reportLimits = true the final clamp writes each joint's excess before clamping (rad) to limitReport (debug views). */
+    reportLimits: false, limitReport: new Float32Array(JOINT_COUNT),
+    setTier(x) { T = tierOf(x); if (JL) { LV = JL.view(T.limits); lik.setView(LV); } },
+    setLimits(on) { limitsOn = !!on && !!JL; if (lik) lik.reset(); },
     start(c, opts = {}) {
       clip = c; t = opts.startAt ?? 0; speed = opts.speed ?? 1; anchors = opts.anchors || (() => false);
       frame = opts.frame || null; onEvent = opts.onEvent || null; leader = opts.leader || null; leaderClip = leader ? leader.clip : null; follow = opts.follow || null;
       active = true; done = false; followOffset.fill(0);
+      if (lik) lik.reset();
       if (leader) { leader._followers = leader._followers || []; }
       buildWarp(opts.from);
       // entry blend: inertialize from the outgoing pose
@@ -202,10 +216,14 @@ export function createActionRunner(skel, { tier = 'HIGH' } = {}) {
           qrotInv(C3, 0, yawQ, 0, m.rot[0], 0); A3.set(C3); qrotInv(C3, 0, yawQ, 0, m.rot[1], 0);
           handRotation(ROT, 0, frames, eff.startsWith('left') ? 'left' : 'right', A3, 0, C3, 0); rot = ROT;
         }
-        solveLimb(skel, pose, fkState, eff, B3, 0, w * (m.weight ?? 1), m.pole || null, 0, rot, 0);
+        solveLimb(skel, pose, fkState, eff, B3, 0, w * (m.weight ?? 1), m.pole || null, 0, rot, 0, w * (m.weight ?? 1), runner.limitIK);
         if (m.grip != null && T.fingers) applyGrip(pose, grip, eff.startsWith('left') ? 'left' : 'right', m.grip, w);
         fromChar(A3, B3); note(m, A3, w);
       }
+      // joint limits: one clamp pass over what the inertialized entry, look-at and contacts produced (deferred to an
+      // animator's own pass when it wraps this runner); FK is refreshed only when the clamp changed something
+      const lv = runner.limitView;
+      if (lv && !runner.deferLimits && lv.apply(pose, runner.reportLimits ? runner.limitReport : null) > 0) fk(skel, pose, fkState.W, fkState.P);
       // points other runners read: this runner's grab joint and contact hand (action space)
       if (runner._grabJoint != null) { const j = runner._grabJoint * 3; fromChar(grabPoint, fkState.P, j); }
       if (runner._handJoint != null) { const j = runner._handJoint * 3; runner.handPoint = runner.handPoint || new Float32Array(3); fromChar(runner.handPoint, fkState.P, j); }

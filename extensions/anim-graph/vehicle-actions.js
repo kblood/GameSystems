@@ -44,6 +44,7 @@ const at = (px, pz, yaw, lx, y, lz) => [px + lx * Math.cos(yaw) + lz * Math.sin(
 const ROT = {
   handleOut: [[0.15, 0.25, 1], [-1, 0.15, -0.1]],
   roof: [[0.55, 0.45, 0.15], [-0.35, 0.9, 0]],
+  roofR: [[-0.55, 0.45, 0.15], [0.35, 0.9, 0]],
   wheelL: [[0.15, 0.25, 1], [1, 0.35, -0.1]],
   wheelR: [[-0.15, 0.25, 1], [-1, 0.35, -0.1]],
   pullIn: [[-0.1, 0.1, 1], [-1, 0.25, 0]],
@@ -51,7 +52,8 @@ const ROT = {
   collarL: [[0.8, 0.2, -0.3], [0, 1, 0.2]],
 };
 // wrist targets sit a palm's length short of the contact point
-const WRIST = { handleOut: [-0.06, 0.012, -0.045], wheelL: [0.02, -0.025, -0.06], wheelR: [-0.02, -0.025, -0.06], roof: [-0.05, -0.065, -0.02], pullIn: [0.06, 0.01, -0.03] };
+const WRIST = { handleOut: [-0.06, 0.012, -0.045], wheelL: [0.02, -0.025, -0.06], wheelR: [-0.02, -0.025, -0.06], roof: [-0.05, -0.065, -0.02],
+  roofR: [0.05, -0.065, -0.02], pullIn: [0.06, 0.01, -0.03] };
 
 /** Body measurements the keys scale with. */
 function body(skel) {
@@ -109,13 +111,15 @@ export function vehicleEnterSpec(skel, { role = 'driver' } = {}) {
       lh: [-1.12, 1.25, 0.02], spine: [0.12, 0.1, 0], head: [0.2, 0.25], gripR: 0.15 },
     { t: 1.9, pelvis: [-1.13, b.hs - 0.04, 0.16], yaw: 0.25, lf: [-1.02, b.ah, 0.3], rf: [-1.3, b.ah, 0.1], rfYaw: 0.3,
       lh: add(R.roofEdge, WRIST.roof), lhRot: ROT.roof, gripL: 0.75, spine: [0.25, 0.2, -0.05], head: [0.35, 0.3] },
-    { t: 2.15, pelvis: [-1.06, b.hs - 0.1, 0.18], lf: [-0.84, 0.66, 0.42], lfPitch: 0.25, spine: [0.45, 0.3, -0.15], head: [0.45, 0.25] },
-    { t: 2.4, pelvis: [-0.98, b.hs - 0.11, 0.18], lf: [-0.6, R.floor[1] + b.ah, 0.62], lfPitch: 0, lfPole: [0.1, 0.5, 0.85], spine: [0.5, 0.3, -0.2], head: [0.45, 0.2] },
-    { t: 2.75, pelvis: [-0.72, b.hs - 0.1, 0.16], yaw: 0.1, rf: [-1.22, b.ah, 0.18], rh: [-0.98, 0.84, 0.02], rhRot: null,
-      spine: [0.4, 0.2, -0.15], hip: [-0.05, 0] },
+    // duck by bending the knees and hips more than the back, so the head clears the roof without a hunch
+    { t: 2.15, pelvis: [-1.06, b.hs - 0.12, 0.18], lf: [-0.84, 0.66, 0.42], lfPitch: 0.25, spine: [0.4, 0.3, -0.15], head: [0.4, 0.25] },
+    { t: 2.4, pelvis: [-0.98, b.hs - 0.14, 0.18], lf: [-0.6, R.floor[1] + b.ah, 0.62], lfPitch: 0, lfPole: [0.1, 0.5, 0.85], spine: [0.38, 0.28, -0.18], head: [0.4, 0.2] },
+    // the left hand lets go of the roof edge before the body passes under it and reaches for the wheel / dash
+    { t: 2.75, pelvis: [-0.72, b.hs - 0.14, 0.16], yaw: 0.1, rf: [-1.22, b.ah, 0.18], rh: [-0.98, 0.84, 0.02], rhRot: null,
+      lh: [-0.6, 1.02, 0.44], lhRot: null, gripL: 0.3, spine: [0.34, 0.2, -0.12], hip: [-0.05, 0] },
     { t: 3.05, pelvis: [...R.seat], yaw: 0, hip: [-0.2, 0], spine: [0.18, 0, 0], head: [0.2, 0], lf: [-0.52, R.floor[1] + b.ah, 0.7],
       rf: [-1.12, b.ah + 0.06, 0.3], rfPitch: 0.3, rfPole: [-0.3, 0.6, 0.7] },
-    { t: 3.4, rf: [-0.86, 0.68, 0.5], rfPitch: 0.1, lh: [-0.62, 1.28, 0.32], gripL: 0.2, rh: [-0.68, 0.9, 0.3] },
+    { t: 3.4, rf: [-0.86, 0.68, 0.5], rfPitch: 0.1, rh: [-0.68, 0.9, 0.3] },
     { t: 3.75, rf: [-0.52, R.floor[1] + b.ah, 0.86], rfPitch: -0.25, lf: [-0.31, R.floor[1] + b.ah, 0.81], lfPitch: -0.15,
       lfPole: [0.1, 0.75, 0.65], rfPole: [-0.1, 0.75, 0.65], lh: rest.lh, lhRot: rest.lhRot, gripL: rest.gripL, spine: [0.15, 0, 0.1] },
     { t: 4.15, rh: pull(0.62), rhRot: ROT.pullIn, gripR: 0.8, spine: [0.2, -0.15, 0.55], head: [0.15, -0.5], shrug: [0, 0.12] },
@@ -128,7 +132,7 @@ export function vehicleEnterSpec(skel, { role = 'driver' } = {}) {
     { type: 'align', t: 0.45, anchor: 'handle', effector: 'rightHand', axes: 'xz', offset: WRIST.handleOut, from: 0.0 },
     { type: 'align', t: 3.05, anchor: 'seat', effector: 'hips', axes: 'xyz', from: 1.85 },
     { type: 'contact', effector: 'rightHand', anchor: 'handle', t0: 0.15, t1: 0.45, t2: 1.12, t3: 1.35, offset: WRIST.handleOut, rot: ROT.handleOut, grip: 0.8 },
-    { type: 'contact', effector: 'leftHand', anchor: 'grab', t0: 1.6, t1: 1.9, t2: 3.2, t3: 3.5, offset: WRIST.roof, rot: ROT.roof, grip: 0.75 },
+    { type: 'contact', effector: 'leftHand', anchor: 'grab', t0: 1.6, t1: 1.9, t2: 2.45, t3: 2.8, offset: WRIST.roof, rot: ROT.roof, grip: 0.75 },
     { type: 'plant', effector: 'leftFoot', t0: 0.0, t1: 0.01, t2: 1.0, t3: 1.05 },
     { type: 'plant', effector: 'rightFoot', t0: 1.55, t1: 1.6, t2: 2.9, t3: 3.15 },
     { type: 'contact', effector: 'leftFoot', anchor: 'step', t0: 2.0, t1: 2.18, t2: 2.2, t3: 2.35, offset: [0.02, 0.09, 0.0] },
@@ -172,11 +176,15 @@ export function vehicleExitSpec(skel, { role = 'driver' } = {}) {
     { t: 0.35, rh: add(pull(0), [0.06, 0.04, -0.05]), rhRot: ROT.pullIn, gripR: 0.5, head: [0.1, -0.45] },
     { t: 0.6, rh: pull(0), gripR: 0.8, spine: [0.14, -0.05, 0.12] },
     { t: 1.0, rh: pull(0.25), spine: [0.16, -0.1, 0.3] },
-    { t: 1.3, rh: [-0.86, 0.86, 0.38], rhRot: null, gripR: 0.2, lh: [-0.62, 1.3, 0.34], lhRot: null, gripL: 0.3, rf: [-0.86, 0.68, 0.5], rfPitch: 0.1,
+    // the near (right) hand takes the roof edge / door frame to pull out; the left pushes off the wheel, then the knee
+    { t: 1.3, rh: [-0.86, 1.12, 0.36], rhRot: null, gripR: 0.2, rf: [-0.86, 0.68, 0.5], rfPitch: 0.1,
       rfPole: [-0.3, 0.6, 0.7], spine: [0.15, -0.1, 0.12], head: [0.15, -0.4] },
-    { t: 1.6, rf: [-1.15, b.ah, 0.28], rfPitch: 0, yaw: -0.1, lh: add(R.roofEdge, WRIST.roof), lhRot: ROT.roof, gripL: 0.75 },
-    { t: 1.95, pelvis: [-0.72, b.hs - 0.1, 0.16], yaw: 0.1, hip: [-0.05, 0], spine: [0.42, 0.2, -0.15], head: [0.4, 0.15], rh: [-0.98, 0.84, 0.02], rfPole: [-0.08, 0, 1] },
-    { t: 2.2, pelvis: [-0.98, b.hs - 0.1, 0.18], lf: [-0.84, 0.66, 0.42], lfPitch: 0.25, lfPole: [0.1, 0.4, 0.9], spine: [0.45, 0.25, -0.15], hip: [0, 0] },
+    { t: 1.6, rf: [-1.15, b.ah, 0.28], rfPitch: 0, yaw: -0.1, rh: add(R.roofEdge, WRIST.roofR), rhRot: ROT.roofR, gripR: 0.75 },
+    { t: 1.95, pelvis: [-0.72, b.hs - 0.13, 0.16], yaw: 0.1, hip: [-0.05, 0], spine: [0.36, 0.2, -0.12], head: [0.36, 0.15], rfPole: [-0.08, 0, 1],
+      lh: at(-0.72, 0.16, 0.1, 0.1, b.hs - 0.17, 0.3), lhRot: null, gripL: 0.3,
+      rh: at(-0.72, 0.16, 0.1, -0.34, b.sh - 0.12, 0.22), rhRot: null, gripR: 0.3 },
+    { t: 2.2, pelvis: [-0.98, b.hs - 0.12, 0.18], lf: [-0.84, 0.66, 0.42], lfPitch: 0.25, lfPole: [0.1, 0.4, 0.9], spine: [0.38, 0.25, -0.12], hip: [0, 0],
+      lh: at(-0.98, 0.18, 0.1, 0.12, b.hs - 0.2, 0.3), rh: at(-0.98, 0.18, 0.1, -0.24, b.hs - 0.08, 0.12), rhRot: null, gripR: 0.25 },
     { t: 2.5, pelvis: [-1.155, b.hs - 0.03, 0.2], yaw: 0.2, lf: [-1.02, b.ah, 0.34], lfPitch: 0, lfPole: [0.08, 0, 1], spine: [0.15, 0.1, 0], head: [0.1, 0.0],
       rh: at(-1.155, 0.2, 0.2, -0.21, b.hand + 0.03, 0.03) },
     // step back out of the door pocket (past the door's rear edge), turn to the door, push it shut by the handle
@@ -190,10 +198,10 @@ export function vehicleExitSpec(skel, { role = 'driver' } = {}) {
   const markers = [
     { type: 'align', t: 0, anchor: 'seat', effector: 'hips', axes: 'xyz' },
     { type: 'align', t: 2.5, anchor: 'exitPoint', effector: 'root', axes: 'xyz', from: 1.6 },
-    ...(drv ? [...wheelContacts(-1, 0, 0.15, 0.35).slice(1), { ...wheelContacts(-1, 0, 0.9, 1.15)[0] }] : []),
+    ...(drv ? [...wheelContacts(-1, 0, 0.15, 0.35).slice(1), { ...wheelContacts(-1, 0, 1.45, 1.8)[0] }] : []),
     ...seatFeet(-1, 0, 1.0, 1.15).slice(1), { ...seatFeet(-1, 0, 1.75, 1.95)[0] },
     { type: 'contact', effector: 'rightHand', anchor: 'innerHandle', t0: 0.3, t1: 0.6, t2: 1.0, t3: 1.2, offset: WRIST.pullIn, rot: ROT.pullIn, grip: 0.8 },
-    { type: 'contact', effector: 'leftHand', anchor: 'grab', t0: 1.35, t1: 1.6, t2: 2.4, t3: 2.7, offset: WRIST.roof, rot: ROT.roof, grip: 0.75 },
+    { type: 'contact', effector: 'rightHand', anchor: 'grab', t0: 1.3, t1: 1.6, t2: 1.85, t3: 2.1, offset: WRIST.roofR, rot: ROT.roofR, grip: 0.75 },
     { type: 'contact', effector: 'leftFoot', anchor: 'step', t0: 2.1, t1: 2.25, t2: 2.27, t3: 2.4, offset: [0.02, 0.09, 0.0] },
     { type: 'plant', effector: 'rightFoot', t0: 1.5, t1: 1.6, t2: 2.6, t3: 2.7 },
     { type: 'contact', effector: 'rightHand', anchor: 'handle', t0: 3.05, t1: 3.25, t2: 3.55, t3: 3.72, offset: WRIST.handleOut, rot: ROT.handleOut, grip: 0.5 },
@@ -293,9 +301,9 @@ export function vehicleJackedSpec(skel, { role = 'driver' } = {}) {
   };
 }
 
-/** Bake every vehicle action for one skeleton (each with .mirrored for +X doors). */
-export function bakeVehicleActions(skel, { fps = 30 } = {}) {
-  const bake = spec => bakeKeyed(skel, { fps, ...spec });
+/** Bake every vehicle action for one skeleton (each with .mirrored for +X doors); limits: see bakeKeyed (default on). */
+export function bakeVehicleActions(skel, { fps = 30, limits = true } = {}) {
+  const bake = spec => bakeKeyed(skel, { fps, limits, ...spec });
   return {
     enter: bake(vehicleEnterSpec(skel)),
     driveIdle: bake(vehicleDriveIdleSpec(skel)),

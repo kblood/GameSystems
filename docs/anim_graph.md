@@ -21,7 +21,8 @@ repo (`vehicle-actions.js`). No mocap, no animation library data.
 | `state-machine.js` | states, `when` conditions, triggers, exit time, one-shot `next`, sync groups (foot phase carried over), crossfade curves / inertialization / snap, timeline events |
 | `inertial.js` | per-joint quintic offset decay (inertialization), root as a decaying vector |
 | `additive.js` | spring-driven additive deltas: breathing, lean, recoil, flinch |
-| `ik.js` | two-bone limb IK with pole + end orientation, hand frames, finger grips, look-at, ground-following feet |
+| `ik.js` | two-bone limb IK with pole + end orientation (limit-aware with `createLimitIK`), hand frames, finger grips, look-at, ground-following feet |
+| `limits.js` | joint limits: `limitsFor(skel)` resolves the humanoid profile (`humanoid/joint_limits.js`) on one rig; swing-twist clamp, per-tier views |
 | `warp.js` | motion warping as an eased offset curve |
 | `action.js` | action runner (anchors, warp, contact/plant/look IK with weight ramps, events) and paired actions |
 | `approach.js` | steer a root onto an interaction point at locomotion speed |
@@ -94,28 +95,81 @@ Tolvan's step, grab handle and handle height). Per seat: `handle`, `innerHandle`
 
 Each clip carries a `door` curve (fraction 0..1) the game drives the door visual and anchors with.
 
+The car models have no steering-wheel node, so the hands target the anchors' `wheelL` / `wheelR` points on the wheel
+circle (`vehicle/anchors.js`, turned by `steer`); games draw their own rim there (the review page draws a stand-in).
+
+## Joint limits
+
+`extensions/humanoid/joint_limits.js` holds the default anatomical profile (degrees, left side; right side mirrored),
+engine- and rig-free. `limitsFor(skel)` (`limits.js`) resolves it once per skeleton against the rig's rest geometry (bone
+directions, the elbow / knee hinge axes and rest bends), so the same profile fits every body the humanoid bone maps
+retarget onto; `createJointLimits(skel, { overrides, scale })` takes per-rig tweaks (`{ leftHand: { twist: [-30, 30] } }`,
+`null` to unlimit a joint).
+
+| Joint | Model | Range (deg) |
+| --- | --- | --- |
+| spine / chest / upperChest | cone + twist | flex 30/28/24, extension 20/18/15, side ±20/18/15, twist ±20/20/18 |
+| neck / head | cone + twist | flex 45/30, extension 40/35, side ±35/25, twist ±60/50 |
+| clavicle (`*Shoulder`) | cone + twist | protraction 20 / retraction 15, elevation 30 / depression 10, twist ±15 |
+| shoulder (`*UpperArm`) | cone from straight out to the side | forward 135 / back 80, up 100 / down 112, twist ±95 |
+| elbow (`*LowerArm`) | hinge | flexion −5..150 (absolute, rig rest bend subtracted), side ±5, pronation / supination ±100 |
+| wrist (`*Hand`) | cone + twist | palm flexion 80 / extension 70, radial 22 / ulnar 35, twist ±20 (the rest rolls the forearm) |
+| hip (`*UpperLeg`) | cone from straight down | flexion 130 / extension 30, abduction 60 / adduction 30, twist ±45 |
+| knee (`*LowerLeg`) | hinge | flexion −5..150, side ±10 (the shin is not perpendicular to the hinge axis), twist ±30 |
+| ankle (`*Foot`) | cone + twist | dorsiflexion 42 / plantarflexion 50, toe in/out ±20, inversion / eversion ±25 |
+
+Swing-twist: a joint's parent-relative rotation is split about its rest bone direction. Cones clamp the swing (log-map
+angles toward the flex and side directions) to a per-quadrant ellipse; hinges clamp the turn about the rig's hinge axis
+and the small off-axis wobble independently, so knees and elbows bend one way only. Twist is clamped last; a wrist hands
+twist beyond its range to the forearm (pronation) and keeps the hand's world rotation. Clamps take last frame's realised
+twist as a reference, so a hand turning past ±180° stays clamped on the same side instead of flipping.
+
+Where limits apply:
+
+- **Bake**: `bakeKeyed` clamps every baked frame (default on; `{ limits: false }` bakes raw).
+- **IK** (`createLimitIK`, HIGH / MEDIUM): `solveLimb` turns the pole about the reach axis to the nearest bend direction
+  that keeps shoulder / hip, elbow / knee and (with a requested hand orientation) the wrist inside, starting from last
+  frame's turn and relaxing back toward the requested pole (bounded steps + bisection, ≤ 8 trial solves; most frames 1–2).
+  If nothing fits, the upper joint is clamped and the lower one re-aims at the target. The pole of last frame is blended in
+  when the requested pole nears the reach axis, so an elbow / knee does not flip across.
+- **Final pass**: after blending, warp, look-at, contacts and game IK, one clamp pass over the tier's limited joints
+  (`animator` and stand-alone `runner`; FK is refreshed only when something was clamped). `animator.limitsHit` /
+  `limitExcess`, and with `reportLimits = true` a per-joint `limitReport` (excess before clamping, rad).
+- Off-screen / far characters that the animator skips cost nothing; a frame whose joints are well inside their limits
+  takes a fast path (one dot product + one twist test per joint, no trig).
+
+`animator.setLimits(on)` / `runner.setLimits(on)` toggle at runtime; `createAnimator({ limits: false })` builds without.
+The hitreact ragdoll keeps its own tuned symmetric physics cones (`ragdoll.js`); the test suite checks their centres and
+twist stay inside this profile.
+
 ## Quality tiers
 
-| Tier | Contact IK | Look / foot ground | Fingers | Additives | Blends | Rate |
-| --- | --- | --- | --- | --- | --- | --- |
-| HIGH | hands + feet | yes | yes | yes | inertialized | every frame (far: 30 Hz) |
-| MEDIUM | hands | no | yes | yes | inertialized | every frame (far: 20 Hz) |
-| LOW | none (baked pose + root warp) | no | no | no | crossfade ×0.6 | every frame (far: 15 Hz) |
-| MINIMAL | none | no | no | no | crossfade ×0.35 | 30 Hz (far: 8 Hz); held frames report `changed = false` |
+| Tier | Contact IK | Look / foot ground | Fingers | Additives | Blends | Joint limits | Rate |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| HIGH | hands + feet | yes | yes | yes | inertialized | all joints, limit-aware IK | every frame (far: 30 Hz) |
+| MEDIUM | hands | no | yes | yes | inertialized | all joints, limit-aware IK | every frame (far: 20 Hz) |
+| LOW | none (baked pose + root warp) | no | no | no | crossfade ×0.6 | limbs (shoulder…ankle) | every frame (far: 15 Hz) |
+| MINIMAL | none | no | no | no | crossfade ×0.35 | knees + elbows | 30 Hz (far: 8 Hz); held frames report `changed = false` |
 
-Per-character cost, µs per 60 Hz update (`node webxr-demo/scripts/anim-graph-bench.mjs`, node 24, one desktop core; excludes
-the bone write and skinning):
+Per-character cost, µs per 60 Hz update (`node webxr-demo/scripts/anim-graph-bench.mjs [--no-limits]`, node 24, one
+desktop core shared with other build lanes, so ±1 µs noise; excludes the bone write and skinning):
 
-| Tier | locomotion animator | enter car | seated idle | far locomotion |
-| --- | --- | --- | --- | --- |
-| HIGH | 8.2 | 6.5 | 1.7 | 4.1 |
-| MEDIUM | 5.6 | 5.2 | 1.7 | 1.9 |
-| LOW | 4.9 | 2.0 | 1.7 | 1.2 |
-| MINIMAL | 1.6 | 2.0 | 1.7 | 0.4 |
+| Tier | locomotion | enter car | seated idle | far locomotion | limits off: locomotion / enter / seated / far |
+| --- | --- | --- | --- | --- | --- |
+| HIGH | 9.8 | 12.2 | 3.3 | 4.8 | 8.7 / 8.5 / 1.7 / 4.2 |
+| MEDIUM | 6.9 | 9.5 | 3.1 | 2.4 | 5.9 / 5.2 / 1.7 / 1.9 |
+| LOW | 5.9 | 3.7 | 3.7 | 1.7 | 4.9 / 2.1 / 1.7 / 1.2 |
+| MINIMAL | 2.0 | 2.8 | 2.3 | 0.6 | 1.7 / 2.1 / 1.7 / 0.4 |
 
-Allocation: `tests/anim-graph-alloc.test.js` holds every tier under 64 B per runner update; the heap sampling profiler
-shows ~16 B (one boxed number at the call boundary). `Math.hypot` is avoided on purpose: V8 does not inline it and boxes
-its result.
+The limits cost ~1 µs per animated character, ~4 µs during an entry on HIGH / MEDIUM (the pole search runs while the hand
+is oriented on the handle and roof edge).
+
+Allocation: `tests/anim-graph-alloc.test.js` holds every tier under 64 B per runner update (seated idle, limits on); the
+heap sampling profiler shows ~16 B (one boxed number at the call boundary), the same with and without limits. Hot paths
+pass doubles through typed scratch arrays instead of call arguments or return values: V8 boxes a double at the boundary
+of any call it does not inline (that cost the limit pass ~120 B per update before). `Math.hypot` is avoided for the same
+reason. Known: the action runner itself still allocates ~0.5 KB per update while a keyed action with contacts plays
+(weight arguments to `solveLimb` / `applyGrip` / `qslerp`, independent of the limits); a few seconds per entry.
 
 ## Review page
 
@@ -124,8 +178,15 @@ its result.
 enter, enter, seated idle (steering sweep), exit, enter → idle → exit, carjack (driver), passenger enter, passenger
 pull-out. Replay, pause/step, speed 0.05–1×, timeline scrub (deterministic re-simulation), tier, anchor + IK target
 overlay, camera presets. `node scripts/anim-graph-review-shots.mjs --car aster_sedan,halden_suv --act enter --cam side,rear --step 0.25`
-writes image sequences to `test-results/anim-graph/`. The car models have no steering wheel node; the page draws a stand-in
-rim at the anchors' wheel.
+writes image sequences to `test-results/anim-graph/` (`--limits off` for the raw bakes without the limit pass, `--markers`
+for the violation markers, `--out <folder>`, `--port`). The car models have no steering wheel node; the page draws a
+stand-in rim at the anchors' wheel.
+
+Joint limits on the page: **Joint limits: on/off** switches both the bakes (clamped / raw) and the runtime pass (re-simulated
+from 0, so a scrubbed frame compares directly); **Limit markers** shows a sphere on each limited joint that is outside:
+with limits off, how far the raw pose is outside (yellow > 1.5°, orange > 6°, red > 15°, larger = further); with limits on,
+what the final clamp pass still had to correct this frame (the IK already solved inside). The readout names the count
+and worst joint. `window.__review.setLimits(on)`, `setViolations(on)` and `violations()` drive it from scripts.
 
 ## Review status (image sequences, looked at frame by frame)
 
@@ -137,8 +198,30 @@ rim at the anchors' wheel.
 - Tolvan: the high-cab entry works mechanically (handle, step, grab handle, seat), but the trailing leg stretches back
   into a near split while the hips climb (0.4–2.0 s). It needs an authored truck climb.
 
+### Joint limits before / after (A6b)
+
+`--limits off` vs `--limits on` with `--markers`, Aster and Tolvan, side + rear, every 0.5 s (enter, exit, carjack,
+passenger pull-out, passenger enter, seated idle). Worst joint outside its limits (raw) → still corrected by the final
+pass (limits on):
+
+| Clip | Aster raw → on | Tolvan raw → on |
+| --- | --- | --- |
+| enter | 5–6 joints, left arm over the head into the roof (shoulder red) → 1 joint, wrist 9° | 6 joints, wrist 161° → 2, ankle 32° (planted step foot) |
+| exit | arm thrown overhead, wrist bent back → 1 joint, neck 9° | upper arm 80° → wrist 28° |
+| carjack (attacker + victim) | wrist 97° → victim ankle 28° | ankle 100° → ankle 42° |
+| passenger pull-out | wrist 112° → victim ankle 35° | wrist 106° → ankle 37° |
+| passenger enter | wrist 63° → wrist 34° | wrist 126° → ankle 32° |
+| seated idle | wrist 5° → wrist 5° | 0 → wrist 3° |
+
+What the images show: with limits on the roof-edge hand during entry and exit is a bent arm gripping the frame above
+the head instead of an arm crossed over the head; the seated steering hands stay on the rim; the knees and elbows never
+bend backward. Remaining: planted feet of a dragged victim and of the Tolvan step still need up to ~40° of ankle clamp
+(the foot visibly rolls off flat instead of the ankle breaking); the head comes close to the door frame while ducking
+in (no collision with the car body); the Tolvan climb still needs its own clip, and the victim's throw is a root slide.
+
 ## Not done yet (full P6)
 
-An authored truck climb (Tolvan), rear seats (anchors exist; clips need the front-seat fold on the Vireo), bail-out at speed, NPC carjacks driven by AI,
+Foot placement that respects the ankle limit on planted feet (turn the plant target instead of clamping after), body–car
+collision while ducking in, an authored truck climb (Tolvan), rear seats (anchors exist; clips need the front-seat fold on the Vireo), bail-out at speed, NPC carjacks driven by AI,
 police extraction, interrupting an action mid-way (shot, car drives off) with hand-off to hitreact, entering a moving or
 damaged car (jammed door), save/load mid-action, OpenCity integration.
