@@ -47,6 +47,7 @@ export function createVehicleDynamicsSystem({
   const cars = registry(), bodies = new Map(), occupants = new Map(), contacts = new Map(), tireContacts = new Map();
   let accumulator = 0, tick = 0, stepping = false, disposed = false;
   let unsubscribe = null;
+  let surfaceGrip = 1;
 
   function mutable() {
     if (disposed || stepping) throw new Error(disposed ? 'Vehicle dynamics is disposed' : 'Vehicle dynamics is stepping');
@@ -224,7 +225,8 @@ export function createVehicleDynamicsSystem({
       stopDestroyed(car, reportObserverError);
       const kinematic = car.body == null;
       const before = kinematic ? car.driver.state() : null;
-      const traction = kinematic && car.activeTires ? minimalTraction(car) : undefined;
+      let traction = kinematic && car.activeTires ? minimalTraction(car) : undefined;
+      if (kinematic && surfaceGrip !== 1) traction = { ...traction, brakeScale: (traction?.brakeScale ?? 1) * surfaceGrip };
       const basePower = enginePowerScale(car.damage);
       const scale = basePower && car.damage.engine ? basePower * enginePowerMultiplier(car.damage.engine, tick, car.id) : basePower;
       const engine = car.driver.step(H, { kinematic, powerScale: scale, reverseLimitMps: car.tuning.reverseLimitMps, traction });
@@ -236,7 +238,7 @@ export function createVehicleDynamicsSystem({
       else {
         const pose = physics.pose(car.body), velocity = physics.velocity(car.body);
         car.signedSpeed = longitudinalSpeed(velocity.linear, pose.quaternion);
-        stepChassis(car, pose, velocity, physics, car.driver.state(), engine.throttle, H, tick);
+        stepChassis(car, pose, velocity, physics, car.driver.state(), engine.throttle, H, tick, surfaceGrip);
         if (car.tuning.tireDamage.impactSpeedMps) {
           tireImpactProbes(car, pose, velocity, physics, H)?.forEach((hit, index) => queueTireImpact(car, index, hit));
         }
@@ -327,6 +329,11 @@ export function createVehicleDynamicsSystem({
 
   const api = {
     get quality() { return quality; },
+    setSurfaceGrip(value) {
+      mutable();
+      if (!Number.isFinite(value) || value <= 0 || value > 1) throw new RangeError('Surface grip must be in (0, 1]');
+      surfaceGrip = value;
+    },
     add(id, { tuning, tier = null, seats, motion, group = 8, mask = -1, terrainMask = -1, exitMask = -1, userData = {} } = {}) {
       mutable();
       stateId(id);
