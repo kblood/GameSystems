@@ -54,6 +54,8 @@ const down = { pelvis: [0, .46, 0], spine: [.58, .08, -.13], hip: [.15, .10],
   lh: [.26, .25, .44], rh: [-.23, .42, .33], head: [.30, -.12] };
 const brace = { lh: [.28, 1.36, .36], rh: [-.25, 1.36, .28], spine: [-.10, -.11, -.10] };
 const guard = { lh: [.16, 1.53, .31], rh: [-.14, 1.49, .29], spine: [.10, -.16, .02], head: [.03, .13] };
+const cover = { pelvis: [0, .80, 0], spine: [.27, .03, -.12], head: [.16, 0],
+  lh: [.19, 1.43, .30], rh: [-.23, 1.39, .24], lf: [.17, .082, .10], rf: [-.17, .082, -.14], gripL: .24, gripR: .24 };
 const points = ['pelvis', 'lh', 'rh', 'lf', 'rf'];
 const full = new Set(['kick', 'takedown', 'dodge', 'down', 'recover']);
 const feet = ['leftFoot', 'rightFoot', 'leftToes', 'rightToes'].map(name => JOINT_INDEX[name] * 3 + 1);
@@ -75,7 +77,8 @@ export function createMeleePose(rig) {
     const move = MOVES[kind];
     const duration = move?.duration ?? 1;
     const motion = shots[kind] ?? {
-      ready: [[0, stance], [1, stance]], guard: [[0, guard], [1, guard]], stagger: [[0, brace], [1, brace]],
+      ready: [[0, stance], [1, stance]], guard: [[0, guard], [1, guard]],
+      cover: [[0, cover], [1, cover]], stagger: [[0, brace], [1, brace]],
       down: [[0, stance], [1, down]],
       recover: [[0, down], [.48, { pelvis: [0, .58, 0], spine: [.43, .04, 0],
         lf: [.20, .082, .34], rf: [-.21, .11, -.26], rfPitch: .38,
@@ -95,9 +98,9 @@ export function createMeleePose(rig) {
     return baked;
   }
 
-  return (pose, { action, blocking, ready, staggered, reaction, collapse, offsets, moving = 0, airborne }, dt, tier) => {
+  return (pose, { action, blocking, ready, covering, staggered, reaction, collapse, offsets, moving = 0, airborne }, dt, tier) => {
     const kind = reaction === 'downed' ? 'down' : reaction === 'recovering' ? 'recover' :
-      action?.kind ?? (staggered ? 'stagger' : blocking ? 'guard' : ready ? 'ready' : null);
+      action?.kind ?? (staggered ? 'stagger' : blocking ? 'guard' : ready ? 'ready' : covering ? 'cover' : null);
     clock += dt;
     const flinch = tier === 'HIGH' && offsets && Object.keys(offsets).length;
     if (!kind && weight <= 0 && !flinch) return null;
