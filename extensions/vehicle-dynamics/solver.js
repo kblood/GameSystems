@@ -154,10 +154,10 @@ function highLongitudinal(car, i, w, motor, brake, grip, dt) {
 // bristle (an anchor deflection in the contact plane) instead of creeping at the slip speed that its slip
 // stiffness needs to carry the load. The bristle force is capped by the static friction limit and by what the
 // brake can hold, and the tire releases into the sliding model once it moves faster than HOLD_EXIT_MPS.
-function holdTire(car, i, w, drive, brake, dt, update) {
+function holdTire(car, i, w, drive, brake, dt, update, surfaceGrip) {
   const t = car.tuning, hold = car.holds[i];
   const speed = Math.hypot(w.longSpeed, w.sideSpeed);
-  const cap = Math.min(w.load * t.grip * w.tire.grip * t.staticGripScale, brake - Math.abs(drive));
+  const cap = Math.min(w.load * t.grip * surfaceGrip * w.tire.grip * t.staticGripScale, brake - Math.abs(drive));
   if (!(cap > t.brakeN * HOLD_MIN_BRAKE) || speed >= (hold.active ? HOLD_EXIT_MPS : HOLD_ENTER_MPS)) {
     hold.active = false;
     hold.x = hold.y = 0;
@@ -181,7 +181,7 @@ function holdTire(car, i, w, drive, brake, dt, update) {
   return [x, y];
 }
 
-export function stepChassis(car, centerPose, velocity, physics, core, throttle, dt, tick) {
+export function stepChassis(car, centerPose, velocity, physics, core, throttle, dt, tick, surfaceGrip = 1) {
   const t = car.tuning, interval = TIER_INTERVAL[car.tier], controls = core.controls;
   const crossing = interval > 1 && Math.abs(car.signedSpeed) * dt * interval > t.radiusM &&
     car.wheels.some(w => w.lift > 0 || (w.grounded && w.normal[1] < 0.99));
@@ -207,10 +207,10 @@ export function stepChassis(car, centerPose, velocity, physics, core, throttle, 
     const brake = controls.brake * t.brakeN * (w.front ? 1 : 0.74) + (handbrake ? t.handbrakeN : 0);
     const drive = torque * (w.front ? 1 - t.rearDrive : t.rearDrive) / (2 * w.radiusM);
     driveN += drive;
-    const limit = w.load * t.grip * w.tire.grip * (handbrake ? t.handbrakeGrip : 1);
+    const limit = w.load * t.grip * surfaceGrip * w.tire.grip * (handbrake ? t.handbrakeGrip : 1);
     const lateralScale = handbrake ? 0.34 : 1;
     let longitudinal, lateral;
-    const held = holdTire(car, i, w, drive, brake, dt, sampledDt);
+    const held = holdTire(car, i, w, drive, brake, dt, sampledDt, surfaceGrip);
     if (held) {
       [longitudinal, lateral] = held;
       w.slipRatio = 0;
