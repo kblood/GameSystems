@@ -87,43 +87,58 @@ export function createDamageVisual({ THREE, root, rig = {}, quality = 'HIGH', de
   const axes = { front: [0, 0, -1], rear: [0, 0, 1], left: [1, 0, 0], right: [-1, 0, 0] };
   const transform = new THREE.Matrix4();
 
-  function dent(detail) {
-    if (!budget.vertices || !detail.localPoint || !detail.damage) return;
+  // A dent is a list of per-mesh jobs. Each clones its mesh on the first write and recomputes the vertex normals, which costs
+  // milliseconds on a detailed body, so a host that is short of frame time runs the jobs a few at a time (`dentJobs`) instead of
+  // all at once (`dent`). The jobs read the contact point in the vehicle's own frame, so they land in the right place on a moving
+  // vehicle however many frames later they run.
+  function dentJobs(detail) {
+    if (!budget.vertices || !detail.localPoint || !detail.damage) return [];
     const key = `${detail.zone ?? ''}:${detail.localPoint.map(value => Math.round(value / 0.4)).join(',')}`;
     const step = dentIncrement(dented.get(key) ?? 0, detail.damage, curve);
-    if (!step) return;
+    if (!step) return [];
     dented.set(key, Math.min(1, (dented.get(key) ?? 0) + detail.damage));
-    let remaining = budget.vertices;
-    root.updateWorldMatrix(true, true);
-    const worldPoint = root.localToWorld(pivot.fromArray(detail.localPoint));
+    const progress = { remaining: budget.vertices };
+    const jobs = [];
     root.traverse(node => {
-      if (!remaining || !dentable(node)) return;
-      const geometry = node.geometry;
-      if (!geometry.boundingSphere) geometry.computeBoundingSphere();
-      const p = node.worldToLocal(worldPoint.clone());
-      const { radius } = step;
-      if (geometry.boundingSphere.center.distanceTo(p) > geometry.boundingSphere.radius + radius) return;
-      transform.copy(node.matrixWorld).invert().multiply(root.matrixWorld);
-      if (detail.localNormal) direction.fromArray(detail.localNormal).negate();
-      else direction.fromArray(axes[detail.zone] ?? axes.front);
-      direction.transformDirection(transform);
-      const position = node.geometry.attributes.position;
-      const changed = dentVertices(position, p.toArray(), direction.toArray(), {
-        radius, depth: step.depth, limit: remaining,
-        write(i, x, y, z) {
-          if (!geometries.has(node)) {
-            geometries.set(node, geometry);
-            node.geometry = geometry.clone();
-          }
-          node.geometry.attributes.position.setXYZ(i, x, y, z);
-        },
+      if (!dentable(node)) return;
+      jobs.push(() => {
+        if (!progress.remaining) return;
+        node.updateWorldMatrix(true, false);
+        root.updateWorldMatrix(true, false);
+        const geometry = node.geometry;
+        if (!geometry.boundingSphere) geometry.computeBoundingSphere();
+        const p = node.worldToLocal(root.localToWorld(pivot.fromArray(detail.localPoint)));
+        const { radius } = step;
+        if (geometry.boundingSphere.center.distanceTo(p) > geometry.boundingSphere.radius + radius) return;
+        transform.copy(node.matrixWorld).invert().multiply(root.matrixWorld);
+        if (detail.localNormal) direction.fromArray(detail.localNormal).negate();
+        else direction.fromArray(axes[detail.zone] ?? axes.front);
+        direction.transformDirection(transform);
+        const position = node.geometry.attributes.position;
+        const changed = dentVertices(position, p.toArray(), direction.toArray(), {
+          radius, depth: step.depth, limit: progress.remaining,
+          write(i, x, y, z) {
+            if (!geometries.has(node)) {
+              geometries.set(node, geometry);
+              node.geometry = geometry.clone();
+            }
+            node.geometry.attributes.position.setXYZ(i, x, y, z);
+          },
+        });
+        if (!changed) return;
+        progress.remaining -= changed;
+        node.geometry.attributes.position.needsUpdate = true;
+        node.geometry.computeVertexNormals();
+        node.geometry.computeBoundingSphere();
       });
-      if (!changed) return;
-      remaining -= changed;
-      node.geometry.attributes.position.needsUpdate = true;
-      node.geometry.computeVertexNormals();
-      node.geometry.computeBoundingSphere();
     });
+    return jobs;
+  }
+
+  function dent(detail) {
+    if (!budget.vertices || !detail.localPoint || !detail.damage) return;
+    root.updateWorldMatrix(true, true);
+    for (const job of dentJobs(detail)) job();
   }
 
   function paint(node, color, crack = false) {
@@ -227,6 +242,7 @@ export function createDamageVisual({ THREE, root, rig = {}, quality = 'HIGH', de
   return {
     apply: sync,
     dent,
+    dentJobs,
     get stats() {
       return { dentedMeshes: geometries.size, parts: Object.fromEntries([...parts].map(([part, record]) => [part.node, record.mode])) };
     },

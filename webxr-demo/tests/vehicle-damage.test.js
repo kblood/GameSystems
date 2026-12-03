@@ -86,6 +86,33 @@ test('named glTF groups dent only the selected paint primitives', () => {
   assert.equal(painted.geometry, geometry);
 });
 
+test('dentJobs split a dent into one job per mesh and give the same result as dent, even after the vehicle moved', () => {
+  const build = () => {
+    const root = new THREE.Group();
+    const front = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1, 4, 4, 4), new THREE.MeshStandardMaterial());
+    const door = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1, 4, 4, 4), new THREE.MeshStandardMaterial());
+    door.position.set(0, 0, -0.2);
+    root.add(front, door);
+    return { root, front, door, visual: createDamageVisual({ THREE, root, quality: 'HIGH' }) };
+  };
+  const hit = { localPoint: [0, 0, 0.5], localNormal: [0, 0, 1], damage: 0.6, zone: 'front' };
+  const whole = build();
+  whole.visual.dent(hit);
+  const sliced = build();
+  const jobs = sliced.visual.dentJobs(hit);
+  assert.equal(jobs.length, 2);
+  assert.equal(sliced.visual.stats.dentedMeshes, 0, 'planning a dent touches no mesh');
+  sliced.root.position.set(40, 0, -12); // the vehicle drives on before the jobs run
+  sliced.root.rotation.y = 0.9;
+  jobs[0]();
+  assert.equal(sliced.visual.stats.dentedMeshes, 1);
+  jobs[1]();
+  for (const name of ['front', 'door']) {
+    assert.deepEqual([...sliced[name].geometry.attributes.position.array], [...whole[name].geometry.attributes.position.array]);
+  }
+  assert.deepEqual(sliced.visual.dentJobs({ ...hit, damage: 0 }), []);
+});
+
 test('glass cracks without authored UVs and restores the shared geometry on dispose', () => {
   const geometry = new THREE.BoxGeometry(1, 1, 0.03);
   geometry.deleteAttribute('uv');
