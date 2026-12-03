@@ -384,3 +384,18 @@ test('optional mixer routes pooled voices to buses and honors the active voice l
   assert.equal(audio.stats().voiceCap, 1);
   audio.dispose();
 });
+test('OpenCity mixer limits stay bounded under simultaneous sources on every tier', async () => {
+  for (const [quality, cap] of [['low', 8], ['low', 16], ['mid', 32], ['high', 48]]) {
+    const { audio } = await make(quality);
+    audio.setVoiceLimit(cap);
+    for (let i = 0; i < cap; i++) {
+      assert.ok(audio.play('footstep_grass', { minGap: 0, priority: 8 }));
+    }
+    assert.equal(audio.activeVoices, cap);
+    assert.equal(audio.play('footstep_grass', { minGap: 0, priority: 1 }), false);
+    assert.ok(audio.play('footstep_grass', { minGap: 0, priority: 9 }));
+    assert.equal(audio.activeVoices, cap);
+    assert.equal(audio.stats().voicesCreated, cap);
+    audio.dispose();
+  }
+});
