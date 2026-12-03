@@ -729,3 +729,20 @@ test('wet surface grip lengthens braking without preventing a stop', t => {
     t.diagnostic(`${tier}: ${dry.toFixed(2)} m dry, ${wet.toFixed(2)} m wet`);
   }
 });
+
+test('wet grip reduces how far the rigid car turns under high cornering load', t => {
+  function turn(tier, grip) {
+    const sim = setup({ car: { tier, motion: { linear: [0, 0, 21] } } });
+    sim.drive.setSurfaceGrip(grip);
+    sim.vehicle.start('car');
+    sim.inputs({ steer: 0.8 });
+    frames(sim.drive, 0.8);
+    return Math.abs(sim.state().position[0]);
+  }
+  for (const tier of ['low', 'medium', 'high']) {
+    const dry = turn(tier, 1);
+    const wet = turn(tier, 0.88);
+    assert.ok(wet < dry && wet > 0.5, tier);
+    t.diagnostic(`${tier}: ${dry.toFixed(2)} m dry, ${wet.toFixed(2)} m wet lateral travel`);
+  }
+});
