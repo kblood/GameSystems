@@ -11,7 +11,7 @@ export const MOVES = Object.freeze({
   hook: strike(.64, .268, .36, 21, 1.19, .51, 22, 6.9, 1.36),
   kick: strike(.81, .335, .437, 28, 1.58, .77, 25, 8.6, .95),
   whip: strike(.59, .25, .334, 19, 1.21, .59, 20, 6.5, 1.27),
-  takedown: strike(.94, .36, .44, 24, 1.16, .60, 16, 0, .35),
+  takedown: strike(.94, .36, .44, 24, 1.16, .60, 16, 0, .64),
   dodge: Object.freeze({ duration: .39, cost: 16,
     events: Object.freeze([{ name: 'evade-open', t: .035 }, { name: 'evade-close', t: .255 }]) }),
 });
