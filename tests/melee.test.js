@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createMelee, MAX_MELEE_FRAME, MOVES, selectMeleeTarget } from '../extensions/melee/index.js';
+import { createMelee, createMeleeReaction, MAX_MELEE_FRAME, MOVES, selectMeleeTarget } from '../extensions/melee/index.js';
 
 function simulate(hz) {
   const times = [];
@@ -66,4 +66,17 @@ test('dodge avoidance is restricted to its timeline and target cycling is stable
   const origin = { x: 0, z: 0 };
   assert.equal(selectMeleeTarget([a, b], origin, 0, 'a', true), b);
   assert.equal(selectMeleeTarget([a, b], origin, 0, 'b'), b);
+});
+
+test('impacts accumulate into hitreact knockdown and recover to standing', () => {
+  const reactor = createMeleeReaction();
+  assert.equal(reactor.hit(MOVES.jab).state, 'standing');
+  for (let i = 0; i < 5; i++) reactor.update(.08);
+  assert.equal(reactor.hit(MOVES.cross).state, 'destabilized');
+  assert.equal(reactor.hit(MOVES.hook).state, 'downed');
+  assert.equal(reactor.update(.1).collapse > 0, true);
+  for (let i = 0; i < 25; i++) reactor.update(.1);
+  assert.equal(reactor.state, 'recovering');
+  for (let i = 0; i < 10; i++) reactor.update(.1);
+  assert.equal(reactor.state, 'standing');
 });
