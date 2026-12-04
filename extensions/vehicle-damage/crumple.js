@@ -6,7 +6,8 @@
 // damage amount for shots and blasts), and every vertex near the point is crushed towards a plane behind the contact:
 //
 //   h = (v - P) . n            height of the vertex over the contact plane (n points out of the car)
-//   d = D * f(lateral / R) * (1 + w * wrinkle(v))      local crush depth, f(t) = (1 - t^2)^2, w the tier's wrinkle amount
+//   d = D * f(lateral / R) * (1 + w * wrinkle(v))      local crush depth, f(t) = (1 - t^2)^2, w the tier's wrinkle amount, the
+//                                                      lateral distance counting horizontal offsets 1 / widthRatio (a wide footprint)
 //   v' = v - n * max(0, h + d)                         everything in front of the crushed plane is pushed back onto it
 //   v'' = v' + u * min(h + d, D) * b * buckle(v)       surfaces running along n (hood, roof, wings) fold sideways
 //
@@ -38,13 +39,18 @@ export const CRUMPLE_TIERS = Object.freeze({
   MINIMAL: Object.freeze({ vertices: 3000, wrinkle: 0, buckle: 0.3, normals: true }),
 });
 
-// Crush depth from a crash's delta-v (m/s): depthPerMps * (dv - thresholdMps), at most maxDepthM and maxFraction of the car's extent
-// along the push. A 40 km/h hit into a parked car of the same mass (dv ~5 m/s) crushes ~13 cm over a ~0.65 m radius, the same speed
-// into a wall (dv ~11 m/s) ~32 cm, 70 km/h into a wall saturates. Damage amounts without a delta-v (shots, blasts) dent
-// damageDepthM * sqrt(damage). Visual only: health, zones and parts never read these numbers.
+// Crush depth from a crash's delta-v (m/s). The crash dissipates e = (dv - thresholdMps)^2 / 2 per kg above the elastic threshold
+// into the crushed structure; a crush zone of roughly constant stiffness k per kg stores e = k x^2 / 2, so the crush x = dv' / sqrt(k)
+// grows linearly with delta-v: depthPerMps is 1 / sqrt(k) of the front and rear crush zones. A car's flank (doors, sills, B-pillar) is
+// far softer than its nose: a contact whose normal runs across the car crushes sideSoftness times deeper (blended by n.x^2, so a
+// corner hit gets part of it). The depth is at most maxDepthM and maxFraction of the car's extent along the push.
+// Delta-v is per car: in a 40 km/h (11 m/s) hit on a parked car of the same mass each car takes ~5.5 m/s, a quarter of the wall
+// energy each, so the rammer's nose crushes ~24 cm and the struck door ~36 cm; the same 40 km/h into a wall (dv ~11 m/s) crushes the
+// nose ~53 cm, 70 km/h into a wall saturates. Damage amounts without a delta-v (shots, blasts) dent damageDepthM * sqrt(damage).
+// Visual only: health, zones and parts never read these numbers.
 export const CRUMPLE_CURVE = Object.freeze({
-  thresholdMps: 0.8, depthPerMps: 0.045, maxDepthM: 0.7, maxFraction: 0.36, radiusM: 0.48, radiusGain: 1.05,
-  damageDepthM: 0.3, minDepthM: 0.004,
+  thresholdMps: 0.8, depthPerMps: 0.052, sideSoftness: 1.5, maxDepthM: 0.7, maxFraction: 0.36, radiusM: 0.4, radiusGain: 0.9,
+  widthRatio: 1.5, damageDepthM: 0.3, minDepthM: 0.004,
 });
 
 export function crumpleCurve(...overrides) {
@@ -59,11 +65,33 @@ export function crumpleCurve(...overrides) {
   return curve;
 }
 
-export const crumpleDepth = (deltaV, curve = CRUMPLE_CURVE) =>
-  Math.min(curve.maxDepthM, Math.max(0, curve.depthPerMps * (deltaV - curve.thresholdMps)));
+// Crush energy per kg of car (J/kg) a delta-v dissipates beyond the elastic threshold.
+export const crumpleEnergy = (deltaV, curve = CRUMPLE_CURVE) => 0.5 * Math.max(0, deltaV - curve.thresholdMps) ** 2;
+// How much softer than the nose the structure behind an outward normal is (1 front and rear, sideSoftness straight across).
+export const crumpleSoftness = (normal, curve = CRUMPLE_CURVE) => {
+  if (!normal) return 1;
+  const length = Math.hypot(...normal) || 1;
+  return 1 + (curve.sideSoftness - 1) * (normal[0] / length) ** 2;
+};
+// x = sqrt(2 e / k): linear in the delta-v above the threshold.
+export const crumpleDepth = (deltaV, curve = CRUMPLE_CURVE, normal) =>
+  Math.min(curve.maxDepthM, curve.depthPerMps * crumpleSoftness(normal, curve) * Math.sqrt(2 * crumpleEnergy(deltaV, curve)));
 export const damageDepth = (damage, curve = CRUMPLE_CURVE) => Math.min(curve.maxDepthM, curve.damageDepthM * Math.sqrt(Math.max(0, damage)));
 export const crumpleRadius = (depth, curve = CRUMPLE_CURVE) => curve.radiusM + curve.radiusGain * depth;
 const falloff = t => t >= 1 ? 0 : (1 - t * t) ** 2;
+// The dent's footprint: what strikes a car (another car's bumper and nose, a wall, a kerb-side pole's base) meets it in a band that
+// is wider along the ground than it is tall, so the crush reaches `wide` times further horizontally across the face than vertically.
+// `lx, ly, lz` is the offset from the contact with its n component removed; returns the distance to compare with the radius. A hit
+// from above or below (n near vertical) stays round.
+function footprint(lx, ly, lz, n, wide) {
+  const all = lx * lx + ly * ly + lz * lz;
+  if (wide === 1) return Math.sqrt(all);
+  const ax = -n[1] * n[0], ay = 1 - n[1] * n[1], az = -n[1] * n[2];
+  const length = Math.sqrt(ax * ax + ay * ay + az * az);
+  if (length < 0.3) return Math.sqrt(all);
+  const up = (lx * ax + ly * ay + lz * az) / length;
+  return Math.sqrt(up * up + Math.max(0, all - up * up) / (wide * wide));
+}
 // Smooth, deterministic folds: a function of position only, so vertices split along a UV or normal seam move together.
 const wrinkle = (x, y, z) => 0.6 * Math.sin(7.3 * x + 3.1 * z + 1.7) * Math.cos(6.1 * y - 4.3 * z) + 0.4 * Math.sin(11.9 * y + 5.3 * x - 2.1 * z);
 // Fold pattern for buckling, in [-0.25, 1]: mostly outwards (crushed sheet metal bulges), with a few creases pulled in.
@@ -159,12 +187,22 @@ export function createCrumple({ THREE, root, quality = 'HIGH', wheels, skip, cur
 
   // A guessed point sits on the bounding face, but a curved body (tumblehome, a door inside its arches or mirrors) is often several
   // centimetres further in, more than a light scrape's dent reaches. Slide the point along -n onto the outermost body vertex near it.
+  // The same holds for a reported contact: a physics host reports it on its collision shape (a box around the car), often 5-10 cm
+  // outside a door's skin, and a dent measured from that plane loses those centimetres. Only body meshes whose bounds reach the line
+  // through the point are read.
   function onSurface(P, n, R) {
     let best = -Infinity;
     for (const record of records) {
       if (record.kind !== 'body') continue;
-      const position = record.node.geometry.attributes.position;
+      // The undented surface: the spot bookkeeping measures every dent from it, so an earlier dent must not pull a later contact in.
+      const geometry = record.source;
+      if (!geometry.boundingSphere) geometry.computeBoundingSphere();
       toModel.multiplyMatrices(rootInverse, record.node.matrixWorld);
+      center.copy(geometry.boundingSphere.center).applyMatrix4(toModel);
+      const cx = center.x - P[0], cy = center.y - P[1], cz = center.z - P[2];
+      const ch = cx * n[0] + cy * n[1] + cz * n[2];
+      if (Math.hypot(cx - ch * n[0], cy - ch * n[1], cz - ch * n[2]) > R + geometry.boundingSphere.radius * toModel.getMaxScaleOnAxis()) continue;
+      const position = geometry.attributes.position;
       for (let i = 0; i < position.count; i++) {
         v.fromBufferAttribute(position, i).applyMatrix4(toModel);
         const dx = v.x - P[0], dy = v.y - P[1], dz = v.z - P[2];
@@ -197,7 +235,7 @@ export function createCrumple({ THREE, root, quality = 'HIGH', wheels, skip, cur
 
   // The records whose bounds reach the dent.
   function candidates(P, D, R) {
-    const reach = R + D + 0.05;
+    const reach = R * Math.max(1, curve.widthRatio) + D + 0.05;
     return records.filter(({ node }) => {
       const geometry = node.geometry;
       if (!geometry.boundingSphere) geometry.computeBoundingSphere();
@@ -223,7 +261,7 @@ export function createCrumple({ THREE, root, quality = 'HIGH', wheels, skip, cur
     const dx = v.x - P[0], dy = v.y - P[1], dz = v.z - P[2];
     const h = dx * n[0] + dy * n[1] + dz * n[2];
     if (h < -D - 0.02 || h > band) return null;
-    const lateral = Math.hypot(dx - h * n[0], dy - h * n[1], dz - h * n[2]);
+    const lateral = footprint(dx - h * n[0], dy - h * n[1], dz - h * n[2], n, curve.widthRatio);
     if (lateral >= R) return null;
     const amount = h + D * falloff(lateral / R);
     if (amount <= 1e-5) return null;
@@ -268,7 +306,7 @@ export function createCrumple({ THREE, root, quality = 'HIGH', wheels, skip, cur
       // back onto a plane through the door).
       if (h < -deepest || h > band) continue;
       const lx = dx - h * n[0], ly = dy - h * n[1], lz = dz - h * n[2];
-      const lateral = Math.sqrt(lx * lx + ly * ly + lz * lz);
+      const lateral = footprint(lx, ly, lz, n, curve.widthRatio);
       if (lateral >= R) continue;
       // Use the same wrinkle over every layer at this spot. Push panel linings slightly deeper so a crushed skin cannot expose
       // its backing on the outside of the car.
@@ -403,7 +441,7 @@ export function createCrumple({ THREE, root, quality = 'HIGH', wheels, skip, cur
     n = n.map(value => value / length);
     // The underbody bottoming out or scraping is not crushed (it would fold the sills up from below).
     if (n[1] < -0.7) return null;
-    const depth = Number.isFinite(deltaV) ? crumpleDepth(deltaV, curve) : damageDepth(damage ?? 0, curve);
+    const depth = Number.isFinite(deltaV) ? crumpleDepth(deltaV, curve, n) : Math.min(curve.maxDepthM, damageDepth(damage ?? 0, curve) * crumpleSoftness(n, curve));
     if (depth < curve.minDepthM) return null;
     // Hits at one spot (zone + 0.5 m cell) accumulate: the reports of one crash replace each other (its delta-v only grows), a new
     // crash adds to what earlier ones left, sqrt(a^2 + b^2).
@@ -426,13 +464,13 @@ export function createCrumple({ THREE, root, quality = 'HIGH', wheels, skip, cur
   // rather than thinning it out), then write them. Returns the hit's result.
   function* crush(planned) {
     let { P } = planned;
-    const { n, D, R, guessed } = planned;
-    if (guessed) {
-      yield;
-      root.updateWorldMatrix(true, true);
-      rootInverse.copy(root.matrixWorld).invert();
-      P = onSurface(P, n, Math.max(0.12, 0.35 * R));
-    }
+    const { n, D, R } = planned;
+    // Onto the outermost body surface near the point, guessed or reported (only ever inwards: a bumper that sticks out past a
+    // reported contact is crushed back to it and beyond).
+    yield;
+    root.updateWorldMatrix(true, true);
+    rootInverse.copy(root.matrixWorld).invert();
+    P = onSurface(P, n, Math.max(0.12, 0.35 * R));
     let radius = R, depth = D, found = [];
     for (let tries = 0; ; tries++) {
       found = [];
@@ -487,7 +525,7 @@ export function createCrumple({ THREE, root, quality = 'HIGH', wheels, skip, cur
       const task = crush(planned);
       // Fitting the tier budget can gather the same mesh again. Reserve a step for every possible gather and write so the last
       // job cannot fall back to processing all the remaining meshes on one frame. Unused jobs return immediately.
-      const slots = 1 + Number(planned.guessed) + (MAX_FIT_PASSES + 1) * records.length;
+      const slots = 2 + (MAX_FIT_PASSES + 1) * records.length;
       let done = false;
       const step = () => {
         if (done) return;
@@ -502,7 +540,7 @@ export function createCrumple({ THREE, root, quality = 'HIGH', wheels, skip, cur
         const d = point.map((value, i) => value - P[i]);
         const h = d[0] * n[0] + d[1] * n[1] + d[2] * n[2];
         if (h < -depth - 0.35) continue;
-        const lateral = Math.hypot(d[0] - h * n[0], d[1] - h * n[1], d[2] - h * n[2]);
+        const lateral = footprint(d[0] - h * n[0], d[1] - h * n[1], d[2] - h * n[2], n, curve.widthRatio);
         best = Math.max(best, depth * falloff(lateral / (radius * 1.15)));
       }
       return best;

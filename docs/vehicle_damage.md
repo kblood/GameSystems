@@ -35,14 +35,16 @@ If the host already has model-frame values, it can pass `localPoint` and `localN
 **Crush model.** The work is done in model space. For a hit at point `P` with outward normal `n`:
 
 - Each vertex `v` has a height over the contact plane, `h = (v − P)·n`.
-- It also has a lateral distance from the contact axis, `l`.
+- It also has a lateral distance from the contact axis, `l`. Horizontal offsets count `1 / widthRatio` (1.5): what strikes a car (another car's bumper and nose, a wall) meets it in a band that is wider along the ground than it is tall, so the dent reaches 1.5 times further along a door or across a nose than up and down. A hit from above or below stays round.
 - Only vertices up to `max(0.3 m, 1.5·D)` in front of the contact plane take part. The contact is on the surface, so metal far ahead of it, such as the nose when the contact is on a door, is not part of this dent.
 - Every vertex in front of the crushed plane is pushed back onto it: `v' = v − n·max(0, h + D·f(l/R)·(1 + w·wrinkle(v)))`, where `f(t) = (1 − t²)²`.
+
+**Onto the skin.** Every hit is first slid inwards along `−n` onto the outermost undented body vertex within `max(0.12 m, 0.35·R)` of the axis. A physics host reports a car-to-car contact on its collision box, which sits 5–10 cm outside a door's skin (the Vireo's box face is at x = 0.94 m, its door at 0.88 m), and a dent measured from that plane lost those centimetres: a 21 cm crush left a 15 cm dent, less on a curved door. The undented surface is used so an earlier dent cannot pull a later contact in. A bumper that sticks out past the contact is not moved outwards: it is crushed back to the contact and beyond.
 
 **Hits without a normal.** Some hosts report a point without a normal, often computed from the body origin (a staged police PIT, for example). For these, `n` is the dominant axis from the car's centre to the point, and it never points down. The point is then moved:
 
 1. Onto the bounding-box face along `n`, and up to the panel area.
-2. Inwards along `−n`, onto the outermost body vertex within `max(0.12 m, 0.35·R)` of it. A curved body sits inside its widest point (door tumblehome, arches, mirrors), often by more than a light scrape's 1–2 cm dent reaches. Without this step, such a hit dents nothing.
+2. Onto the skin, as above. A curved body sits inside its widest point (door tumblehome, arches, mirrors), often by more than a light scrape's 1–2 cm dent reaches. Without this step, such a hit dents nothing.
 
 Crushed vertices on surfaces that run along `n`, such as a hood or roof in a frontal hit or a sill in a side hit, also buckle sideways. They move along their own normal, with the `n` part removed, by `min(amount, D) · buckle · fold(v)`. Downward-facing panels, such as an undertray or lower valance, do not buckle, so they never fold into the road. The fold pattern is smooth and runs from −0.25 to 1, so the metal mostly bulges out with a few creases pulled in. Faces that point into the hit, such as a door skin or bumper face, have nothing left once the `n` part is removed, so they dish in cleanly.
 
@@ -53,19 +55,21 @@ The effect:
 - Smooth position-based folds (`wrinkle`) crease the crushed metal.
 - Vertices that are already crushed deeper do not move again.
 
-**Depth and radius.**
+**Depth and radius.** The crash dissipates `e = (Δv − 0.8)² / 2` J per kg above the elastic threshold (`crumpleEnergy`). A crush zone of constant stiffness `k` per kg stores `k·x² / 2`, so the crush is `x = √(2e / k)`, linear in Δv: `0.052 · (Δv − 0.8)` m for a nose or tail. A flank (doors, sills, B-pillar) is far softer: a normal straight across the car crushes `sideSoftness` = 1.5 times deeper, blended by `n.x²` (`crumpleSoftness`), so a corner gets part of it.
 
-- `D = 0.045 · (Δv − 0.8)` m. It is capped at 0.7 m, and at 36 % of the car's extent along `n` (about 0.65 m into the side of a 1.8 m wide car).
-- `R = 0.48 + 1.05·D` m.
+- `D = 0.052 · softness · (Δv − 0.8)` m. It is capped at 0.7 m, and at 36 % of the car's extent along `n` (about 0.65 m into the side of a 1.8 m wide car).
+- `R = 0.4 + 0.9·D` m (vertically; 1.5 R along the ground).
 
-| Hit | Δv | Crush depth | Radius |
-|---|---|---|---|
-| 40 km/h into a parked car of the same mass | ≈ 5 m/s | ≈ 19 cm | ≈ 0.68 m |
-| 70 km/h into a parked car of the same mass | ≈ 9.5 m/s | ≈ 39 cm | ≈ 0.89 m |
-| 40 km/h into a wall | ≈ 11 m/s | ≈ 46 cm | ≈ 0.96 m |
-| 70 km/h into a wall | ≈ 19 m/s | Saturated at 0.7 m | ≈ 1.2 m |
+Δv is per car. In a hit on a parked car of the same mass each car takes half the closing speed, a quarter of the wall energy each.
 
-The buckle described above adds to what the eye reads: in the game, a 40 km/h hit on a parked car moves up to about 22 cm, measured as the largest vertex displacement.
+| Hit | Δv | Nose crush | Door crush | Radius |
+|---|---|---|---|---|
+| 40 km/h into a parked car of the same mass | ≈ 5.5 m/s each | ≈ 24 cm | ≈ 37 cm | ≈ 0.62 / 0.73 m |
+| 70 km/h into a parked car of the same mass | ≈ 9.7 m/s each | ≈ 46 cm | ≈ 69 cm (near the cap) | ≈ 0.81 / 1.02 m |
+| 40 km/h into a wall | ≈ 11 m/s | ≈ 53 cm | – | ≈ 0.88 m |
+| 70 km/h into a wall | ≈ 19 m/s | Saturated at 0.7 m | – | ≈ 1.03 m |
+
+Before this curve (and before hits were slid onto the skin), a 40 km/h T-bone on the Vireo dented the door 15 cm in a probe on the real GLB (17–20 cm in the game) over a 0.7 m dish; it now dents 40 cm (41 cm in the game on HIGH), and the area crushed over 10 cm is three to six times larger.
 
 Shots and blasts have no Δv. They dent `0.3·√damage` m instead.
 

@@ -217,7 +217,8 @@ test('threshold boundaries and no-rig visual path', () => {
   assert.equal(partDamage(panel, 0.29), null);
   assert.equal(partDamage(panel, 0.3), 'open');
   assert.equal(partDamage(panel, 0.8), 'detached');
-  const geometry = new THREE.BoxGeometry(1, 1, 1);
+  // A few segments: an eight-corner cube has no vertex within a 0.7 m dent of its face centre.
+  const geometry = new THREE.BoxGeometry(1, 1, 1, 4, 4, 4);
   const mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial());
   const visual = createDamageVisual({ THREE, root: mesh });
   assert.equal(mesh.geometry, geometry);

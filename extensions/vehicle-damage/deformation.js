@@ -1,5 +1,5 @@
 import { CRUMPLE_TIERS } from './crumple.js';
-export { CRUMPLE_CURVE, CRUMPLE_TIERS, classifyMesh, createCrumple, crumpleCurve, crumpleDepth, crumpleRadius, damageDepth } from './crumple.js';
+export { CRUMPLE_CURVE, CRUMPLE_TIERS, classifyMesh, createCrumple, crumpleCurve, crumpleDepth, crumpleEnergy, crumpleRadius, crumpleSoftness, damageDepth } from './crumple.js';
 
 // Per-tier damage budgets: `vertices` is the most vertices one hit may crush (see CRUMPLE_TIERS), `debris` the loose-part pool.
 // Every tier crumples; LOW and MINIMAL crush the lighter LOD meshes they render with smaller caps and no folds on MINIMAL.
