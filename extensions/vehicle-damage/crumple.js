@@ -32,8 +32,8 @@ const LAMP = /lamp|light|led|indicator|beacon/i;
 export const CRUMPLE_TIERS = Object.freeze({
   HIGH: Object.freeze({ vertices: 14000, wrinkle: 0.32, buckle: 0.5, normals: true }),
   MEDIUM: Object.freeze({ vertices: 9000, wrinkle: 0.3, buckle: 0.45, normals: true }),
-  LOW: Object.freeze({ vertices: 3500, wrinkle: 0.22, buckle: 0.38, normals: true }),
-  MINIMAL: Object.freeze({ vertices: 1400, wrinkle: 0, buckle: 0.3, normals: true }),
+  LOW: Object.freeze({ vertices: 5000, wrinkle: 0.22, buckle: 0.38, normals: true }),
+  MINIMAL: Object.freeze({ vertices: 3000, wrinkle: 0, buckle: 0.3, normals: true }),
 });
 
 // Crush depth from a crash's delta-v (m/s): depthPerMps * (dv - thresholdMps), at most maxDepthM and maxFraction of the car's extent
@@ -127,7 +127,7 @@ export function createCrumple({ THREE, root, quality = 'HIGH', wheels, skip, cur
   root.traverse(node => {
     const kind = classifyMesh(node, root, { wheels, skip });
     if (!kind) return;
-    records.push({ node, kind, source: node.geometry, owned: null, pristine: null, groups: null });
+    records.push({ node, kind, source: node.geometry, owned: null, pristine: null, groups: null, rest: null });
     if (!node.geometry.boundingBox) node.geometry.computeBoundingBox();
     if (kind === 'body') bounds.union(meshBox.copy(node.geometry.boundingBox).applyMatrix4(toModel.multiplyMatrices(rootInverse, node.matrixWorld)));
   });
@@ -203,8 +203,39 @@ export function createCrumple({ THREE, root, quality = 'HIGH', wheels, skip, cur
     });
   }
 
+  // Small, dense detail (plate lettering, a lamp's reflector, badges) moves as one piece with the crush at its centre: per vertex it
+  // would spend the tier's vertex cap on a few centimetres of the car and shrink the dent around it to nothing.
+  const DETAIL_RADIUS_M = 0.3, DETAIL_VERTICES = 400;
+  const detail = record => {
+    const geometry = record.node.geometry;
+    if (!geometry.boundingSphere) geometry.computeBoundingSphere();
+    return geometry.attributes.position.count >= DETAIL_VERTICES &&
+      geometry.boundingSphere.radius * frame(record.node).getMaxScaleOnAxis() < DETAIL_RADIUS_M;
+  };
+  function gatherRigid(record, P, n, D, R) {
+    const { node } = record;
+    const band = Math.max(0.3, 1.5 * D);
+    v.copy(node.geometry.boundingSphere.center).applyMatrix4(frame(node));
+    const dx = v.x - P[0], dy = v.y - P[1], dz = v.z - P[2];
+    const h = dx * n[0] + dy * n[1] + dz * n[2];
+    if (h < -D - 0.02 || h > band) return null;
+    const lateral = Math.hypot(dx - h * n[0], dy - h * n[1], dz - h * n[2]);
+    if (lateral >= R) return null;
+    const amount = h + D * falloff(lateral / R);
+    if (amount <= 1e-5) return null;
+    // Model-space push into the parent's frame (the node's position lives there).
+    w.set(-n[0] * amount, -n[1] * amount, -n[2] * amount);
+    if (node.parent) {
+      toNode.multiplyMatrices(rootInverse, node.parent.matrixWorld).invert();
+      linear.setFromMatrix4(toNode);
+      w.applyMatrix3(linear);
+    }
+    return { record, rigid: [w.x, w.y, w.z], amount };
+  }
+
   // One crush pass over one record: the vertices to move and their push in node space, without writing anything.
   function gather(record, P, n, D, R) {
+    if (detail(record)) return gatherRigid(record, P, n, D, R);
     const { node } = record;
     const geometry = node.geometry;
     const band = Math.max(0.3, 1.5 * D);
@@ -247,7 +278,7 @@ export function createCrumple({ THREE, root, quality = 'HIGH', wheels, skip, cur
     return push.length ? { record, push } : null;
   }
 
-  function count(found) { return found.reduce((sum, { push }) => sum + push.length / 6, 0); }
+  function count(found) { return found.reduce((sum, { push }) => sum + (push ? push.length / 6 : 0), 0); }
 
   // Shading normals of the vertices on triangles that touch a moved vertex, from those triangles only (area-weighted face normals,
   // as computeVertexNormals does): a crush costs in proportion to the dent, not to the mesh.
@@ -303,7 +334,19 @@ export function createCrumple({ THREE, root, quality = 'HIGH', wheels, skip, cur
     normal.needsUpdate = true;
   }
 
-  function write({ record, push }) {
+  function write({ record, push, rigid, amount }) {
+    if (rigid) {
+      record.rest ??= record.node.position.clone();
+      record.node.position.x += rigid[0];
+      record.node.position.y += rigid[1];
+      record.node.position.z += rigid[2];
+      record.node.updateMatrix();
+      if (record.kind !== 'body' && !broken.has(record.node) && amount >= (record.kind === 'glass' ? 0.03 : 0.015)) {
+        broken.add(record.node);
+        onBreak(record.node, record.kind);
+      }
+      return 0;
+    }
     const geometry = writable(record);
     const position = geometry.attributes.position;
     const moved = [];
@@ -356,7 +399,7 @@ export function createCrumple({ THREE, root, quality = 'HIGH', wheels, skip, cur
   }
 
   // The crush itself, one mesh per step: gather every struck mesh (shrinking the dent while it moves too many vertices for the tier,
-  // area ~ R^2, rather than thinning it out), then write them. Returns the hit's result.
+  // rather than thinning it out), then write them. Returns the hit's result.
   function* crush(planned) {
     let { P } = planned;
     const { n, D, R, guessed } = planned;
@@ -374,8 +417,15 @@ export function createCrumple({ THREE, root, quality = 'HIGH', wheels, skip, cur
         const result = gather(record, P, n, depth, radius);
         if (result) found.push(result);
       }
-      if (tries >= 4 || count(found) <= tier.vertices) break;
-      radius *= Math.sqrt(tier.vertices / count(found)) * 0.97;
+      if (tries >= 2 || count(found) <= tier.vertices) break;
+      // The largest radius that fits: a smaller dent moves a subset of these vertices (each one's crush only falls as the radius and
+      // depth shrink), so the cap-th smallest lateral distance bounds the next pass, without the overshoot of a sqrt(cap / count)
+      // guess on bodies whose vertices crowd towards the contact.
+      const laterals = new Float32Array(count(found));
+      let at = 0;
+      for (const { push } of found) if (push) for (let k = 4; k < push.length; k += 6) laterals[at++] = push[k];
+      laterals.sort();
+      radius = Math.min(radius * 0.97, laterals[tier.vertices]);
       depth = Math.min(D, radius);
     }
     let vertices = 0;
@@ -398,7 +448,7 @@ export function createCrumple({ THREE, root, quality = 'HIGH', wheels, skip, cur
     get size() { return size; },
     get meshes() { return records.map(({ node, kind }) => ({ name: node.name, kind })); },
     get dents() { return dents.slice(); },
-    get stats() { return { ...stats, dents: dents.length, dentedMeshes: records.filter(r => r.owned).length, broken: broken.size }; },
+    get stats() { return { ...stats, dents: dents.length, dentedMeshes: records.filter(r => r.owned || r.rest).length, broken: broken.size }; },
     // { localPoint (model frame), localNormal (out of the car), deltaV | damage, crash (one id per crash), zone }
     hit(detail) {
       const planned = plan(detail ?? {});
@@ -433,6 +483,11 @@ export function createCrumple({ THREE, root, quality = 'HIGH', wheels, skip, cur
     },
     reset() {
       for (const record of records) {
+        if (record.rest) {
+          record.node.position.copy(record.rest);
+          record.node.updateMatrix();
+          record.rest = null;
+        }
         if (!record.owned) continue;
         record.node.geometry = record.source;
         record.owned.dispose();

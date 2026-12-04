@@ -54,6 +54,25 @@ test('a crumple is local, deterministic, flattens towards the contact and respec
   for (const { visual } of runs) visual.dispose();
 });
 
+test('dense small detail at the contact moves as one piece and does not shrink the dent on a low tier', () => {
+  const { root, mesh, geometry } = boxCar();
+  // Plate lettering: a few centimetres of the nose with more vertices than the whole MINIMAL cap.
+  const lettering = new THREE.Mesh(new THREE.SphereGeometry(0.12, 96, 48), new THREE.MeshStandardMaterial({ name: 'Lettering' }));
+  lettering.name = 'Plate_Lettering';
+  lettering.position.set(0, 0.9, 2.26);
+  root.add(lettering);
+  const shared = lettering.geometry;
+  assert.ok(shared.attributes.position.count > DAMAGE_BUDGETS.MINIMAL.vertices);
+  const visual = createDamageVisual({ THREE, root, quality: 'MINIMAL' });
+  const result = visual.dent({ localPoint: [0, 0.9, 2.2], localNormal: [0, 0, 1], deltaV: 11, crash: 1, zone: 'front' });
+  assert.equal(lettering.geometry, shared, 'the detail is not cloned or written per vertex');
+  assert.ok(lettering.position.z < 2.26 - 0.15, `the detail is pushed back with the crush (${lettering.position.z})`);
+  assert.ok(result.radius > 0.6, `the body dent keeps its size (${result.radius})`);
+  assert.ok(moved(geometry.attributes.position, mesh.geometry.attributes.position).count > 100);
+  visual.dispose();
+  assert.equal(lettering.position.z, 2.26, 'dispose puts it back');
+});
+
 test('a frontal crush buckles the top surface up and down while the front face only moves back', () => {
   const { root, mesh, geometry } = boxCar();
   const visual = createDamageVisual({ THREE, root, quality: 'HIGH' });

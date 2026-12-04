@@ -84,14 +84,14 @@ Shots and blasts have no Δv. They dent `0.3·√damage` m instead.
 
 ## Quality tiers
 
-Every tier crumples. `vertices` is the most vertices one hit may move. When a hit would move more, the dent shrinks to fit (`R` is reduced) rather than thinning out into spikes.
+Every tier crumples. `vertices` is the most vertices one hit may move. When a hit would move more, the dent shrinks to fit (`R` is reduced to the largest radius whose vertices fit) rather than thinning out into spikes. Small, dense detail (under 0.3 m across with 400 or more vertices: plate lettering, lamp reflectors, badges) moves as one piece with the crush at its centre and does not count, so it cannot spend the cap on a few centimetres of the nose and shrink the dent around it to nothing; on the Aster at MINIMAL that took a 40 km/h wall dent from a 0.27 m to the full 0.96 m radius.
 
 | Tier | Vertices per hit | Folds | Buckle | Debris pool |
 |---|---|---|---|---|
 | HIGH | 14 000 | 0.32 | 0.50 | 24 |
 | MEDIUM | 9 000 | 0.30 | 0.45 | 10 |
-| LOW | 3 500 | 0.22 | 0.38 | 3 |
-| MINIMAL | 1 400 | none | 0.30 | 0 |
+| LOW | 5 000 | 0.22 | 0.38 | 3 |
+| MINIMAL | 3 000 | none | 0.30 | 0 |
 
 LOW and MINIMAL normally render lighter LOD meshes, so their smaller caps still cover the whole dent. All the work happens inside `hit()`, so an idle car costs nothing.
 
