@@ -45,7 +45,7 @@ export function roadblockFormation(site, { lanes, project, sample, available, tr
   }
   if (truck && lane.length - s >= 17) {
     const at = sample(lane, s + 12);
-    if (available(lane, at)) members.unshift({ lane, s: s + 12, pose: at, yawOffset: 1.07, truck: true, auxiliary: true });
+    if (available(lane, at)) members.unshift({ lane, s: s + 12, pose: at, yawOffset: .14, truck: true, auxiliary: true });
   }
   return members;
 }
