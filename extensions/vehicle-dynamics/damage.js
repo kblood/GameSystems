@@ -3,6 +3,7 @@ import { nearestWheel, setTires, tireState } from './tires.js';
 import { accumulateDamage, impactAmount } from '../vehicle-damage/index.js';
 export { DAMAGE_ZONES, newDamage } from '../vehicle-damage/index.js';
 import { add, inverse, mul, rotate, sub } from './math.js';
+import { impactMarks, wantsImpactMarks } from './scratch-marks.js';
 
 export function handleImpact(car, contact, crash, onset, physics, isPedestrian) {
   const { point, normal, speed, b: other, surface } = contact;
@@ -30,6 +31,11 @@ export function handleImpact(car, contact, crash, onset, physics, isPedestrian) 
     model();
     events.push(['vehicle:crumple', { id: car.id, crash: crash.id, deltaV: crash.deltaV, speed, point, localPoint: cp, localNormal, other,
       surface }]);
+  }
+  // Paint marks: a scuff where a light bump starts, gashes around the dent of a hard hit.
+  if (car.damage.health && wantsImpactMarks(contact, crash, onset) && !(other != null && isPedestrian(other))) {
+    model();
+    events.push(...impactMarks(car, contact, crash, onset, cp, localNormal));
   }
   if (!damage || !car.damage.health) return events;
   model();

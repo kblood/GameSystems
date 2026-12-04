@@ -80,12 +80,14 @@ export function createDamageDebris({ scene, physics, group, mask, capacity = 24 
 // only adds behaviour: named parts that pop open, sag, crack or fall off (`rig.parts`), extra wheel nodes to keep rigid
 // (`rig.wheels`), a per-vehicle crumple curve (`rig.dent`). `dent` overrides the curve per call. Parts react to the zone damage the
 // physics reports and to how far the metal around them was crushed, whichever is worse.
-export function createDamageVisual({ THREE, root, rig = {}, quality = 'HIGH', debris, emit = () => {}, dent: dentOptions, wheels }) {
+export function createDamageVisual({ THREE, root, rig = {}, quality = 'HIGH', debris, emit = () => {}, dent: dentOptions, wheels, scratches }) {
   const budget = DAMAGE_BUDGETS[quality] ?? DAMAGE_BUDGETS.MEDIUM;
   const materials = new Set(), originals = new Map(), parts = new Map();
   const projectedGlass = new Map(), painted = new Set();
   let wrecked = false, crackMap;
   const pivot = new THREE.Vector3(), direction = new THREE.Vector3();
+  // Scratch strokes live in an object-space mask that the paint samples (scratch-gpu.js); nothing is allocated until the first one.
+  const skin = scratches?.attach(root, { quality, wheels: [...(rig.wheels ?? []), ...(wheels ?? [])] });
   const crumple = createCrumple({ THREE, root, quality, wheels: [...(rig.wheels ?? []), ...(wheels ?? [])], curve: { ...rig.dent, ...dentOptions },
     onBreak(node, kind) {
       if (painted.has(node)) return;
@@ -129,6 +131,7 @@ export function createDamageVisual({ THREE, root, rig = {}, quality = 'HIGH', de
       }
       const tint = material => {
         const copy = material.clone();
+        skin?.inherit(copy, material);
         copy.color?.set(color);
         copy.emissive?.set(0);
         if (crack) {
@@ -222,11 +225,13 @@ export function createDamageVisual({ THREE, root, rig = {}, quality = 'HIGH', de
     dent,
     dentJobs,
     get crumple() { return crumple; },
+    get scratch() { return skin; },
     get stats() {
       const { dentedMeshes, ...crush } = crumple.stats;
       return { dentedMeshes, crumple: crush, parts: Object.fromEntries([...parts].map(([part, record]) => [part.node, record.mode])) };
     },
     enforce() {
+      skin?.tick();
       for (const { mode, base, node } of parts.values()) {
         if (mode === 'detached') node.visible = false;
       }
@@ -242,7 +247,10 @@ export function createDamageVisual({ THREE, root, rig = {}, quality = 'HIGH', de
       }
       projectedGlass.clear();
       crumple.dispose();
-      for (const [mesh, material] of originals) mesh.material = material;
+      // A scratched car's meshes may hold the scratch clones as their "originals": put the real materials back.
+      const restore = skin ? new Map([...originals].map(([mesh, material]) => [mesh, skin.original(material)])) : originals;
+      skin?.dispose();
+      for (const [mesh, material] of restore) mesh.material = material;
       for (const { node, base, mode } of parts.values()) {
         node.quaternion.copy(base);
         if (mode === 'detached') node.visible = true;

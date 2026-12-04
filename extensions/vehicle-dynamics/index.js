@@ -3,7 +3,9 @@ import { jsonState, stateId } from '../host/state.js';
 import { clamp, finite, positive, registry, vector } from '../host/system.js';
 import { VEHICLE_REVERSE_LIMIT_MPS } from '../vehicle/index.js';
 import { add, copyMotion, dot, headingOf, horizontal, inverse, mul, multiplyQuaternion, norm, rotate, spinQuaternion, sub, yaw, ZERO } from './math.js';
-import { applyBodyDamage, DAMAGE_ZONES, handleImpact, newDamage } from './damage.js';
+import { applyBodyDamage, contactModelPoint, DAMAGE_ZONES, handleImpact, newDamage } from './damage.js';
+import { scrapeMarks } from './scratch-marks.js';
+import { pushStrokes, sanitizeStrokes } from '../vehicle-damage/scratch-model.js';
 import { vehicleSeatLayout } from '../vehicle/definition.js';
 import { safeExit, seatWorld } from './seats.js';
 import { stepChassis, tireImpactProbes } from './solver.js';
@@ -302,6 +304,7 @@ export function createVehicleDynamicsSystem({
           const tangentSpeed = Math.sqrt(Math.max(0, dot(relative, relative) - normalSpeed ** 2));
           if (tangentSpeed > 2.4) {
             events.push(['vehicle:scrape', { id: car.id, other, point: contact.point, surface: contact.surface, speed: tangentSpeed }]);
+            events.push(...scrapeMarks(car, contact, relative, contactModelPoint(car, contact, physics), tick));
           }
         }
         if (tick - crash.start >= 4) continue;
@@ -326,6 +329,7 @@ export function createVehicleDynamicsSystem({
         position: add(center, rotate(motion.quaternion, w.localHub)), slipAngle: w.slipAngle ?? 0, slipRatio: w.slipRatio ?? 0 })),
       tires: tireStates(car), tireRideDropM: car.minimalRideM,
       health: car.damage.health, engineDamage: car.damage.engine, zones: { ...car.damage.zones },
+      ...(car.damage.scratches ? { scratches: car.damage.scratches } : {}),
       engineSmoke: car.damage.engine >= 0.38, engineFire: car.damage.engine >= 0.72, destroyed: car.damage.health === 0,
       occupants: Object.fromEntries(car.occupants),
     };
@@ -429,6 +433,24 @@ export function createVehicleDynamicsSystem({
       car.damage = jsonState(validateDamage(damage));
       stopDestroyed(car, error => { throw error; });
       return state(car);
+    },
+    // Paint scratches (vehicle-damage scratch-model.js): wiped by a respray or repair, and addable by hand (tests, scripted scenes).
+    clearScratches(id) {
+      mutable();
+      const car = cars.get(id);
+      const had = car.damage.scratches?.length ?? 0;
+      delete car.damage.scratches;
+      car.scratchTrail = undefined;
+      return had;
+    },
+    addScratches(id, strokes) {
+      mutable();
+      const car = cars.get(id);
+      const clean = sanitizeStrokes(strokes);
+      if (!clean.length) return 0;
+      pushStrokes(car.damage.scratches ??= [], clean);
+      emit('vehicle:scratch', { id, strokes: clean, extended: false });
+      return clean.length;
     },
     damageTire(id, wheel, { amount, point = null, cause = 'damage' } = {}) {
       mutable();
@@ -703,7 +725,7 @@ function validateDamage(damage) {
   for (const n of [damage.health, damage.engine, ...DAMAGE_ZONES.map(zone => damage.zones[zone])]) {
     if (finite(n, 'damage') < 0 || n > 1) throw new RangeError('Damage values must be within [0, 1]');
   }
-  return damage;
+  return damage.scratches === undefined ? damage : { ...damage, scratches: sanitizeStrokes(damage.scratches) };
 }
 
 export default function vehicleDynamicsExtension(options = {}) {
