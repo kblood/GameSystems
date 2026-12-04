@@ -153,6 +153,15 @@ export function createEngineSmoke({ THREE, scene, vehicles, visibleAt, engineOff
       if (stage === 'light' || stage === 'dark') emitters.set(id, { id, stage, credit: 1 });
       else emitters.delete(id);
     },
+    // Builds the puff mesh and hands it to `draw` (a host's compile-and-first-draw step) while it is hidden and empty, so the first
+    // smoking vehicle does not stall a frame on the shader link.
+    warm(draw) {
+      if (!mesh) createMesh();
+      mesh.visible = count > 0;
+      const visible = mesh.visible;
+      mesh.visible = true;
+      try { draw(mesh); } finally { mesh.visible = visible; }
+    },
     setQuality(tier) {
       if (BUDGETS[tier] === budget) return;
       budget = BUDGETS[tier];

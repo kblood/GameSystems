@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { accumulateDamage, captureDamage, crushExcess, engineMisfire, engineStage, impactAmount, newDamage, restoreDamage } from '../../extensions/vehicle-damage/index.js';
 import { dentVertices, partDamage } from '../../extensions/vehicle-damage/deformation.js';
 import { createDamageDebris, createDamageVisual } from '../../extensions/vehicle-damage/visuals.js';
+import { createEngineSmoke } from '../../extensions/vehicle-damage/engine-smoke.js';
 
 test('zone accumulation retains checkpoint shape and stage hysteresis', () => {
   const state = newDamage();
@@ -166,4 +167,19 @@ test('crash damage curve has a smooth onset and keeps the wall curve above it', 
   assert.equal(impactAmount(10, { crushThresholdMps: 6, crushStrength: 2 }), 0.0024 * 16 / 2);
   assert.equal(crushExcess(9, 4, 1), 25);
   assert.equal(impactAmount(100), 1);
+});
+
+test('engine smoke can build and draw its puff mesh ahead of the first puff', () => {
+  const scene = new THREE.Scene();
+  const smoke = createEngineSmoke({ THREE, scene, vehicles: () => [], visibleAt: () => true, engineOffset: () => [0, 0, 0] });
+  assert.equal(scene.children.length, 0);
+  const drawn = [];
+  smoke.warm(mesh => drawn.push({ name: mesh.name, visible: mesh.visible, instances: mesh.geometry.instanceCount }));
+  assert.deepEqual(drawn, [{ name: 'Damaged engine smoke', visible: true, instances: 0 }]);
+  const [mesh] = scene.children;
+  assert.equal(mesh.visible, false);
+  smoke.warm(() => {});
+  assert.equal(scene.children.length, 1, 'a second warm reuses the mesh');
+  assert.equal(smoke.stats().particles, 0);
+  smoke.dispose();
 });
