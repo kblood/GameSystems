@@ -20,7 +20,7 @@
 //   prop:clatter { id, kind, surface, speed, point }   a loose prop hit something hard (rate limited)
 //
 // Movers: { id, kind: 'vehicle'|'person', owner: 'player'|'npc', position: [x, y, z], velocity: [x, y, z], yaw, half: [halfWidth,
-//   halfLength], height, massKg, apply?(impulse, point), crumple?({ point, normal, deltaV, damage }) }.
+//   halfLength], height, massKg, apply?(impulse, point), crumple?({ point, normal, deltaV, damage, kind }) }; normal points out of the mover towards the prop.
 //   yaw is the heading about +Y: the forward axis is (sin yaw, cos yaw).
 
 const TIERS = Object.freeze({
@@ -225,7 +225,7 @@ export function createSmashables({
       mover.apply?.([-dx * mover.massKg * dv, 0, -dz * mover.massKg * dv], point);
       const deltaV = speed * def.dent;
       if (deltaV > 0.4 || def.damage > 0) {
-        mover.crumple?.({ point, normal: [-dx, 0, -dz], deltaV, damage: Math.min(0.12, speed * def.damage), kind: prop.kind });
+        mover.crumple?.({ point, normal: [dx, 0, dz], deltaV, damage: Math.min(0.12, speed * def.damage), kind: prop.kind });
       }
     }
     emit('prop:smash', result);
