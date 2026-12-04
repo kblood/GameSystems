@@ -27,6 +27,11 @@ export function fakeVehiclePhysics() {
       const { linear, angular } = bodies.get(handle);
       return { linear: [...linear], angular: [...angular] };
     },
+    setVelocity(handle, linear, angular) {
+      const b = bodies.get(handle);
+      b.linear = [...linear];
+      b.angular = [...angular];
+    },
     remove(handle) { bodies.delete(handle); },
     onContact(callback) {
       listeners.add(callback);

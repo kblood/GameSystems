@@ -18,6 +18,13 @@ const SCHEMA = 'gamesystems.vehicle-dynamics.v1';
 const MINIMAL_GRADE = Math.PI / 6;
 const MINIMAL_GRADE_TAN = Math.tan(MINIMAL_GRADE);
 const MINIMAL_GRADE_COS = Math.cos(MINIMAL_GRADE);
+// Car-to-car contact tilt guard. The chassis collider is a box whose faces meet another car's well above both centres of mass, so a
+// head-on pair is pushed nose-up about the contact and the two bodies turn into one rigid wedge: one nose climbs, the other dives, and
+// the closing speed the contact should have stopped is spent sliding up the wedge (ride-over, cars overlapping in plan). Real cars meet
+// bumper to bumper near the centre of mass. While a body touches another vehicle (and briefly after) its pitch and roll rate, the spin
+// about any axis but its own up axis, is limited; yaw (spin-outs) is untouched and a car in the air or on a ramp is never limited.
+export const CRASH_TILT_RATE = 1; // rad/s
+export const CRASH_TILT_HOLD_S = 0.25;
 const longitudinalSpeed = (linear, quaternion) => dot(linear, horizontal(headingOf(quaternion)));
 
 function filterBits(value, label) {
@@ -34,6 +41,7 @@ export function createVehicleDynamicsSystem({
   vehicle, physics = null, stepPhysics = physics?.stepFixed?.bind(physics), emit = () => {},
   quality = 'high', lodDistances = DEFAULT_DISTANCE_LOD, lodHysteresisM = 5, maxFrameDt = 0.25,
   isPedestrian = () => false, enginePowerMultiplier = () => 1, scrapeEvents = false,
+  crashTiltRate = CRASH_TILT_RATE, crashTiltHoldS = CRASH_TILT_HOLD_S,
 } = {}) {
   if (typeof vehicle?.attachMotion !== 'function') throw new TypeError('Vehicle dynamics requires the vehicle core');
   if ([emit, isPedestrian, enginePowerMultiplier].some(callback => typeof callback !== 'function')) {
@@ -44,6 +52,9 @@ export function createVehicleDynamicsSystem({
   positive(lodHysteresisM, 'LOD hysteresis', true);
   positive(maxFrameDt, 'maxFrameDt');
   if (maxFrameDt < H || maxFrameDt > 1) throw new RangeError('maxFrameDt must cover at least one tick and at most one second');
+  if (crashTiltRate !== null) positive(crashTiltRate, 'crashTiltRate', true); // null turns the guard off
+  positive(crashTiltHoldS, 'crashTiltHoldS', true);
+  const tiltHoldTicks = Math.ceil(crashTiltHoldS / H);
   const cars = registry(), bodies = new Map(), occupants = new Map(), contacts = new Map(), tireContacts = new Map();
   let accumulator = 0, tick = 0, stepping = false, disposed = false;
   let unsubscribe = null;
@@ -71,6 +82,7 @@ export function createVehicleDynamicsSystem({
       if (!stepping) return;
       const car = bodies.get(contact.a);
       if (!car) return;
+      if (contact.b != null && (bodies.has(contact.b) || contact.b.userData?.vehicleId !== undefined)) car.tiltGuardUntil = tick + tiltHoldTicks;
       const { impactSpeedMps, impactRadiusScale } = car.tuning.tireDamage;
       if (impactSpeedMps && contact.speed >= impactSpeedMps) {
         const local = contact.localPoint ? add(contact.localPoint, car.tuning.centerM) :
@@ -133,6 +145,17 @@ export function createVehicleDynamicsSystem({
     const heading = headingOf(motion.quaternion);
     car.signedSpeed = dot(motion.linear, horizontal(heading));
     car.driver.sync({ position: motion.position, heading, speed: car.signedSpeed, travelSpeed: norm(motion.linear), distanceM, wheelAngle });
+  }
+
+  function limitTilt(car) {
+    if (crashTiltRate === null || typeof physics.setVelocity !== 'function') return;
+    const { linear, angular } = physics.velocity(car.body);
+    const up = rotate(physics.pose(car.body).quaternion, [0, 1, 0]);
+    const spin = dot(angular, up);
+    const tilt = sub(angular, mul(up, spin));
+    const rate = norm(tilt);
+    if (rate <= crashTiltRate) return;
+    physics.setVelocity(car.body, [...linear], add(mul(up, spin), mul(tilt, crashTiltRate / rate)));
   }
 
   function readBody(car) {
@@ -244,6 +267,7 @@ export function createVehicleDynamicsSystem({
     }
     stepPhysics?.(H);
     for (const car of bodies.values()) {
+      if (car.tiltGuardUntil >= tick) limitTilt(car);
       car.motion = readBody(car);
       const old = car.driver.state();
       const signedSpeed = longitudinalSpeed(car.motion.linear, car.motion.quaternion);
