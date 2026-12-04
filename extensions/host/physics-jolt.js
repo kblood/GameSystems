@@ -17,6 +17,7 @@ export const JOLT_TIERS = Object.freeze({
 
 const xyz = v => [v.GetX(), v.GetY(), v.GetZ()];
 const sub = (a, b) => a.map((n, i) => n - b[i]);
+const add = (a, b) => a.map((n, i) => n + b[i]);
 const scale = (a, k) => a.map(n => n * k);
 const dot = (a, b) => a.reduce((sum, n, i) => sum + n * b[i], 0);
 const compatible = (a, b) => Boolean((a.group & b.mask) && (b.group & a.mask));
@@ -186,8 +187,16 @@ export function createJoltWorld(J, options = {}) {
     if (!manifold.mRelativeContactPointsOn1.size()) return;
     const settings = J.wrapPointer(sp, J.ContactSettings);
     const normal = xyz(manifold.mWorldSpaceNormal);
-    const pointA = xyz(manifold.GetWorldSpaceContactPointOn1(0));
-    const pointB = xyz(manifold.GetWorldSpaceContactPointOn2(0));
+    // The manifold's centroid, not its first point: a flat nose or flank touches along a whole face, and point 0 is one of its
+    // corners (a head-on dent would land on a headlamp instead of the middle of the bumper).
+    const count = manifold.mRelativeContactPointsOn1.size();
+    let pointA = [0, 0, 0], pointB = [0, 0, 0];
+    for (let i = 0; i < count; i++) {
+      pointA = add(pointA, xyz(manifold.GetWorldSpaceContactPointOn1(i)));
+      pointB = add(pointB, xyz(manifold.GetWorldSpaceContactPointOn2(i)));
+    }
+    pointA = scale(pointA, 1 / count);
+    pointB = scale(pointB, 1 / count);
     const speed = using([nativePoint(pointA), nativePoint(pointB)], (pa, pb) =>
       dot(sub(xyz(unlocked.GetPointVelocity(a.body.GetID(), pa)), xyz(unlocked.GetPointVelocity(b.body.GetID(), pb))), normal));
     const key = pairKey(a.key, b.key);

@@ -17,12 +17,27 @@ export function handleImpact(car, contact, crash, onset, physics, isPedestrian) 
   const total = impactAmount(crash.deltaV, car.tuning);
   const damage = total - crash.damage;
   crash.damage = total;
+  let cp, localNormal;
+  const model = () => {
+    cp ??= contactModelPoint(car, contact, physics);
+    localNormal ??= contact.localNormal ?? rotate(inverse(car.motion.quaternion), normal);
+  };
+  // The visible crush follows the crash's delta-v from a much lower threshold than health damage (a 30-40 km/h knock costs almost
+  // no health but must still fold metal). Reported again whenever the crash's delta-v has grown, with one id per crash.
+  if (crash.deltaV >= CRUMPLE_MIN_DELTA_V && crash.deltaV - (crash.crumpled ?? 0) >= CRUMPLE_STEP_DELTA_V &&
+      !(other != null && isPedestrian(other))) {
+    crash.crumpled = crash.deltaV;
+    model();
+    events.push(['vehicle:crumple', { id: car.id, crash: crash.id, deltaV: crash.deltaV, speed, point, localPoint: cp, localNormal, other,
+      surface }]);
+  }
   if (!damage || !car.damage.health) return events;
-  const cp = contactModelPoint(car, contact, physics);
-  events.push(...applyBodyDamage(car, { amount: damage, point, localPoint: cp, speed, other, deltaV: crash.deltaV,
-    localNormal: contact.localNormal ?? rotate(inverse(car.motion.quaternion), normal) }));
+  model();
+  events.push(...applyBodyDamage(car, { amount: damage, point, localPoint: cp, speed, other, deltaV: crash.deltaV, crash: crash.id,
+    localNormal }));
   return events;
 }
+export const CRUMPLE_MIN_DELTA_V = 1.2, CRUMPLE_STEP_DELTA_V = 0.4;
 
 // Contact points are reported in the physics body's frame, which sits `centerM` above the model origin that damage, visuals and
 // `damageBody` use. Returns the point in the model frame (the world point is converted when the contact carries no local one).
@@ -32,7 +47,7 @@ export function contactModelPoint(car, contact, physics) {
   return add(rotate(inverse(pose.quaternion), sub(contact.point, pose.position)), car.tuning.centerM);
 }
 
-export function applyBodyDamage(car, { amount, point, localPoint: cp, speed, other, deltaV, localNormal, cause, destroy }) {
+export function applyBodyDamage(car, { amount, point, localPoint: cp, speed, other, deltaV, localNormal, cause, destroy, crash }) {
   if ((!amount && !destroy) || !car.damage.health) return [];
   const previousEngine = car.damage.engine;
   const zone = accumulateDamage(car.damage, { amount, localPoint: cp, localNormal, size: car.tuning.chassisSizeM, destroy });
@@ -45,7 +60,7 @@ export function applyBodyDamage(car, { amount, point, localPoint: cp, speed, oth
     car.resampleTires = true;
   }
   const detail = { wheel, id: car.id, zone, damage: amount, health: car.damage.health, engineDamage: car.damage.engine, point, localPoint: cp,
-    ...(localNormal === undefined ? {} : { localNormal, deltaV }),
+    ...(localNormal === undefined ? {} : { localNormal, deltaV }), ...(crash === undefined ? {} : { crash }),
     ...(cause === undefined ? { speed, other } : { cause }) };
   const events = [['vehicle:damaged', detail]];
   if (wheel) events.push(['vehicle:tire-detached', { ...detail, ...tireState(car, index) }]);

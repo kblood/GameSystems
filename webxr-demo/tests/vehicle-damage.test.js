@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
 import { accumulateDamage, captureDamage, crushExcess, engineMisfire, engineStage, impactAmount, newDamage, restoreDamage } from '../../extensions/vehicle-damage/index.js';
-import { dentVertices, partDamage, patchVertexNormals } from '../../extensions/vehicle-damage/deformation.js';
+import { DAMAGE_BUDGETS, classifyMesh, crumpleDepth, partDamage } from '../../extensions/vehicle-damage/deformation.js';
 import { createDamageDebris, createDamageVisual } from '../../extensions/vehicle-damage/visuals.js';
 import { createEngineSmoke } from '../../extensions/vehicle-damage/engine-smoke.js';
 
@@ -19,14 +19,157 @@ test('zone accumulation retains checkpoint shape and stage hysteresis', () => {
   assert.ok(saved.damage.zones.front > 0);
 });
 
-test('dent is local, deterministic and constrained by its write limit', () => {
-  const values = [0, 0, 0, 0.1, 0, 0, 0.2, 0, 0, 2, 0, 0];
-  const a = new THREE.Float32BufferAttribute(values, 3), b = a.clone();
-  const options = { radius: 1, depth: 0.2, limit: 2 };
-  for (const buffer of [a, b]) assert.equal(dentVertices(buffer, [0, 0, 0], [0, 1, 0], options), 2);
-  assert.deepEqual(a.array, b.array);
-  assert.equal(a.getY(2), 0);
-  assert.equal(a.getY(3), 0);
+// A box car with 12 segments a side, model origin on the ground, nose at +z.
+function boxCar(size = [1.8, 1.3, 4.4], name = 'Body') {
+  const geometry = new THREE.BoxGeometry(size[0], size[1], size[2], 12, 10, 30);
+  geometry.translate(0, 0.25 + size[1] / 2, 0);
+  const mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ name: 'Paint' }));
+  mesh.name = name;
+  const root = new THREE.Group();
+  root.add(mesh);
+  return { root, mesh, geometry };
+}
+const moved = (before, after) => {
+  let count = 0, peak = 0;
+  for (let i = 0; i < before.count; i++) {
+    const d = Math.hypot(after.getX(i) - before.getX(i), after.getY(i) - before.getY(i), after.getZ(i) - before.getZ(i));
+    if (d > 1e-6) { count++; peak = Math.max(peak, d); }
+  }
+  return { count, peak };
+};
+
+test('a crumple is local, deterministic, flattens towards the contact and respects the tier cap', () => {
+  const runs = ['HIGH', 'HIGH', 'MINIMAL'].map(quality => {
+    const { root, mesh, geometry } = boxCar();
+    const visual = createDamageVisual({ THREE, root, quality });
+    visual.dent({ localPoint: [0.3, 0.8, 2.2], localNormal: [0, 0, 1], deltaV: 11, crash: 1, zone: 'front' });
+    return { result: moved(geometry.attributes.position, mesh.geometry.attributes.position), array: mesh.geometry.attributes.position.array, visual };
+  });
+  assert.deepEqual(runs[0].array, runs[1].array);
+  assert.ok(runs[0].result.peak > 0.25, `wall-speed peak ${runs[0].result.peak}`);
+  assert.ok(runs[2].result.count <= DAMAGE_BUDGETS.MINIMAL.vertices && runs[2].result.count > 0);
+  // The rear of the car is untouched.
+  const position = runs[0].visual.crumple;
+  assert.ok(position.crushAt([0, 0.8, -2.2]) === 0);
+  for (const { visual } of runs) visual.dispose();
+});
+
+test('a frontal crush buckles the top surface up and down while the front face only moves back', () => {
+  const { root, mesh, geometry } = boxCar();
+  const visual = createDamageVisual({ THREE, root, quality: 'HIGH' });
+  visual.dent({ localPoint: [0, 1.3, 2.2], localNormal: [0, 0, 1], deltaV: 11, crash: 1, zone: 'front' });
+  const before = geometry.attributes.position, after = mesh.geometry.attributes.position;
+  let up = 0, down = 0, faceSideways = 0;
+  for (let i = 0; i < before.count; i++) {
+    const dy = after.getY(i) - before.getY(i);
+    // The roof of the box (its "hood") near the nose: folds both ways, mostly outwards.
+    if (before.getY(i) > 1.5 && before.getZ(i) > 1.4) { up = Math.max(up, dy); down = Math.min(down, dy); }
+    // The nose face: pushed straight back, no sideways buckle.
+    if (before.getZ(i) > 2.19 && Math.abs(before.getY(i) - 1.0) < 0.2 && Math.abs(before.getX(i)) < 0.5) faceSideways = Math.max(faceSideways, Math.abs(dy), Math.abs(after.getX(i) - before.getX(i)));
+  }
+  assert.ok(up > 0.05, `top buckles out ${up}`);
+  assert.ok(down < 0, `top creases in somewhere ${down}`);
+  assert.ok(faceSideways < 0.01, `face moves only along the hit ${faceSideways}`);
+  visual.dispose();
+});
+
+test('a hit without a normal reported low in the body frame dents the side or rear, never counts as the underbody', () => {
+  // Hosts that compute the point from the body origin (a staged police PIT) report it at sill height or below the model's floor.
+  for (const localPoint of [[0.85, 0.5, -1.9], [0.9, 0, -2.2], [0.95, -0.2, 0.4]]) {
+    const { root, mesh, geometry } = boxCar();
+    const visual = createDamageVisual({ THREE, root, quality: 'MEDIUM' });
+    visual.apply({ localPoint, damage: 0.004, cause: 'pit' }, {}, true, []);
+    const { count, peak } = moved(geometry.attributes.position, mesh.geometry.attributes.position);
+    assert.ok(count > 20 && peak > 0.015, `${localPoint}: ${count} vertices, ${peak} m`);
+    visual.dispose();
+  }
+});
+
+test('a light hit without a normal dents a curved body whose panels sit inside its widest point (mirrors, arches)', () => {
+  // The bounding box is set by a mirror-wide flare: the door skin is 6 cm inside the face the guessed point lands on, further than
+  // a PIT scrape's ~1.3 cm dent reaches. The point is slid onto the panel first.
+  const { root, mesh, geometry } = boxCar();
+  const flare = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.2, 0.3), mesh.material);
+  flare.name = 'Body_Flare';
+  flare.position.set(0.9, 1.1, 1.0);
+  root.add(flare);
+  root.updateMatrixWorld(true);
+  const visual = createDamageVisual({ THREE, root, quality: 'MEDIUM' });
+  visual.apply({ localPoint: [0.95, 0.3, -0.5], damage: 0.002, cause: 'pit' }, {}, true, []);
+  const { count, peak } = moved(geometry.attributes.position, mesh.geometry.attributes.position);
+  assert.ok(count > 10 && peak > 0.008, `${count} vertices, ${peak} m`);
+  visual.dispose();
+});
+
+test('a contact on the side reported with a lengthwise normal dents near the contact, not the whole nose', () => {
+  const { root, mesh, geometry } = boxCar();
+  const visual = createDamageVisual({ THREE, root, quality: 'LOW' });
+  visual.dent({ localPoint: [0.88, 0.66, 0.71], localNormal: [0, 0, 1], deltaV: 4.6, crash: 1, zone: 'front' });
+  const { peak } = moved(geometry.attributes.position, mesh.geometry.attributes.position);
+  assert.ok(peak < 0.45, `peak ${peak}`);
+  visual.dispose();
+});
+
+test('the same crash deepens one dent, a second crash adds to it, a softer one changes nothing', () => {
+  const { root, mesh } = boxCar();
+  const visual = createDamageVisual({ THREE, root });
+  const at = { localPoint: [0, 0.9, 2.2], localNormal: [0, 0, 1], zone: 'front' };
+  const depth = () => visual.crumple.dents.at(-1).depth;
+  visual.dent({ ...at, deltaV: 4, crash: 'a' });
+  const first = depth();
+  visual.dent({ ...at, deltaV: 6, crash: 'a' });
+  assert.ok(Math.abs(depth() - crumpleDepth(6)) < 1e-9, 'one crash keeps its largest delta-v');
+  visual.dent({ ...at, deltaV: 6, crash: 'b' });
+  assert.ok(Math.abs(depth() - Math.hypot(crumpleDepth(6), crumpleDepth(6))) < 1e-9);
+  assert.ok(first < crumpleDepth(6));
+  const before = mesh.geometry.attributes.position.array.slice();
+  visual.dent({ ...at, localPoint: [0, 0.9, 2.21], deltaV: 2, crash: 'c' });
+  const after = mesh.geometry.attributes.position.array;
+  let changed = 0;
+  for (let i = 0; i < before.length; i++) changed = Math.max(changed, Math.abs(after[i] - before[i]));
+  // A soft knock (a new crash at the same spot adds as a hypot) barely changes a deep dent: well under a fifth of its depth.
+  assert.ok(changed < 0.2 * depth(), `a soft knock moved the crushed face by ${changed} (dent ${depth()})`);
+  visual.dispose();
+});
+
+test('auto-discovery crushes the body, skips wheels and the interior and cracks nearby glass', () => {
+  const { root, mesh, geometry } = boxCar();
+  const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.35, 0.25, 16), new THREE.MeshStandardMaterial({ name: 'Rubber' }));
+  wheel.name = 'Wheel_FL__Rubber_Tire';
+  wheel.position.set(0.85, 0.35, 1.45);
+  const seat = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.5, 0.5), new THREE.MeshStandardMaterial({ name: 'Interior_Fabric' }));
+  seat.position.set(0.4, 0.8, 1.6);
+  const glass = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.6, 6, 4), new THREE.MeshStandardMaterial({ transparent: true, opacity: 0.3 }));
+  glass.position.set(0, 1.2, 2.21);
+  root.add(wheel, seat, glass);
+  assert.equal(classifyMesh(mesh, root), 'body');
+  assert.equal(classifyMesh(wheel, root), null);
+  assert.equal(classifyMesh(seat, root), null);
+  assert.equal(classifyMesh(glass, root), 'glass');
+  const events = [];
+  const visual = createDamageVisual({ THREE, root, emit: (name, detail) => events.push([name, detail]) });
+  const wheelGeometry = wheel.geometry, seatGeometry = seat.geometry;
+  visual.dent({ localPoint: [0.4, 1.0, 2.2], localNormal: [0, 0, 1], deltaV: 12, crash: 1 });
+  assert.notEqual(mesh.geometry, geometry);
+  assert.equal(wheel.geometry, wheelGeometry);
+  assert.equal(seat.geometry, seatGeometry);
+  assert.ok(events.some(([name]) => name === 'damage:glass'), 'the crushed pane cracks');
+  visual.dispose();
+  assert.equal(mesh.geometry, geometry);
+});
+
+test('attachVehicleDamage takes world-space hits on any model', async () => {
+  const { attachVehicleDamage } = await import('../../extensions/vehicle-damage/visuals.js');
+  const { root, mesh, geometry } = boxCar();
+  root.position.set(10, 0, -4);
+  root.rotation.y = Math.PI / 2; // nose along +x
+  const damage = attachVehicleDamage(root, { THREE, mass: 1400 });
+  // A wall hit at the nose: world point at x = 10 + 2.2, normal +x (out of the car), impulse 1400 kg x 10 m/s.
+  const result = damage.hit({ point: [12.2, 0.9, -4], normal: [1, 0, 0], impulse: 14000 });
+  assert.ok(result.vertices > 50 && result.depth > 0.25, JSON.stringify(result));
+  const { peak } = moved(geometry.attributes.position, mesh.geometry.attributes.position);
+  assert.ok(peak > 0.2);
+  damage.dispose();
 });
 
 test('threshold boundaries and no-rig visual path', () => {
@@ -70,48 +213,76 @@ test('debris expiration removes bodies from the world and resumes pooled bodies'
   assert.equal(active.size, 0);
 });
 
-test('named glTF groups dent only the selected paint primitives', () => {
-  const panel = new THREE.Group();
-  panel.name = 'Body_Mesh';
-  const geometry = new THREE.BoxGeometry(1, 1, 1);
-  const paint = new THREE.MeshStandardMaterial({ name: 'Paint' });
-  const trim = new THREE.MeshStandardMaterial({ name: 'Trim' });
-  const painted = new THREE.Mesh(geometry, paint);
-  const unpainted = new THREE.Mesh(geometry, trim);
-  panel.add(painted, unpainted);
-  const visual = createDamageVisual({ THREE, root: panel, rig: { body: ['Body_Mesh'], bodyMaterials: ['Paint'] } });
-  visual.apply({ localPoint: [0, 0, 0.5], damage: 0.7, zone: 'front', health: 0.3 }, {}, true);
-  assert.notEqual(painted.geometry, geometry);
-  assert.equal(unpainted.geometry, geometry);
-  visual.dispose();
-  assert.equal(painted.geometry, geometry);
-});
-
-test('dentJobs split a dent into one job per mesh and give the same result as dent, even after the vehicle moved', () => {
+test('dentJobs crush one mesh per job and give the same result as dent, even after the vehicle moved', () => {
   const build = () => {
     const root = new THREE.Group();
-    const front = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1, 4, 4, 4), new THREE.MeshStandardMaterial());
-    const door = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1, 4, 4, 4), new THREE.MeshStandardMaterial());
-    door.position.set(0, 0, -0.2);
+    const front = new THREE.Mesh(new THREE.BoxGeometry(1.8, 1, 1, 8, 6, 6), new THREE.MeshStandardMaterial());
+    const door = new THREE.Mesh(new THREE.BoxGeometry(1.8, 1, 1, 8, 6, 6), new THREE.MeshStandardMaterial());
+    front.position.set(0, 0.8, 1.7);
+    door.position.set(0, 0.8, 1.0);
     root.add(front, door);
     return { root, front, door, visual: createDamageVisual({ THREE, root, quality: 'HIGH' }) };
   };
-  const hit = { localPoint: [0, 0, 0.5], localNormal: [0, 0, 1], damage: 0.6, zone: 'front' };
+  const hit = { localPoint: [0, 0.8, 2.2], localNormal: [0, 0, 1], deltaV: 11, crash: 1, zone: 'front' };
   const whole = build();
   whole.visual.dent(hit);
   const sliced = build();
   const jobs = sliced.visual.dentJobs(hit);
-  assert.equal(jobs.length, 2);
+  assert.ok(jobs.length >= 2 && jobs.length <= 5, `${jobs.length} jobs`);
   assert.equal(sliced.visual.stats.dentedMeshes, 0, 'planning a dent touches no mesh');
   sliced.root.position.set(40, 0, -12); // the vehicle drives on before the jobs run
   sliced.root.rotation.y = 0.9;
-  jobs[0]();
-  assert.equal(sliced.visual.stats.dentedMeshes, 1);
-  jobs[1]();
-  for (const name of ['front', 'door']) {
-    assert.deepEqual([...sliced[name].geometry.attributes.position.array], [...whole[name].geometry.attributes.position.array]);
+  sliced.root.updateMatrixWorld(true);
+  let ran = 0;
+  for (const job of jobs) {
+    job();
+    if (++ran === 1) assert.equal(sliced.visual.stats.dentedMeshes, 0, 'the first job only gathers');
   }
-  assert.deepEqual(sliced.visual.dentJobs({ ...hit, damage: 0 }), []);
+  assert.ok(whole.visual.stats.dentedMeshes >= 1);
+  assert.equal(sliced.visual.stats.dentedMeshes, whole.visual.stats.dentedMeshes);
+  for (const name of ['front', 'door']) {
+    const a = sliced[name].geometry.attributes, b = whole[name].geometry.attributes;
+    for (let i = 0; i < b.position.array.length; i++) assert.ok(Math.abs(a.position.array[i] - b.position.array[i]) < 1e-5, `${name} position ${i}`);
+    for (let i = 0; i < b.normal.array.length; i++) assert.ok(Math.abs(a.normal.array[i] - b.normal.array[i]) < 1e-5, `${name} normal ${i}`);
+  }
+  assert.deepEqual(sliced.visual.crumple.dents, whole.visual.crumple.dents);
+  assert.deepEqual(sliced.visual.dentJobs({ ...hit, deltaV: 0.1, crash: 2 }), [], 'a hit below the crush threshold has no jobs');
+  // Running the jobs twice changes nothing; dispose restores the shared geometry.
+  for (const job of jobs) job();
+  assert.equal(sliced.visual.stats.crumple.hits, 1);
+  whole.visual.dispose();
+  sliced.visual.dispose();
+});
+
+test('crumple normals are patched around the dent only and match a full recompute away from seams', () => {
+  for (const make of [() => new THREE.SphereGeometry(1, 48, 32), () => new THREE.SphereGeometry(1, 48, 32).toNonIndexed()]) {
+    const geometry = make();
+    geometry.computeVertexNormals(); // the faceted normals a full recompute gives, so untouched vertices compare too
+    const mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial());
+    const root = new THREE.Group();
+    root.add(mesh);
+    const visual = createDamageVisual({ THREE, root, quality: 'HIGH' });
+    visual.dent({ localPoint: [0.2, 0.1, 1], localNormal: [0, 0, 1], deltaV: 8, crash: 1 });
+    const dented = mesh.geometry;
+    assert.notEqual(dented, geometry);
+    const reference = dented.clone();
+    reference.computeVertexNormals();
+    const position = dented.attributes.position, patched = dented.attributes.normal, expected = reference.attributes.normal;
+    let compared = 0, untouched = 0;
+    for (let i = 0; i < position.count; i++) {
+      // Seam and pole vertices are averaged with their twins on purpose; flat (non-indexed) faces have no twins to compare.
+      const x = position.getX(i), y = position.getY(i), z = position.getZ(i);
+      if (Math.abs(y) > 0.97 || (Math.abs(z) < 0.02 && x < 0) || !geometry.index) {
+        if (!geometry.index && patched.getX(i) === geometry.attributes.normal.getX(i)) untouched++;
+        continue;
+      }
+      compared++;
+      for (const axis of ['X', 'Y', 'Z']) assert.ok(Math.abs(patched[`get${axis}`](i) - expected[`get${axis}`](i)) < 1e-4, `vertex ${i} ${axis}`);
+    }
+    if (geometry.index) assert.ok(compared > 1000);
+    else assert.ok(untouched > position.count / 2, 'a non-indexed mesh keeps the normals of faces away from the dent');
+    visual.dispose();
+  }
 });
 
 test('glass cracks without authored UVs and restores the shared geometry on dispose', () => {
@@ -182,20 +353,4 @@ test('engine smoke can build and draw its puff mesh ahead of the first puff', ()
   assert.equal(scene.children.length, 1, 'a second warm reuses the mesh');
   assert.equal(smoke.stats().particles, 0);
   smoke.dispose();
-});
-
-test('patched vertex normals match a full recompute, indexed or not', () => {
-  for (const geometry of [new THREE.SphereGeometry(1, 24, 16), new THREE.SphereGeometry(1, 24, 16).toNonIndexed(), new THREE.BoxGeometry(1, 1, 1, 6, 6, 6)]) {
-    geometry.computeVertexNormals();
-    const dented = geometry.clone();
-    const moved = [];
-    dentVertices(dented.attributes.position, [0, 0, 1], [0, 0, -1], { radius: 0.7, depth: 0.2, limit: 40, write(i, x, y, z) { dented.attributes.position.setXYZ(i, x, y, z); moved.push(i); } });
-    assert.ok(moved.length > 0);
-    const reference = dented.clone();
-    reference.computeVertexNormals();
-    assert.ok(patchVertexNormals(geometry, dented, moved));
-    const patched = dented.attributes.normal.array, expected = reference.attributes.normal.array;
-    for (let i = 0; i < expected.length; i++) assert.ok(Math.abs(patched[i] - expected[i]) < 1e-5, `normal component ${i}: ${patched[i]} vs ${expected[i]}`);
-  }
-  assert.equal(patchVertexNormals(new THREE.BoxGeometry(), new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3)), [0]), false);
 });

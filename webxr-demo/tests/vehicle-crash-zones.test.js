@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { resolveBackend, BackendUnavailable } from './parity/lib/backends.mjs';
 import { makeRig, KMH, rotate, yawQ } from './parity/lib/rig.mjs';
 import { damageZone } from '../../extensions/vehicle-damage/index.js';
-import { DENT_CURVES, dentCurve, dentIncrement, visibleDent } from '../../extensions/vehicle-damage/deformation.js';
+import { CRUMPLE_CURVE, crumpleCurve, crumpleDepth } from '../../extensions/vehicle-damage/deformation.js';
 import { createDamageVisual } from '../../extensions/vehicle-damage/visuals.js';
 
 const backends = [];
@@ -98,57 +98,44 @@ test('the zone follows the dominant horizontal axis of the contact normal and fa
   assert.equal(damageZone([0, 0.5, -2.2], size, [0, 1, 0.05]), 'rear');
 });
 
-test('a dent lands at the contact height and a 40 km/h hit leaves a clearly visible dent', () => {
-  // A 40 km/h car-vs-car crash costs the victim ~1 % of health (the gameplay numbers are not touched by the dent curve).
-  const damage = 0.012, size = [1.8, 1.2, 4.4];
+test('a crumple lands at the contact height and a 40 km/h hit into a parked car is clearly visible', () => {
+  // A 40 km/h hit into a parked car of the same mass is a ~5 m/s delta-v; it costs almost no health but must fold the metal.
+  const size = [1.8, 1.2, 4.4];
   const geometry = new THREE.BoxGeometry(size[0], size[1], size[2], 18, 12, 44);
   geometry.translate(0, 0.2 + size[1] / 2, 0);
   const root = new THREE.Group();
   root.add(new THREE.Mesh(geometry, new THREE.MeshStandardMaterial()));
-  const visual = createDamageVisual({ THREE, root });
+  const visual = createDamageVisual({ THREE, root, quality: 'MEDIUM' });
   const height = 0.62;
-  visual.dent({ localPoint: [0.2, height, 2.2], localNormal: [0, 0, 1], damage, zone: 'front' });
+  visual.dent({ localPoint: [0.2, height, 2.2], localNormal: [0, 0, 1], deltaV: 5, crash: 1, zone: 'front' });
   const before = geometry.attributes.position, after = root.children[0].geometry.attributes.position;
-  let moved = 0, sumY = 0, peak = 0;
+  let moved = 0, sumY = 0, peak = 0, push = 0;
   for (let i = 0; i < before.count; i++) {
     const d = Math.hypot(after.getX(i) - before.getX(i), after.getY(i) - before.getY(i), after.getZ(i) - before.getZ(i));
     if (d < 1e-6) continue;
     moved++;
     sumY += before.getY(i);
     peak = Math.max(peak, d);
+    push += after.getZ(i) - before.getZ(i);
   }
-  assert.ok(moved > 40, `${moved} vertices dented`);
-  assert.ok(Math.abs(sumY / moved - height) < 0.2, `dent centre y ${sumY / moved} vs contact height ${height}`);
-  assert.ok(peak > 0.05 && peak <= DENT_CURVES.HIGH.maxDepthM, `dent depth ${peak} m is not clearly visible (> 5 cm)`);
-  // The dent is pushed inward (-z) along the contact normal.
-  let push = 0;
-  for (let i = 0; i < before.count; i++) push += after.getZ(i) - before.getZ(i);
-  assert.ok(push < 0);
+  assert.ok(moved > 80, `${moved} vertices crushed`);
+  assert.ok(Math.abs(sumY / moved - height) < 0.2, `crush centre y ${sumY / moved} vs contact height ${height}`);
+  assert.ok(peak > 0.1 && peak <= CRUMPLE_CURVE.maxDepthM * 1.4, `crush depth ${peak} m is not clearly visible (> 10 cm)`);
+  assert.ok(push < 0, 'pushed inward along the contact normal');
   visual.dispose();
 });
 
-test('the dent curve is configurable per tier, per vehicle and per call, and never touches damage amounts', () => {
-  assert.equal(dentCurve('HIGH').dentScale, DENT_CURVES.HIGH.dentScale);
-  assert.equal(dentCurve('HIGH', { dentScale: 4 }, { maxDepthM: 0.1 }).dentScale, 4);
-  assert.equal(dentCurve('HIGH', { dentScale: 4 }, { maxDepthM: 0.1 }).maxDepthM, 0.1);
-  assert.throws(() => dentCurve('HIGH', { dentSale: 1 }), RangeError);
-  assert.throws(() => dentCurve('HIGH', { dentScale: -1 }), RangeError);
-  // Square-root curve: 1 % damage is a quarter dent, 16 % saturates; increments add along the curve rather than per hit.
-  const curve = DENT_CURVES.HIGH;
-  assert.equal(visibleDent(0.01, curve), 0.25);
-  assert.equal(visibleDent(0.16, curve), 1);
-  assert.equal(visibleDent(0.5, curve), 1);
-  const first = dentIncrement(0, 0.01, curve), second = dentIncrement(0.01, 0.01, curve);
-  assert.ok(Math.abs(first.dent + second.dent - visibleDent(0.02, curve)) < 1e-12);
-  assert.equal(dentIncrement(0.2, 0.2, curve), null, 'a saturated dent does not deepen');
-  // A softer vehicle curve dents less for the same damage.
-  const soft = dentCurve('HIGH', { dentScale: 1 });
-  assert.ok(dentIncrement(0, 0.01, soft).depth < first.depth);
-  // The dent is visual only: a rig or option curve changes nothing in the damage state.
+test('the crumple curve is configurable per vehicle and per call, and never touches damage amounts', () => {
+  assert.equal(crumpleCurve().depthPerMps, CRUMPLE_CURVE.depthPerMps);
+  assert.equal(crumpleCurve({ depthPerMps: 0.05 }, { maxDepthM: 0.1 }).maxDepthM, 0.1);
+  assert.throws(() => crumpleCurve({ depthPerMs: 1 }), RangeError);
+  assert.throws(() => crumpleCurve({ depthPerMps: -1 }), RangeError);
+  assert.equal(crumpleDepth(0.5), 0);
+  assert.ok(crumpleDepth(5) > 0.1 && crumpleDepth(11) > 0.28 && crumpleDepth(40) === CRUMPLE_CURVE.maxDepthM);
   const root = new THREE.Group();
   root.add(new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1, 8, 8, 8), new THREE.MeshStandardMaterial()));
-  const rigged = createDamageVisual({ THREE, root, rig: { dent: { dentScale: 0 } } });
-  rigged.dent({ localPoint: [0, 0, 0.5], localNormal: [0, 0, 1], damage: 0.05, zone: 'front' });
+  const rigged = createDamageVisual({ THREE, root, rig: { dent: { depthPerMps: 0 } } });
+  rigged.dent({ localPoint: [0, 0, 0.5], localNormal: [0, 0, 1], deltaV: 9, zone: 'front' });
   assert.equal(rigged.stats.dentedMeshes, 0);
   rigged.dispose();
 });

@@ -54,13 +54,29 @@ export function createCannonPhysics(world = new CANNON.World({ gravity: new CANN
     body.updateInertiaWorld(true);
   }
 
+  const centroid = new CANNON.Vec3();
+  function contactCentroid(body, other) {
+    let count = 0;
+    centroid.set(0, 0, 0);
+    for (const equation of world.contacts) {
+      const r = equation.bi === body && equation.bj === other ? equation.ri : equation.bj === body && equation.bi === other ? equation.rj : null;
+      if (!r) continue;
+      centroid.vadd(r, centroid);
+      count++;
+    }
+    return count ? centroid.scale(1 / count, centroid) : null;
+  }
+
   function onCollide(handle, e) {
     if (!contactListeners.size || !alive(handle)) return;
     const normalSpeed = e.contact.getImpactVelocityAlongNormal();
     const speed = handle.collisionImpulse ? normalSpeed : Math.abs(normalSpeed);
     if (speed < cfg.contactSpeed) return;
     // Copy plain values: cannon reuses its contact objects after this callback.
-    const body = handle.body, selfIsA = e.contact.bi === body, r = selfIsA ? e.contact.ri : e.contact.rj, n = e.contact.ni, sign = selfIsA ? 1 : -1;
+    const body = handle.body, selfIsA = e.contact.bi === body, n = e.contact.ni, sign = selfIsA ? 1 : -1;
+    // The centroid of every contact this pair has this step, not the one that raised the event: a flat face touches at several
+    // corners, and one of them alone puts a head-on dent on a headlamp.
+    const r = contactCentroid(body, e.body) ?? (selfIsA ? e.contact.ri : e.contact.rj);
     const p = body.position, normal = [n.x * sign, n.y * sign, n.z * sign];
     body.quaternion.conjugate(inverse);
     const localPoint = xyz(inverse.vmult(r, local));
