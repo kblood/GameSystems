@@ -181,10 +181,11 @@ test('a panel liner moves behind its bent metal skin', () => {
   const { root, mesh } = boxCar();
   const door = new THREE.Group();
   door.name = 'Door';
-  const trim = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 1.3, 12, 10), new THREE.MeshStandardMaterial({ name: 'Interior_Plastic' }));
+  const trim = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 1.3, 2, 2), new THREE.MeshStandardMaterial({ name: 'Interior_Plastic' }));
   trim.position.set(0, 0.9, 2.17);
   door.add(trim);
   root.add(door);
+  const trimGeometry = trim.geometry, trimMaterial = trim.material;
   const visual = createDamageVisual({ THREE, root, quality: 'MEDIUM' });
   visual.dent({ localPoint: [0, 0.9, 2.2], localNormal: [0, 0, 1], deltaV: 9, crash: 1 });
   const ray = new THREE.Raycaster(new THREE.Vector3(0, 0.9, 4), new THREE.Vector3(0, 0, -1));
@@ -192,6 +193,8 @@ test('a panel liner moves behind its bent metal skin', () => {
   const shell = ray.intersectObject(mesh)[0], lining = ray.intersectObject(trim)[0];
   assert.ok(shell.point.z < 2, 'the paint visibly moved inward');
   assert.ok(lining.point.z < shell.point.z - 0.02, 'the lining stayed behind the paint');
+  assert.equal(trim.geometry, trimGeometry, 'coarse lining moves as a piece');
+  assert.equal(trim.material, trimMaterial, 'panel lining does not break like a lamp');
   visual.dispose();
 });
 

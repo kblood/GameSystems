@@ -227,6 +227,11 @@ export function createCrumple({ THREE, root, quality = 'HIGH', wheels, skip, cur
     if (lateral >= R) return null;
     const amount = h + D * falloff(lateral / R);
     if (amount <= 1e-5) return null;
+    return moveRigid(record, n, amount);
+  }
+
+  function moveRigid(record, n, amount) {
+    const { node } = record;
     // Model-space push into the parent's frame (the node's position lives there).
     w.set(-n[0] * amount, -n[1] * amount, -n[2] * amount);
     if (node.parent) {
@@ -244,7 +249,7 @@ export function createCrumple({ THREE, root, quality = 'HIGH', wheels, skip, cur
     const { node } = record;
     const geometry = node.geometry;
     const band = Math.max(0.3, 1.5 * D);
-    const clearance = lining ? Math.min(0.06, D * 0.3) : 0;
+    const clearance = lining ? Math.min(0.09, D * 0.4) : 0;
     const deepest = D * (1 + tier.wrinkle) + clearance;
     frame(node);
     toNode.copy(toModel).invert();
@@ -253,6 +258,7 @@ export function createCrumple({ THREE, root, quality = 'HIGH', wheels, skip, cur
     const position = geometry.attributes.position;
     const normals = tier.buckle > 0 && !lining ? geometry.attributes.normal : null;
     const push = [];
+    let linerShift = 0;
     for (let i = 0; i < position.count; i++) {
       v.fromBufferAttribute(position, i).applyMatrix4(toModel);
       const dx = v.x - P[0], dy = v.y - P[1], dz = v.z - P[2];
@@ -270,6 +276,12 @@ export function createCrumple({ THREE, root, quality = 'HIGH', wheels, skip, cur
       const local = falloff(lateral / R) * (D * (1 + fold) + clearance);
       const amount = h + local;
       if (amount <= 1e-5) continue;
+      if (lining) {
+        // A liner can have much larger triangles than the visible skin. Move the entire section behind the deepest point it
+        // reaches rather than leaving those triangles bridging across the dent.
+        linerShift = Math.max(linerShift, amount);
+        continue;
+      }
       // Displacement in model space: back onto the plane, plus the buckle of a surface that runs along n. Then into node space (the
       // inverse of the node's linear part).
       w.set(-n[0] * amount, -n[1] * amount, -n[2] * amount);
@@ -285,6 +297,7 @@ export function createCrumple({ THREE, root, quality = 'HIGH', wheels, skip, cur
       w.applyMatrix3(linear);
       push.push(i, w.x, w.y, w.z, lateral, amount);
     }
+    if (linerShift > 0) return moveRigid(record, n, linerShift);
     return push.length ? { record, push } : null;
   }
 
@@ -344,6 +357,13 @@ export function createCrumple({ THREE, root, quality = 'HIGH', wheels, skip, cur
     normal.needsUpdate = true;
   }
 
+  function breakSurface(record, amount) {
+    if (record.kind !== 'glass' && record.kind !== 'lamp') return;
+    if (broken.has(record.node) || amount < (record.kind === 'glass' ? 0.03 : 0.015)) return;
+    broken.add(record.node);
+    onBreak(record.node, record.kind);
+  }
+
   function write({ record, push, rigid, amount }) {
     if (rigid) {
       record.rest ??= record.node.position.clone();
@@ -351,10 +371,7 @@ export function createCrumple({ THREE, root, quality = 'HIGH', wheels, skip, cur
       record.node.position.y += rigid[1];
       record.node.position.z += rigid[2];
       record.node.updateMatrix();
-      if (record.kind !== 'body' && !broken.has(record.node) && amount >= (record.kind === 'glass' ? 0.03 : 0.015)) {
-        broken.add(record.node);
-        onBreak(record.node, record.kind);
-      }
+      breakSurface(record, amount);
       return 0;
     }
     const geometry = writable(record);
@@ -372,10 +389,7 @@ export function createCrumple({ THREE, root, quality = 'HIGH', wheels, skip, cur
     geometry.computeBoundingSphere();
     geometry.computeBoundingBox();
     // Glass and lamps crushed past a few centimetres break once (the host cracks or darkens them).
-    if (record.kind !== 'body' && !broken.has(record.node) && deepest >= (record.kind === 'glass' ? 0.03 : 0.015)) {
-      broken.add(record.node);
-      onBreak(record.node, record.kind);
-    }
+    breakSurface(record, deepest);
     return push.length / 6;
   }
 
