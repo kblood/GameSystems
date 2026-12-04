@@ -15,8 +15,8 @@ const KIND_COUNT = 3;
 // Per-tier budgets. `size` is the mask edge in texels, `masks` the most masks alive at once (the pool evicts the least recently
 // seen car's mask beyond it), `strokes` the strokes one car keeps.
 export const SCRATCH_TIERS = Object.freeze({
-  HIGH: Object.freeze({ size: 512, masks: 10, strokes: 192, mips: true }),
-  MEDIUM: Object.freeze({ size: 384, masks: 8, strokes: 160, mips: true }),
+  HIGH: Object.freeze({ size: 512, masks: 10, strokes: 192, mips: false }),
+  MEDIUM: Object.freeze({ size: 384, masks: 8, strokes: 160, mips: false }),
   LOW: Object.freeze({ size: 256, masks: 6, strokes: 128, mips: false }),
   MINIMAL: Object.freeze({ size: 128, masks: 4, strokes: 64, mips: false }),
 });
@@ -197,6 +197,32 @@ export function scrapeSample(trail, { point, normal, slide, speed, dt, serial })
   }
   const width = clamp(0.03 + speed * 0.0025, 0.03, 0.06);
   const stroke = makeStroke(STROKE_KINDS.scrape, older, point, normal, width, clamp(0.55 + speed / 14, 0.55, 1), hash32(serial, point[0], point[2]));
+  trail.stroke = stroke;
+  return { stroke, added: true };
+}
+
+// A scrape along a flat flank: the wall touches the whole stretch of the car's side between `front` and `rear` (model-frame points on
+// the flank), so the mark covers that span at once and the car's sliding only repeats it; it grows when more of the side touches.
+export function scrapeSpan(trail, { front, rear, normal, speed, serial }) {
+  if (!(speed >= SCRAPE_MIN_SPEED)) return null;
+  const strength = clamp(0.55 + speed / 14, 0.55, 1);
+  const last = trail.stroke;
+  if (last && last.k === STROKE_KINDS.scrape && dot(last.n, normal) > 0.85) {
+    const course = unit([last.b[0] - last.a[0], last.b[1] - last.a[1], last.b[2] - last.a[2]]);
+    const length = Math.hypot(last.b[0] - last.a[0], last.b[1] - last.a[1], last.b[2] - last.a[2]);
+    const side = point => { const d = [point[0] - last.a[0], point[1] - last.a[1], point[2] - last.a[2]], t = course ? dot(d, course) : 0;
+      return { t, lateral: Math.hypot(d[0] - (course?.[0] ?? 0) * t, d[1] - (course?.[1] ?? 0) * t, d[2] - (course?.[2] ?? 0) * t) }; };
+    const f = side(front), r = side(rear);
+    if (course && f.lateral < 0.14 && r.lateral < 0.14 && Math.max(f.t, r.t) - Math.min(f.t, r.t, 0) < SCRAPE_MAX_LENGTH && length < SCRAPE_MAX_LENGTH) {
+      const from = Math.min(0, f.t, r.t), to = Math.max(length, f.t, r.t);
+      last.a = [0, 1, 2].map(i => round2(last.a[i] + course[i] * from));
+      last.b = [0, 1, 2].map(i => round2(last.a[i] + course[i] * (to - from)));
+      last.s = round2(Math.max(last.s, strength));
+      return { stroke: last, added: false };
+    }
+  }
+  const stroke = makeStroke(STROKE_KINDS.scrape, front, rear, normal, clamp(0.03 + speed * 0.0025, 0.03, 0.06), strength,
+    hash32(serial, front[0], front[2], rear[2]));
   trail.stroke = stroke;
   return { stroke, added: true };
 }

@@ -1,7 +1,7 @@
 // Paint marks from contacts (vehicle-damage scratch-model.js): the dynamics layer turns a car's sliding and bumping into scratch
 // strokes in the model frame. They are stored on the car's damage record (`damage.scratches`, so a save, a retired traffic car and a
 // repair that resets the damage all handle them for free) and reported as `vehicle:scratch` for whichever visual draws the car.
-import { MAX_STROKES, bumpStroke, gashStrokes, newTrail, pushStrokes, scrapeSample, trailWarm } from '../vehicle-damage/scratch-model.js';
+import { MAX_STROKES, bumpStroke, gashStrokes, newTrail, pushStrokes, scrapeSample, scrapeSpan, trailWarm } from '../vehicle-damage/scratch-model.js';
 import { dot, inverse, mul, rotate, sub } from './math.js';
 import { VEHICLE_DYNAMICS_STEP } from './tuning.js';
 
@@ -25,6 +25,16 @@ export function scrapeMarks(car, contact, relative, localPoint, tick) {
   trail.tick = tick;
   const result = scrapeSample(trail, { point: localPoint, normal, slide: rotate(inverse(car.motion.quaternion), mul(slideWorld, 1 / (speed || 1))),
     speed, dt: Math.min(dt, 0.25), serial: ++trail.serial + (tick << 4) });
+  return result ? [store(car, [result.stroke], !result.added)] : [];
+}
+
+// A flank rubbing a wall: `front` and `rear` are model-frame points of the touching span of the side, `normal` the flank's outward
+// normal (model frame).
+export function scrapeFlank(car, front, rear, normal, speed, tick) {
+  const trail = car.scratchTrail ??= newTrail();
+  if (!trailWarm(trail, tick, 90)) trail.stroke = null;
+  trail.tick = tick;
+  const result = scrapeSpan(trail, { front, rear, normal, speed, serial: ++trail.serial + (tick << 4) });
   return result ? [store(car, [result.stroke], !result.added)] : [];
 }
 

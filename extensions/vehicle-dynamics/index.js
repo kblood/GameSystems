@@ -4,7 +4,7 @@ import { clamp, finite, positive, registry, vector } from '../host/system.js';
 import { VEHICLE_REVERSE_LIMIT_MPS } from '../vehicle/index.js';
 import { add, copyMotion, dot, headingOf, horizontal, inverse, mul, multiplyQuaternion, norm, rotate, spinQuaternion, sub, yaw, ZERO } from './math.js';
 import { applyBodyDamage, contactModelPoint, DAMAGE_ZONES, handleImpact, newDamage } from './damage.js';
-import { scrapeMarks } from './scratch-marks.js';
+import { BUMP_MIN_SPEED, impactMarks, scrapeFlank, scrapeMarks } from './scratch-marks.js';
 import { pushStrokes, sanitizeStrokes } from '../vehicle-damage/scratch-model.js';
 import { vehicleSeatLayout } from '../vehicle/definition.js';
 import { safeExit, seatWorld } from './seats.js';
@@ -16,6 +16,7 @@ export { ASTER_DYNAMICS, DEFAULT_DISTANCE_LOD, VEHICLE_DYNAMICS_STEP, VEHICLE_DY
 
 const H = VEHICLE_DYNAMICS_STEP;
 const EPS = 1e-10;
+const SCRAPE_HOLD_TICKS = 40; // a scrape the probe keeps following for this long without a real contact report
 const SCHEMA = 'gamesystems.vehicle-dynamics.v1';
 const MINIMAL_GRADE = Math.PI / 6;
 const MINIMAL_GRADE_TAN = Math.tan(MINIMAL_GRADE);
@@ -58,6 +59,8 @@ export function createVehicleDynamicsSystem({
   positive(crashTiltHoldS, 'crashTiltHoldS', true);
   const tiltHoldTicks = Math.ceil(crashTiltHoldS / H);
   const cars = registry(), bodies = new Map(), occupants = new Map(), contacts = new Map(), tireContacts = new Map();
+  const light = new Map(); // car -> its fastest sub-2 m/s contact this tick (scuffs, scrape starts)
+  const scraping = new Set(); // cars whose scrape the probe in sustainScrapes is following
   let crashSerial = 0;
   let accumulator = 0, tick = 0, stepping = false, disposed = false;
   let unsubscribe = null;
@@ -93,7 +96,11 @@ export function createVehicleDynamicsSystem({
         const index = nearestWheel(car, local, car.tuning.radiusM * impactRadiusScale);
         if (index >= 0 && car.tires[index].state === 'intact') queueTireImpact(car, index, contact);
       }
-      if (contact.speed < 2 && !contact.continuation) return;
+      if (contact.speed < 2 && !contact.continuation) {
+        // Too gentle to dent anything, but it still scuffs the paint and may be the start of a scrape.
+        if (scrapeEvents && (!light.has(car) || light.get(car).speed < contact.speed)) light.set(car, contact);
+        return;
+      }
       const otherMass = contact.otherMass ?? bodies.get(contact.b)?.massKg ?? Infinity;
       const reducedMass = Number.isFinite(otherMass) ? car.massKg * otherMass / (car.massKg + otherMass) : car.massKg;
       const pedestrian = contact.b != null && isPedestrian(contact.b);
@@ -297,14 +304,15 @@ export function createVehicleDynamicsSystem({
         const crash = continuing ? previous : { id: ++crashSerial, start: tick, deltaV: 0, damage: 0, crumpled: 0, maxDeltaV: contact.maxDeltaV ?? Infinity };
         crash.last = tick;
         car.crashes.set(other, crash);
-        if (scrapeEvents && continuing && tick % 6 === 0 && Math.abs(contact.normal[1]) < .48 && other != null && !isPedestrian(other)) {
-          const otherMotion = bodies.get(other)?.motion;
-          const relative = otherMotion ? sub(car.motion.linear, otherMotion.linear) : car.motion.linear;
-          const normalSpeed = dot(relative, contact.normal);
-          const tangentSpeed = Math.sqrt(Math.max(0, dot(relative, relative) - normalSpeed ** 2));
+        if (scrapeEvents && Math.abs(contact.normal[1]) < .48 && other != null && !isPedestrian(other) && (continuing && tick % 6 === 0 || !car.scrapeHold)) {
+          const report = continuing && tick % 6 === 0;
+          const { relative, tangentSpeed } = slideOf(car, other, contact);
           if (tangentSpeed > 2.4) {
-            events.push(['vehicle:scrape', { id: car.id, other, point: contact.point, surface: contact.surface, speed: tangentSpeed }]);
-            events.push(...scrapeMarks(car, contact, relative, contactModelPoint(car, contact, physics), tick));
+            if (report) {
+              events.push(['vehicle:scrape', { id: car.id, other, point: contact.point, surface: contact.surface, speed: tangentSpeed }]);
+              events.push(...scrapeMarks(car, contact, relative, contactModelPoint(car, contact, physics), tick));
+            }
+            holdScrape(car, contact);
           }
         }
         if (tick - crash.start >= 4) continue;
@@ -313,10 +321,102 @@ export function createVehicleDynamicsSystem({
       }
       stopDestroyed(car, reportObserverError);
     }
+    lightContacts(events);
+    sustainScrapes(events);
     contacts.clear();
   }
 
+  // How fast the car slides along the surface it touched (world-space `relative` velocity, tangent speed).
+  function slideOf(car, other, contact) {
+    const otherMotion = bodies.get(other)?.motion;
+    const relative = otherMotion ? sub(car.motion.linear, otherMotion.linear) : car.motion.linear;
+    const normalSpeed = dot(relative, contact.normal);
+    return { relative, tangentSpeed: Math.sqrt(Math.max(0, dot(relative, relative) - normalSpeed ** 2)) };
+  }
+
+  // The adapter reports a contact only while the bodies close on each other, so a car that has settled into grinding along a wall goes
+  // silent (and a glancing hit may never repeat): remember the wall so sustainScrapes can follow the slide with a sideways probe.
+  function holdScrape(car, contact) {
+    const local = contact.localNormal ?? rotate(inverse(car.motion.quaternion), contact.normal);
+    const flat = Math.hypot(local[0], local[2]) || 1;
+    car.scrapeHold = { rise: contact.point[1] - car.motion.position[1], normal: [...contact.normal], tick,
+      reach: Math.max(0.4, dot(sub(contact.point, car.motion.position), contact.normal) + 0.3),
+      // A flank (the side, not the nose or tail) is touched along its whole length: keep its model-frame point and outward direction.
+      flank: Math.abs(local[0]) / flat > 0.8 ? { model: contactModelPoint(car, contact, physics), out: [local[0] / flat, 0, local[2] / flat] } : null };
+    scraping.add(car);
+  }
+
+  // The stretch of the car's side that a wall (or another car) touches: seven probes along the flank, each reaching 12 cm past the body.
+  function flankScrape(car, hold, events) {
+    const { chassisSizeM: [width, , length], chassisOffsetM, centerM } = car.tuning;
+    const q = car.motion.quaternion, [cx, , cz] = sub(chassisOffsetM, centerM), half = width / 2, span = Math.max(0.5, length - 0.6);
+    const out = rotate(q, hold.flank.out);
+    let near = Infinity, far = -Infinity, handle = null, normal = null;
+    for (let i = 0; i <= 6; i++) {
+      const z = cz + (i / 6 - 0.5) * span;
+      const from = add(add(car.motion.position, rotate(q, [cx, 0, z])), [0, hold.rise, 0]);
+      const hit = physics.raycast(from, add(from, mul(out, half + 0.16)), car.impactRay);
+      if (!hit || hit.distanceM > half + 0.12 || Math.abs(hit.normal[1]) >= .48 || dot(hit.normal, out) > -.6) continue;
+      near = Math.min(near, z);
+      far = Math.max(far, z);
+      handle ??= hit.handle;
+      normal ??= hit.normal;
+    }
+    if (!normal) return false;
+    const relative = sub(car.motion.linear, handle == null ? ZERO : physics.velocity(handle).linear);
+    const along = dot(relative, normal);
+    const speed = Math.sqrt(Math.max(0, dot(relative, relative) - along ** 2));
+    if (speed <= 2.4) return false;
+    hold.tick = tick;
+    hold.normal = mul(normal, -1);
+    const pad = span / 12, [mx, my] = hold.flank.model;
+    events.push(...scrapeFlank(car, [mx, my, far + pad + centerM[2]], [mx, my, near - pad + centerM[2]], hold.flank.out, speed, tick));
+    return true;
+  }
+
+  // Light touches (under 2 m/s closing, which the crash path ignores): a scuff where a bump starts, and the start of a scrape when the
+  // car is sliding along what it touched.
+  function lightContacts(events) {
+    for (const [car, contact] of light) {
+      const other = contact.pair ?? contact.b ?? null;
+      if (bodies.get(car.body) !== car || !car.damage.health || (other != null && isPedestrian(other)) || Math.abs(contact.normal[1]) >= .48) continue;
+      if (contact.speed >= BUMP_MIN_SPEED && tick >= (car.scuffAfter ?? 0)) {
+        car.scuffAfter = tick + 30;
+        const localNormal = contact.localNormal ?? rotate(inverse(car.motion.quaternion), contact.normal);
+        events.push(...impactMarks(car, contact, { id: ++crashSerial, deltaV: 0 }, true, contactModelPoint(car, contact, physics), localNormal));
+      }
+      if (!car.scrapeHold && other != null && slideOf(car, other, contact).tangentSpeed > 2.4) holdScrape(car, contact);
+    }
+    light.clear();
+  }
+
+  // Scrape marks for a car that is still sliding along what it hit but no longer reports contacts (see the scrapeHold above): every
+  // sixth tick a probe from the car's centre towards the wall confirms it is still there, and the sliding speed still counts.
+  function sustainScrapes(events) {
+    for (const car of scraping) {
+      const hold = car.scrapeHold;
+      if (!hold || bodies.get(car.body) !== car || tick - hold.tick > SCRAPE_HOLD_TICKS) { car.scrapeHold = null; scraping.delete(car); continue; }
+      if (hold.tick === tick || tick % 6 !== 0) continue;
+      if (hold.flank) {
+        if (!flankScrape(car, hold, events)) { car.scrapeHold = null; scraping.delete(car); }
+        continue;
+      }
+      const from = [car.motion.position[0], car.motion.position[1] + hold.rise, car.motion.position[2]];
+      const hit = physics.raycast(from, add(from, mul(hold.normal, hold.reach)), car.impactRay);
+      if (!hit || Math.abs(hit.normal[1]) >= .48 || dot(hit.normal, hold.normal) > -.6) { car.scrapeHold = null; scraping.delete(car); continue; }
+      const relative = sub(car.motion.linear, hit.handle == null ? ZERO : physics.velocity(hit.handle).linear);
+      const normalSpeed = dot(relative, hold.normal);
+      if (Math.sqrt(Math.max(0, dot(relative, relative) - normalSpeed ** 2)) <= 2.4) { car.scrapeHold = null; scraping.delete(car); continue; }
+      hold.tick = tick;
+      hold.normal = mul(hit.normal, -1);
+      hold.reach = hit.distanceM + 0.3;
+      const contact = { normal: hold.normal, point: hit.point, surface: hit.surface };
+      events.push(...scrapeMarks(car, contact, relative, contactModelPoint(car, contact, physics), tick));
+    }
+  }
+
   function state(car) {
+
     const core = car.driver.state();
     const motion = car.body == null ? car.motion : readBody(car);
     const center = add(motion.position, rotate(motion.quaternion, car.tuning.centerM));
