@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
 import { accumulateDamage, captureDamage, crushExcess, engineMisfire, engineStage, impactAmount, newDamage, restoreDamage } from '../../extensions/vehicle-damage/index.js';
-import { dentVertices, partDamage } from '../../extensions/vehicle-damage/deformation.js';
+import { dentVertices, partDamage, patchVertexNormals } from '../../extensions/vehicle-damage/deformation.js';
 import { createDamageDebris, createDamageVisual } from '../../extensions/vehicle-damage/visuals.js';
 import { createEngineSmoke } from '../../extensions/vehicle-damage/engine-smoke.js';
 
@@ -182,4 +182,20 @@ test('engine smoke can build and draw its puff mesh ahead of the first puff', ()
   assert.equal(scene.children.length, 1, 'a second warm reuses the mesh');
   assert.equal(smoke.stats().particles, 0);
   smoke.dispose();
+});
+
+test('patched vertex normals match a full recompute, indexed or not', () => {
+  for (const geometry of [new THREE.SphereGeometry(1, 24, 16), new THREE.SphereGeometry(1, 24, 16).toNonIndexed(), new THREE.BoxGeometry(1, 1, 1, 6, 6, 6)]) {
+    geometry.computeVertexNormals();
+    const dented = geometry.clone();
+    const moved = [];
+    dentVertices(dented.attributes.position, [0, 0, 1], [0, 0, -1], { radius: 0.7, depth: 0.2, limit: 40, write(i, x, y, z) { dented.attributes.position.setXYZ(i, x, y, z); moved.push(i); } });
+    assert.ok(moved.length > 0);
+    const reference = dented.clone();
+    reference.computeVertexNormals();
+    assert.ok(patchVertexNormals(geometry, dented, moved));
+    const patched = dented.attributes.normal.array, expected = reference.attributes.normal.array;
+    for (let i = 0; i < expected.length; i++) assert.ok(Math.abs(patched[i] - expected[i]) < 1e-5, `normal component ${i}: ${patched[i]} vs ${expected[i]}`);
+  }
+  assert.equal(patchVertexNormals(new THREE.BoxGeometry(), new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3)), [0]), false);
 });

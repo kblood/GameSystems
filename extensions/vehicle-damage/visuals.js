@@ -1,5 +1,5 @@
 import { createCrackedGlassMap, projectGlassUV } from './glass.js';
-import { DAMAGE_BUDGETS, dentCurve, dentIncrement, dentVertices, partDamage } from './deformation.js';
+import { DAMAGE_BUDGETS, dentCurve, dentIncrement, dentVertices, patchVertexNormals, partDamage } from './deformation.js';
 
 export function createDamageDebris({ scene, physics, group, mask, capacity = 24 }) {
   const slots = [];
@@ -115,6 +115,7 @@ export function createDamageVisual({ THREE, root, rig = {}, quality = 'HIGH', de
         else direction.fromArray(axes[detail.zone] ?? axes.front);
         direction.transformDirection(transform);
         const position = node.geometry.attributes.position;
+        const moved = [];
         const changed = dentVertices(position, p.toArray(), direction.toArray(), {
           radius, depth: step.depth, limit: progress.remaining,
           write(i, x, y, z) {
@@ -123,12 +124,13 @@ export function createDamageVisual({ THREE, root, rig = {}, quality = 'HIGH', de
               node.geometry = geometry.clone();
             }
             node.geometry.attributes.position.setXYZ(i, x, y, z);
+            moved.push(i);
           },
         });
         if (!changed) return;
         progress.remaining -= changed;
         node.geometry.attributes.position.needsUpdate = true;
-        node.geometry.computeVertexNormals();
+        if (!patchVertexNormals(geometries.get(node), node.geometry, moved)) node.geometry.computeVertexNormals();
         node.geometry.computeBoundingSphere();
       });
     });

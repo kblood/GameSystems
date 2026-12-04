@@ -53,6 +53,62 @@ export function dentVertices(position, point, inward, { radius, depth, limit, wr
   }
   return changed;
 }
+// Vertex -> triangles of a geometry, in flat arrays. A dented clone keeps the topology of its source, so the source's table serves
+// every clone; it is cached on the source's index (or position) attribute and goes with it.
+const adjacencies = new WeakMap();
+function adjacencyOf(geometry) {
+  const key = geometry.index ?? geometry.attributes.position;
+  let table = adjacencies.get(key);
+  if (table) return table;
+  const vertices = geometry.attributes.position.count;
+  const indices = geometry.index?.array;
+  const corners = indices ? indices.length : vertices;
+  const vertexAt = indices ? corner => indices[corner] : corner => corner;
+  const start = new Uint32Array(vertices + 1);
+  for (let corner = 0; corner < corners; corner++) start[(indices ? indices[corner] : corner) + 1]++;
+  for (let vertex = 0; vertex < vertices; vertex++) start[vertex + 1] += start[vertex];
+  const next = start.slice(0, vertices);
+  const triangles = new Uint32Array(corners);
+  for (let corner = 0; corner < corners; corner++) triangles[next[indices ? indices[corner] : corner]++] = (corner / 3) | 0;
+  table = { start, triangles, vertexAt };
+  adjacencies.set(key, table);
+  return table;
+}
+
+// The vertex normals after some vertices moved, without the full-mesh pass of computeVertexNormals: only the vertices of triangles
+// that touch a moved vertex are re-summed (area-weighted face normals, as three.js does). `source` supplies the topology and may
+// be the geometry the dented `target` was cloned from. Returns false when the target has no normals to patch.
+export function patchVertexNormals(source, target, changed) {
+  const normal = target.attributes.normal;
+  if (!normal || !changed.length) return false;
+  const position = target.attributes.position;
+  const { start, triangles, vertexAt } = adjacencyOf(source);
+  const affected = new Set();
+  for (const vertex of changed) {
+    for (let i = start[vertex]; i < start[vertex + 1]; i++) {
+      const corner = triangles[i] * 3;
+      affected.add(vertexAt(corner)).add(vertexAt(corner + 1)).add(vertexAt(corner + 2));
+    }
+  }
+  for (const vertex of affected) {
+    let x = 0, y = 0, z = 0;
+    for (let i = start[vertex]; i < start[vertex + 1]; i++) {
+      const corner = triangles[i] * 3;
+      const a = vertexAt(corner), b = vertexAt(corner + 1), c = vertexAt(corner + 2);
+      const bx = position.getX(b), by = position.getY(b), bz = position.getZ(b);
+      const cx = position.getX(c) - bx, cy = position.getY(c) - by, cz = position.getZ(c) - bz;
+      const ax = position.getX(a) - bx, ay = position.getY(a) - by, az = position.getZ(a) - bz;
+      x += cy * az - cz * ay;
+      y += cz * ax - cx * az;
+      z += cx * ay - cy * ax;
+    }
+    const length = Math.hypot(x, y, z) || 1;
+    normal.setXYZ(vertex, x / length, y / length, z / length);
+  }
+  normal.needsUpdate = true;
+  return true;
+}
+
 export function partDamage(part, amount) {
   if (amount >= (part.detach ?? Infinity)) return 'detached';
   if (amount >= (part.open ?? Infinity)) return part.kind === 'glass' ? 'cracked' : 'open';
