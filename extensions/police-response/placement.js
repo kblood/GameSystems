@@ -36,7 +36,12 @@ export function roadblockFormation(site, { lanes, project, sample, available, tr
     const gap = planarDistance(at, pose);
     if (gap < 2 || gap > 10 || Math.abs((at.y ?? 0) - (pose.y ?? 0)) > .8 ||
         Math.abs(Math.cos(at.yaw - pose.yaw)) < .9 || !available(other, at)) continue;
-    if (!second || gap < second.gap) second = { lane: other, s: arc.s, pose: at, yawOffset: .44, gap };
+    // A neighbour lane that runs the same way closes the carriageway the player is on; an oncoming lane
+    // (across a median) only fills the gap when no same-direction neighbour is free.
+    const sameWay = Math.cos(at.yaw - pose.yaw) > 0;
+    if (!second || (sameWay && !second.sameWay) || (sameWay === second.sameWay && gap < second.gap)) {
+      second = { lane: other, s: arc.s, pose: at, yawOffset: .44, gap, sameWay };
+    }
   }
   if (second) members.unshift(second);
   else if (s >= 13) {

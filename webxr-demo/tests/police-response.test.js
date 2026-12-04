@@ -53,6 +53,16 @@ test('roadblocks position two parked cars, plus a separated truck at higher heat
   assert.equal(heavy.at(-1).yawOffset, Math.PI / 2);
 });
 
+test('roadblocks close the same-direction neighbour lane before an oncoming lane across the median', () => {
+  const own = lane('inner', 0), outer = lane('outer', -4.3), oncoming = lane('oncoming', 2.2, { yaw: Math.PI });
+  const site = { lane: own, s: 45, pose: sample(own, 45) };
+  const options = { lanes: [own, oncoming, outer], sample, project, available: () => true };
+  assert.deepEqual(roadblockFormation(site, options).map(member => member.lane), [outer, own]);
+  // Occupied neighbour: fall back to the oncoming lane rather than leaving the road unblocked.
+  const fallback = roadblockFormation(site, { ...options, available: edge => edge.id !== 'outer' });
+  assert.deepEqual(fallback.map(member => member.lane), [oncoming, own]);
+});
+
 test('spikes hit only wheels that sweep through their span at road height', () => {
   const strip = { x: 0, y: 0, z: 3, yaw: Math.PI / 2, halfWidth: 1.15 };
   assert.deepEqual(stripContact(strip, [-2, 0, 3.6], [3, 0, 3.6]), [0, 0, 3.6]);
