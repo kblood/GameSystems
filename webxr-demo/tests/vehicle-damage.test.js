@@ -177,6 +177,24 @@ test('auto-discovery crushes the body, skips wheels and the interior and cracks 
   assert.equal(mesh.geometry, geometry);
 });
 
+test('a panel liner moves behind its bent metal skin', () => {
+  const { root, mesh } = boxCar();
+  const door = new THREE.Group();
+  door.name = 'Door';
+  const trim = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 1.3, 12, 10), new THREE.MeshStandardMaterial({ name: 'Interior_Plastic' }));
+  trim.position.set(0, 0.9, 2.17);
+  door.add(trim);
+  root.add(door);
+  const visual = createDamageVisual({ THREE, root, quality: 'MEDIUM' });
+  visual.dent({ localPoint: [0, 0.9, 2.2], localNormal: [0, 0, 1], deltaV: 9, crash: 1 });
+  const ray = new THREE.Raycaster(new THREE.Vector3(0, 0.9, 4), new THREE.Vector3(0, 0, -1));
+  root.updateMatrixWorld(true);
+  const shell = ray.intersectObject(mesh)[0], lining = ray.intersectObject(trim)[0];
+  assert.ok(shell.point.z < 2, 'the paint visibly moved inward');
+  assert.ok(lining.point.z < shell.point.z - 0.02, 'the lining stayed behind the paint');
+  visual.dispose();
+});
+
 test('attachVehicleDamage takes world-space hits on any model', async () => {
   const { attachVehicleDamage } = await import('../../extensions/vehicle-damage/visuals.js');
   const { root, mesh, geometry } = boxCar();

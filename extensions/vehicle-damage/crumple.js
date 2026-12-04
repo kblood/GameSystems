@@ -1,7 +1,7 @@
 // Model-agnostic crumple deformation for any vehicle Object3D.
 //
 // `createCrumple({ THREE, root })` discovers every mesh under `root` (all LOD levels, skinned or not, hidden or not), sorts them into
-// body, glass and lamps by name, material and transparency heuristics, and skips wheels, tires, brakes and the interior. Nothing has
+// body, panel lining, glass and lamps by name, material and transparency heuristics, and skips wheels, tires, brakes and seats. Nothing has
 // to be named or prepared: a hit is a model-space contact point, an outward contact normal and a severity (the crash's delta-v, or a
 // damage amount for shots and blasts), and every vertex near the point is crushed towards a plane behind the contact:
 //
@@ -23,6 +23,7 @@
 // crash over several frames (one job per struck mesh); an idle car costs nothing.
 const WHEEL = /wheel|tire|tyre|(^|[^t])rim($|[^a-z])|hub|brake|caliper|^steer_/i;
 const INTERIOR = /interior|seat|dash|steering|pedal|gauge|cabin_in/i;
+const PANEL = /door|quarter|fender|wing|hood|bonnet|trunk|boot|tailgate/i;
 const GLASS = /glass|window|windshield|windscreen/i;
 const LAMP = /lamp|light|led|indicator|beacon/i;
 const MAX_FIT_PASSES = 3;
@@ -74,7 +75,7 @@ const named = (node, root, pattern) => {
 };
 const materialsOf = node => [node.material].flat().filter(Boolean);
 
-// 'body' | 'glass' | 'lamp' | null (skipped). `wheels` lists extra node names to skip (e.g. a vehicle-dynamics wheel rig).
+// Surface kinds, including door and hatch linings that need to follow the metal. `wheels` lists extra node names to skip.
 export function classifyMesh(node, root, { wheels = [], skip } = {}) {
   if (!node.isMesh || node.isInstancedMesh || !node.geometry?.attributes?.position) return null;
   if (skip?.(node)) return null;
@@ -83,7 +84,9 @@ export function classifyMesh(node, root, { wheels = [], skip } = {}) {
     if (wheelNames.has(at.name) || WHEEL.test(at.name ?? '')) return null;
   }
   const materials = materialsOf(node);
-  if (named(node, root, INTERIOR) || materials.some(m => INTERIOR.test(m.name ?? ''))) return null;
+  if (named(node, root, INTERIOR) || materials.some(m => INTERIOR.test(m.name ?? ''))) {
+    return named(node, root, PANEL) ? 'lining' : null;
+  }
   if (materials.some(m => m.transmission > 0 || (m.transparent && (m.opacity ?? 1) < 0.95) || GLASS.test(m.name ?? '')) ||
       named(node, root, GLASS)) return 'glass';
   if (materials.some(m => LAMP.test(m.name ?? '')) || named(node, root, LAMP)) return 'lamp';
@@ -236,16 +239,19 @@ export function createCrumple({ THREE, root, quality = 'HIGH', wheels, skip, cur
 
   // One crush pass over one record: the vertices to move and their push in node space, without writing anything.
   function gather(record, P, n, D, R) {
-    if (detail(record)) return gatherRigid(record, P, n, D, R);
+    const lining = record.kind === 'lining';
+    if (!lining && detail(record)) return gatherRigid(record, P, n, D, R);
     const { node } = record;
     const geometry = node.geometry;
     const band = Math.max(0.3, 1.5 * D);
+    const clearance = lining ? Math.min(0.06, D * 0.3) : 0;
+    const deepest = D * (1 + tier.wrinkle) + clearance;
     frame(node);
     toNode.copy(toModel).invert();
     linear.setFromMatrix4(toNode);
     normalToModel.getNormalMatrix(toModel);
     const position = geometry.attributes.position;
-    const normals = tier.buckle > 0 ? geometry.attributes.normal : null;
+    const normals = tier.buckle > 0 && !lining ? geometry.attributes.normal : null;
     const push = [];
     for (let i = 0; i < position.count; i++) {
       v.fromBufferAttribute(position, i).applyMatrix4(toModel);
@@ -254,11 +260,14 @@ export function createCrumple({ THREE, root, quality = 'HIGH', wheels, skip, cur
       // Only the metal around the contact: behind the crushed plane nothing moves, and far in front of the contact plane is not
       // where the contact is (a glancing or side contact reported with a lengthwise normal would otherwise shove the whole nose
       // back onto a plane through the door).
-      if (h < -D - 0.02 || h > band) continue;
+      if (h < -deepest || h > band) continue;
       const lx = dx - h * n[0], ly = dy - h * n[1], lz = dz - h * n[2];
       const lateral = Math.sqrt(lx * lx + ly * ly + lz * lz);
       if (lateral >= R) continue;
-      const local = D * falloff(lateral / R) * (1 + tier.wrinkle * wrinkle(v.x, v.y, v.z));
+      // Use the same wrinkle over every layer at this spot. Push panel linings slightly deeper so a crushed skin cannot expose
+      // its backing on the outside of the car.
+      const fold = tier.wrinkle ? tier.wrinkle * wrinkle(v.x - h * n[0], v.y - h * n[1], v.z - h * n[2]) : 0;
+      const local = falloff(lateral / R) * (D * (1 + fold) + clearance);
       const amount = h + local;
       if (amount <= 1e-5) continue;
       // Displacement in model space: back onto the plane, plus the buckle of a surface that runs along n. Then into node space (the
