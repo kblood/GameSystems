@@ -25,6 +25,7 @@ const WHEEL = /wheel|tire|tyre|(^|[^t])rim($|[^a-z])|hub|brake|caliper|^steer_/i
 const INTERIOR = /interior|seat|dash|steering|pedal|gauge|cabin_in/i;
 const GLASS = /glass|window|windshield|windscreen/i;
 const LAMP = /lamp|light|led|indicator|beacon/i;
+const MAX_FIT_PASSES = 3;
 
 // Per-tier limits. `vertices` caps the vertices one hit may move (the dent shrinks to fit rather than thinning out), `wrinkle` is
 // the amplitude of the folds on the crushed surface, `buckle` how far crushed metal on surfaces along the push folds sideways (as a
@@ -417,7 +418,7 @@ export function createCrumple({ THREE, root, quality = 'HIGH', wheels, skip, cur
         const result = gather(record, P, n, depth, radius);
         if (result) found.push(result);
       }
-      if (tries >= 2 || count(found) <= tier.vertices) break;
+      if (tries + 1 >= MAX_FIT_PASSES || count(found) <= tier.vertices) break;
       // The largest radius that fits: a smaller dent moves a subset of these vertices (each one's crush only falls as the radius and
       // depth shrink), so the cap-th smallest lateral distance bounds the next pass, without the overshoot of a sqrt(cap / count)
       // guess on bodies whose vertices crowd towards the contact.
@@ -461,13 +462,15 @@ export function createCrumple({ THREE, root, quality = 'HIGH', wheels, skip, cur
       const planned = plan(detail ?? {});
       if (!planned) return [];
       const task = crush(planned);
-      const slots = 1 + Number(planned.guessed) + 2 * candidates(planned.P, planned.D, planned.R).length;
+      // Fitting the tier budget can gather the same mesh again. Reserve a step for every possible gather and write so the last
+      // job cannot fall back to processing all the remaining meshes on one frame. Unused jobs return immediately.
+      const slots = 1 + Number(planned.guessed) + (MAX_FIT_PASSES + 1) * records.length;
       let done = false;
-      return Array.from({ length: slots }, (_, slot) => () => {
+      const step = () => {
         if (done) return;
-        if (slot === slots - 1) { finish(task); done = true; return; }
         done = Boolean(task.next().done);
-      });
+      };
+      return Array(slots).fill(step);
     },
     // Crush depth (m) at a model-space point: what a door, lamp or pane at that spot went through.
     crushAt(point) {

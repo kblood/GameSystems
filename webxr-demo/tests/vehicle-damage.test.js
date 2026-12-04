@@ -247,7 +247,7 @@ test('dentJobs crush one mesh per job and give the same result as dent, even aft
   whole.visual.dent(hit);
   const sliced = build();
   const jobs = sliced.visual.dentJobs(hit);
-  assert.ok(jobs.length >= 2 && jobs.length <= 5, `${jobs.length} jobs`);
+  assert.ok(jobs.length >= 2, `${jobs.length} jobs`);
   assert.equal(sliced.visual.stats.dentedMeshes, 0, 'planning a dent touches no mesh');
   sliced.root.position.set(40, 0, -12); // the vehicle drives on before the jobs run
   sliced.root.rotation.y = 0.9;
@@ -271,6 +271,33 @@ test('dentJobs crush one mesh per job and give the same result as dent, even aft
   assert.equal(sliced.visual.stats.crumple.hits, 1);
   whole.visual.dispose();
   sliced.visual.dispose();
+});
+
+test('fitting a dense dent to MINIMAL keeps the write to one mesh per job', () => {
+  const root = new THREE.Group();
+  const material = new THREE.MeshStandardMaterial({ name: 'Paint' });
+  for (let i = 0; i < 4; i++) {
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 1.4, 60, 60), material);
+    mesh.position.set(0, 0.9, 2.2 - i * 0.06);
+    root.add(mesh);
+  }
+  const visual = createDamageVisual({ THREE, root, quality: 'MINIMAL' });
+  const hit = { localPoint: [0, 0.9, 2.2], localNormal: [0, 0, 1], deltaV: 11, crash: 1 };
+  const expected = visual.dent(hit);
+  visual.crumple.reset();
+  visual.apply(hit, {}, true, {}, { deform: false });
+  assert.equal(visual.stats.crumple.hits, 0, 'applying part effects can leave deformation to the jobs');
+  let written = 0;
+  for (const job of visual.dentJobs(hit)) {
+    job();
+    const meshes = visual.stats.dentedMeshes;
+    assert.ok(meshes - written <= 1, 'a budget-fitting retry must not batch the remaining writes');
+    written = meshes;
+  }
+  assert.ok(written > 1);
+  assert.equal(visual.stats.crumple.vertices, expected.vertices);
+  assert.ok(visual.stats.crumple.vertices <= DAMAGE_BUDGETS.MINIMAL.vertices);
+  visual.dispose();
 });
 
 test('crumple normals are patched around the dent only and match a full recompute away from seams', () => {

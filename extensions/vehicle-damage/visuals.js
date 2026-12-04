@@ -148,8 +148,8 @@ export function createDamageVisual({ THREE, root, rig = {}, quality = 'HIGH', de
     });
   }
 
-  function sync(detail, zones, effects = false, tires = {}) {
-    if (effects) dent(detail);
+  function sync(detail, zones, effects = false, tires = {}, { deform = true } = {}) {
+    if (effects && deform) dent(detail);
     for (const part of rig.parts ?? []) {
       const node = root.getObjectByName(part.node);
       if (!node) continue;
