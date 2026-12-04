@@ -452,7 +452,7 @@ export function createVehicleDynamicsSystem({
       emit('vehicle:scratch', { id, strokes: clean, extended: false });
       return clean.length;
     },
-    damageTire(id, wheel, { amount, point = null, cause = 'damage' } = {}) {
+    damageTire(id, wheel, { amount, point = null, cause = 'damage', burst = false } = {}) {
       mutable();
       const car = cars.get(id), index = WHEEL_NAMES.indexOf(wheel);
       if (index < 0) throw new RangeError(`Unknown vehicle wheel: ${wheel}`);
@@ -461,7 +461,7 @@ export function createVehicleDynamicsSystem({
       if (point !== null) point = vector(point, 'tire hit point');
       stateId(cause, 'tire damage cause');
       const events = [];
-      applyTireDamage(car, index, { amount, point, cause }, events);
+      applyTireDamage(car, index, burst ? { amount, point, cause, burst } : { amount, point, cause }, events);
       const result = tireState(car, index);
       for (const [name, detail] of events) emit(name, detail);
       return result;

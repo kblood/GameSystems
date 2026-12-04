@@ -56,6 +56,7 @@ export function applyTireDamage(car, index, detail, events) {
   if (tire.state === 'detached') return;
   tire.damage = clamp(tire.damage + detail.amount, 0, 1);
   if (tire.state !== 'rim' && tire.damage >= tuning.rimAmount) transition(car, index, 'rim', detail, events);
+  else if (detail.burst && (tire.state === 'intact' || tire.state === 'punctured')) transition(car, index, 'flat', detail, events);
   else if (tire.state === 'intact' && tire.damage >= tuning.punctureAmount) transition(car, index, 'punctured', detail, events);
 }
 
