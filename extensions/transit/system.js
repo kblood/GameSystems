@@ -222,6 +222,10 @@ export function createTransit(net, options = {}) {
     run.cur = state.line.profile.stops[0];
     run.dwellLeft = run.cur.dwell;
     if (run.level === 'sim') { run.s = state.line.legs[0].stops[0].s; run.v = 0; }
+    else if (run.level === 'external') { // a loop's cycle closes at its length: the new cycle starts at the first stop again, not a lap further
+      const path = state.line.legs[0].path;
+      if (path.closed && run.s >= path.length - 1) run.s -= path.length;
+    }
     emit('leg', { run, leg: 0 });
   }
 
