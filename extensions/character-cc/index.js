@@ -8,6 +8,10 @@
 //   avatar.js     createAvatar(): loads and binds the CharacterCreator body, hair, outfit; returns the character
 //   clothing.js   headless clothing (catalog rules, coverage, tint masks); materials.js per-character shader uniforms
 //   lifecycle.js  lifetime + resource ownership (late loads released, imported resources disposed once)
+//   wardrobe.js   createWardrobe(character): slot API (garments, hair, facial hair, hat/helmet/glasses/neck/wrist/ears,
+//                 makeup, wetness) over the character; fit.js measures where rigid accessories sit, shell.js builds the
+//                 skinned facial-hair/makeup shells, face.js holds the hm08 face regions
+//   look.js       the saved form of a look (versioned, tolerant normalisation, create options); pure, no three.js
 //   sync_cc.mjs   node only: generates ./vendor/cc (CharacterCreator web modules) and ./assets (GLBs, manifests) from the
 //                 CharacterCreator repo. Both folders are generated: never edit them, re-run the game's sync instead.
 // Depends on: humanoid (public API). Source of truth: GameSystems/extensions/character-cc; games get synced copies of the
@@ -18,6 +22,10 @@ import { createAvatar, assetBaseURL, DEFAULT_ASSETS_URL, CHARACTER_QUALITY, LAYE
 export { createAvatar, assetBaseURL, DEFAULT_ASSETS_URL, CHARACTER_QUALITY, LAYERS };
 export { createLifetime, createResourceOwner, frameDelta } from './lifecycle.js';
 export { cloneUniforms, upgradeSkin, upgradeHair, upgradeCornea, setSkinParams, createHairCollider } from './materials.js';
+export { createWardrobe, WARDROBE_SLOTS, GARMENT_SLOTS, ACCESSORY_SLOTS, FACIAL_HAIR } from './wardrobe.js';
+export { LOOK_SCHEMA, LOOK_SLOTS, defaultLook, migrateLook, normalizeLook, lookToCreateOptions, lookItems } from './look.js';
+export { REGIONS as FACE_REGIONS, MAKEUP_REGIONS, BEARD_REGIONS, faceRegionWeights, facialHairSelection } from './face.js';
+export { strandPixels } from './shell.js';
 
 const isPlainObject = value => typeof value === 'object' && value !== null && !Array.isArray(value);
 /**
