@@ -53,6 +53,7 @@ export function createVehicleMaterials({ THREE, scene, quality = 'MEDIUM', now =
   const baked = new Set();     // finished bake jobs: each owns its grime map's render target
   const glassSkins = new Set();
   const warmedPrograms = new Set();
+  const warmedMaterials = [];
   let warmedBursts = false, bakerWarming = null, bakerWarm = false;
   const stats = { bakes: 0, bakeMs: 0, glassPanes: 0 };
   const sourceMaterials = new WeakSet();
@@ -180,8 +181,10 @@ export function createVehicleMaterials({ THREE, scene, quality = 'MEDIUM', now =
       }
     });
     if (!staged.length) return;
-    try { yield group; }
-    finally { for (const material of staged) material.dispose(); }
+    // The staged copies stay alive. three frees a program when its last material is disposed, so disposing them here would
+    // throw the prewarmed variants away, and the first finish switch would link in a frame (the lab caught it: pearl and satin).
+    warmedMaterials.push(...staged);
+    yield group;
   }
   // The bake programs, off the frame (call once at load with the renderer).
   // The bake programs compile with compileAsync, never in a frame. update() starts this itself before a first bake, so a host
@@ -290,6 +293,8 @@ export function createVehicleMaterials({ THREE, scene, quality = 'MEDIUM', now =
       baked.clear();
       for (const entry of liveryJobs) entry.target.texture.dispose();
       liveryJobs.clear();
+      for (const material of warmedMaterials) material.dispose();
+      warmedMaterials.length = 0;
       bursts.dispose();
       baker.dispose();
       wear.dispose();

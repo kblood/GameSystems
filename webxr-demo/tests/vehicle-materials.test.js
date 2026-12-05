@@ -278,6 +278,26 @@ test('createVehicleMaterials: a source is prepared once, cars share its programs
   materials.dispose();
 });
 
+test('warm stages the other finish programs and keeps them alive until dispose (three frees a program with its last material)', () => {
+  const scene = new THREE.Scene();
+  const materials = createVehicleMaterials({ THREE, scene, quality: 'HIGH', bake: false, finishVariants: true });
+  const source = toyCar();
+  materials.prepare(source, { file: 'toy.glb' });
+  const staged = [];
+  let disposed = 0;
+  for (const root of materials.warm(source)) root.traverse(node => {
+    if (!node.isMesh || !isPaintPatched(node.material)) return;
+    staged.push(node.material);
+    node.material.addEventListener('dispose', () => disposed++);
+  });
+  const keys = new Set(staged.map(material => `${material.clearcoat > 0}|${material.iridescence > 0}`));
+  assert.deepEqual([...keys].sort(), ['false|false', 'true|false', 'true|true'], 'coat, pearl and bare are all staged');
+  assert.equal([...materials.warm(source)].filter(root => root.isGroup && root.children.length).length, 0, 'a second warm stages nothing');
+  assert.equal(disposed, 0, 'the staged copies outlive the warm-up, so their programs stay linked');
+  materials.dispose();
+  assert.equal(disposed, staged.length, 'dispose releases them');
+});
+
 test('fleet grime reaches the source materials (batched cars) and a car can override it', () => {
   const materials = createVehicleMaterials({ THREE, scene: new THREE.Scene(), bake: false });
   const source = toyCar();

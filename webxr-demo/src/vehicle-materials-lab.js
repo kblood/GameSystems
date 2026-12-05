@@ -332,6 +332,8 @@ window.__lab = {
     intervals.sort((a, b) => a - b);
     return { meanMs: intervals.reduce((sum, value) => sum + value, 0) / n, p95Ms: intervals[Math.floor(n * 0.95)], cpuMs: frameMs };
   },
+  // For debugging the A7 rule: the cache key of every linked program (which variant compiled, and when).
+  programKeys: () => renderer.info.programs.map(program => program.cacheKey),
   state() {
     return { car: carId, quality, baseline, programs: renderer.info.programs.length, frameMs, calls: renderer.info.render.calls,
       triangles: renderer.info.render.triangles, stats: materials.stats, uv1: damage?.scratch?.record?.uv1,
