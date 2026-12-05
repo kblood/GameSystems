@@ -88,3 +88,22 @@ test('visuals: splashes, rings, underwater camera event, fog and bed material ho
   assert.equal(visuals.splashes.mesh.visible, false);
   visuals.dispose();
 });
+
+test('shaders: no ShaderMaterial re-includes the chunks three prepends; toneMapping() is guarded for render targets', () => {
+  const world = createWaterWorld({ seed: 2, bodies: bodies() });
+  const visuals = createWaterVisuals({ THREE, world, scene: new THREE.Scene() });
+  const materials = [...visuals.surface.materials.values(), visuals.splashes.mesh.material, visuals.overlay.mesh.material];
+  for (const material of materials) {
+    assert.ok(material.isShaderMaterial && !material.isRawShaderMaterial, material.name);
+    // three adds tonemapping_pars_fragment and colorspace_pars_fragment to every ShaderMaterial's fragment prefix:
+    // including them again is a GLSL redefinition (the program fails to link on every GPU).
+    assert.doesNotMatch(material.fragmentShader, /#include <(tonemapping|colorspace)_pars_fragment>/, material.name);
+    // toneMapping() is only defined when the target is tone mapped, so every call sits under #ifdef TONE_MAPPING.
+    const code = material.fragmentShader.replace(/\/\/[^\n]*/g, '');
+    for (const { index } of code.matchAll(/toneMapping\(/g)) {
+      const before = code.slice(0, index);
+      assert.ok(before.lastIndexOf('#ifdef TONE_MAPPING') > before.lastIndexOf('#endif'), `${material.name}: unguarded toneMapping()`);
+    }
+  }
+  visuals.dispose();
+});

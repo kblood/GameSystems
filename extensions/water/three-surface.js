@@ -79,8 +79,6 @@ varying float vCrest;
 #include <common>
 #include <fog_pars_fragment>
 #include <logdepthbuf_pars_fragment>
-#include <tonemapping_pars_fragment>
-#include <colorspace_pars_fragment>
 
 float hash12(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
 float vnoise(vec2 p) {
@@ -88,7 +86,14 @@ float vnoise(vec2 p) {
   vec2 u = f * f * (3.0 - 2.0 * f);
   return mix(mix(hash12(i), hash12(i + vec2(1.0, 0.0)), u.x), mix(hash12(i + vec2(0.0, 1.0)), hash12(i + vec2(1.0, 1.0)), u.x), u.y);
 }
-vec3 outColor(vec3 linear) { return linearToOutputTexel(vec4(toneMapping(linear), 1.0)).rgb; }
+// three prepends the tone-mapping and colour-space chunks to every ShaderMaterial; toneMapping() exists only when the
+// target is tone mapped (not inside a render target), hence the guard.
+vec3 outColor(vec3 linear) {
+  #ifdef TONE_MAPPING
+  linear = toneMapping(linear);
+  #endif
+  return linearToOutputTexel(vec4(linear, 1.0)).rgb;
+}
 
 void main() {
   #include <logdepthbuf_fragment>

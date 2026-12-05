@@ -31,14 +31,16 @@ varying float vFade;
 #include <common>
 #include <fog_pars_fragment>
 #include <logdepthbuf_pars_fragment>
-#include <tonemapping_pars_fragment>
-#include <colorspace_pars_fragment>
 void main() {
   #include <logdepthbuf_fragment>
   float r = length(vUv - 0.5) * 2.0;
   float a = (1.0 - smoothstep(0.55, 1.0, r)) * vFade * 0.85;
   if (a < 0.01) discard;
-  gl_FragColor = linearToOutputTexel(vec4(toneMapping(uColor), a));
+  vec3 color = uColor;
+  #ifdef TONE_MAPPING
+  color = toneMapping(color);
+  #endif
+  gl_FragColor = linearToOutputTexel(vec4(color, a));
   #include <fog_fragment>
 }
 `;
