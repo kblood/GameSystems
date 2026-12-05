@@ -1,0 +1,183 @@
+{
+  "id": "pipit",
+  "name": "Pipit Compact",
+  "kind": "firearm",
+  "source": "scripts/bpy/weapons/designs/pipit.py",
+  "blend": "src/weapons/pipit.blend",
+  "lod0": {
+    "file": "pipit.glb",
+    "bytes": 112744,
+    "sha256": "560f37f7db2eabbad99814d80bab588b44ca56de92858c18d5052d9b002e8c6f",
+    "triangles": 5420,
+    "budget": 12000,
+    "nodes": 25,
+    "meshes": 6,
+    "materials": [
+      "Ceramic_oxide",
+      "Polymer_graphite",
+      "Rubber_grip",
+      "Steel_bead_blast",
+      "Steel_machined"
+    ],
+    "images": 0,
+    "problems": [],
+    "bounds": {
+      "min": [
+        -0.0146,
+        -0.0475,
+        -0.122
+      ],
+      "max": [
+        0.0146,
+        0.0665,
+        0.0433
+      ],
+      "length": 0.1653,
+      "height": 0.114,
+      "width": 0.0292
+    },
+    "markers": [
+      "attach_grip_primary",
+      "attach_grip_support",
+      "attach_holster",
+      "attach_magazine_insert",
+      "attach_magazine_well",
+      "attach_mechanism",
+      "attach_muzzle",
+      "attach_optic",
+      "attach_side",
+      "attach_sight_front",
+      "attach_sight_rear"
+    ],
+    "positions": {
+      "attach_grip_primary": [
+        0.0,
+        -0.024,
+        0.006897
+      ],
+      "attach_grip_support": [
+        -0.025,
+        -0.024,
+        0.004397
+      ],
+      "attach_holster": [
+        0.0,
+        -0.004,
+        0.004
+      ],
+      "attach_magazine_insert": [
+        0.0,
+        0.024,
+        -0.008699
+      ],
+      "attach_magazine_well": [
+        0.0,
+        -0.033,
+        0.009822
+      ],
+      "attach_mechanism": [
+        0.0,
+        0.047,
+        0.016
+      ],
+      "attach_muzzle": [
+        0.0,
+        0.044,
+        -0.122
+      ],
+      "attach_side": [
+        0.0,
+        0.002,
+        -0.09725
+      ],
+      "attach_sight_front": [
+        0.0,
+        0.0635,
+        -0.1045
+      ],
+      "attach_sight_rear": [
+        0.0,
+        0.0635,
+        0.022
+      ],
+      "attach_optic": [
+        0.0,
+        0.0594,
+        -0.01
+      ]
+    },
+    "rotations": {
+      "attach_side": [
+        -0.0,
+        -0.0,
+        -0.707107,
+        0.707107
+      ]
+    },
+    "parts": [
+      "part_magazine",
+      "part_mechanism",
+      "part_trigger"
+    ]
+  },
+  "lod1": {
+    "file": "pipit_lod1.glb",
+    "bytes": 46864,
+    "sha256": "60d822b8c6cb8c9acef94a9ccacc18992829bf2f9c200ec21cc1fa2e67a7b941",
+    "triangles": 1762,
+    "budget": null,
+    "nodes": 25,
+    "meshes": 6,
+    "materials": [
+      "Ceramic_oxide",
+      "Polymer_graphite",
+      "Rubber_grip",
+      "Steel_bead_blast",
+      "Steel_machined"
+    ],
+    "images": 0,
+    "problems": [],
+    "bounds": {
+      "min": [
+        -0.0146,
+        -0.04086,
+        -0.122
+      ],
+      "max": [
+        0.0146,
+        0.06643,
+        0.04326
+      ],
+      "length": 0.1653,
+      "height": 0.1073,
+      "width": 0.0292
+    },
+    "markers": [
+      "attach_grip_primary",
+      "attach_grip_support",
+      "attach_holster",
+      "attach_magazine_insert",
+      "attach_magazine_well",
+      "attach_mechanism",
+      "attach_muzzle",
+      "attach_optic",
+      "attach_side",
+      "attach_sight_front",
+      "attach_sight_rear"
+    ],
+    "rotations": {
+      "attach_side": [
+        -0.0,
+        -0.0,
+        -0.707107,
+        0.707107
+      ]
+    },
+    "parts": [
+      "part_magazine",
+      "part_mechanism",
+      "part_trigger"
+    ]
+  },
+  "problems": []
+}
