@@ -205,6 +205,16 @@ test('cells raise enter/leave with hysteresis; spawns follow the tier', () => {
   runtime.step(0.016);
   assert.equal(runtime.inside(), null);
   assert.equal(events.filter(([t]) => t === 'building:left').length, 1);
+  // A viewer given at the feet, standing on the floor (or a hair below it), is inside; one a storey down is not.
+  const floor = cell.center[1] - cell.size[1] / 2;
+  runtime.frame({ viewer: [cell.center[0], floor - 0.02, cell.center[2]] });
+  runtime.step(0.016);
+  assert.deepEqual(runtime.inside(), { building: 'gs', cell: cell.id });
+  runtime.frame({ viewer: [cell.center[0] + 60, floor, cell.center[2]] });
+  runtime.step(0.016);
+  runtime.frame({ viewer: [cell.center[0], floor - 3, cell.center[2]] });
+  runtime.step(0.016);
+  assert.equal(runtime.inside(), null);
   runtime.setQuality('high');
   const high = runtime.spawns('gs');
   runtime.setQuality('minimal');

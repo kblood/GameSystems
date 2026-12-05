@@ -28,10 +28,13 @@ export function lightLevel(kind, dark, open = true) {
   return Math.min(base, rule.closed * clamp(dark, 0, 1)); // a shut business keeps only a faint night glow
 }
 
+// Hosts usually pass the viewer at the feet, which stand on the floor or on a slab a few centimetres off it: that counts.
+const FOOT = 0.35;
 const insideCell = (cell, p, margin) => {
   const local = cell.transform.local(p);
   const [cx, cy, cz] = cell.local;
-  return Math.abs(local[0] - cx) <= cell.size[0] / 2 + margin && Math.abs(local[1] - cy) <= cell.size[1] / 2 + margin
+  const dy = local[1] - cy, half = cell.size[1] / 2 + margin;
+  return Math.abs(local[0] - cx) <= cell.size[0] / 2 + margin && dy >= -half - FOOT && dy <= half
     && Math.abs(local[2] - cz) <= cell.size[2] / 2 + margin;
 };
 
