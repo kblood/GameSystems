@@ -1,0 +1,299 @@
+"""Generic car recipe: design.blend -> surface -> cuts -> parts -> kits. Driven by the design's key lines, graphics
+and properties only, so a new car is a new design file, not new Python.
+
+Stages: 'clay' (surface, wheel openings, wheels), 'cut' (+ every split line as a real gap with a rolled hem and a
+dark return flange, glass, lamps and grille openings), 'full' (+ closures on hinge pivots, lamp internals, interior).
+
+Graphic names the recipe reads (any may be missing; that cut is skipped):
+  GS_ArchF/R        wheel openings                      GW_HeadL, GW_TailL   lamps (wrap view)
+  GT_Hood+GW_HoodF  bonnet (plan outline, front edge)   GT_Trunk+GR_Trunk    boot lid (plan and rear outline)
+  GT_Windshield, GT_Backlight, GT_Cowl                  GS_DoorF/R, GS_DLO_F/R/Q   doors and side glass
+  GW_BumperF/R      bumper covers                       GF_Grille, GF_Intake openings
+  GS_FuelFlap       fuel flap (+x side only)
+  GS_SillTrim, GF_Lip, GR_Diffuser, GW_VentF            black lower garnishes and corner air inlets
+  GW_ReflR          rear reflectors
+"""
+import numpy as np
+
+from . import base as K
+from .surface import Surface
+from .design import smooth_max
+from .wheels import WheelSpec, build_wheelset
+from . import kits
+from . import closures, interior
+from .closures import SIDES
+
+# part ids on the shell's part layer
+BODY, HOOD, TRUNK, DOOR_F, DOOR_R, BUMPER_F, BUMPER_R, WING, FUEL = 0, 1, 2, 3, 4, 5, 6, 7, 8
+SILL, UNDER, REFL = 9, 18, 19
+HEAD, TAIL, TAIL_IN, GRILLE, INTAKE, COWL, LIP, DIFFUSER = 10, 11, 12, 13, 14, 15, 16, 17
+WINDSHIELD, BACKLIGHT, DLO_F, DLO_R, DLO_Q = 20, 21, 22, 23, 24
+FRAME_F, FRAME_R, HANDLE_F, HANDLE_R, HEAD_LED, TAIL_LED, TAIL_IN_LED = 30, 31, 32, 33, 34, 35, 36
+
+G = .002          # half shut-line gap: 4 mm
+
+
+def wheel_mats():
+    return dict(
+        rubber=K.material('Rubber_Tire', (.018, .018, .019), .78, 0., specular=.35),
+        alloy=K.material('Metal_WheelAlloy', (.55, .56, .58), .28, 1.),
+        gloss=K.material('Trim_GlossBlack', (.008, .008, .009), .08, 0., coat=1., coat_rough=.02),
+        chrome=K.material('Chrome_Bright', (.92, .93, .95), .06, 1.),
+        rotor=K.material('Metal_BrakeRotor', (.30, .30, .31), .42, 1.),
+        caliper=K.material('BrakeCaliper_Graphite', (.10, .105, .11), .45, .3),
+    )
+
+
+def body_mats(paint=None):
+    return dict(
+        paint=paint or K.material('Paint', (.035, .085, .13), rough=.40, metal=.48, coat=1., coat_rough=.04),
+        cavity=K.material('Cavity_Black', (.012, .012, .013), .65, 0.),
+        glass=K.material('Glass_Laminated_Smoke', (.06, .07, .075), .02, 0., transmission=.0, coat=1.,
+                         coat_rough=.0, specular=.6),
+        lens=K.material('Lamp_Lens_Clear', (.9, .92, .95), .02, 0., transmission=1., ior=1.49),
+        lens_red=K.material('Lamp_Lens_Red', (.55, .02, .02), .04, 0., transmission=.85, ior=1.49),
+        reflector=K.material('Chrome_LampReflector', (.85, .86, .88), .12, 1.),
+        satin=K.material('Trim_SatinBlack', (.018, .018, .019), .45, 0.),
+        gloss=K.material('Trim_GlossBlack', (.008, .008, .009), .08, 0., coat=1., coat_rough=.02),
+        led=K.material('Lamp_LED_White', (1, 1, 1), .3, 0., emission=(1, .97, .92), emission_strength=3.),
+        led_red=K.material('Lamp_LED_Red', (.6, .02, .02), .3, 0., emission=(1, .05, .03), emission_strength=2.),
+    )
+
+
+# ---------------------------------------------------------------- masks (negative = allowed)
+def m_side(V, a0=.35):
+    """Faces that look sideways (|nx| above a0)."""
+    return (a0 - V['anx']) * .25
+
+
+def m_out(V, x0):
+    return x0 - np.abs(V['x'])
+
+
+def m_above(V, line, dz):
+    return (line.z(V['y']) + dz) - V['z']
+
+
+def m_front(V, y0):
+    return V['y'] - y0
+
+
+def m_rear(V, y0):
+    return y0 - V['y']
+
+
+def isect(*fs, r=.004):
+    out = fs[0]
+    for f in fs[1:]:
+        out = smooth_max(out, f, r)
+    return out
+
+
+def cut(sh, fn, allowed, inside, gap=G):
+    """Split along fn = 0 with a real gap: inside (fn < -gap) becomes `inside` (int or {old: new} map)."""
+    sh.field(fn, [-gap, gap], [(-1e5, -gap, inside), (-gap, gap, None), (gap, 1e5, 'keep')], allowed=allowed)
+
+
+# ---------------------------------------------------------------- the recipe
+def cut_body(D, sh):
+    g = D.graphics.get
+    Lb = D['Belt']
+    Ls = D['Shoulder']
+
+    arches = [g(n) for n in ('GS_ArchF', 'GS_ArchR') if g(n)]
+    if arches:
+        sh.field(lambda V: isect(np.minimum.reduce([a.sdf(V) for a in arches]), m_out(V, .60)),
+                 [0.], [(-1e5, 0., None), (0., 1e5, 'keep')])
+    f_head = lambda V: isect(g('GW_HeadL').sdf(V), m_front(V, -1.6), m_out(V, .05))  # noqa: E731
+    f_tail = lambda V: isect(g('GW_TailL').sdf(V), m_rear(V, 1.6))  # noqa: E731
+    if g('GW_HeadL'):
+        cut(sh, f_head, (BODY,), HEAD)
+        # light guide: a band just inside the lens outline (the daytime running light signature)
+        sh.field(f_head, [-.013, -.006], [(-.013, -.006, HEAD_LED), (-1e5, 1e5, 'keep')], allowed=(HEAD,))
+    if g('GW_TailL'):
+        cut(sh, f_tail, (BODY,), TAIL)
+        sh.field(f_tail, [-.012, -.005], [(-.012, -.005, TAIL_LED), (-1e5, 1e5, 'keep')], allowed=(TAIL,))
+    if g('GF_Grille'):
+        cut(sh, lambda V: isect(g('GF_Grille').sdf(V), m_front(V, -2.0)), (BODY,), GRILLE)
+    if g('GF_Intake'):
+        cut(sh, lambda V: isect(g('GF_Intake').sdf(V), m_front(V, -2.0)), (BODY,), INTAKE)
+    if g('GW_VentF'):
+        cut(sh, lambda V: isect(g('GW_VentF').sdf(V), m_front(V, -1.9), m_out(V, .05)), (BODY,), INTAKE)
+    if g('GF_Lip'):
+        cut(sh, lambda V: isect(g('GF_Lip').sdf(V), m_front(V, -2.0)), (BODY,), LIP)
+    if g('GR_Diffuser'):
+        cut(sh, lambda V: isect(g('GR_Diffuser').sdf(V), m_rear(V, 2.0)), (BODY,), DIFFUSER)
+    if g('GW_ReflR'):
+        cut(sh, lambda V: isect(g('GW_ReflR').sdf(V), m_rear(V, 1.7), m_out(V, .05)), (BODY,), REFL, gap=.0015)
+    if g('GS_SillTrim'):
+        cut(sh, lambda V: isect(g('GS_SillTrim').sdf(V), m_out(V, .55)), (BODY,), SILL)
+    if g('GT_Hood'):
+        def f_hood(V):
+            f = isect(g('GT_Hood').sdf(V), m_above(V, Lb, -.10))
+            if g('GW_HoodF'):
+                f = isect(f, g('GW_HoodF').sdf(V))
+            return f
+        cut(sh, f_hood, (BODY,), HOOD)
+    if g('GT_Windshield'):
+        cut(sh, lambda V: isect(g('GT_Windshield').sdf(V), m_above(V, Lb, .01)), (BODY,), WINDSHIELD)
+    if g('GT_Backlight'):
+        cut(sh, lambda V: isect(g('GT_Backlight').sdf(V), m_above(V, Lb, .01)), (BODY,), BACKLIGHT)
+    if g('GT_Cowl'):
+        cut(sh, lambda V: isect(g('GT_Cowl').sdf(V), m_above(V, Lb, -.03)), (BODY,), COWL, gap=.0015)
+    if g('GT_Trunk') and g('GR_Trunk'):
+        cut(sh, lambda V: isect(g('GT_Trunk').sdf(V), g('GR_Trunk').sdf(V), m_rear(V, 1.5)),
+            (BODY, TAIL, TAIL_LED), {BODY: TRUNK, TAIL: TAIL_IN, TAIL_LED: TAIL_IN_LED})
+    if g('GW_BumperF'):
+        cut(sh, lambda V: isect(g('GW_BumperF').sdf(V), m_front(V, -1.2)), (BODY,), BUMPER_F)
+    if g('GW_BumperR'):
+        cut(sh, lambda V: isect(g('GW_BumperR').sdf(V), m_rear(V, 1.2)), (BODY,), BUMPER_R)
+    if g('GS_DoorF'):
+        cut(sh, lambda V: isect(g('GS_DoorF').sdf(V), m_side(V), m_out(V, .5)), (BODY,), DOOR_F)
+    if g('GS_DoorR'):
+        cut(sh, lambda V: isect(g('GS_DoorR').sdf(V), m_side(V), m_out(V, .5)), (BODY,), DOOR_R)
+    # front wing: what is left of the body side ahead of the front door, outboard of the bonnet
+    if g('GS_DoorF'):
+        y_door = float(g('GS_DoorF').bbox()[0][0])
+        Lsill = D['Sill']
+        cut(sh, lambda V: isect(V['y'] - (y_door + .03), (.55 - np.abs(V['x'])), Ls.z(V['y']) + .25 - V['z'],
+                                Lsill.z(V['y']) + .035 - V['z']),
+            (BODY,), WING)
+    if g('GS_DLO_F'):
+        cut(sh, lambda V: isect(g('GS_DLO_F').sdf(V), m_side(V, .3), m_out(V, .5)), (DOOR_F,), DLO_F, gap=.0015)
+    if g('GS_DLO_R'):
+        cut(sh, lambda V: isect(g('GS_DLO_R').sdf(V), m_side(V, .3), m_out(V, .5)), (DOOR_R,), DLO_R, gap=.0015)
+    if g('GS_DLO_Q'):
+        cut(sh, lambda V: isect(g('GS_DLO_Q').sdf(V), m_side(V, .3), m_out(V, .5)), (BODY,), DLO_Q, gap=.0015)
+    # window frames above the belt: gloss black (B pillar and DLO surround)
+    sh.field(lambda V: (Lb.z(V['y']) + .004) - V['z'], [0.], [(-1e5, 0., {DOOR_F: FRAME_F, DOOR_R: FRAME_R}),
+                                                            (0., 1e5, 'keep')], allowed=(DOOR_F, DOOR_R))
+    if g('GS_HandleF'):
+        cut(sh, lambda V: isect(g('GS_HandleF').sdf(V), m_side(V), m_out(V, .5)), (DOOR_F,), HANDLE_F, gap=.0015)
+    if g('GS_HandleR'):
+        cut(sh, lambda V: isect(g('GS_HandleR').sdf(V), m_side(V), m_out(V, .5)), (DOOR_R,), HANDLE_R, gap=.0015)
+    if g('GS_FuelFlap'):
+        cut(sh, lambda V: isect(g('GS_FuelFlap').sdf(V), m_side(V), .3 - V['x']), (BODY,), FUEL, gap=.0015)
+    # underbody: whatever faces the ground is dark undercoat, so the floor never reads as painted (no gap)
+    sh.field(lambda V: isect(V['nz'] + .55, V['z'] - .45), [0.],
+             [(-1e5, 0., {BODY: UNDER, BUMPER_F: UNDER, BUMPER_R: UNDER}), (0., 1e5, 'keep')],
+             allowed=(BODY, BUMPER_F, BUMPER_R))
+
+
+PAINTED = {'Body_Shell': (BODY,), 'Bumper_F': (BUMPER_F,), 'Bumper_R': (BUMPER_R,), 'FuelFlap_Skin': (FUEL,)}
+SIDED = {'Door_%s_Skin': {'F': DOOR_F, 'R': DOOR_R}, 'Wing_%s': {'F': WING}}
+GLASS = {'Glass_Windshield': (WINDSHIELD,), 'Glass_Backlight': (BACKLIGHT,)}
+SIDE_GLASS = {'Glass_Door_%sL': DLO_F, 'Glass_Door_%sR': DLO_R}
+
+
+def make_parts(sh, M, body, flange=((.0015, .6), (.009, 0.))):
+    """One object per part. Closures get a deep painted return (their shut faces) and an inner panel offset to the
+    return's depth, so an opened door, bonnet or boot lid reads as a pressed panel with thickness."""
+    objs = {}
+    IM = interior.mats()
+
+    def mk(name, parts, mat, side=None, fl=flange, fmat=M['cavity'], inset=0.):
+        o = sh.to_object(name, parts, mat, body, side=side, inset=inset, flange=fl, flange_mat=fmat if fl else None)
+        if o is not None:
+            objs[name] = o
+        return o
+    for name, parts in PAINTED.items():
+        mk(name, parts, M['paint'])
+    for name, part, depth in (('Hood', HOOD, .03), ('Trunk', TRUNK, .03)):
+        mk(name + '_Skin', (part,), M['paint'], fl=((.0015, .6), (depth, 0.)), fmat=M['paint'])
+        mk(name + '_Inner', (part,), M['cavity'], fl=None, inset=depth + .0015)
+    for lab, sd in SIDES:
+        for fr, door, frame in (('F', DOOR_F, FRAME_F), ('R', DOOR_R, FRAME_R)):
+            mk('Door_%s%s_Skin' % (fr, lab), (door, frame), {door: M['paint'], frame: M['gloss']}, sd,
+               fl=((.0015, .6), (.06, 0.)), fmat=M['paint'])
+            mk('Door_%s%s_Inner' % (fr, lab), (door, frame), IM['trim'], sd, fl=None, inset=.0615)
+        mk('Door_F%s_Handle' % lab, (HANDLE_F,), M['paint'], sd, fl=((.0012, .6), (.016, 0.)))
+        mk('Door_R%s_Handle' % lab, (HANDLE_R,), M['paint'], sd, fl=((.0012, .6), (.016, 0.)))
+        mk('Wing_F%s' % lab, (WING,), M['paint'], sd)
+        mk('Glass_Door_F%s' % lab, (DLO_F,), M['glass'], sd, fl=None, inset=.003)
+        mk('Glass_Door_R%s' % lab, (DLO_R,), M['glass'], sd, fl=None, inset=.003)
+        mk('Glass_Quarter_%s' % lab, (DLO_Q,), M['glass'], sd, fl=None, inset=.003)
+    for name, parts in GLASS.items():
+        mk(name, parts, M['glass'], fl=None, inset=.002)
+    mk('Cowl', (COWL,), M['satin'], fl=((.002, .3), (.03, 0.)), fmat=M['cavity'])
+    for lab, sd in SIDES:
+        mk('Lamp_Head_%s_Lens' % lab, (HEAD, HEAD_LED), M['lens'], sd, fl=None)
+        mk('Lamp_Head_%s_Housing' % lab, (HEAD,), M['reflector'], sd, fl=None, inset=.03)
+        mk('Lamp_Head_%s_LED' % lab, (HEAD_LED,), M['led'], sd, fl=None, inset=.010)
+        mk('Lamp_Tail_%s_Lens' % lab, (TAIL, TAIL_LED), M['lens_red'], sd, fl=None)
+        mk('Lamp_Tail_%s_Housing' % lab, (TAIL,), M['satin'], sd, fl=None, inset=.025)
+        mk('Lamp_Tail_%s_LED' % lab, (TAIL_LED,), M['led_red'], sd, fl=None, inset=.008)
+        mk('Lamp_TailLid_%s_Lens' % lab, (TAIL_IN, TAIL_IN_LED), M['lens_red'], sd, fl=None)
+        mk('Lamp_TailLid_%s_Housing' % lab, (TAIL_IN,), M['satin'], sd, fl=None, inset=.025)
+        mk('Lamp_TailLid_%s_LED' % lab, (TAIL_IN_LED,), M['led_red'], sd, fl=None, inset=.008)
+    # grille and intake: open holes with a deep dark return and a recessed mesh backing
+    mk('Grille_Backing', (GRILLE,), M['gloss'], fl=None, inset=.035)
+    mk('Intake_Backing', (INTAKE,), M['satin'], fl=None, inset=.05)
+    mk('Underbody', (UNDER,), M['cavity'], fl=None)
+    for lab, sd in SIDES:
+        mk('Reflector_R_%s' % lab, (REFL,), M['lens_red'], sd, fl=((.001, .6), (.006, 0.)))
+    for name, part in (('Sill_Trim', SILL), ('Lip_F', LIP), ('Diffuser_R', DIFFUSER)):
+        mk(name, (part,), M['satin'], fl=((.0015, .6), (.009, 0.)))
+    return objs
+
+
+def add_kits(D, bvh, M, body, objs):
+    P = D.props
+    k = P.get('kits', {})
+    mr = k.get('mirror')
+    if mr:
+        y, z = mr
+        hit, _ = kits.surface_hit(bvh, (2.0, y, z), (-1, 0, 0))
+        if hit is not None:
+            for lab, sd in SIDES:
+                for o in kits.mirror(lab, sd, M, body, (hit.x, y, z)):
+                    objs[o.name] = o
+    for key, name, direction in (('plate_front', 'Plate_F', (0, 1, 0)), ('plate_rear', 'Plate_R', (0, -1, 0))):
+        pz = k.get(key)
+        if pz is None:
+            continue
+        origin = (0, -6.0 * direction[1], pz)
+        hit, nrm = kits.surface_hit(bvh, origin, direction)
+        if hit is not None:
+            n = nrm if nrm.dot(__import__('mathutils').Vector(direction)) < 0 else -nrm
+            for o in kits.plate(name, hit + n * .012, n, M, body):
+                objs[o.name] = o
+
+
+def build(D, stage='clay', quality='lod0', paint=None):
+    P = D.props
+    hp = P['platform_hardpoints']
+    q = dict(lod0=(260, 4), quick=(170, 3), lod1=(80, 2), lod2=(40, 1))[quality]
+    surf = Surface(D, params=P.get('section') or {}, nu=q[0], nt_per_span=q[1], deform=P.get('deform') or {})
+    sh = surf.build('BodyShell')
+    M = body_mats(paint)
+    root = K.empty(P.get('vehicle_id', 'Vehicle'))
+    body = K.empty('Body', (0, 0, 0), root)
+    if stage == 'clay':
+        arches = [D.g(n) for n in ('GS_ArchF', 'GS_ArchR') if n in D.graphics]
+        if arches:
+            sh.field(lambda V: isect(np.minimum.reduce([a.sdf(V) for a in arches]), m_out(V, .60)),
+                     [0.], [(-1e5, 0., None), (0., 1e5, 'keep')])
+        shell = sh.to_object('Body_Shell', None, M['paint'], body)
+        objs = {'Body_Shell': shell}
+    else:
+        ref = sh.to_object('Ref_Surface', None, M['paint'], None)
+        ref.hide_render = True
+        ref.hide_set(True)
+        bvh = kits.ref_bvh(ref)
+        cut_body(D, sh)
+        objs = make_parts(sh, M, body)
+        shell = objs['Body_Shell']
+        add_kits(D, bvh, M, body, objs)
+        if stage == 'full':
+            inside = interior.build_interior(root, hp)
+            pivots = closures.rig_closures(objs, root)
+            for m in (M['paint'], M['cavity']):
+                interior.backface_interior(m)
+    spec = WheelSpec(**hp['tyre'])
+    centres = {k: tuple(v) for k, v in hp['wheel_centres'].items()}
+    wheels, protos = build_wheelset(root, spec, centres, wheel_mats())
+    paint_mat = M['paint']
+    painted = [o for o in objs.values() if o.type == 'MESH' and any(s.material == paint_mat for s in o.material_slots)]
+    return dict(root=root, body=body, shell=shell, surface=surf, shell_mesh=sh, wheels=wheels, protos=protos,
+                objs=objs, body_objs=painted, all_body=list(objs.values()), pivots=locals().get('pivots', {}),
+                interior=locals().get('inside'))

@@ -1,0 +1,524 @@
+"""One analytic surface family for a car body: body sides, shoulder, greenhouse, hood and deck in one loft.
+
+S(u, t): u runs nose -> tail along stations, t runs bottom centre -> top centre around the half-section. Every
+station section is a clamped cubic B-spline (C2) through a control polygon built from the design's key lines at
+that station, so the greenhouse grows out of the body sides (no cab-on-body seam) and pillars flow into the
+fenders and deck. The +x half is mirrored. Positions and normals are exact evaluations at (u, t), also for the
+vertices created by cutting, so shading never depends on mesh density (Mote's reference-normal idea, made exact).
+
+Cutting follows car_mote_hatch.py: a scalar field per vertex is cut along iso-levels (edge splits), and faces are
+assigned to parts by their mean field value; bands around a level are deleted to make real shut-line gaps.
+"""
+import math
+import numpy as np
+import bmesh
+from mathutils import Vector
+
+from . import bspline as B
+from .design import Design
+
+
+def sstep(e0, e1, x):
+    t = np.clip((np.asarray(x, float) - e0) / (e1 - e0), 0, 1)
+    return t * t * (3 - 2 * t)
+
+
+def sstep2(e0, e1, x):
+    """C2 smootherstep: the greenhouse fades in without a curvature jump (no bullseye at the pillar feet)."""
+    t = np.clip((np.asarray(x, float) - e0) / (e1 - e0), 0, 1)
+    return t * t * t * (t * (6 * t - 15) + 10)
+
+
+def smin(a, b, r):
+    return .5 * (a + b - np.sqrt((a - b) ** 2 + r * r))
+
+
+def smax(a, b, r):
+    return .5 * (a + b + np.sqrt((a - b) ** 2 + r * r))
+
+
+# ---------------------------------------------------------------- section rule (cars with a greenhouse)
+DEFAULT_PARAMS = dict(
+    floor_in=.085, rocker_r=.022, sill_face=.055, tuck=.010, shoulder_r=.004, shoulder_drop=.040,
+    upper_bulge=.004, glass_bulge=.008, roof_fillet=.040, a_fillet=.032, gh_grow=.10, top_edge=.020,
+)
+N_CTRL = 22
+
+
+def section_ctrl(D, y, P):
+    """Control polygons (n, N_CTRL, 2) in (x, z) for stations y (pre-deformation base coordinates)."""
+    y = np.asarray(y, float)
+    L = D.lines
+    zb, zt = L['Bottom'].z(y), L['Top'].z(y)
+    H = np.maximum(zt - zb, 0.)
+    w = L['Width'].x(y)
+    eps = 1e-4
+
+    def zin(z, a, b):
+        """Softly keep a key height inside the local envelope (only active near the nose and tail faces)."""
+        lo = zb + a * H
+        hi = zt - b * H
+        r = .02 * H + 1e-5
+        return smin(smax(z, lo, r), hi, r)
+
+    def xin(x, m):
+        return smin(x, w - m, .01 + 1e-5)
+
+    xs, zs = xin(L['Sill'].x(y), .025), zin(L['Sill'].z(y), .10, .80)
+    zw = zin(L['Width'].z(y), .30, .55)
+    xsh, zsh = xin(L['Shoulder'].x(y), .004), zin(L['Shoulder'].z(y), .55, .20)
+    xbl, zbl = xin(L['Belt'].x(y), .030), zin(L['Belt'].z(y), .78, .02)
+    rr = L['RoofRail']
+    inside = (y > rr.y0) & (y < rr.y1)
+    xrr = np.where(inside, xin(rr.x(y), .05), xbl)
+    zrr = np.where(inside, np.maximum(rr.z(y), zbl), zbl)
+    h = np.maximum(zrr - zbl, 0.)
+    g = sstep2(0., P['gh_grow'], h)
+
+    def V(x, z):
+        return np.stack([np.broadcast_to(x, y.shape), np.broadcast_to(z, y.shape)], 1)
+
+    pts = []
+    pts.append(V(0., zb))
+    pts.append(V(.42 * xs, zb))
+    pts.append(V(xs - P['floor_in'], zb + .80 * (zs - zb)))
+    pts.append(V(xs - P['rocker_r'], zs))
+    pts.append(V(xs + .002, zs + .012 * np.minimum(1, H / .3)))
+    pts.append(V(xs + .008, zs + P['sill_face'] * np.minimum(1, H / .4)))
+    pts.append(V(w - P['tuck'], zs + .62 * (zw - zs)))
+    pts.append(V(w, zw))
+    pts.append(V(w - .002, zw + .45 * (zsh - zw)))
+    pts.append(V(xsh + .004, zsh - P['shoulder_drop'] * np.minimum(1, H / .5)))
+    pts.append(V(xsh + .0012, zsh - .008 * np.minimum(1, H / .5)))
+    pts.append(V(xsh - P['shoulder_r'], zsh + .003 * np.minimum(1, H / .5)))
+    sht = V(xsh - .016, zsh + .010 * np.minimum(1, H / .5))
+    pts.append(sht)
+    bl = V(xbl, zbl)
+    mid = .5 * (sht + bl)
+    d = bl - sht
+    nrm = np.stack([d[:, 1], -d[:, 0]], 1) / np.maximum(np.linalg.norm(d, axis=1), 1e-9)[:, None]
+    pts.append(mid + nrm * P['upper_bulge'])
+    pts.append(bl)
+    rrp = V(xrr, zrr)
+    # greenhouse side (tumblehome) and roof fillet, blended into a plain hood/deck crown where there is no cabin
+    dg = rrp - bl
+    ng = np.stack([dg[:, 1], -dg[:, 0]], 1) / np.maximum(np.linalg.norm(dg, axis=1), 1e-9)[:, None]
+    fr = np.where(y < (rr.y0 + rr.y1) / 2, P['a_fillet'], P['roof_fillet'])
+    gh = [bl + dg / 3 + ng * P['glass_bulge'] * g[:, None], bl + 2 * dg / 3 + ng * P['glass_bulge'] * g[:, None], rrp,
+          V(xrr - fr, zrr + .9 * fr)]
+    top = V(0., zt)
+
+    def crown(s, zedge):
+        return V(xbl * (1 - s), zt - (zt - zedge) * (1 - s) ** 2)
+    zedge = zbl + P['top_edge'] * np.minimum(1, H / .5)
+    flat = [crown(s, zedge) for s in (.07, .15, .24, .36)]
+    for a, b in zip(gh, flat):
+        pts.append(b + (a - b) * g[:, None])
+    f4 = pts[-1]
+    pts.append(V(.62 * f4[:, 0], zt - (zt - f4[:, 1]) * .35))
+    pts.append(V(.25 * f4[:, 0], zt))
+    pts.append(top)
+    C = np.stack(pts, 1)
+    assert C.shape[1] == N_CTRL, C.shape
+    return C
+
+
+# ---------------------------------------------------------------- the surface
+class Surface:
+    def __init__(self, D: Design, params=None, nu=170, nt_per_span=3, deform=None):
+        self.D = D
+        self.P = dict(DEFAULT_PARAMS)
+        self.P.update(params or {})
+        self.deform_cfg = deform or {}
+        top, bot = D['Top'], D['Bottom']
+        self.y0 = max(top.y0, bot.y0)
+        self.y1 = min(top.y1, bot.y1)
+        yy = np.linspace(self.y0, self.y1, 8000)
+        sig = (top.arc(yy) - top.arc(self.y0)) + (bot.arc(yy) - bot.arc(self.y0))
+        W = D['Width']
+        wpts = np.stack([W.x(yy), yy], 1)
+        sig = sig + np.concatenate([[0.], np.cumsum(np.linalg.norm(np.diff(wpts, axis=0), axis=1))])
+        self._yy = yy
+        self._sig = sig / sig[-1]
+        self.nu = nu
+        spans = N_CTRL - 3
+        self.nt = spans * nt_per_span
+        self.us = np.linspace(0, 1, nu)
+        self.ts = np.linspace(0, 1, self.nt + 1)
+        self.knots = B.clamped_knots(N_CTRL)
+
+    # u <-> y
+    def y_of_u(self, u):
+        return np.interp(u, self._sig, self._yy)
+
+    def base(self, u, t):
+        """Base (pre-deformation) coordinates of the +x half at (u, t): arrays (n,) each."""
+        u = np.asarray(u, float)
+        t = np.asarray(t, float)
+        y = self.y_of_u(u)
+        C = section_ctrl(self.D, y, self.P)
+        Nb = B.basis(t, self.knots, N_CTRL)
+        xz = np.einsum('nk,nkd->nd', Nb, C)
+        return xz[:, 0], y, xz[:, 1]
+
+    def deform(self, x, y, z):
+        cfg = self.deform_cfg
+        X, Y, Z = x.copy(), y.copy(), z.copy()
+        for key, sgn in (('bow_front', -1), ('bow_rear', 1)):
+            b = cfg.get(key)
+            if not b:
+                continue
+            amt, xb, y_full, y_none = b
+            fade = sstep(y_none, y_full, y)
+            lat = np.clip(1 - (x / xb) ** 2, 0, 1)
+            Y = Y + sgn * amt * lat * lat * fade
+        for (y0, z0, y1, z1, depth, width, ramp) in cfg.get('swages', []):
+            # a character line on the body side: below the line the surface steps in by `depth` through a crease
+            # `width` wide, fading in and out over `ramp` at the ends
+            a = np.clip((y - y0) / (y1 - y0), 0, 1)
+            zl = z0 + (z1 - z0) * a
+            below = sstep(-width, width, zl - z)
+            fade = sstep(y0, y0 + ramp, y) * (1 - sstep(y1 - ramp, y1, y))
+            X = X - depth * below * fade * sstep(.62, .80, x)
+        for (yc, zc, r, amp, width) in cfg.get('flares', []):
+            dd = np.hypot(y - yc, z - zc)
+            band = np.exp(-((dd - r) / width) ** 2) * (dd > r * .6)
+            side = sstep(.55, .80, x)
+            up = 1 - sstep(cfg.get('flare_top', .86) - .10, cfg.get('flare_top', .86), z)
+            X = X + amp * band * side * up
+        return X, Y, Z
+
+    def point(self, u, t, side=None):
+        x, y, z = self.base(u, t)
+        X, Y, Z = self.deform(x, y, z)
+        if side is not None:
+            X = X * side
+        return np.stack([X, Y, Z], 1)
+
+    def normal(self, u, t, side=None, eu=2e-4, et=2e-4):
+        u = np.asarray(u, float)
+        t = np.asarray(t, float)
+        u0, u1 = np.clip(u - eu, 0, 1), np.clip(u + eu, 0, 1)
+        t0, t1 = np.clip(t - et, 0, 1), np.clip(t + et, 0, 1)
+        Su = self.point(u1, t) - self.point(u0, t)
+        St = self.point(u, t1) - self.point(u, t0)
+        n = np.cross(Su, St)
+        # degenerate at the nose/tail tip rows: fall back to a wider u step
+        bad = np.linalg.norm(n, axis=1) < 1e-12
+        if bad.any():
+            Su2 = self.point(np.clip(u[bad] + .004, 0, 1), t[bad]) - self.point(np.clip(u[bad] - .004, 0, 1), t[bad])
+            n[bad] = np.cross(Su2, St[bad])
+        n /= np.maximum(np.linalg.norm(n, axis=1), 1e-12)[:, None]
+        # Su (nose -> tail, +y) x St (bottom -> side -> top) is outward everywhere on the +x half
+        if side is not None:
+            n[:, 0] *= side
+        return n
+
+    # -------------------------------------------------------------- mesh
+    def build(self, name='BodyShell'):
+        us, ts = self.us, self.ts
+        nt = self.nt
+        UU, TT = np.meshgrid(us, ts, indexing='ij')
+        P = self.point(UU.ravel(), TT.ravel()).reshape(len(us), len(ts), 3)
+        bm = bmesh.new()
+        L = {
+            'u': bm.verts.layers.float.new('u'),
+            't': bm.verts.layers.float.new('t'),
+            'sd': bm.verts.layers.int.new('sd'),
+            'f': bm.verts.layers.float.new('f'),
+        }
+        PL = bm.faces.layers.int.new('part')
+        DL = bm.faces.layers.float.new('fd')
+        grid = []
+        for i in range(len(us)):
+            ring = []
+            for j in range(2 * nt):
+                if j <= nt:
+                    jj, sd = j, 1
+                else:
+                    jj, sd = 2 * nt - j, -1
+                p = P[i, jj]
+                v = bm.verts.new((sd * p[0], p[1], p[2]))
+                v[L['u']] = us[i]
+                v[L['t']] = ts[jj]
+                v[L['sd']] = sd if 0 < jj < nt else 1
+                ring.append(v)
+            grid.append(ring)
+        for i in range(len(us) - 1):
+            for j in range(2 * nt):
+                j2 = (j + 1) % (2 * nt)
+                f = bm.faces.new((grid[i][j], grid[i][j2], grid[i + 1][j2], grid[i + 1][j]))
+                f.smooth = True
+                f[PL] = 0
+        bmesh.ops.remove_doubles(bm, verts=grid[0] + grid[-1], dist=1e-6)
+        bmesh.ops.dissolve_degenerate(bm, dist=1e-7, edges=bm.edges[:])
+        bm.normal_update()
+        top = max(bm.faces, key=lambda f: f.calc_center_median().z)
+        if top.normal.z < 0:
+            bmesh.ops.reverse_faces(bm, faces=bm.faces[:])
+        return Shell(self, bm, L, PL, DL)
+
+
+class VAttrs(dict):
+    """Vertex attribute arrays; the wrap-view coordinate 's' is computed on first use."""
+
+    def __init__(self, surf, *a, **k):
+        super().__init__(*a, **k)
+        self._surf = surf
+
+    def __missing__(self, key):
+        if key == 's':
+            v = self._surf.D.plan.s_wrap(self["x"], self["y"])
+            self['s'] = v
+            return v
+        raise KeyError(key)
+
+
+class Shell:
+    """The meshed surface plus its part layer; cut with iso-contour fields."""
+
+    def __init__(self, surf, bm, L, PL, DL):
+        self.surf, self.bm, self.L, self.PL, self.DL = surf, bm, L, PL, DL
+
+    # vertex attribute arrays
+    def attrs(self, verts=None, normals=True):
+        verts = list(self.bm.verts) if verts is None else verts
+        L = self.L
+        u = np.array([v[L['u']] for v in verts])
+        t = np.array([v[L['t']] for v in verts])
+        sd = np.array([v[L['sd']] for v in verts], float)
+        X = np.array([v.co[:] for v in verts])
+        bx, by, bz = self.surf.base(u, t)
+        V = VAttrs(self.surf, u=u, t=t, sd=sd, x=bx * sd, y=by, z=bz, X=X[:, 0], Y=X[:, 1], Z=X[:, 2])
+        if normals:
+            n = self.surf.normal(u, t, sd)
+            V.update(nx=n[:, 0], ny=n[:, 1], nz=n[:, 2], anx=np.abs(n[:, 0]))
+        return verts, V
+
+    def reproject(self, verts):
+        if not verts:
+            return
+        L = self.L
+        u = np.array([v[L['u']] for v in verts])
+        t = np.array([v[L['t']] for v in verts])
+        sd = np.array([v[L['sd']] for v in verts], float)
+        P = self.surf.point(u, t, sd)
+        for v, p in zip(verts, P):
+            v.co = Vector(p)
+
+    def _iso(self, level, allowed):
+        bm, L, PL = self.bm, self.L, self.PL
+        FL = L['f']
+        eps = 1e-7
+        for v in bm.verts:
+            if abs(v[FL] - level) < eps:
+                v[FL] = level + 2 * eps
+        hits = []
+        for e in bm.edges:
+            a, b = e.verts
+            if (a[FL] - level) * (b[FL] - level) < 0 and any(f[PL] in allowed for f in e.link_faces):
+                hits.append(e)
+        newv = []
+        for e in hits:
+            a, b = e.verts
+            lam = (level - a[FL]) / (b[FL] - a[FL])
+            ua, ub, ta, tb = a[L['u']], b[L['u']], a[L['t']], b[L['t']]
+            sa, sb = a[L['sd']], b[L['sd']]
+            _, nv = bmesh.utils.edge_split(e, a, lam)
+            nv[FL] = level
+            nv[L['u']] = ua + (ub - ua) * lam
+            if sa == sb:
+                nv[L['t']] = ta + (tb - ta) * lam
+                nv[L['sd']] = sa
+            else:                                   # edge crosses the centre line (bottom or top seam)
+                if ta + tb < 1:
+                    tau = sa * ta + (sb * tb - sa * ta) * lam
+                    nv[L['t']] = abs(tau)
+                else:
+                    tau = sa * (1 - ta) + (sb * (1 - tb) - sa * (1 - ta)) * lam
+                    nv[L['t']] = 1 - abs(tau)
+                nv[L['sd']] = 1 if tau >= 0 else -1
+            newv.append(nv)
+        nset = set(newv)
+        faces = {f for v in newv for f in v.link_faces if f[PL] in allowed}
+        for f in faces:
+            vs = [l.vert for l in f.loops if l.vert in nset]
+            if len(vs) == 2:
+                try:
+                    bmesh.utils.face_split(f, vs[0], vs[1])
+                except Exception:
+                    pass
+            elif len(vs) == 4:
+                try:
+                    nf, _ = bmesh.utils.face_split(f, vs[0], vs[1])
+                    tgt = nf if (vs[2] in nf.verts and vs[3] in nf.verts) else f
+                    bmesh.utils.face_split(tgt, vs[2], vs[3])
+                except Exception:
+                    pass
+        self.reproject(newv)
+
+    def field(self, fn, levels, rules, allowed=(0,)):
+        """fn(V) -> value per vertex; cut along each level, then reassign faces of the allowed parts by their mean
+        value: rules = [(lo, hi, part)]; part None deletes the faces (a shut-line gap), 'keep' leaves them, a dict
+        maps the face's current part to a new one (a lamp split by a lid), an int assigns it."""
+        bm = self.bm
+        allowed = set(allowed)
+        verts = [v for v in bm.verts if any(f[self.PL] in allowed for f in v.link_faces)]
+        if not verts:
+            return
+        verts, V = self.attrs(verts)
+        val = fn(V)
+        FL = self.L['f']
+        big = 1e6
+        for v in bm.verts:
+            v[FL] = big
+        for v, f in zip(verts, val):
+            v[FL] = float(f)
+        for lev in levels:
+            self._iso(lev, allowed)
+        dead = []
+        for face in bm.faces:
+            if face[self.PL] not in allowed:
+                continue
+            c = sum(v[FL] for v in face.verts) / len(face.verts)
+            if c > big / 2:
+                continue
+            for lo, hi, part in rules:
+                if lo <= c < hi:
+                    if part is None:
+                        dead.append(face)
+                    elif part == 'keep':
+                        pass
+                    else:
+                        if isinstance(part, dict):
+                            part = part.get(face[self.PL], face[self.PL])
+                        face[self.PL] = part
+                        face[self.DL] = c
+                    break
+        if dead:
+            bmesh.ops.delete(bm, geom=dead, context='FACES')
+            loose = [v for v in bm.verts if not v.link_faces]
+            if loose:
+                bmesh.ops.delete(bm, geom=loose, context='VERTS')
+
+    def faces(self, parts):
+        parts = set(parts)
+        return [f for f in self.bm.faces if f[self.PL] in parts]
+
+    def to_object(self, name, parts=None, mat=None, parent=None, exact_normals=True, side=None, inset=0.,
+                  flange=None, flange_mat=None):
+        """A mesh object of the faces in `parts` (all when None), with exact custom normals from the surface.
+        side: +1 / -1 keeps only that half (left = +x). inset: move the skin along -normal (flush glass).
+        flange: [(dist, outward), ...] extrusion stages turned in along -normal at every open edge (a rolled hem
+        then the return flange that gives a shut line its depth); stage faces after the first use flange_mat."""
+        import bpy
+        bm = self.bm.copy()
+        PL = bm.faces.layers.int.get('part')
+        dead = []
+        keep = None if parts is None else set(parts)
+        for f in bm.faces:
+            if keep is not None and f[PL] not in keep:
+                dead.append(f)
+            elif side is not None and f.calc_center_median().x * side < 0:
+                dead.append(f)
+        if dead:
+            bmesh.ops.delete(bm, geom=dead, context='FACES')
+        loose = [v for v in bm.verts if not v.link_faces]
+        if loose:
+            bmesh.ops.delete(bm, geom=loose, context='VERTS')
+        mats = [mat] if not isinstance(mat, dict) else []
+        if isinstance(mat, dict):
+            for pid, m in mat.items():
+                if m not in mats:
+                    mats.append(m)
+            for f in bm.faces:
+                f.material_index = mats.index(mat.get(f[PL], mats[0]))
+        else:
+            for f in bm.faces:
+                f.material_index = 0
+        fl_index = len(mats)
+        Lu, Lt, Ls = (bm.verts.layers.float.get('u'), bm.verts.layers.float.get('t'), bm.verts.layers.int.get('sd'))
+        verts = list(bm.verts)
+        if not verts:
+            bm.free()
+            return None
+        u = np.array([v[Lu] for v in verts])
+        t = np.array([v[Lt] for v in verts])
+        sd = np.array([v[Ls] for v in verts], float)
+        N = self.surf.normal(u, t, sd)
+        nrm = {v: Vector(n) for v, n in zip(verts, N)}
+        if inset:
+            for v in verts:
+                v.co -= nrm[v] * inset
+        skin = set(bm.faces)
+        if flange:
+            edges = [e for e in bm.edges if e.is_boundary]
+            outdir = {}
+            for e in edges:
+                f = e.link_faces[0]
+                mid = (e.verts[0].co + e.verts[1].co) / 2
+                inward = f.calc_center_median() - mid
+                for v in e.verts:
+                    outdir[v] = outdir.get(v, Vector()) - inward
+            for v, od in outdir.items():
+                n = nrm[v]
+                od = od - n * od.dot(n)
+                outdir[v] = od.normalized() if od.length > 1e-12 else Vector()
+            front = {v: v for v in outdir}            # current boundary vertex -> original skin vertex
+            cur = edges
+            total = 0.
+            for k, (dist, outward) in enumerate(flange):
+                res = bmesh.ops.extrude_edge_only(bm, edges=cur)
+                newv = [g for g in res['geom'] if isinstance(g, bmesh.types.BMVert)]
+                newf = [g for g in res['geom'] if isinstance(g, bmesh.types.BMFace)]
+                nxt = {}
+                total += dist
+                for g in newv:
+                    for e in g.link_edges:
+                        ov = e.other_vert(g)
+                        if ov in front:
+                            base = front[ov]
+                            g.co = base.co - nrm[base] * total + outdir[base] * (dist * outward)
+                            nxt[g] = base
+                            break
+                for f in newf:
+                    f.smooth = k == 0
+                    if k > 0 and flange_mat is not None:
+                        f.material_index = fl_index
+                    else:                                  # the hem takes the panel's own material
+                        nb = [lf for e in f.edges for lf in e.link_faces if lf in skin]
+                        f.material_index = nb[0].material_index if nb else 0
+                front = nxt
+                cur = [e for e in bm.edges if e.is_boundary and all(v in front for v in e.verts)]
+        me = bpy.data.meshes.new(name)
+        bm.to_mesh(me)
+        skin_idx = np.array([f in skin for f in bm.faces])
+        bm.free()
+        if exact_normals:
+            n = len(me.vertices)
+            uu = np.zeros(n)
+            tt = np.zeros(n)
+            ss = np.ones(n, dtype=np.int32)
+            me.attributes['u'].data.foreach_get('value', uu)
+            me.attributes['t'].data.foreach_get('value', tt)
+            me.attributes['sd'].data.foreach_get('value', ss)
+            vn = self.surf.normal(uu, tt, ss.astype(float))
+            loop_v = np.empty(len(me.loops), dtype=np.int64)
+            me.loops.foreach_get('vertex_index', loop_v)
+            loop_f = np.repeat(np.arange(len(me.polygons)), [p.loop_total for p in me.polygons])
+            ln = vn[loop_v]
+            ln[~skin_idx[loop_f]] = 0.
+            me.normals_split_custom_set([tuple(v) for v in ln])
+        for a in ('f', 'fd', 'part'):
+            if a in me.attributes:
+                me.attributes.remove(me.attributes[a])
+        o = bpy.data.objects.new(name, me)
+        bpy.context.scene.collection.objects.link(o)
+        if parent is not None:
+            o.parent = parent
+        for m in mats:
+            if m is not None:
+                me.materials.append(m)
+        if flange_mat is not None and flange:
+            me.materials.append(flange_mat)
+        return o
