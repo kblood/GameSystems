@@ -25,6 +25,12 @@ export const NOT_WEAR_MATERIAL = /cavity|chassis|engine|lettering|plate|reservoi
 export const PLASTIC_MATERIAL = /plastic|cladding|trim_black/i;
 export const isWearMaterial = material => Boolean(material?.name) && WEAR_MATERIAL.test(material.name) && !NOT_WEAR_MATERIAL.test(material.name);
 export const wearKind = material => PLASTIC_MATERIAL.test(material?.name ?? '') ? PAINT_KINDS.plastic : PAINT_KINDS.paint;
+// The body colour by name: the paint a car's finish and colour go to. Other paint-kind wear materials (a box van's skin, a steel
+// bumper, a caliper) keep their authored look and take only the wear.
+export const BODY_PAINT = /paint|body_?colou?r/i;
+export const NOT_BODY_PAINT = /caliper|brake|accent|stripe|trim|skin|bumper/i;
+export const isBodyPaintName = material => isWearMaterial(material) && wearKind(material) === PAINT_KINDS.paint
+  && BODY_PAINT.test(material.name) && !NOT_BODY_PAINT.test(material.name);
 const supported = material => Boolean(material?.isMeshStandardMaterial);
 const materialsOf = node => Array.isArray(node.material) ? node.material : node.material ? [node.material] : [];
 
@@ -185,6 +191,7 @@ export function createWearSystem({ THREE, shared, quality = 'MEDIUM', budget, no
     record.metresPerUV = metresPerUV;
     record.index = createSurfaceIndex(parts.map(part => ({
       positions: modelPositions(part), index: part.index, uv1: part.uv1, normals: normalsOf(part.geometry, part.matrix),
+      twoSided: materialsOf(part.mesh).some(material => material.side === THREE.DoubleSide),
     })));
     for (const part of parts) {
       byGeometry.set(part.geometry, record);

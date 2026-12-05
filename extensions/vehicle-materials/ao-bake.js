@@ -6,7 +6,9 @@
 //
 // The bake: for each of N directions (Fibonacci sphere, the lower half thinned out), an orthographic depth map of the model, then
 // every wear mesh drawn flat in UV1 space testing its texels against that depth (offset along the normal, so no depth bias acne)
-// and adding (visible x cos, cos) into a half-float target. A last pass turns the sums into AO, mixes in the affinities from each
+// and adding (visible x cos, cos) into a half-float target. A double-sided mesh is tested on both sides and keeps the more exposed
+// one: the cars draw everything double-sided, and some panels (a box van's skin) are wound inwards, so their normals point into
+// the box, where the liner hides the sky. A last pass turns the sums into AO, mixes in the affinities from each
 // texel's height, facing and distance to the wheels, and dilates the charts into their gutters. Work is time-sliced: `step()` does
 // as many directions as fit the frame budget, so no frame pays for a whole bake. The four bake programs are prewarmed with
 // compileAsync before the first bake (A7: no compile inside a frame).
@@ -25,7 +27,8 @@ const UV_VERTEX = `
     vNormalModel = normalize(mat3(modelMatrix) * normal);
     gl_Position = vec4(uv1 * 2.0 - 1.0, 0.0, 1.0);
   }`;
-// Visibility of one direction, accumulated: (visible x cos, cos, coverage, 0).
+// Visibility of one direction, accumulated: (visible x cos, cos) for the side the normal points to, and with TWO_SIDED the same
+// for the other side in (z, w).
 const ACCUMULATE_FRAGMENT = `
   uniform sampler2D uDepth;
   uniform mat4 uLight;
@@ -33,17 +36,21 @@ const ACCUMULATE_FRAGMENT = `
   uniform float uOffset;
   varying vec3 vModel;
   varying vec3 vNormalModel;
+  float seen(vec3 n) {
+    vec4 clip = uLight * vec4(vModel + n * uOffset, 1.0);
+    vec3 ndc = clip.xyz / clip.w;
+    return step(ndc.z * 0.5 + 0.5, texture2D(uDepth, ndc.xy * 0.5 + 0.5).r + 1e-4);
+  }
   void main() {
     vec3 n = normalize(vNormalModel);
     float facing = dot(n, uDirection);
     // A texel facing away from the direction still counts it (cos 0) so every texel's weights sum the same hemisphere.
     float w = max(facing, 0.0);
-    vec4 clip = uLight * vec4(vModel + n * uOffset, 1.0);
-    vec3 ndc = clip.xyz / clip.w;
-    vec2 uv = ndc.xy * 0.5 + 0.5;
-    float depth = texture2D(uDepth, uv).r;
-    float visible = step(ndc.z * 0.5 + 0.5, depth + 1e-4);
-    gl_FragColor = vec4(visible * w, w, 1.0, 0.0);
+    gl_FragColor = vec4(seen(n) * w, w, 0.0, 0.0);
+    #ifdef TWO_SIDED
+      float back = max(-facing, 0.0);
+      gl_FragColor.zw = vec2(seen(-n) * back, back);
+    #endif
   }`;
 // Per-texel attributes the affinities need: (height 0..1, normal y, normal z, coverage) and (wheel proximity, behind-wheel, 0, 1).
 const ATTRIBUTE_FRAGMENT = `
@@ -79,11 +86,14 @@ const FINAL_FRAGMENT = `
   void main() {
     vec4 sum = texture2D(uSum, vUv);
     vec4 at = texture2D(uAttributes, vUv);
-    if (sum.z < 0.5 || sum.y <= 1e-4) { gl_FragColor = vec4(0.0); return; }
-    float ao = clamp(sum.x / sum.y, 0.0, 1.0);
+    if (sum.y + sum.w <= 1e-4) { gl_FragColor = vec4(0.0); return; }
+    // The more exposed side of a two-sided texel is the one a viewer sees (one-sided texels have no back weights).
+    float front = sum.y > 1e-4 ? sum.x / sum.y : 0.0, back = sum.w > 1e-4 ? sum.z / sum.w : 0.0;
+    float ao = clamp(max(front, back), 0.0, 1.0);
     // Contact AO reads darker than the raw visibility: lift the open panels, keep the crevices.
     ao = smoothstep(0.0, 0.85, ao);
     float h = at.x, ny = at.y * 2.0 - 1.0, nz = at.z * 2.0 - 1.0, wheel = at.w;
+    if (back > front) { ny = -ny; nz = -nz; }
     float crevice = 1.0 - ao;
     float low = 1.0 - smoothstep(0.15, 0.7, h);
     float rear = smoothstep(0.2, -0.8, nz * uFront);
@@ -135,6 +145,10 @@ export function createGrimeBaker({ THREE }) {
     blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor,
     uniforms: { uDepth: { value: null }, uLight: { value: new THREE.Matrix4() }, uDirection: { value: new THREE.Vector3() }, uOffset: { value: 0.01 } },
   });
+  // The two-sided variant shares the uniforms, so one set per direction drives both.
+  const accumulateTwoSided = accumulate.clone();
+  accumulateTwoSided.uniforms = accumulate.uniforms;
+  accumulateTwoSided.defines = { TWO_SIDED: '' };
   const attributes = new THREE.ShaderMaterial({
     vertexShader: UV_VERTEX, fragmentShader: ATTRIBUTE_FRAGMENT, side: THREE.DoubleSide, depthTest: false, depthWrite: false,
     uniforms: { uHeight: { value: new THREE.Vector2(0, 1) }, uWheels: { value: Array.from({ length: MAX_WHEELS }, () => new THREE.Vector4()) },
@@ -166,7 +180,7 @@ export function createGrimeBaker({ THREE }) {
     geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3));
     geometry.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(9), 3));
     geometry.setAttribute('uv1', new THREE.BufferAttribute(new Float32Array(6), 2));
-    for (const material of [depthMaterial, accumulate, attributes, final, dilate]) {
+    for (const material of [depthMaterial, accumulate, accumulateTwoSided, attributes, final, dilate]) {
       const mesh = new THREE.Mesh(geometry, material);
       mesh.frustumCulled = false;
       scene.add(mesh);
@@ -200,7 +214,8 @@ export function createGrimeBaker({ THREE }) {
     });
     for (const mesh of meshes) {
       if (!mesh.geometry.attributes.uv1) continue;
-      const copy = new THREE.Mesh(mesh.geometry, accumulate);
+      const twoSided = [mesh.material].flat().some(material => material?.side === THREE.DoubleSide);
+      const copy = new THREE.Mesh(mesh.geometry, twoSided ? accumulateTwoSided : accumulate);
       copy.matrixAutoUpdate = false;
       copy.matrix.copy(toModel(mesh));
       copy.matrixWorld.copy(copy.matrix);
@@ -310,7 +325,7 @@ export function createGrimeBaker({ THREE }) {
     prewarm,
     start,
     dispose() {
-      for (const material of [depthMaterial, accumulate, attributes, final, dilate]) material.dispose();
+      for (const material of [depthMaterial, accumulate, accumulateTwoSided, attributes, final, dilate]) material.dispose();
       quad.dispose();
     },
   };

@@ -4,7 +4,8 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { createVehicleMaterials, FINISH_NAMES, isPaintPatched } from './vendor/extensions/vehicle-materials/index.js';
+import { createVehicleMaterials, FINISH_NAMES, isBodyPaint, isBodyPaintName, isPaintPatched, isWearMaterial }
+  from './vendor/extensions/vehicle-materials/index.js';
 import { createDamageVisual } from './vendor/extensions/vehicle-damage/visuals.js';
 import { createScratchSystem } from './vendor/extensions/vehicle-damage/scratch-gpu.js';
 import { bumpStroke, gashStrokes, makeStroke, STROKE_KINDS } from './vendor/extensions/vehicle-damage/scratch-model.js';
@@ -17,7 +18,11 @@ const materialsOf = node => Array.isArray(node.material) ? node.material : node.
 // ?baseline is the A/B side: the cars as the game drew them before M1-E (vehicle-render's glass prep and its default scratch
 // system, no vehicle-materials). Finishes, grime, liveries and the glass actions do nothing there.
 const baseline = params.has('baseline');
-const isBody = material => (baseline || isPaintPatched(material)) && /paint/i.test(material.name ?? '');
+// A surface that takes wear: paint, but also cladding, bumpers and a box van's skin (the kit's wear materials, wear.js). The
+// baseline side uses the same test, so both sides of an A/B mark the same spot.
+const isBody = material => isWearMaterial(material) && (baseline || isPaintPatched(material));
+// The body colour (the per-car copy a finish or tint goes to); the baseline goes by name, as the game's tint did.
+const takesColour = material => baseline ? isBodyPaintName(material) : isPaintPatched(material) && isBodyPaint(material);
 
 const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: params.has('shots') });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
@@ -72,8 +77,56 @@ let carId = params.get('car') ?? 'aster_sedan', root = null, damage = null, box 
 let livery = null, ready = false, seed = 1, frameMs = 0, last = performance.now();
 const status = byId('status');
 
+// A car whose cabin glass is one mesh (the Aster's `<Car>__Glass_*`) gets the game's rig split (OpenCity tools/vehicle-rig): islands
+// ahead of the centre become Glass_Windshield (laminated: it cracks in place), the rest Glass_Rear (tempered). Car space is +Z forward.
+function splitCabinGlass(model) {
+  const panes = [];
+  model.traverse(node => { if (node.isMesh && /^[^_]+_[^_]+__Glass_/.test(node.name) && !/display/i.test(node.name) && node.geometry.index) panes.push(node); });
+  for (const mesh of panes) {
+    const { geometry } = mesh, index = geometry.index.array, position = geometry.attributes.position;
+    // Islands by shared positions (welded at 0.1 mm), then each triangle goes to the island's side of z = 0.
+    const parent = new Int32Array(position.count).map((_, i) => i), weld = new Map();
+    const find = i => { while (parent[i] !== i) i = parent[i] = parent[parent[i]]; return i; };
+    for (let i = 0; i < position.count; i++) {
+      const key = `${Math.round(position.getX(i) * 1e4)},${Math.round(position.getY(i) * 1e4)},${Math.round(position.getZ(i) * 1e4)}`;
+      if (weld.has(key)) parent[find(i)] = find(weld.get(key)); else weld.set(key, i);
+    }
+    for (let t = 0; t < index.length; t += 3) { parent[find(index[t + 1])] = find(index[t]); parent[find(index[t + 2])] = find(index[t]); }
+    const z = new Map(), at = new THREE.Vector3();
+    model.updateMatrixWorld(true);
+    for (let i = 0; i < position.count; i++) {
+      const r = find(i), s = z.get(r) ?? [0, 0];
+      s[0] += at.fromBufferAttribute(position, i).applyMatrix4(mesh.matrixWorld).z; s[1]++; z.set(r, s);
+    }
+    const sides = { Glass_Windshield: [], Glass_Rear: [] };
+    for (let t = 0; t < index.length; t += 3) {
+      const [sum, count] = z.get(find(index[t]));
+      sides[sum / count > 0 ? 'Glass_Windshield' : 'Glass_Rear'].push(index[t], index[t + 1], index[t + 2]);
+    }
+    if (!sides.Glass_Windshield.length || !sides.Glass_Rear.length) continue;
+    for (const [name, triangles] of Object.entries(sides)) {
+      // Each pane gets only its own vertices, so its bounding box (where a hit is pulled onto the pane) is its own.
+      const remap = new Map(), used = [];
+      const local = triangles.map(i => { if (!remap.has(i)) { remap.set(i, used.length); used.push(i); } return remap.get(i); });
+      const part = new THREE.BufferGeometry();
+      for (const [key, attribute] of Object.entries(geometry.attributes)) {
+        const array = new Float32Array(used.length * attribute.itemSize); // getComponent gives denormalised values
+        used.forEach((from, to) => { for (let k = 0; k < attribute.itemSize; k++) array[to * attribute.itemSize + k] = attribute.getComponent(from, k); });
+        part.setAttribute(key, new THREE.BufferAttribute(array, attribute.itemSize));
+      }
+      part.setIndex(local);
+      const pane = new THREE.Mesh(part, mesh.material);
+      pane.name = name;
+      pane.position.copy(mesh.position); pane.quaternion.copy(mesh.quaternion); pane.scale.copy(mesh.scale);
+      mesh.parent.add(pane);
+    }
+    mesh.removeFromParent();
+  }
+}
+
 async function source(id) {
   if (!sources.has(id)) sources.set(id, loader.loadAsync(glbUrls[`../../export/vehicles/${id}.glb`]).then(({ scene: model }) => {
+    splitCabinGlass(model);
     prepareVehicleSource(model, { distant: false, flags: DEFAULT_RENDER_FLAGS });
     if (!baseline) materials.prepare(model, { file: `${id}.glb`, distant: false });
     model.traverse(node => { if (node.isMesh) { node.castShadow = true; node.receiveShadow = true; } });
@@ -94,7 +147,7 @@ async function setCar(id = carId) {
   root.traverse(node => {
     if (!node.isMesh) return;
     const own = material => {
-      if (!isBody(material)) return material;
+      if (!takesColour(material)) return material;
       if (!copies.has(material)) copies.set(material, material.clone());
       return copies.get(material);
     };
@@ -164,12 +217,28 @@ function setCamera(name = byId('camera').value) {
 
 // ---- damage scenarios --------------------------------------------------------------------------------------------------------
 const ray = new THREE.Raycaster();
-function bodyHit(origin, direction) {
+// The first surface along the ray that a viewer could see: drawn, opaque, not a wheel (a tyre in front of the arch is not the body).
+// A damage ray counts only when that outer surface takes wear, so a mark is never painted on paint hidden behind trim or cladding.
+const WHEEL = /tyre|tire|wheel|rim|rubber|brake|caliper/i;
+function outerHit(origin, direction) {
   ray.set(new THREE.Vector3(...origin), new THREE.Vector3(...direction).normalize());
-  const hit = ray.intersectObject(root, true).find(item => materialsOf(item.object).some(isBody));
-  if (!hit) return null;
-  const normal = hit.face.normal.clone().transformDirection(hit.object.matrixWorld);
-  return { point: hit.point.toArray(), normal: normal.toArray() };
+  return ray.intersectObject(root, true).find(item => {
+    const list = materialsOf(item.object);
+    return item.object.visible && list.every(material => material.visible !== false && !material.transparent && !material.name?.startsWith('__'))
+      && !list.some(material => WHEEL.test(material.name ?? '')) && !named(item.object, WHEEL);
+  }) ?? null;
+}
+// Tries the ray at several heights (fractions of the car's height, best first) and returns the first whose outer surface takes
+// wear: the cars differ (an SUV's cladding, a box van's skin), and one fixed height misses some of them.
+function bodyHit(make, fractions) {
+  for (const fraction of fractions) {
+    const [origin, direction] = make(side(fraction));
+    const hit = outerHit(origin, direction);
+    if (!hit || !materialsOf(hit.object).some(isBody)) continue;
+    const normal = hit.face.normal.clone().transformDirection(hit.object.matrixWorld);
+    return { point: hit.point.toArray(), normal: normal.toArray() };
+  }
+  return null;
 }
 const side = fraction => box.min.y + (box.max.y - box.min.y) * fraction;
 const along = fraction => box.min.z + (box.max.z - box.min.z) * fraction;
@@ -183,28 +252,28 @@ const centreOf = mesh => new THREE.Box3().setFromObject(mesh).getCenter(new THRE
 
 const ACTIONS = {
   scrape() {
-    const a = bodyHit([box.max.x + 1, side(0.42), along(0.28)], [-1, 0, 0]);
-    const b = bodyHit([box.max.x + 1, side(0.47), along(0.7)], [-1, 0, 0]);
+    const a = bodyHit(y => [[box.max.x + 1, y, along(0.28)], [-1, 0, 0]], [0.42, 0.47, 0.37, 0.52, 0.57]);
+    const b = bodyHit(y => [[box.max.x + 1, y, along(0.7)], [-1, 0, 0]], [0.47, 0.42, 0.52, 0.37, 0.57]);
     if (!a || !b) return false;
     const n = a.normal.map((value, i) => value + b.normal[i]);
     damage.scratch.add([makeStroke(STROKE_KINDS.scrape, a.point, b.point, n, 0.05, 0.72, seed++ * 977)]);
     return true;
   },
   scuff() {
-    const hit = bodyHit([box.max.x + 1, side(0.33), box.max.z + 1], [-0.6, 0, -0.8]);
+    const hit = bodyHit(y => [[box.max.x + 1, y, box.max.z + 1], [-0.6, 0, -0.8]], [0.33, 0.29, 0.38, 0.43, 0.48]);
     if (!hit) return false;
     damage.scratch.add([bumpStroke({ point: hit.point, normal: hit.normal, speed: 4, serial: seed++ })]);
     return true;
   },
   gash() {
-    const hit = bodyHit([box.max.x + 1, side(0.5), along(0.2)], [-1, 0, 0]);
+    const hit = bodyHit(y => [[box.max.x + 1, y, along(0.2)], [-1, 0, 0]], [0.5, 0.45, 0.55, 0.4, 0.6]);
     if (!hit) return false;
     damage.scratch.add(gashStrokes({ point: hit.point, normal: hit.normal, deltaV: 9, serial: seed++, stage: 1, slide: [0, 0, -1] }));
     return true;
   },
   crash() {
     // A front-corner hit through the real crumple: the dent, the gashes it leaves and whatever glass or lamp it breaks.
-    const hit = bodyHit([box.max.x + 1, side(0.4), box.max.z + 1], [-0.55, 0, -0.83]);
+    const hit = bodyHit(y => [[box.max.x + 1, y, box.max.z + 1], [-0.55, 0, -0.83]], [0.4, 0.45, 0.35, 0.5, 0.3]);
     if (!hit) return false;
     damage.dent({ localPoint: hit.point, localNormal: hit.normal, deltaV: 11 });
     damage.scratch.add(gashStrokes({ point: hit.point, normal: hit.normal, deltaV: 11, serial: seed++, stage: 1 }));
@@ -337,6 +406,14 @@ window.__lab = {
   },
   // For debugging the A7 rule: the cache key of every linked program (which variant compiled, and when).
   programKeys: () => renderer.info.programs.map(program => program.cacheKey),
+  // For debugging the damage rays: every surface a ray meets, nearest first.
+  hits(origin, direction) {
+    ray.set(new THREE.Vector3(...origin), new THREE.Vector3(...direction).normalize());
+    return ray.intersectObject(root, true).map(item => ({ object: item.object.name, distance: +item.distance.toFixed(3),
+      visible: item.object.visible, materials: materialsOf(item.object).map(material => `${material.name}/${material.side}`),
+      body: materialsOf(item.object).some(isBody), normal: item.face.normal.clone().transformDirection(item.object.matrixWorld).toArray().map(v => +v.toFixed(2)) }));
+  },
+  box: () => ({ min: box.min.toArray(), max: box.max.toArray() }),
   state() {
     return { car: carId, quality, baseline, programs: renderer.info.programs.length, frameMs, calls: renderer.info.render.calls,
       triangles: renderer.info.render.triangles, stats: materials.stats, uv1: damage?.scratch?.record?.uv1,

@@ -48,6 +48,21 @@ const FRAGMENT_DECLARE = `
     return v;
   }
   float ocUnit(uint h) { return float(h >> 8u) * (1.0 / 16777216.0); }
+  // The wear field where a mark is: a cubic B-spline from four bilinear taps (Sigg and Hadwiger 2005). Line presence and primer
+  // are thresholds of the field, and bilinear isolines kink at every texel edge (small squares round each mark, blocks at 128²);
+  // the spline keeps them round. Clean paint, the common case, pays only the first tap.
+  vec4 ocFieldAt(vec2 uv) {
+    vec4 m = texture2D(uOcField, uv);
+    if (m.r + m.g < 0.002) return m;
+    vec2 size = vec2(textureSize(uOcField, 0)), st = uv * size - 0.5, i = floor(st), f = st - i;
+    vec2 f2 = f * f, f3 = f2 * f;
+    vec2 w0 = (1.0 - 3.0 * f + 3.0 * f2 - f3) / 6.0, w1 = (4.0 - 6.0 * f2 + 3.0 * f3) / 6.0;
+    vec2 w2 = (1.0 + 3.0 * f + 3.0 * f2 - 3.0 * f3) / 6.0, w3 = f3 / 6.0;
+    vec2 g0 = w0 + w1, g1 = w2 + w3;
+    vec2 h0 = (i - 0.5 + w1 / g0) / size, h1 = (i + 1.5 + w3 / g1) / size;
+    return g0.y * (g0.x * texture2D(uOcField, h0) + g1.x * texture2D(uOcField, vec2(h1.x, h0.y)))
+      + g1.y * (g0.x * texture2D(uOcField, vec2(h0.x, h1.y)) + g1.x * texture2D(uOcField, h1));
+  }
   float ocNoise(vec2 x, uint salt) {
     vec2 i = floor(x), f = x - i;
     f = f * f * (3.0 - 2.0 * f);
@@ -166,7 +181,7 @@ const COLOR = `
   ocP = vOcUv1 * uOcModel.x;
   ocDpx = dFdx(ocP); ocDpy = dFdy(ocP);
   ocHasUv = step(1e-12, dot(ocDpx, ocDpx) + dot(ocDpy, ocDpy)) * step(1e-6, uOcModel.x);
-  vec4 ocField = texture2D(uOcField, vOcUv1);
+  vec4 ocField = ocFieldAt(vOcUv1);
   vec4 ocLivery = texture2D(uOcLivery, vOcUv1);
   vec4 ocGrime = texture2D(uOcGrime, vOcUv1);
   {
@@ -192,16 +207,23 @@ const COLOR = `
     vec3 ocWorldN = normalize((vec4(normalize(vNormal), 0.0) * viewMatrix).xyz);
     float ocUseMap = uOcModel.y * ocHasUv;
     ocAO = mix(1.0, ocGrime.r, ocUseMap);
-    float ocDirtAff = mix(0.45 - 0.3 * ocWorldN.y, ocGrime.g, ocUseMap);
-    float ocMudAff = mix(0.25 * smoothstep(0.3, -0.6, ocWorldN.y), ocGrime.b, ocUseMap);
+    // Without the bake only the facing is known: undersides and lower slopes take film and mud, open sides a light dulling.
+    float ocDirtAff = mix(0.35 - 0.25 * ocWorldN.y, ocGrime.g, ocUseMap);
+    float ocMudAff = mix(0.4 * smoothstep(0.1, -0.7, ocWorldN.y), ocGrime.b, ocUseMap);
     float ocBreak = 0.5, ocSplat = 0.5;
     if (uOcDirt.z > 0.5 && ocHasUv > 0.5 && uOcDirt.x + uOcDirt.y > 0.001) {
-      ocBreak = ocNoise(ocP * 5.0, 41u) * 0.6 + ocNoise(ocP * 19.0, 43u) * 0.4;
-      ocSplat = ocNoise(ocP * 11.0, 47u) * 0.5 + ocNoise(ocP * 37.0, 53u) * 0.5;
+      // Rotated octaves and a domain warp: value noise on its own grid thresholds into square blocks.
+      vec2 ocQ = mat2(0.8, -0.6, 0.6, 0.8) * ocP, ocR = mat2(0.5, 0.866, -0.866, 0.5) * ocP;
+      vec2 ocWarp = vec2(ocNoise(ocQ * 2.3, 61u), ocNoise(ocR * 2.3, 67u)) - 0.5;
+      ocBreak = ocNoise(ocQ * 4.0 + ocWarp * 1.6, 41u) * 0.55 + ocNoise(ocR * 13.0 + ocWarp * 3.0, 43u) * 0.3
+        + ocNoise(ocQ.yx * 37.0, 59u) * 0.15;
+      ocSplat = ocNoise(ocR * 9.0 + ocWarp * 2.5, 47u) * 0.55 + ocNoise(ocQ * 29.0 + ocWarp * 6.0, 53u) * 0.45;
     }
-    ocDirtAmt = clamp(uOcDirt.x * ocDirtAff * 1.7 + (ocBreak - 0.5) * 0.9 * uOcDirt.x, 0.0, 1.0);
+    // Road film grows with the affinity (crevices, low panels, the tail); the breakup scales it rather than adding to it, so clean
+    // upper panels stay clean instead of collecting blotches.
+    ocDirtAmt = smoothstep(0.15, 0.55, uOcDirt.x * ocDirtAff * (0.7 + 0.6 * ocBreak));
     ocMudAmt = smoothstep(0.35, 0.75, uOcDirt.y * ocMudAff * 1.6 + (ocSplat - 0.5) * 0.8);
-    ocBase = mix(ocBase, vec3(0.37, 0.32, 0.25), ocDirtAmt * 0.85);
+    ocBase = mix(ocBase, vec3(0.19, 0.17, 0.14), ocDirtAmt * 0.75);
     ocBase = mix(ocBase, vec3(0.075, 0.048, 0.027), ocMudAmt);
     diffuseColor.rgb = ocBase;
   }`;
@@ -292,10 +314,14 @@ const OCCLUSION = `
     float ocOcc = ocAO;
     reflectedLight.indirectDiffuse *= ocOcc;
     float ocDotNV = saturate(dot(geometryNormal, geometryViewDir));
-    float ocSpecOcc = computeSpecularOcclusion(ocDotNV, ocOcc, material.roughness);
+    // Without the baked AO (MINIMAL, or before the bake lands) nothing tells a door shut-line's inner face from open paint, and
+    // seen edge-on it mirrors the bright horizon as a white seam. Faces that steep are almost always inside a gap, so the sky fill
+    // fades there; with the bake, its AO does this job.
+    float ocGraze = mix(0.2 + 0.8 * smoothstep(0.03, 0.3, ocDotNV), 1.0, uOcModel.y * ocHasUv);
+    float ocSpecOcc = computeSpecularOcclusion(ocDotNV, ocOcc, material.roughness) * ocGraze;
     reflectedLight.indirectSpecular *= ocSpecOcc;
     #ifdef USE_CLEARCOAT
-      clearcoatSpecularIndirect *= computeSpecularOcclusion(ocDotNV, ocOcc, material.clearcoatRoughness);
+      clearcoatSpecularIndirect *= computeSpecularOcclusion(ocDotNV, ocOcc, material.clearcoatRoughness) * ocGraze;
     #endif
   }`;
 

@@ -6,7 +6,7 @@ import {
   FINISHES, FINISH_NAMES, FINISH_PROGRAMS, MATERIAL_TIERS, TIER_NAMES, createFrameBudget, materialTier, programsFor, resolveFinish,
   resolvePaint, validatePaint, analyseUV1, generateBoxUV1, createSurfaceIndex, createField, paintStroke, isWearMaterial,
   relayoutGeometry, installGlass, crackGlass, clearGlass, glassKind, GLASS_KINDS, createVehicleMaterials, paintLivery,
-  syncFollowers, markCarMaterial,
+  syncFollowers, markCarMaterial, isBodyPaint, isBodyPaintName,
   createLiveryTexture, installPaint, paintUniformsOf, isPaintPatched, createPaintShared, applyFinish, applyTint,
 } from '../../extensions/vehicle-materials/index.js';
 import { patchPaintShader } from '../../extensions/vehicle-materials/paint-material.js';
@@ -106,6 +106,48 @@ test('a scrape marks the flank it runs along and nothing a metre away', () => {
   const empty = createField(256);
   paintStroke(empty, index, makeStroke(STROKE_KINDS.scrape, [1.9, 0.6, -1.2], [1.9, 0.6, 1.1], [1, 0, 0], 0.05, 0.7, 78));
   assert.equal(markedTexels(empty), 0);
+});
+
+test('a double-sided panel wound inwards still takes a mark from outside; a one-sided one does not', () => {
+  // A box van's side skin: one quad at x = 0.9, wound (and its normals pointing) into the box, as the Tolvan's ships.
+  const positions = new Float32Array([0.9, 0, -2, 0.9, 2, -2, 0.9, 2, 2, 0.9, 0, 2]);
+  const index = new Uint16Array([0, 2, 1, 0, 3, 2]);
+  const normals = new Float32Array([-1, 0, 0, -1, 0, 0, -1, 0, 0, -1, 0, 0]);
+  const uv1 = new Float32Array([0.05, 0.05, 0.05, 0.45, 0.95, 0.45, 0.95, 0.05]);
+  const scrape = () => makeStroke(STROKE_KINDS.scrape, [0.9, 1, -1.2], [0.9, 1.02, 1.1], [1, 0, 0], 0.05, 0.7, 91);
+  const one = createField(128), two = createField(128);
+  paintStroke(one, createSurfaceIndex([{ positions, index, uv1, normals }]), scrape());
+  paintStroke(two, createSurfaceIndex([{ positions, index, uv1, normals, twoSided: true }]), scrape());
+  assert.equal(markedTexels(one), 0, 'one-sided: the contact is on its back');
+  assert.ok(markedTexels(two) > 20, `two-sided: marked ${markedTexels(two)}`);
+});
+
+test('only the body paint takes a car finish and colour; a box skin, a steel bumper and a caliper keep theirs', () => {
+  assert.equal(isBodyPaintName({ name: 'Paint' }), true);
+  assert.equal(isBodyPaintName({ name: 'Paint_DeepPetrol_MetallicClearcoat' }), true);
+  for (const name of ['Box_Skin', 'Bumper_Steel', 'Paint_Caliper', 'Plastic_Textured', 'Trim_GlossBlack']) assert.equal(isBodyPaintName({ name }), false, name);
+  const scene = new THREE.Scene();
+  const materials = createVehicleMaterials({ THREE, scene, quality: 'HIGH', bake: false });
+  const source = new THREE.Group();
+  const make = (name, material) => { const mesh = new THREE.Mesh(new THREE.BoxGeometry(1.8, 1, 2, 2, 2, 2), material); mesh.name = name; source.add(mesh); return mesh; };
+  make('Body', new THREE.MeshPhysicalMaterial({ name: 'Paint', color: '#335577' }));
+  make('Box', new THREE.MeshPhysicalMaterial({ name: 'Box_Skin', color: '#d8d8d4' })).position.z = -2.2;
+  make('Bumper', new THREE.MeshPhysicalMaterial({ name: 'Bumper_Steel', color: '#444444', metalness: 0.8 })).position.z = 1.6;
+  source.updateMatrixWorld(true);
+  materials.prepare(source, { file: 'van.glb' });
+  const of = name => source.getObjectByName(name).material;
+  assert.equal(isBodyPaint(of('Body')), true);
+  assert.equal(isBodyPaint(of('Box')), false);
+  assert.ok(isPaintPatched(of('Box')), 'the box skin still takes wear');
+  assert.equal(of('Bumper').clearcoat, 0, 'no finish on the bumper');
+  const car = source.clone(true);
+  car.traverse(node => { if (node.isMesh) node.material = node.material.clone(); });
+  materials.setCarPaint(car, { color: '#b3241f', finish: 'metallic' });
+  const carOf = name => car.getObjectByName(name).material;
+  assert.equal(carOf('Body').color.getHexString(), new THREE.Color('#b3241f').getHexString());
+  assert.equal(carOf('Box').color.getHexString(), new THREE.Color('#d8d8d4').getHexString(), 'the box keeps its white');
+  assert.equal(carOf('Bumper').color.getHexString(), new THREE.Color('#444444').getHexString());
+  materials.dispose();
 });
 
 // ---- shader patches against three's own physical shader ------------------------------------------------------------------------

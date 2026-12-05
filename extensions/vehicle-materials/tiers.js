@@ -1,7 +1,8 @@
 // Quality tiers for vehicle materials. Every value here is a uniform, a texture size or a CPU budget: switching a tier never compiles a
 // shader (the A7 rules: prewarm every program, no compile inside a frame, bounded uploads, uncapped frame time as the measure).
 //
-//   wear       per-car wear field edge in texels (UV1 atlas), the most fields alive at once, the strokes one car keeps
+//   wear       per-car wear field edge in texels (UV1 atlas), the most fields alive at once, the strokes one car keeps; 256 is the
+//              floor: at 128 a texel is ~6 cm on a car, and a scrape smears over the whole door
 //   detail     1 draws both scratch-line direction bins and groove normals, 0 one bin and no grooves
 //   flake      metallic flake normal on (sparkle) and how strongly
 //   peel       clear-coat orange peel on
@@ -16,7 +17,7 @@ export const MATERIAL_TIERS = Object.freeze({
     shards: 90, crackRings: 5, uploadMs: 1.5 }),
   LOW: Object.freeze({ wear: 256, wearFields: 6, strokes: 128, detail: 0, flake: 0.5, peel: 0, grime: 1, ao: 256, aoDirections: 32,
     shards: 36, crackRings: 4, uploadMs: 1 }),
-  MINIMAL: Object.freeze({ wear: 128, wearFields: 4, strokes: 64, detail: 0, flake: 0, peel: 0, grime: 0, ao: 0, aoDirections: 0,
+  MINIMAL: Object.freeze({ wear: 256, wearFields: 4, strokes: 64, detail: 0, flake: 0, peel: 0, grime: 0, ao: 0, aoDirections: 0,
     shards: 0, crackRings: 3, uploadMs: 0.75 }),
 });
 export const TIER_NAMES = Object.freeze(Object.keys(MATERIAL_TIERS));

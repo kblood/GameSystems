@@ -36,10 +36,23 @@ or pass `scratches: materials.hooks.scratches()` to `createDamageVisual`, to get
 | HIGH | 512 | 10 | 512 | 96 | 160 | 1 | on | on | 2 ms |
 | MEDIUM | 384 | 8 | 512 | 64 | 90 | 0.8 | on | on | 1.5 ms |
 | LOW | 256 | 6 | 256 | 32 | 36 | 0.5 | off | on | 1 ms |
-| MINIMAL | 128 | 4 | — (flat) | — | — (crazes only) | 0 | off | off | 0.75 ms |
+| MINIMAL | 256 | 4 | — (flat) | — | — (crazes only) | 0 | off | off | 0.75 ms |
 
 The budget covers every CPU paint, upload, bake step and livery slice of the frame (`createFrameBudget`). The first job of a
-frame always runs, so work never stalls.
+frame always runs, so work never stalls. 256 is the floor for the wear field: at 128 a texel is about 6 cm on a car, and a scrape
+smears over the whole door.
+
+## Which materials take what
+- **Wear** (scratches, grime, AO): every body material `isWearMaterial` accepts: paint, plastic, skin, bumper, body, panel, wrap and
+  livery, minus cavities, chassis, chrome, glass, lamps, interiors and tyres.
+- **The car's finish and colour** (`setCarPaint`, `finishFor`): only the body paint. `prepare` marks the paint-kind wear materials
+  named as paint (`isBodyPaintName`: `paint` or `body colour`, but not calipers, accents, stripes, trim, skins or bumpers). A model
+  with none named so marks all its paint-kind wear materials. The mark rides in `userData.ocBodyPaint`, so a car's copies keep it
+  (`isBodyPaint`). A box van's white box, a steel bumper and a red caliper keep their authored look.
+- **Double-sided materials are two-sided for wear.** The cars ship everything double-sided, and some panels are wound inwards (the
+  Tolvan's box skin has normals pointing into the box). A contact normal from the physics always points out of the car, so the
+  stroke painter accepts a double-sided triangle from either side, and the AO bake tests both sides of a double-sided texel and
+  keeps the more exposed one. Without that, the box read pure black (its inside sees only the liner) and took no scrapes.
 
 ## The A8 UV1 contract (for authored vehicles)
 - `uv1` covers every paint, plastic, bumper and panel mesh of LOD0. These are the materials `isWearMaterial` accepts. Glass, lamps,

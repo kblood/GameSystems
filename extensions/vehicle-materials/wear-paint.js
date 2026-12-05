@@ -27,15 +27,16 @@ const smooth = (edge0, edge1, x) => {
 // The rest triangles of every wear mesh of one model, in the model frame, with their UV1 and a uniform grid for lookups. Built once
 // per model and shared by every car of that model. `parts`: [{ positions (model frame), uv1, index | null, normals? }]. A triangle's
 // outward side is its winding's, or, with vertex normals (model frame), the side they point to: a mirrored or flipped mesh still
-// faces out.
+// faces out. A `twoSided` part (a double-sided material) takes a mark from either side: some panels are wound inwards (a box van's
+// skin), and a contact normal from the physics always points out of the car.
 export function createSurfaceIndex(parts, { cell = 0.2 } = {}) {
   let count = 0;
   for (const part of parts) count += (part.index ? part.index.length : part.positions.length / 3) / 3 | 0;
-  const P = new Float32Array(count * 9), U = new Float32Array(count * 6), N = new Float32Array(count * 3);
+  const P = new Float32Array(count * 9), U = new Float32Array(count * 6), N = new Float32Array(count * 3), S = new Uint8Array(count);
   const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
   let t = 0;
   for (const part of parts) {
-    const { positions, uv1, index, normals } = part;
+    const { positions, uv1, index, normals, twoSided = false } = part;
     const tris = (index ? index.length : positions.length / 3) / 3 | 0;
     for (let k = 0; k < tris; k++, t++) {
       for (let c = 0; c < 3; c++) {
@@ -63,9 +64,10 @@ export function createSurfaceIndex(parts, { cell = 0.2 } = {}) {
         if (sx * nx + sy * ny + sz * nz < 0) length = -length;
       }
       N[t * 3] = nx / length; N[t * 3 + 1] = ny / length; N[t * 3 + 2] = nz / length;
+      S[t] = twoSided ? 1 : 0;
     }
   }
-  if (!count) return { count: 0, P, U, N, min: [0, 0, 0], dims: [1, 1, 1], cell, start: new Uint32Array(2), items: new Uint32Array(0) };
+  if (!count) return { count: 0, P, U, N, S, min: [0, 0, 0], dims: [1, 1, 1], cell, start: new Uint32Array(2), items: new Uint32Array(0) };
   const dims = [0, 1, 2].map(i => Math.max(1, Math.ceil((max[i] - min[i]) / cell) + 1));
   const cellOf = (value, i) => Math.min(dims[i] - 1, Math.max(0, Math.floor((value - min[i]) / cell)));
   // Counting pass, then fill (CSR).
@@ -88,7 +90,7 @@ export function createSurfaceIndex(parts, { cell = 0.2 } = {}) {
     for (let z = range[k * 6 + 2]; z <= range[k * 6 + 5]; z++) for (let y = range[k * 6 + 1]; y <= range[k * 6 + 4]; y++)
       for (let x = range[k * 6]; x <= range[k * 6 + 3]; x++) items[fill[(z * dims[1] + y) * dims[0] + x]++] = k;
   }
-  return { count, P, U, N, min, dims, cell, start, items, stamp: new Uint32Array(count), serial: 0 };
+  return { count, P, U, N, S, min, dims, cell, start, items, stamp: new Uint32Array(count), serial: 0 };
 }
 
 // Triangles whose cells overlap the box [lo, hi] (model frame). Each triangle once.
@@ -322,7 +324,7 @@ export function paintStroke(field, index, stroke) {
       if (value > hi[i]) hi[i] = value;
     }
   }
-  const { P, U, N } = index;
+  const { P, U, N, S } = index;
   // Facing triangles clipped to the footprint (projected along n), and the contact plane per bin along the stroke: the outermost
   // surface there. A wall rubbing along a flank marks the wheel-arch lip and the door's crease, not the hollow between them.
   const bins = Math.max(1, Math.ceil((fx1 - fx0) / BIN_M));
@@ -332,7 +334,8 @@ export function paintStroke(field, index, stroke) {
   found.length = 0;
   let used = 0;
   for (const tri of query(index, lo, hi, triangles)) {
-    if (N[tri * 3] * n[0] + N[tri * 3 + 1] * n[1] + N[tri * 3 + 2] * n[2] < FACING_MIN) continue;
+    const facing = N[tri * 3] * n[0] + N[tri * 3 + 1] * n[1] + N[tri * 3 + 2] * n[2];
+    if ((S?.[tri] ? Math.abs(facing) : facing) < FACING_MIN) continue;
     for (let c = 0; c < 3; c++) {
       const o = tri * 9 + c * 3, v = c * VERT;
       const rx = P[o] - a[0], ry = P[o + 1] - a[1], rz = P[o + 2] - a[2];

@@ -8,7 +8,7 @@
 // Every switch here (finish, tier, crack, dirt, livery) is a uniform or a texture: the programs are compiled by `warm` and the bake
 // prewarm, so play never links a shader. See docs/vehicle_materials.md.
 import { applyFinish, createPaintShared, isPaintPatched, markCarMaterial, paintUniformsOf, PAINT_KINDS, syncFollowers } from './paint-material.js';
-import { createWearSystem, wearKind } from './wear.js';
+import { createWearSystem, isBodyPaintName, wearKind } from './wear.js';
 import { createGrimeBaker, wheelSpheres } from './ao-bake.js';
 import { createGlassBursts, createGlassSkin, installGlass, isGlassPatched, GLASS_KINDS } from './glass.js';
 import { createFrameBudget, materialTier } from './tiers.js';
@@ -20,7 +20,9 @@ export * from './finishes.js';
 export * from './tiers.js';
 export { analyseUV1, generateBoxUV1, UV1_REFERENCE, UV1_OVERLAP_LIMIT, UV1_DENSITY_CV_LIMIT } from './uv1.js';
 export { applyFinish, retierFinish, syncFollowers, markCarMaterial, installPaint, paintUniformsOf, isPaintPatched, createPaintShared, PAINT_KINDS, PAINT_PROGRAM_KEY } from './paint-material.js';
-export { createWearSystem, isWearMaterial, wearKind, relayoutGeometry } from './wear.js';
+export { createWearSystem, isWearMaterial, isBodyPaintName, wearKind, relayoutGeometry } from './wear.js';
+// A source material (or a copy of one) that takes the car's finish and colour (marked by `prepare`).
+export const isBodyPaint = material => material?.userData?.ocBodyPaint === true;
 export { createSurfaceIndex, createField, paintStroke, strokeReach } from './wear-paint.js';
 export { createGrimeBaker, bakeDirections, wheelSpheres } from './ao-bake.js';
 export { installGlass, crackGlass, clearGlass, applyTint, glassKind, createGlassBursts, createGlassSkin, GLASS_KINDS, GLASS_PROGRAM_KEY } from './glass.js';
@@ -63,8 +65,12 @@ export function createVehicleMaterials({ THREE, scene, quality = 'MEDIUM', now =
   function prepare(root, { distant = false, file } = {}) {
     const record = wear.prepare(root, { distant, wheels });
     for (const material of record.materials) sourceMaterials.add(material);
-    for (const material of record.materials) {
-      if (wearKind(material) !== PAINT_KINDS.paint) continue;
+    // The body colour: the paint-kind wear materials named as paint (a model with none named so uses all of them). The rest keep
+    // their authored look; Material.copy keeps the mark in userData, so every car's copy carries it.
+    const paints = [...record.materials].filter(material => wearKind(material) === PAINT_KINDS.paint);
+    const named = paints.filter(isBodyPaintName);
+    for (const material of named.length ? named : paints) {
+      material.userData.ocBodyPaint = true;
       const finish = finishFor(material, { file, distant });
       if (finish) applyFinish(material, finish, { THREE, tier });
     }
@@ -114,7 +120,7 @@ export function createVehicleMaterials({ THREE, scene, quality = 'MEDIUM', now =
     const out = new Set();
     root.traverse(node => {
       if (!node.isMesh) return;
-      for (const material of materialsOf(node)) if (isPaintPatched(material) && wearKind(material) === PAINT_KINDS.paint) out.add(material);
+      for (const material of materialsOf(node)) if (isPaintPatched(material) && isBodyPaint(material)) out.add(material);
     });
     return [...out];
   }
@@ -165,7 +171,7 @@ export function createVehicleMaterials({ THREE, scene, quality = 'MEDIUM', now =
     assetRoot.traverse(node => {
       if (!node.isMesh || node.isInstancedMesh) return;
       for (const material of materialsOf(node)) {
-        if (!isPaintPatched(material) || wearKind(material) !== PAINT_KINDS.paint || !material.isMeshPhysicalMaterial) continue;
+        if (!isPaintPatched(material) || !isBodyPaint(material) || !material.isMeshPhysicalMaterial) continue;
         for (const program of FINISH_PROGRAMS) {
           const key = `${material.uuid}|${program}`;
           if (warmedPrograms.has(key)) continue;
