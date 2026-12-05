@@ -263,12 +263,12 @@ export function scrapeSpan(trail, { front, rear, normal, speed, serial }) {
   return { stroke, added: true };
 }
 
-// A light bump: a scuff patch with a few short silver scratches, sized by the closing speed.
 // An impact's second end: `slide` (model frame, unit, along the surface) is the way the bodies slid as they hit, and the painter runs
 // the impact's gouges along a→b. Without a slide b is a, and the gouges point every way.
 const slideEnd = (point, slide) => slide ? point.map((value, i) => value + slide[i] * IMPACT_SLIDE_M) : point;
 export const IMPACT_SLIDE_M = 0.05;
 
+// A light bump: a scuff patch with a few short silver scratches, sized by the closing speed.
 export function bumpStroke({ point, normal, speed, serial, slide = null }) {
   return makeStroke(STROKE_KINDS.scuff, point, slideEnd(point, slide), normal, clamp(0.08 + speed * 0.018, 0.1, 0.26),
     clamp(0.4 + speed * 0.06, 0.4, 1), hash32(serial, point[0], point[1], point[2]));

@@ -451,7 +451,14 @@ export function createScratchSystem({ THREE, now = () => performance.now() } = {
       set(list) {
         strokes.length = 0;
         pushStrokes(strokes, sanitizeStrokes(list, tier.strokes), tier.strokes);
-        if (!strokes.length) return;
+        // No strokes (a repair, a clean load): hand the mask back so the car draws clean.
+        if (!strokes.length) {
+          pending.clear();
+          if (mask) { pool.release(skin); mask = null; skin.uniforms.uScratchMap.value = blank; }
+          return;
+        }
+        // A held mask keeps marks the new list may not have: start from a clean one.
+        if (mask) { pool.release(skin); mask = null; }
         if (ensure()) take();
       },
       // New strokes, or strokes that grew (a scrape stroke that was extended is painted again over itself).
