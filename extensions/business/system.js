@@ -265,8 +265,8 @@ export function createBusinessSystem({ wallet = createLedger({ cash: 350 }), hou
       b.flow.scatter();
     },
     // --- time ---
-    /** Advance everything. Returns the events of this step in `events` and emits them. */
-    update(dt) {
+    /** Advance everything (`sprinting`: the player is running, which drains stamina). Returns the pump explosions of this step. */
+    update(dt, { sprinting = false } = {}) {
       alive();
       time += dt;
       const h = hourOf();
@@ -274,7 +274,7 @@ export function createBusinessSystem({ wallet = createLedger({ cash: 350 }), hou
       const restock = crossed(lastHour, h, 5), newDay = h < lastHour;
       lastHour = h;
       if (newDay) bank.newDay();
-      vitals.step(dt, { sprinting: false });
+      vitals.step(dt, { sprinting });
       for (const b of businesses.values()) {
         if (restock) { b.stock.restock(); b.register.refill(); }
         const open = api.isOpen(b.id);

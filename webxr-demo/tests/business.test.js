@@ -470,3 +470,14 @@ test('placeholder fuel store matches the vehicle fuel store shape', () => {
   assert.equal(store.consume(100), 40);
   assert.deepEqual(store.state(), { amountL: 0, capacityL: 40, kind: 'petrol' });
 });
+
+test('update(dt, { sprinting }) drains stamina through the system clock and resting restores it', () => {
+  const { sys } = world();
+  for (let i = 0; i < 20; i++) sys.update(0.1, { sprinting: true });
+  assert.ok(sys.vitals.stamina < 80);
+  assert.equal(sys.vitals.canSprint, true);
+  for (let i = 0; i < 100; i++) sys.update(0.1, { sprinting: true });
+  assert.equal(sys.vitals.canSprint, false);
+  for (let i = 0; i < 400; i++) sys.update(0.1);
+  assert.ok(sys.vitals.stamina > 90);
+});
