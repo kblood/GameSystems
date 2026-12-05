@@ -1,0 +1,132 @@
+{
+  "id": "dagger",
+  "name": "Dagger",
+  "kind": "melee",
+  "source": "scripts/bpy/weapons/designs/blades.py",
+  "blend": "src/weapons/dagger.blend",
+  "lod0": {
+    "file": "dagger.glb",
+    "bytes": 699076,
+    "sha256": "4a4e73ab3feded19581264d270fe82b5f771c0318eb4de17ba9bd95cd3e44665",
+    "triangles": 8824,
+    "budget": 16000,
+    "nodes": 8,
+    "meshes": 1,
+    "materials": [
+      "dagger_blade"
+    ],
+    "images": 3,
+    "problems": [],
+    "bounds": {
+      "min": [
+        -0.01615,
+        -0.0525,
+        -0.4
+      ],
+      "max": [
+        0.01615,
+        0.0525,
+        0.0638
+      ],
+      "length": 0.4638,
+      "height": 0.105,
+      "width": 0.0323
+    },
+    "markers": [
+      "attach_contact_base",
+      "attach_contact_edge",
+      "attach_contact_tip",
+      "attach_grip_primary",
+      "attach_grip_reverse",
+      "attach_holster"
+    ],
+    "positions": {
+      "attach_contact_base": [
+        0.0,
+        0.0,
+        -0.11
+      ],
+      "attach_contact_edge": [
+        0.0,
+        -0.009788,
+        -0.3
+      ],
+      "attach_contact_tip": [
+        0.0,
+        0.0,
+        -0.4
+      ],
+      "attach_grip_primary": [
+        0.0,
+        0.0,
+        -0.022
+      ],
+      "attach_grip_reverse": [
+        0.0,
+        0.0,
+        -0.022
+      ],
+      "attach_holster": [
+        0.0,
+        0.0,
+        -0.1
+      ]
+    },
+    "rotations": {
+      "attach_grip_reverse": [
+        1.0,
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "parts": []
+  },
+  "lod1": {
+    "file": "dagger_lod1.glb",
+    "bytes": 163172,
+    "sha256": "12d5209c09a5f4a77d6b35bdff20184474f4f2b454574cfcfaac071656336bb6",
+    "triangles": 944,
+    "budget": null,
+    "nodes": 8,
+    "meshes": 1,
+    "materials": [
+      "dagger_blade"
+    ],
+    "images": 3,
+    "problems": [],
+    "bounds": {
+      "min": [
+        -0.01536,
+        -0.0525,
+        -0.4
+      ],
+      "max": [
+        0.01536,
+        0.0525,
+        0.0638
+      ],
+      "length": 0.4638,
+      "height": 0.105,
+      "width": 0.0307
+    },
+    "markers": [
+      "attach_contact_base",
+      "attach_contact_edge",
+      "attach_contact_tip",
+      "attach_grip_primary",
+      "attach_grip_reverse",
+      "attach_holster"
+    ],
+    "rotations": {
+      "attach_grip_reverse": [
+        1.0,
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "parts": []
+  },
+  "problems": []
+}

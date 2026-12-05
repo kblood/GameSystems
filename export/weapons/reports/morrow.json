@@ -1,0 +1,183 @@
+{
+  "id": "morrow",
+  "name": "Morrow Heavy",
+  "kind": "firearm",
+  "source": "scripts/bpy/weapons/designs/morrow.py",
+  "blend": "src/weapons/morrow.blend",
+  "lod0": {
+    "file": "morrow.glb",
+    "bytes": 181104,
+    "sha256": "07c806c44303f2591ff4517121c1558cc5a29d8457392394a19314162f4df055",
+    "triangles": 9304,
+    "budget": 12000,
+    "nodes": 25,
+    "meshes": 6,
+    "materials": [
+      "Ceramic_oxide",
+      "Polymer_graphite",
+      "Rubber_grip",
+      "Steel_bead_blast",
+      "Steel_machined"
+    ],
+    "images": 0,
+    "problems": [],
+    "bounds": {
+      "min": [
+        -0.024,
+        -0.125,
+        -0.22
+      ],
+      "max": [
+        0.022,
+        0.084,
+        0.05661
+      ],
+      "length": 0.2766,
+      "height": 0.209,
+      "width": 0.046
+    },
+    "markers": [
+      "attach_grip_primary",
+      "attach_grip_support",
+      "attach_holster",
+      "attach_magazine_insert",
+      "attach_magazine_well",
+      "attach_mechanism",
+      "attach_muzzle",
+      "attach_optic",
+      "attach_side",
+      "attach_sight_front",
+      "attach_sight_rear"
+    ],
+    "positions": {
+      "attach_grip_primary": [
+        0.0,
+        -0.055,
+        0.017
+      ],
+      "attach_grip_support": [
+        -0.025,
+        -0.054,
+        0.014
+      ],
+      "attach_holster": [
+        0.0,
+        -0.028,
+        0.015
+      ],
+      "attach_magazine_insert": [
+        0.0,
+        -0.041,
+        0.014
+      ],
+      "attach_magazine_well": [
+        0.0,
+        -0.103,
+        0.021
+      ],
+      "attach_mechanism": [
+        0.0,
+        0.055,
+        0.015
+      ],
+      "attach_muzzle": [
+        0.0,
+        0.05,
+        -0.221
+      ],
+      "attach_side": [
+        0.0,
+        -0.0185,
+        -0.129
+      ],
+      "attach_sight_front": [
+        0.0,
+        0.084,
+        -0.181
+      ],
+      "attach_sight_rear": [
+        0.0,
+        0.084,
+        0.025
+      ],
+      "attach_optic": [
+        0.0,
+        0.072,
+        -0.004
+      ]
+    },
+    "rotations": {
+      "attach_side": [
+        -0.0,
+        -0.0,
+        -0.707107,
+        0.707107
+      ]
+    },
+    "parts": [
+      "part_magazine",
+      "part_mechanism",
+      "part_trigger"
+    ]
+  },
+  "lod1": {
+    "file": "morrow_lod1.glb",
+    "bytes": 67028,
+    "sha256": "76cd6886b729651f62d1b59bd8038b516ddce3283a1cdb41fb52ddb01b60d1b6",
+    "triangles": 2882,
+    "budget": null,
+    "nodes": 25,
+    "meshes": 6,
+    "materials": [
+      "Ceramic_oxide",
+      "Polymer_graphite",
+      "Rubber_grip",
+      "Steel_bead_blast",
+      "Steel_machined"
+    ],
+    "images": 0,
+    "problems": [],
+    "bounds": {
+      "min": [
+        -0.02387,
+        -0.12468,
+        -0.22
+      ],
+      "max": [
+        0.02195,
+        0.08389,
+        0.05661
+      ],
+      "length": 0.2766,
+      "height": 0.2086,
+      "width": 0.0458
+    },
+    "markers": [
+      "attach_grip_primary",
+      "attach_grip_support",
+      "attach_holster",
+      "attach_magazine_insert",
+      "attach_magazine_well",
+      "attach_mechanism",
+      "attach_muzzle",
+      "attach_optic",
+      "attach_side",
+      "attach_sight_front",
+      "attach_sight_rear"
+    ],
+    "rotations": {
+      "attach_side": [
+        -0.0,
+        -0.0,
+        -0.707107,
+        0.707107
+      ]
+    },
+    "parts": [
+      "part_magazine",
+      "part_mechanism",
+      "part_trigger"
+    ]
+  },
+  "problems": []
+}

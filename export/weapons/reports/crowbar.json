@@ -1,0 +1,106 @@
+{
+  "id": "crowbar",
+  "name": "Pry Bar",
+  "kind": "melee",
+  "source": "scripts/bpy/weapons/designs/crowbar.py",
+  "blend": "src/weapons/crowbar.blend",
+  "lod0": {
+    "file": "crowbar.glb",
+    "bytes": 32128,
+    "sha256": "cdd8fb00ba45595c662ddc5ad9690e013a7739e0cd95f242372f8df8ef26a167",
+    "triangles": 1628,
+    "budget": 4000,
+    "nodes": 6,
+    "meshes": 1,
+    "materials": [
+      "Paint_ivory",
+      "Steel_machined"
+    ],
+    "images": 0,
+    "problems": [],
+    "bounds": {
+      "min": [
+        -0.01592,
+        -0.09795,
+        -0.59933
+      ],
+      "max": [
+        0.01592,
+        0.01134,
+        0.00011
+      ],
+      "length": 0.5994,
+      "height": 0.1093,
+      "width": 0.0318
+    },
+    "markers": [
+      "attach_contact_base",
+      "attach_contact_tip",
+      "attach_grip_primary",
+      "attach_holster"
+    ],
+    "positions": {
+      "attach_contact_base": [
+        0.0,
+        0.0,
+        -0.4
+      ],
+      "attach_contact_tip": [
+        0.0,
+        -0.05,
+        -0.595
+      ],
+      "attach_grip_primary": [
+        0.0,
+        0.0,
+        -0.17
+      ],
+      "attach_holster": [
+        0.0,
+        0.0,
+        -0.27
+      ]
+    },
+    "rotations": {},
+    "parts": []
+  },
+  "lod1": {
+    "file": "crowbar_lod1.glb",
+    "bytes": 6552,
+    "sha256": "2cad2cf2797a255935f350773af2423a5dc92743376593bc4297bf4fa38f4826",
+    "triangles": 208,
+    "budget": null,
+    "nodes": 6,
+    "meshes": 1,
+    "materials": [
+      "Paint_ivory",
+      "Steel_machined"
+    ],
+    "images": 0,
+    "problems": [],
+    "bounds": {
+      "min": [
+        -0.0162,
+        -0.09756,
+        -0.5978
+      ],
+      "max": [
+        0.0162,
+        0.01134,
+        0.00018
+      ],
+      "length": 0.598,
+      "height": 0.1089,
+      "width": 0.0324
+    },
+    "markers": [
+      "attach_contact_base",
+      "attach_contact_tip",
+      "attach_grip_primary",
+      "attach_holster"
+    ],
+    "rotations": {},
+    "parts": []
+  },
+  "problems": []
+}
