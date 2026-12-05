@@ -256,6 +256,28 @@ test('fleet grime reaches the source materials (batched cars) and a car can over
   materials.dispose();
 });
 
+test('the grime bake waits on MINIMAL, prewarms its programs off the frame when the tier rises, and release forgets the model', async () => {
+  const materials = createVehicleMaterials({ THREE, scene: new THREE.Scene(), quality: 'MINIMAL' });
+  const source = toyCar();
+  materials.prepare(source);
+  assert.equal(materials.busy, false, 'MINIMAL holds the bake queue without asking for frames');
+  assert.equal(materials.baking, null);
+  let compiles = 0;
+  const renderer = { compileAsync: async () => { compiles++; } };
+  materials.update(renderer, 0.016);
+  assert.equal(compiles, 0);
+  materials.setQuality('HIGH');
+  assert.equal(materials.busy, true);
+  assert.deepEqual(materials.baking, { progress: 0, queued: 1 });
+  materials.update(renderer, 0.016);
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.ok(compiles >= 1, 'the bake programs compile with compileAsync before the first bake');
+  materials.release(source);
+  assert.equal(materials.baking, null);
+  assert.equal(materials.wear.modelOf(source), null);
+  materials.dispose();
+});
+
 test('a livery paints a roof colour above the beltline and stripes along the top, in UV1', () => {
   const { index, generated } = slab();
   const target = createLiveryTexture(THREE, 128);

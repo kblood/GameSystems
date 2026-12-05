@@ -11,7 +11,11 @@ createVehicleRenderer(baseURL, onLOD, { ..., materialHooks: materials.hooks }); 
 await materials.prewarm(renderer);                     // the AO-bake programs, off the frame
 // every frame:
 materials.update(renderer, dt);                        // bakes, livery paints and glass bursts, all inside the frame budget
+if (materials.busy) requestAnotherFrame();             // on-demand hosts: true only while work still needs frames
 ```
+`prewarm` is optional: before the first bake `update` compiles the bake programs with `compileAsync` itself and bakes a few frames
+later. Models loaded on MINIMAL keep their place in the bake queue and bake if the tier rises. `release(root)` forgets a source the
+host unloaded.
 
 Without vehicle-render, call `materials.prepare(gltfScene, { distant })` once per loaded file. Then call `materials.attach(carRoot)`,
 or pass `scratches: materials.hooks.scratches()` to `createDamageVisual`, to get the per-car skin.

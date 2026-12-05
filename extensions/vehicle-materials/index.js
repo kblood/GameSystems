@@ -53,7 +53,7 @@ export function createVehicleMaterials({ THREE, scene, quality = 'MEDIUM', now =
   const baked = new Set();     // finished bake jobs: each owns its grime map's render target
   const glassSkins = new Set();
   const warmedPrograms = new Set();
-  let warmedBursts = false, prewarmed = null;
+  let warmedBursts = false, bakerWarming = null, bakerWarm = false;
   const stats = { bakes: 0, bakeMs: 0, glassPanes: 0 };
 
   // ---- sources ------------------------------------------------------------------------------------------------------------------
@@ -75,7 +75,8 @@ export function createVehicleMaterials({ THREE, scene, quality = 'MEDIUM', now =
         installGlass(material, { THREE, kind: kind === 'lamp' ? GLASS_KINDS.acrylic : GLASS_KINDS.tempered });
       }
     });
-    if (bake && !distant && record.index && tier.ao > 0) bakes.push(record);
+    // Queued on every tier: MINIMAL holds the queue and bakes it if the tier rises.
+    if (bake && !distant && record.index) bakes.push(record);
     return [];
   }
 
@@ -177,19 +178,28 @@ export function createVehicleMaterials({ THREE, scene, quality = 'MEDIUM', now =
     finally { for (const material of staged) material.dispose(); }
   }
   // The bake programs, off the frame (call once at load with the renderer).
-  function prewarm(renderer) {
-    prewarmed ??= tier.ao > 0 && bake ? baker.prewarm(renderer) : Promise.resolve();
-    return prewarmed;
+  // The bake programs compile with compileAsync, never in a frame. update() starts this itself before a first bake, so a host
+  // that skips prewarm (or starts on MINIMAL and raises the tier) still never links in play; it only bakes a few frames later.
+  function warmBaker(renderer) {
+    bakerWarming ??= Promise.resolve().then(() => baker.prewarm(renderer))
+      .catch(error => console.warn('vehicle-materials: bake prewarm failed', error))
+      .finally(() => { bakerWarm = true; });
+    return bakerWarming;
   }
+  function prewarm(renderer) {
+    return bake && renderer ? warmBaker(renderer) : Promise.resolve();
+  }
+  const bakeable = () => bake && tier.ao > 0;
 
   // ---- per frame ----------------------------------------------------------------------------------------------------------------
   function update(renderer, dt = 1 / 60) {
     frame++;
     budget.begin(frame);
-    if (!baking && bakes.length && renderer) {
-      bakingRecord = bakes.shift();
-      if (bakingRecord.grime || tier.ao <= 0) bakingRecord = null;
-      else {
+    if (!baking && renderer && bakeable()) {
+      while (bakes.length && bakes[0].grime) bakes.shift();
+      if (bakes.length && !bakerWarm) warmBaker(renderer);
+      else if (bakes.length) {
+        bakingRecord = bakes.shift();
         baking = baker.start(bakingRecord, { size: tier.ao, directions: tier.aoDirections,
           wheels: wheelSpheres(THREE, bakingRecord.scene) });
         baking.startFrame = frame;
@@ -239,6 +249,15 @@ export function createVehicleMaterials({ THREE, scene, quality = 'MEDIUM', now =
     paintMaterialsOf,
     paintLivery: paintLiveryFor,
     setModelLivery,
+    // Forget a source the host unloaded (no car may still draw it).
+    release(root) {
+      const record = wear.modelOf(root);
+      if (!record) return;
+      if (bakingRecord === record) { baking.dispose(); baking = bakingRecord = null; }
+      const at = bakes.indexOf(record);
+      if (at >= 0) bakes.splice(at, 1);
+      wear.release(root);
+    },
     setFleetGrime: options => wear.setFleetGrime(options),
     setSky: options => shared.setSky(options),
     setSkyFromHemisphere: (light, options) => shared.setSkyFromHemisphere(light, options),
@@ -249,11 +268,11 @@ export function createVehicleMaterials({ THREE, scene, quality = 'MEDIUM', now =
       budget.setLimit(tier.uploadMs);
       wear.setQuality(next);
     },
-    get baking() { return baking ? { progress: baking.progress, queued: bakes.length } : bakes.length ? { progress: 0, queued: bakes.length } : null; },
+    get baking() { return baking ? { progress: baking.progress, queued: bakes.length } : bakeable() && bakes.length ? { progress: 0, queued: bakes.length } : null; },
     // True while a bake, a livery paint, a queued scratch, an upload or a glass burst still needs frames. Hosts that draw on
     // demand keep drawing while it holds; it is false at rest, so a parked city costs nothing.
     get busy() {
-      if (baking || bakes.length || liveryJobs.size || bursts.alive || wear.busy) return true;
+      if (baking || (bakeable() && bakes.length) || liveryJobs.size || bursts.alive || wear.busy) return true;
       for (const glass of glassSkins) if (glass.pending) return true;
       return false;
     },
