@@ -50,7 +50,7 @@ export const CRUMPLE_TIERS = Object.freeze({
 // Visual only: health, zones and parts never read these numbers.
 export const CRUMPLE_CURVE = Object.freeze({
   thresholdMps: 0.8, depthPerMps: 0.052, sideSoftness: 1.5, maxDepthM: 0.7, maxFraction: 0.36, radiusM: 0.4, radiusGain: 0.9,
-  widthRatio: 1.5, damageDepthM: 0.3, minDepthM: 0.004,
+  widthRatio: 1.5, damageDepthM: 0.3, minDepthM: 0.004, cornerZone: 0.22, cornerGain: 0.6,
 });
 
 export function crumpleCurve(...overrides) {
@@ -180,6 +180,31 @@ export function createCrumple({ THREE, root, quality = 'HIGH', wheels, skip, cur
     const axis = r.map(Math.abs).indexOf(Math.max(...r.map(Math.abs)));
     return [0, 1, 2].map(i => i === axis ? Math.sign(r[i]) || 1 : 0);
   }
+  // A hit near the end of a face is a corner hit: a physics host reports the normal of one box face (a flank, or the nose), so a plane
+  // along it crushes the wing but slides along the bumper corner, which then reads as a fold seen from the front or the chase. Turn the
+  // normal towards the neighbouring face by how close the contact is to that face, up to 45 degrees at the very corner, so the wing,
+  // the bumper corner and the lamp all cave in along the diagonal. Hits mid-face and hits from above or below keep their normal.
+  // Returns the turned normal and the corner weight (0 mid-face, 1 at the corner): a corner is the softest part of the structure
+  // (a wing, a lamp and a bumper end with nothing behind them), so the crush grows by `cornerGain` at the corner.
+  function cornerNormal(point, n) {
+    if (!(curve.cornerZone > 0) || Math.abs(n[1]) > 0.5) return [n, 0];
+    const a = Math.abs(n[0]) >= Math.abs(n[2]) ? 0 : 2, b = 2 - a;
+    // Near the neighbouring face, and on the face the normal points at (a flank contact reported with a lengthwise normal is no corner).
+    const nearness = axis => 1 - Math.max(0, size[axis] / 2 - Math.abs(point[axis] - middle[axis])) / (curve.cornerZone * size[axis]);
+    const near = Math.min(nearness(a), nearness(b));
+    if (near <= 0) return [n, 0];
+    const side = point[b] >= middle[b] ? 1 : -1;
+    // A host normal already leaning away from the corner (a glancing contact sliding off it) is left alone.
+    if (n[b] * side < -0.25 * Math.abs(n[a])) return [n, 0];
+    const weight = near >= 1 ? 1 : near * near * (3 - 2 * near);
+    const wanted = weight * Math.abs(n[a]);
+    if (n[b] * side >= wanted) return [n, weight];
+    const turned = [...n];
+    turned[b] = side * wanted;
+    const length = Math.hypot(...turned);
+    return [turned.map(value => value / length), weight];
+  }
+
   // A guessed hit point is moved onto the body: onto its bounding face along the guessed normal, and across it into the panel area
   // (a point below the sills goes up to their height), so the dent lands on metal rather than in the air beside it.
   const onBody = (point, n) => point.map((value, i) => n[i] ? middle[i] + n[i] * size[i] / 2
@@ -438,10 +463,12 @@ export function createCrumple({ THREE, root, quality = 'HIGH', wheels, skip, cur
     let n = guessed ? outward(localPoint) : localNormal;
     if (guessed) localPoint = onBody(localPoint, n);
     const length = Math.hypot(...n);
-    n = n.map(value => value / length);
+    let corner;
+    [n, corner] = cornerNormal(localPoint, n.map(value => value / length));
     // The underbody bottoming out or scraping is not crushed (it would fold the sills up from below).
     if (n[1] < -0.7) return null;
-    const depth = Number.isFinite(deltaV) ? crumpleDepth(deltaV, curve, n) : Math.min(curve.maxDepthM, damageDepth(damage ?? 0, curve) * crumpleSoftness(n, curve));
+    const base = Number.isFinite(deltaV) ? crumpleDepth(deltaV, curve, n) : Math.min(curve.maxDepthM, damageDepth(damage ?? 0, curve) * crumpleSoftness(n, curve));
+    const depth = Math.min(curve.maxDepthM, base * (1 + curve.cornerGain * corner));
     if (depth < curve.minDepthM) return null;
     // Hits at one spot (zone + 0.5 m cell) accumulate: the reports of one crash replace each other (its delta-v only grows), a new
     // crash adds to what earlier ones left, sqrt(a^2 + b^2).
@@ -471,7 +498,7 @@ export function createCrumple({ THREE, root, quality = 'HIGH', wheels, skip, cur
     root.updateWorldMatrix(true, true);
     rootInverse.copy(root.matrixWorld).invert();
     P = onSurface(P, n, Math.max(0.12, 0.35 * R));
-    let radius = R, depth = D, found = [];
+    let radius = R, depth = D, found = [], fit = null, tooBig = Infinity;
     for (let tries = 0; ; tries++) {
       found = [];
       for (const record of candidates(P, depth, radius)) {
@@ -479,17 +506,29 @@ export function createCrumple({ THREE, root, quality = 'HIGH', wheels, skip, cur
         const result = gather(record, P, n, depth, radius);
         if (result) found.push(result);
       }
-      if (tries + 1 >= MAX_FIT_PASSES || count(found) <= tier.vertices) break;
-      // The largest radius that fits: a smaller dent moves a subset of these vertices (each one's crush only falls as the radius and
-      // depth shrink), so the cap-th smallest lateral distance bounds the next pass, without the overshoot of a sqrt(cap / count)
-      // guess on bodies whose vertices crowd towards the contact.
-      const laterals = new Float32Array(count(found));
-      let at = 0;
-      for (const { push } of found) if (push) for (let k = 4; k < push.length; k += 6) laterals[at++] = push[k];
-      laterals.sort();
-      radius = Math.min(radius * 0.97, laterals[tier.vertices]);
+      const total = count(found);
+      const last = tries + 1 >= MAX_FIT_PASSES;
+      if (total <= tier.vertices) {
+        // Keep the largest dent that fits. A pass that came in well under the cap tries again half way to a radius known to be too
+        // big: the cap-th lateral guess below overshoots on dense bodies (a grille, a lamp cluster) and would leave a thin dent.
+        fit = { found, radius, depth };
+        if (last || tooBig === Infinity || total >= 0.7 * tier.vertices || tooBig - radius < 0.03) break;
+        radius = (radius + tooBig) / 2;
+      } else {
+        tooBig = Math.min(tooBig, radius);
+        if (last) break;
+        // The largest radius that fits: a smaller dent moves a subset of these vertices (each one's crush only falls as the radius and
+        // depth shrink), so the cap-th smallest lateral distance bounds the next pass, without the overshoot of a sqrt(cap / count)
+        // guess on bodies whose vertices crowd towards the contact.
+        const laterals = new Float32Array(total);
+        let at = 0;
+        for (const { push } of found) if (push) for (let k = 4; k < push.length; k += 6) laterals[at++] = push[k];
+        laterals.sort();
+        radius = Math.min(radius * 0.97, laterals[tier.vertices]);
+      }
       depth = Math.min(D, radius);
     }
+    if (fit) ({ found, radius, depth } = fit);
     let vertices = 0;
     for (const entry of found) {
       yield;
