@@ -201,15 +201,17 @@ const FRAGMENT_DECLARE = `
     T *= scale; B *= scale;
   }
   // The analytic sky a reflection sees when the scene has no environment map. From the zenith down: the sky, brightest towards
-  // the horizon; a skyline of buildings and trees, darker than the sky, up to ~9 degrees; then the dark band of far ground and
+  // the horizon; a skyline of buildings and trees, darker than the sky, up to "edge" (d.y); then the dark band of far ground and
   // the near ground towards the nadir, all blurred by roughness. The sharp edge where the sky meets the skyline is the highlight
   // line a clear coat draws across a curved panel and what makes chrome read as chrome; a side panel mirrors the skyline, so it
   // keeps a deep colour instead of mirroring a bright horizon all over (a milky veil). World-space direction.
-  vec3 ocSky(vec3 d, float roughness) {
+  // "city" 0 is an open skyline (low and fairly bright, ~9 degrees): what the flakes and chrome see. "city" 1 is a street of
+  // buildings up to ~25 degrees, in shade: what the clear coat sees (see SKY below).
+  vec3 ocSky(vec3 d, float roughness, float edge, float city) {
     float w = 0.015 + roughness * 0.9;
-    vec3 sky = mix(uOcSkyHorizon, uOcSkyZenith.rgb, smoothstep(0.16, 0.6 + roughness, d.y));
-    vec3 skyline = mix(uOcSkyGround, uOcSkyHorizon, 0.35) * 0.75;
-    vec3 above = mix(skyline, sky, smoothstep(0.16 - w, 0.16 + w, d.y));
+    vec3 sky = mix(uOcSkyHorizon, uOcSkyZenith.rgb, smoothstep(edge, edge + 0.44 + roughness, d.y));
+    vec3 skyline = mix(mix(uOcSkyGround, uOcSkyHorizon, 0.35) * 0.75, mix(uOcSkyGround, uOcSkyHorizon, 0.15) * 0.5, city);
+    vec3 above = mix(skyline, sky, smoothstep(edge - w, edge + w, d.y));
     float down = -d.y;
     vec3 band = uOcSkyGround * 0.45;
     vec3 below = mix(mix(skyline, band, smoothstep(0.0, 0.06 + roughness, down)), uOcSkyGround,
@@ -355,15 +357,18 @@ const LIGHTS = `
   #ifdef USE_CLEARCOAT
     material.clearcoat *= 1.0 - clamp(ocHaze * 0.6 + ocCoat + ocPrimer + ocMetal + ocDirtAmt * 0.8 + ocMudAmt, 0.0, 1.0);
   #endif`;
+// The flakes and chrome mirror the open sky. The clear coat mirrors the street (the skyline up to ~25 degrees, in shade) and only
+// 0.3 of the sky. A bright fill sky has no detail, so mirroring all of it at the clear coat's Fresnel lays a grey veil over the
+// whole body (a deep blue read as dusty pale blue, a solid red as pink). This keeps the base deep and the sharp skyline line.
 const SKY = `
   #include <lights_fragment_maps>
   #if !defined( USE_ENVMAP ) && defined( RE_IndirectSpecular )
     if (uOcSkyZenith.w > 0.0) {
       vec3 ocR = normalize((vec4(reflect(-geometryViewDir, geometryNormal), 0.0) * viewMatrix).xyz);
-      radiance += ocSky(ocR, material.roughness) * uOcSkyZenith.w;
+      radiance += ocSky(ocR, material.roughness, 0.16, 0.0) * uOcSkyZenith.w;
       #ifdef USE_CLEARCOAT
         vec3 ocRc = normalize((vec4(reflect(-geometryViewDir, geometryClearcoatNormal), 0.0) * viewMatrix).xyz);
-        clearcoatRadiance += ocSky(ocRc, material.clearcoatRoughness) * uOcSkyZenith.w;
+        clearcoatRadiance += ocSky(ocRc, material.clearcoatRoughness, 0.42, 1.0) * (uOcSkyZenith.w * 0.3);
       #endif
     }
   #endif`;
