@@ -314,6 +314,7 @@ test('prepareVehicleSource turns transmission into tinted alpha glass, caps pain
   assert.equal(glass.transmission, 0);
   assert.equal(glass.transparent, true);
   assert.equal(glass.opacity, 0.55);
+  assert.equal(glass.forceSinglePass, true, 'a pane is one layer (P1)');
   assert.ok(owned.has(bodyGeometry) && owned.has(paint) && owned.has(glass));
   // A distant file drops shadows when batched and, with the switch on, swaps opaque windows for the see-through far pane.
   const far = new THREE.Group();
