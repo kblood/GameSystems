@@ -1,7 +1,8 @@
 // Fixed-camera shots of the vehicle materials lab (vehicle-materials.html) for the M1-E look gate, plus the A7 checks: the program
 // count after the warm-up and after every damage, finish, grime and livery action (it must not grow), and the frame time.
 //   node scripts/vehicle-materials-shots.mjs [--plan look|damage|finishes|all] [--car aster_sedan,halden_suv] [--tier HIGH,MINIMAL]
-//     [--env sky|room] [--out vehicle-materials/<name>] [--port 5497] [--gpu] [--size 1280x800]
+//     [--env sky|room] [--out vehicle-materials/<name>] [--port 5497] [--gpu] [--size 1280x800] [--baseline]
+// --baseline draws the A/B side: the cars as the game drew them before M1-E (no vehicle-materials); only pristine and dents shoot.
 // --gpu runs Chrome on the GPU (otherwise SwiftShader) and holds the OpenCity shared .build-lock when OPENCITY_LOCK_ROOT is set.
 // Writes test-results/<out>/<car>/<tier>/<step>_<camera>.png and report.json; fails on page errors or a program compiled in play.
 import { createRequire } from 'node:module';
@@ -18,6 +19,7 @@ const executablePath = process.env.CHROME_PATH || ['C:/Program Files/Google/Chro
 const arg = (k, d) => { const i = process.argv.indexOf(`--${k}`); return i > 0 ? process.argv[i + 1] : d; };
 const plan = arg('plan', 'all');
 const gpu = process.argv.includes('--gpu');
+const baseline = process.argv.includes('--baseline');
 const tiers = arg('tier', 'HIGH,MEDIUM,LOW,MINIMAL').split(',');
 const env = arg('env', 'sky');
 const out = arg('out', `vehicle-materials/${plan}`);
@@ -38,7 +40,7 @@ if (process.env.OPENCITY_LOCK_ROOT) {
 const server = await createServer({ root, logLevel: 'error', server: { host: '127.0.0.1', port, strictPort: true } });
 await server.listen();
 let browser;
-const errors = [], report = { plan, gpu, env, rows: [], programGrowth: [] };
+const errors = [], report = { plan, gpu, env, baseline, rows: [], programGrowth: [], frames: [] };
 const started = Date.now();
 try {
   browser = await puppeteer.launch({ executablePath, headless: true, defaultViewport: { width, height },
@@ -49,7 +51,7 @@ try {
   page.on('console', m => { if (m.type() === 'error' || m.type() === 'warning') { const text = m.text(); if (m.type() === 'error') errors.push(text); console.error(m.type(), text); } });
   page.on('response', r => { if (r.status() >= 400) { errors.push(`${r.status()} ${r.url()}`); } });
   const firstTier = tiers[0];
-  await page.goto(`http://127.0.0.1:${port}/vehicle-materials.html?shots&tier=${firstTier}&env=${env}${carList ? `&car=${carList[0]}` : ''}`, { waitUntil: 'load', timeout: 180000 });
+  await page.goto(`http://127.0.0.1:${port}/vehicle-materials.html?shots&tier=${firstTier}&env=${env}${carList ? `&car=${carList[0]}` : ''}${baseline ? '&baseline' : ''}`, { waitUntil: 'load', timeout: 180000 });
   await page.waitForFunction(() => window.__lab?.ready, { timeout: 300000 });
   await page.addStyleTag({ content: 'aside{display:none!important}' });
   const renderer = await page.evaluate(() => {
@@ -91,8 +93,14 @@ try {
       await lab(() => window.__lab.settle());
       await lab(() => window.__lab.setFinish('metallic', '#1f4e8c'));
       await act(car, tier, 'pristine', () => true);
-      if (plan === 'look' || plan === 'all') await shot(car, tier, '00_pristine', ['front3q', 'rear3q', 'side', 'close']);
-      if ((plan === 'finishes' || plan === 'all') && car === cars[0]) {
+      if (plan === 'look' || plan === 'all') {
+        await shot(car, tier, '00_pristine', ['front3q', 'rear3q', 'side', 'chase', 'top', 'close']);
+        await lab(() => window.__lab.setCamera('chase'));
+        const frame = await lab(() => window.__lab.measure(120));
+        report.frames.push({ car, tier, step: 'pristine', ...frame });
+        console.log(`${car} ${tier} pristine frame mean ${frame.meanMs.toFixed(2)} ms p95 ${frame.p95Ms.toFixed(2)} ms cpu ${frame.cpuMs.toFixed(2)} ms`);
+      }
+      if ((plan === 'finishes' || plan === 'all') && car === cars[0] && !baseline) {
         const colours = { solid: '#b3241f', metallic: '#1f4e8c', pearl: '#e9e6dc', satin: '#3b4a3a', matte: '#2a2c2e', chrome: '#d6d8da', wrap: '#e0a21c' };
         for (const finish of await lab(() => window.__lab.finishes)) {
           await act(car, tier, `finish_${finish}`, () => lab((f, c) => { window.__lab.setFinish(f, c); return true; }, finish, colours[finish] ?? '#808080'));
@@ -104,7 +112,8 @@ try {
         for (const step of ['scrape', 'scuff', 'gash']) await act(car, tier, step, () => lab(s => window.__lab.act(s), step));
         await shot(car, tier, '02_scratches', ['front3q', 'close', 'rear3q']);
         await act(car, tier, 'crash', () => lab(() => window.__lab.act('crash')));
-        await shot(car, tier, '03_crash', ['front3q']);
+        await shot(car, tier, '03_crash', ['front3q', 'chase']);
+        if (baseline) continue;
         await act(car, tier, 'crack', () => lab(() => window.__lab.act('crack')));
         await act(car, tier, 'lamp', () => lab(() => window.__lab.act('lamp')));
         await shot(car, tier, '04_glass', ['glass', 'front3q']);
@@ -121,7 +130,11 @@ try {
         report.rows.push({ car, tier, step: 'shatter', programsBefore: before, programsAfter: after });
         if (after > before) report.programGrowth.push({ car, tier, step: 'shatter', before, after });
         await act(car, tier, 'grime', () => lab(() => { window.__lab.setGrime(0.65, 0.7); return true; }));
-        await shot(car, tier, '08_grime', ['rear3q', 'side']);
+        await shot(car, tier, '08_grime', ['rear3q', 'side', 'chase']);
+        await lab(() => window.__lab.setCamera('chase'));
+        const frame = await lab(() => window.__lab.measure(120));
+        report.frames.push({ car, tier, step: 'damaged', ...frame });
+        console.log(`${car} ${tier} damaged frame mean ${frame.meanMs.toFixed(2)} ms p95 ${frame.p95Ms.toFixed(2)} ms cpu ${frame.cpuMs.toFixed(2)} ms`);
         for (const livery of ['twotone', 'stripes', 'decal']) {
           await act(car, tier, `livery_${livery}`, () => lab(l => window.__lab.setLivery(l), livery));
           await shot(car, tier, `09_livery_${livery}`, ['front3q']);

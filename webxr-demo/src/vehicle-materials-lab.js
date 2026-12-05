@@ -6,6 +6,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { createVehicleMaterials, FINISH_NAMES, isPaintPatched } from './vendor/extensions/vehicle-materials/index.js';
 import { createDamageVisual } from './vendor/extensions/vehicle-damage/visuals.js';
+import { createScratchSystem } from './vendor/extensions/vehicle-damage/scratch-gpu.js';
 import { bumpStroke, gashStrokes, makeStroke, STROKE_KINDS } from './vendor/extensions/vehicle-damage/scratch-model.js';
 import { prepareVehicleSource } from './vendor/extensions/vehicle-render/glass.js';
 import { DEFAULT_RENDER_FLAGS } from './vendor/extensions/vehicle-render/flags.js';
@@ -13,6 +14,10 @@ import { DEFAULT_RENDER_FLAGS } from './vendor/extensions/vehicle-render/flags.j
 const byId = id => document.getElementById(id);
 const params = new URLSearchParams(location.search);
 const materialsOf = node => Array.isArray(node.material) ? node.material : node.material ? [node.material] : [];
+// ?baseline is the A/B side: the cars as the game drew them before M1-E (vehicle-render's glass prep and its default scratch
+// system, no vehicle-materials). Finishes, grime, liveries and the glass actions do nothing there.
+const baseline = params.has('baseline');
+const isBody = material => (baseline || isPaintPatched(material)) && /paint/i.test(material.name ?? '');
 
 const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: params.has('shots') });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
@@ -59,6 +64,7 @@ byId('finish').value = params.get('finish') ?? 'metallic';
 byId('tier').value = quality;
 
 const sources = new Map();
+const baselineScratches = baseline ? createScratchSystem({ THREE }) : null;
 let carId = params.get('car') ?? 'aster_sedan', root = null, damage = null, box = new THREE.Box3(), paintCopies = [];
 let livery = null, ready = false, seed = 1, frameMs = 0, last = performance.now();
 const status = byId('status');
@@ -66,7 +72,7 @@ const status = byId('status');
 async function source(id) {
   if (!sources.has(id)) sources.set(id, loader.loadAsync(glbUrls[`../../export/vehicles/${id}.glb`]).then(({ scene: model }) => {
     prepareVehicleSource(model, { distant: false, flags: DEFAULT_RENDER_FLAGS });
-    materials.prepare(model, { file: `${id}.glb`, distant: false });
+    if (!baseline) materials.prepare(model, { file: `${id}.glb`, distant: false });
     model.traverse(node => { if (node.isMesh) { node.castShadow = true; node.receiveShadow = true; } });
     return model;
   }));
@@ -85,7 +91,7 @@ async function setCar(id = carId) {
   root.traverse(node => {
     if (!node.isMesh) return;
     const own = material => {
-      if (!isPaintPatched(material) || !/paint/i.test(material.name)) return material;
+      if (!isBody(material)) return material;
       if (!copies.has(material)) copies.set(material, material.clone());
       return copies.get(material);
     };
@@ -96,7 +102,7 @@ async function setCar(id = carId) {
   root.updateMatrixWorld(true);
   box.setFromObject(root);
   ground.position.y = box.min.y;
-  damage = createDamageVisual({ THREE, root, rig: {}, quality, scratches: materials.hooks.scratches() });
+  damage = createDamageVisual({ THREE, root, rig: {}, quality, scratches: baseline ? baselineScratches : materials.hooks.scratches() });
   setFinish();
   // Warm-up as a host does it: the car, then the staged roots the materials system asks for (finish programs, glass bursts).
   await materials.prewarm(renderer);
@@ -119,14 +125,15 @@ function clearCar() {
 function setFinish(finish = byId('finish').value, colour = byId('colour').value) {
   byId('finish').value = finish;
   byId('colour').value = colour;
-  if (root) materials.setCarPaint(root, { color: colour, finish });
+  if (root && baseline) for (const material of paintCopies) material.color.set(colour);
+  else if (root) materials.setCarPaint(root, { color: colour, finish });
 }
 
 function setTier(next) {
   quality = next;
   byId('tier').value = next;
   materials.setQuality(next);
-  damage?.scratch?.setQuality(next);
+  damage?.scratch?.setQuality?.(next);
 }
 
 function setEnv(mode) {
@@ -141,6 +148,8 @@ const CAMERAS = {
   close: (c, s) => ({ eye: [c.x + s.x * 0.5 + 0.85, c.y + 0.05, c.z - s.z * 0.12], target: [c.x + s.x * 0.5, c.y - s.y * 0.08, c.z - s.z * 0.15] }),
   glass: (c, s) => ({ eye: [c.x + s.x * 0.45, c.y + s.y * 0.95, c.z + s.z * 0.72], target: [c.x, c.y + s.y * 0.2, c.z + s.z * 0.18] }),
   top: (c, s) => ({ eye: [c.x + 0.01, c.y + s.z * 1.6, c.z], target: [c.x, c.y, c.z] }),
+  // The game's chase camera: about 5.5 m behind and 2.2 m over the road, looking a little ahead of the car.
+  chase: (c, s) => ({ eye: [c.x, c.y - s.y / 2 + 2.2, c.z - s.z / 2 - 5.5], target: [c.x, c.y - s.y / 2 + 0.9, c.z + s.z * 0.6] }),
 };
 function setCamera(name = byId('camera').value) {
   byId('camera').value = name;
@@ -154,7 +163,7 @@ function setCamera(name = byId('camera').value) {
 const ray = new THREE.Raycaster();
 function bodyHit(origin, direction) {
   ray.set(new THREE.Vector3(...origin), new THREE.Vector3(...direction).normalize());
-  const hit = ray.intersectObject(root, true).find(item => materialsOf(item.object).some(isPaintPatched));
+  const hit = ray.intersectObject(root, true).find(item => materialsOf(item.object).some(isBody));
   if (!hit) return null;
   const normal = hit.face.normal.clone().transformDirection(hit.object.matrixWorld);
   return { point: hit.point.toArray(), normal: normal.toArray() };
@@ -199,18 +208,21 @@ const ACTIONS = {
     return true;
   },
   crack() {
+    if (baseline) return false;
     const pane = findMesh(node => named(node, /windshield|windscreen/i));
     if (!pane) return false;
     const c = centreOf(pane);
     return damage.scratch.paintPart(pane, { crack: true, kind: 'glass', point: [c[0] - 0.25, c[1] + 0.05, c[2]], depth: 0.09 });
   },
   shatter() {
+    if (baseline) return false;
     const pane = findMesh(node => named(node, /glass_door_f[rl]|door_f[rl].*glass|glass_side/i) && centreOf(node)[0] > 0)
       ?? findMesh(node => named(node, /glass_door|door.*glass/i));
     if (!pane) return false;
     return damage.scratch.paintPart(pane, { crack: true, kind: 'glass', point: centreOf(pane), depth: 0.1 });
   },
   lamp() {
+    if (baseline) return false;
     const lens = findMesh(node => materialsOf(node).some(material => /lens/i.test(material.name)) && centreOf(node)[2] > 0 && centreOf(node)[0] > 0)
       ?? findMesh(node => materialsOf(node).some(material => /lens/i.test(material.name)));
     if (!lens) return false;
@@ -243,7 +255,7 @@ const LIVERIES = {
 };
 function setLivery(name) {
   const skin = damage?.scratch;
-  if (!skin) return false;
+  if (!skin || baseline) return false;
   if (!LIVERIES[name]) { skin.setLivery(null); livery = null; return true; }
   skin.warm();
   livery = materials.paintLivery(skin.record, LIVERIES[name]());
@@ -253,7 +265,7 @@ function setLivery(name) {
 function setGrime(dirt, mud) {
   byId('dirt').value = dirt;
   byId('mud').value = mud;
-  damage?.scratch?.setGrime({ dirt: Number(dirt), mud: Number(mud) });
+  damage?.scratch?.setGrime?.({ dirt: Number(dirt), mud: Number(mud) });
 }
 
 // ---- UI --------------------------------------------------------------------------------------------------------------------------
@@ -291,6 +303,7 @@ const frames = n => new Promise(done => {
 });
 window.__lab = {
   get ready() { return ready; },
+  baseline,
   cars,
   finishes: FINISH_NAMES,
   setCar, setFinish, setTier, setEnv, setCamera, setGrime, setLivery,
@@ -305,8 +318,22 @@ window.__lab = {
     }
     await frames(8);
   },
+  // Uncapped frame time (the page runs with the frame-rate limit and vsync off): the mean and p95 interval between frames over n
+  // frames, plus the CPU time of update + render.
+  async measure(n = 120) {
+    const intervals = [];
+    let previous = performance.now();
+    for (let i = 0; i < n; i++) {
+      await frames(1);
+      const time = performance.now();
+      intervals.push(time - previous);
+      previous = time;
+    }
+    intervals.sort((a, b) => a - b);
+    return { meanMs: intervals.reduce((sum, value) => sum + value, 0) / n, p95Ms: intervals[Math.floor(n * 0.95)], cpuMs: frameMs };
+  },
   state() {
-    return { car: carId, quality, programs: renderer.info.programs.length, frameMs, calls: renderer.info.render.calls,
+    return { car: carId, quality, baseline, programs: renderer.info.programs.length, frameMs, calls: renderer.info.render.calls,
       triangles: renderer.info.render.triangles, stats: materials.stats, uv1: damage?.scratch?.record?.uv1,
       metresPerUV: damage?.scratch?.record?.metresPerUV, glassPanes: damage?.scratch?.glass?.panes ?? 0 };
   },
