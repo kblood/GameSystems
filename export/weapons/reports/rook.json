@@ -1,0 +1,187 @@
+{
+  "id": "rook",
+  "name": "Rook Scout Rifle",
+  "kind": "firearm",
+  "source": "scripts/bpy/weapons/designs/rook.py",
+  "blend": "src/weapons/rook.blend",
+  "lod0": {
+    "file": "rook.glb",
+    "bytes": 344404,
+    "sha256": "635d0e0b3df3ffadaa8c8b1023b956b8cdb1d81ad80126a4cb51b9a6fcb673bb",
+    "triangles": 18124,
+    "budget": 20000,
+    "nodes": 31,
+    "meshes": 8,
+    "materials": [
+      "Ceramic_oxide",
+      "Polymer_graphite",
+      "Rubber_grip",
+      "Steel_bead_blast",
+      "Steel_machined"
+    ],
+    "images": 0,
+    "problems": [],
+    "bounds": {
+      "min": [
+        -0.052,
+        -0.1205,
+        -0.5535
+      ],
+      "max": [
+        0.0355,
+        0.1205,
+        0.3165
+      ],
+      "length": 0.87,
+      "height": 0.241,
+      "width": 0.0875
+    },
+    "markers": [
+      "attach_grip_primary",
+      "attach_grip_support",
+      "attach_holster",
+      "attach_magazine_insert",
+      "attach_magazine_well",
+      "attach_mechanism",
+      "attach_muzzle",
+      "attach_optic",
+      "attach_side",
+      "attach_sight_front",
+      "attach_sight_rear",
+      "attach_stock",
+      "attach_under"
+    ],
+    "positions": {
+      "attach_grip_primary": [
+        0.0,
+        -0.052,
+        0.015
+      ],
+      "attach_grip_support": [
+        0.0,
+        0.023,
+        -0.335
+      ],
+      "attach_holster": [
+        0.0,
+        0.027,
+        0.085
+      ],
+      "attach_magazine_insert": [
+        0.0,
+        -0.006,
+        -0.135
+      ],
+      "attach_magazine_well": [
+        0.0,
+        -0.03,
+        -0.135
+      ],
+      "attach_mechanism": [
+        -0.048,
+        0.06,
+        -0.065
+      ],
+      "attach_muzzle": [
+        0.0,
+        0.053,
+        -0.5535
+      ],
+      "attach_optic": [
+        0.0,
+        0.098,
+        -0.116552
+      ],
+      "attach_side": [
+        0.0355,
+        0.052,
+        -0.37
+      ],
+      "attach_sight_front": [
+        0.0,
+        0.1205,
+        -0.415
+      ],
+      "attach_sight_rear": [
+        0.0,
+        0.1205,
+        0.044
+      ],
+      "attach_stock": [
+        0.0,
+        -0.006,
+        0.3165
+      ],
+      "attach_under": [
+        0.0,
+        0.006,
+        -0.37
+      ]
+    },
+    "rotations": {},
+    "parts": [
+      "part_magazine",
+      "part_mechanism",
+      "part_selector",
+      "part_sight_folding",
+      "part_trigger"
+    ]
+  },
+  "lod1": {
+    "file": "rook_lod1.glb",
+    "bytes": 109820,
+    "sha256": "ab132730fd28082b89cc18a5eb85aa74b50ad76c336bfdeecabd2ed365a536b7",
+    "triangles": 4944,
+    "budget": null,
+    "nodes": 31,
+    "meshes": 8,
+    "materials": [
+      "Ceramic_oxide",
+      "Polymer_graphite",
+      "Rubber_grip",
+      "Steel_bead_blast",
+      "Steel_machined"
+    ],
+    "images": 0,
+    "problems": [],
+    "bounds": {
+      "min": [
+        -0.05179,
+        -0.12017,
+        -0.5535
+      ],
+      "max": [
+        0.03537,
+        0.12039,
+        0.3165
+      ],
+      "length": 0.87,
+      "height": 0.2406,
+      "width": 0.0872
+    },
+    "markers": [
+      "attach_grip_primary",
+      "attach_grip_support",
+      "attach_holster",
+      "attach_magazine_insert",
+      "attach_magazine_well",
+      "attach_mechanism",
+      "attach_muzzle",
+      "attach_optic",
+      "attach_side",
+      "attach_sight_front",
+      "attach_sight_rear",
+      "attach_stock",
+      "attach_under"
+    ],
+    "rotations": {},
+    "parts": [
+      "part_magazine",
+      "part_mechanism",
+      "part_selector",
+      "part_sight_folding",
+      "part_trigger"
+    ]
+  },
+  "problems": []
+}
