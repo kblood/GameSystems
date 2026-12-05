@@ -1,0 +1,118 @@
+{
+  "id": "longsword",
+  "name": "Longsword",
+  "kind": "melee",
+  "source": "scripts/bpy/weapons/designs/blades.py",
+  "blend": "src/weapons/longsword.blend",
+  "lod0": {
+    "file": "longsword.glb",
+    "bytes": 770000,
+    "sha256": "9c422b3932b7bdbde10f2a13b10173b92d47053d224e1b9258a9d501208e7959",
+    "triangles": 10512,
+    "budget": 16000,
+    "nodes": 8,
+    "meshes": 1,
+    "materials": [
+      "longsword_blade"
+    ],
+    "images": 3,
+    "problems": [],
+    "bounds": {
+      "min": [
+        -0.0218,
+        -0.125,
+        -1.0
+      ],
+      "max": [
+        0.0218,
+        0.125,
+        0.1522
+      ],
+      "length": 1.1522,
+      "height": 0.25,
+      "width": 0.0436
+    },
+    "markers": [
+      "attach_contact_base",
+      "attach_contact_edge",
+      "attach_contact_tip",
+      "attach_grip_primary",
+      "attach_grip_support",
+      "attach_holster"
+    ],
+    "positions": {
+      "attach_contact_base": [
+        0.0,
+        0.0,
+        -0.11
+      ],
+      "attach_contact_edge": [
+        0.0,
+        -0.013796,
+        -0.7
+      ],
+      "attach_contact_tip": [
+        0.0,
+        0.0,
+        -1.0
+      ],
+      "attach_grip_primary": [
+        0.0,
+        0.0,
+        -0.02
+      ],
+      "attach_grip_support": [
+        0.0,
+        0.0,
+        0.065
+      ],
+      "attach_holster": [
+        0.0,
+        0.0,
+        -0.1
+      ]
+    },
+    "rotations": {},
+    "parts": []
+  },
+  "lod1": {
+    "file": "longsword_lod1.glb",
+    "bytes": 172672,
+    "sha256": "6b4c7a097f4d3a3c36beb177650aadfa6c785e1863e1ad6cd8abc7fe47a6f485",
+    "triangles": 904,
+    "budget": null,
+    "nodes": 8,
+    "meshes": 1,
+    "materials": [
+      "longsword_blade"
+    ],
+    "images": 3,
+    "problems": [],
+    "bounds": {
+      "min": [
+        -0.02073,
+        -0.125,
+        -1.0
+      ],
+      "max": [
+        0.02073,
+        0.125,
+        0.1522
+      ],
+      "length": 1.1522,
+      "height": 0.25,
+      "width": 0.0415
+    },
+    "markers": [
+      "attach_contact_base",
+      "attach_contact_edge",
+      "attach_contact_tip",
+      "attach_grip_primary",
+      "attach_grip_support",
+      "attach_holster"
+    ],
+    "rotations": {},
+    "parts": []
+  },
+  "problems": []
+}

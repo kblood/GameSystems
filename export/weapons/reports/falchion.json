@@ -1,0 +1,111 @@
+{
+  "id": "falchion",
+  "name": "Falchion",
+  "kind": "melee",
+  "source": "scripts/bpy/weapons/designs/blades.py",
+  "blend": "src/weapons/falchion.blend",
+  "lod0": {
+    "file": "falchion.glb",
+    "bytes": 693032,
+    "sha256": "ffca9cf4364fa1880efe37ad2e1ef0e5f51d9bec6f8bdf0dafe6533635190ae9",
+    "triangles": 8688,
+    "budget": 16000,
+    "nodes": 7,
+    "meshes": 1,
+    "materials": [
+      "falchion_blade"
+    ],
+    "images": 3,
+    "problems": [],
+    "bounds": {
+      "min": [
+        -0.01407,
+        -0.09,
+        -0.75
+      ],
+      "max": [
+        0.02358,
+        0.09,
+        0.0959
+      ],
+      "length": 0.8459,
+      "height": 0.18,
+      "width": 0.0377
+    },
+    "markers": [
+      "attach_contact_base",
+      "attach_contact_edge",
+      "attach_contact_tip",
+      "attach_grip_primary",
+      "attach_holster"
+    ],
+    "positions": {
+      "attach_contact_base": [
+        0.0,
+        0.0,
+        -0.11
+      ],
+      "attach_contact_edge": [
+        0.0,
+        -0.038749,
+        -0.533333
+      ],
+      "attach_contact_tip": [
+        0.0,
+        0.023,
+        -0.75
+      ],
+      "attach_grip_primary": [
+        0.0,
+        0.0,
+        -0.015
+      ],
+      "attach_holster": [
+        0.0,
+        0.0,
+        -0.1
+      ]
+    },
+    "rotations": {},
+    "parts": []
+  },
+  "lod1": {
+    "file": "falchion_lod1.glb",
+    "bytes": 160044,
+    "sha256": "5b5ecaddd848c506bd4ede5e4d64925b310c535422779409480f4b2f1f8dde43",
+    "triangles": 956,
+    "budget": null,
+    "nodes": 7,
+    "meshes": 1,
+    "materials": [
+      "falchion_blade"
+    ],
+    "images": 3,
+    "problems": [],
+    "bounds": {
+      "min": [
+        -0.01284,
+        -0.09,
+        -0.75
+      ],
+      "max": [
+        0.02358,
+        0.09,
+        0.0959
+      ],
+      "length": 0.8459,
+      "height": 0.18,
+      "width": 0.0364
+    },
+    "markers": [
+      "attach_contact_base",
+      "attach_contact_edge",
+      "attach_contact_tip",
+      "attach_grip_primary",
+      "attach_holster"
+    ],
+    "rotations": {},
+    "parts": []
+  },
+  "problems": []
+}

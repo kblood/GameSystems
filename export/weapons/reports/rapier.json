@@ -1,0 +1,111 @@
+{
+  "id": "rapier",
+  "name": "Rapier",
+  "kind": "melee",
+  "source": "scripts/bpy/weapons/designs/blades.py",
+  "blend": "src/weapons/rapier.blend",
+  "lod0": {
+    "file": "rapier.glb",
+    "bytes": 803220,
+    "sha256": "d70fd924e9e51c475d0a3cce2eff7ce22897867dd0e3e345ffc875b1890f869e",
+    "triangles": 9960,
+    "budget": 16000,
+    "nodes": 7,
+    "meshes": 1,
+    "materials": [
+      "rapier_blade"
+    ],
+    "images": 3,
+    "problems": [],
+    "bounds": {
+      "min": [
+        -0.05,
+        -0.125,
+        -1.1
+      ],
+      "max": [
+        0.05,
+        0.125,
+        0.1062
+      ],
+      "length": 1.2062,
+      "height": 0.25,
+      "width": 0.1
+    },
+    "markers": [
+      "attach_contact_base",
+      "attach_contact_edge",
+      "attach_contact_tip",
+      "attach_grip_primary",
+      "attach_holster"
+    ],
+    "positions": {
+      "attach_contact_base": [
+        0.0,
+        0.0,
+        -0.11
+      ],
+      "attach_contact_edge": [
+        0.0,
+        -0.006936,
+        -0.766667
+      ],
+      "attach_contact_tip": [
+        0.0,
+        0.0,
+        -1.1
+      ],
+      "attach_grip_primary": [
+        0.0,
+        0.0,
+        0.005
+      ],
+      "attach_holster": [
+        0.0,
+        0.0,
+        -0.1
+      ]
+    },
+    "rotations": {},
+    "parts": []
+  },
+  "lod1": {
+    "file": "rapier_lod1.glb",
+    "bytes": 197928,
+    "sha256": "3d29f3b4f525b96b0a190b963eb99293dbecca178774edfc6a67ade209963815",
+    "triangles": 1248,
+    "budget": null,
+    "nodes": 7,
+    "meshes": 1,
+    "materials": [
+      "rapier_blade"
+    ],
+    "images": 3,
+    "problems": [],
+    "bounds": {
+      "min": [
+        -0.04875,
+        -0.125,
+        -1.1
+      ],
+      "max": [
+        0.04875,
+        0.125,
+        0.1062
+      ],
+      "length": 1.2062,
+      "height": 0.25,
+      "width": 0.0975
+    },
+    "markers": [
+      "attach_contact_base",
+      "attach_contact_edge",
+      "attach_contact_tip",
+      "attach_grip_primary",
+      "attach_holster"
+    ],
+    "rotations": {},
+    "parts": []
+  },
+  "problems": []
+}
