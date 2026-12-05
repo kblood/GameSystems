@@ -42,7 +42,7 @@ city of shells in one instanced draw and collide with the same boxes. Rotation i
 
 | field | what |
 | --- | --- |
-| `boxes` | the shell. `solid: true` collides; `solid: false` is trim with no collider; `hidden: true` (from `shell.collider`) collides but is never drawn, e.g. a stair side behind an open breeze-block screen |
+| `boxes` | the shell. `solid: true` collides; `solid: false` is trim with no collider; `hidden: true` (from `shell.collider`) collides but is never drawn, e.g. a stair side behind an open breeze-block screen or an open rail. Lot paving, paint and decks on the ground run down to 0.2 m below grade: hosts render shadow maps from back faces, and a centimetre-thin slab puts its back face inside the shadow bias of its own top (acne rings) |
 | `details` | interior furnishing, dropped by distance per tier. `solid` ones still collide; `tag` names it (register, bed, …). `cover: true` marks a covered floor or wall lining: a host keeps those drawn past the detail radius (sort them first and shorten the instance count), so an open roller door or shopfront still shows a room, not the sky-lit ground. Hosts should light details as indoors (direct light scaled down), so an interior looks the same on tiers with and without shadow maps |
 | `glass` | panes with `id`, `smashable`, and an optional `light` group they glow with. Panes share one dark tint (`#41575f`), so a building's windows read as glass by day. A lit pane should glow one warm interior colour whatever its day tint (OpenCity uses `#ffd9a8`), so a tinted pane does not glow teal at night |
 | `lit` | emissive panels in light group `light`, at a `level` share of the group |
@@ -78,8 +78,8 @@ Hours use 0–24, and `close` below `open` crosses midnight. The binder owns the
 | archetype | lot | hosts | notes |
 | --- | --- | --- | --- |
 | `gas-station` | 30 × 30 | convenience, fuel | Store with sliding doors, counter, aisles and fridges. Canopy with 4 pumps (vehicle service points), price pylon, roof ladder |
-| `motel` | 30 × 30 | motel-office | Two-storey room wing with walkway and stairs. Office, pool, pylon. Room 1 is rentable (owner door, bed, parking stall) |
-| `parking-garage` | 30 × 30 | parking | Three ramps to the roof. 48 stall slots, a cell per level, a pay booth |
+| `motel` | 30 × 30 | motel-office | Two-storey room wing with walkway (open rail) and stairs. Office with a roof sign on posts, pool, pylon. Room 1 is rentable (owner door, bed, parking stall) |
+| `parking-garage` | 30 × 30 | parking | Three ramps to the roof. 48 stall slots, a cell per level, a pay booth. Full-height fins stand proud of the parapets on the street face under a name band (cream on navy); open louvres on a sill screen the ramp bands |
 | `lockup-garage` | units × 3.4 (6.75 for two-car units) by 9, 3.7 high | (none) | A row of `units` (4) garages, `slotsPerUnit` (1) cars each, behind framed roller doors with `lock: 'owner'`; a number plate above each door, wall packs on the piers and a name fascia with a coping |
 | `garage-warehouse` | 16 × 15 | (none) | 8 display bays opened by capacity tiers |
 | `safehouse-garage` | 14 × 14 | (none) | Flat over a free 2-car garage |

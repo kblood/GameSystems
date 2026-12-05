@@ -43,7 +43,7 @@ export const WEATHER_CLIMATE = Object.freeze({
 
 // What a surface loses to water and snow (fraction of grip at full wetness / full puddles / full snow cover).
 export const SURFACE_GRIP = Object.freeze({
-  asphalt: { wet: 0.12, puddle: 0.1, snow: 0.4, ice: 0.3 },
+  asphalt: { wet: 0.1, puddle: 0.07, snow: 0.36, ice: 0.3 },
   concrete: { wet: 0.12, puddle: 0.1, snow: 0.4, ice: 0.3 },
   paving: { wet: 0.16, puddle: 0.1, snow: 0.4, ice: 0.34 },
   metal: { wet: 0.28, puddle: 0.1, snow: 0.45, ice: 0.4 },

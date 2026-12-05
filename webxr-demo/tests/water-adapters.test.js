@@ -75,9 +75,19 @@ test('visuals: splashes, rings, underwater camera event, fog and bed material ho
   assert.ok(events.some(([n, d]) => n === 'water:camera' && d.underwater && d.body === 'sea'));
   assert.ok(visuals.overlay.mesh.visible);
   assert.ok(visuals.applyFog(scene.fog) && scene.fog.far < 40, 'underwater fog');
-  // The backdrop is the fog colour and drawn first, so nothing under water shows the sky.
-  assert.ok(visuals.backdrop.mesh.visible && visuals.backdrop.mesh.renderOrder < 0);
-  assert.equal(visuals.backdrop.material.uniforms.uColor.value.getHex(), scene.fog.color.getHex());
+  // The backdrop is the fog colour and drawn first, so nothing under water shows the sky. Like three's fog it is encoded
+  // for the target it draws into (sRGB on the canvas, linear inside a render target), never tone mapped.
+  const backdrop = visuals.backdrop;
+  assert.ok(backdrop.mesh.visible && backdrop.mesh.renderOrder < 0);
+  assert.equal(backdrop.color.getHex(), scene.fog.color.getHex());
+  const uColor = backdrop.material.uniforms.uColor.value;
+  const canvas = { getRenderTarget: () => null, outputColorSpace: THREE.SRGBColorSpace, toneMapping: THREE.ACESFilmicToneMapping };
+  backdrop.mesh.onBeforeRender(canvas);
+  const encoded = new THREE.Color().copy(backdrop.color).convertLinearToSRGB();
+  assert.deepEqual(uColor.toArray(), encoded.toArray(), 'sRGB on the canvas');
+  assert.ok(uColor.g > backdrop.color.g, 'encoded is brighter than linear');
+  backdrop.mesh.onBeforeRender({ ...canvas, getRenderTarget: () => ({ texture: { colorSpace: THREE.SRGBColorSpace } }) });
+  assert.deepEqual(uColor.toArray(), backdrop.color.toArray(), 'linear inside a render target');
   cam.position.y = 5;
   visuals.update(0.016);
   assert.equal(visuals.overlay.mesh.visible, false);
