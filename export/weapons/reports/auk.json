@@ -1,0 +1,178 @@
+{
+  "id": "auk",
+  "name": "Auk Light Support",
+  "kind": "firearm",
+  "source": "scripts/bpy/weapons/designs/auk.py",
+  "blend": "src/weapons/auk.blend",
+  "lod0": {
+    "file": "auk.glb",
+    "bytes": 419504,
+    "sha256": "f5c0bde6d4f1a75712e46ff01ac52aadf9e4329d4ebbd2d16b1327e9b735a587",
+    "triangles": 22220,
+    "budget": 24000,
+    "nodes": 22,
+    "meshes": 5,
+    "materials": [
+      "Ceramic_oxide",
+      "Polymer_graphite",
+      "Rubber_grip",
+      "Steel_bead_blast",
+      "Steel_machined"
+    ],
+    "images": 0,
+    "problems": [],
+    "bounds": {
+      "min": [
+        -0.047,
+        -0.181,
+        -0.625
+      ],
+      "max": [
+        0.0579,
+        0.092,
+        0.393
+      ],
+      "length": 1.018,
+      "height": 0.273,
+      "width": 0.1049
+    },
+    "markers": [
+      "attach_grip_primary",
+      "attach_grip_support",
+      "attach_holster",
+      "attach_magazine_insert",
+      "attach_magazine_well",
+      "attach_mechanism",
+      "attach_muzzle",
+      "attach_optic",
+      "attach_side",
+      "attach_sight_front",
+      "attach_sight_rear",
+      "attach_stock"
+    ],
+    "positions": {
+      "attach_grip_primary": [
+        0.0,
+        -0.086,
+        0.097
+      ],
+      "attach_grip_support": [
+        0.0,
+        -0.012,
+        -0.32
+      ],
+      "attach_holster": [
+        0.0,
+        0.01,
+        -0.06
+      ],
+      "attach_magazine_insert": [
+        0.0,
+        -0.02,
+        -0.091
+      ],
+      "attach_magazine_well": [
+        0.0,
+        -0.044,
+        -0.091
+      ],
+      "attach_mechanism": [
+        -0.047,
+        0.012,
+        -0.172
+      ],
+      "attach_muzzle": [
+        0.0,
+        0.0,
+        -0.625
+      ],
+      "attach_optic": [
+        0.0,
+        0.07,
+        -0.0675
+      ],
+      "attach_side": [
+        0.038,
+        -0.008,
+        -0.369
+      ],
+      "attach_sight_front": [
+        0.0,
+        0.084,
+        -0.416
+      ],
+      "attach_sight_rear": [
+        0.0,
+        0.082,
+        0.02
+      ],
+      "attach_stock": [
+        0.0,
+        -0.033,
+        0.393
+      ]
+    },
+    "rotations": {},
+    "parts": [
+      "part_magazine",
+      "part_mechanism",
+      "part_sight_folding",
+      "part_trigger"
+    ]
+  },
+  "lod1": {
+    "file": "auk_lod1.glb",
+    "bytes": 139900,
+    "sha256": "10de195acd74d3d3b9bf869600d16f3b7efc3306ea487a5b2f347c70d5082205",
+    "triangles": 6663,
+    "budget": null,
+    "nodes": 22,
+    "meshes": 5,
+    "materials": [
+      "Ceramic_oxide",
+      "Polymer_graphite",
+      "Rubber_grip",
+      "Steel_bead_blast",
+      "Steel_machined"
+    ],
+    "images": 0,
+    "problems": [],
+    "bounds": {
+      "min": [
+        -0.04704,
+        -0.18052,
+        -0.62499
+      ],
+      "max": [
+        0.0579,
+        0.092,
+        0.39295
+      ],
+      "length": 1.0179,
+      "height": 0.2725,
+      "width": 0.1049
+    },
+    "markers": [
+      "attach_grip_primary",
+      "attach_grip_support",
+      "attach_holster",
+      "attach_magazine_insert",
+      "attach_magazine_well",
+      "attach_mechanism",
+      "attach_muzzle",
+      "attach_optic",
+      "attach_side",
+      "attach_sight_front",
+      "attach_sight_rear",
+      "attach_stock"
+    ],
+    "rotations": {},
+    "parts": [
+      "part_magazine",
+      "part_mechanism",
+      "part_sight_folding",
+      "part_trigger"
+    ]
+  },
+  "problems": []
+}
