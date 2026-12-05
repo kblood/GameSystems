@@ -33,7 +33,7 @@ delay when the observers leave. A run that is watched or carries a rider rolls i
 
 - `update(dt, { hour, observers })`, `period()`, `stats`, `runs`, `line(id)`, `stop(id)`, `on(type, fn)` (`spawn`, `retire`, `level`, `arrive`, `depart`, `board`, `leg`, `cycle`, `closure`, `reopen`, `suspend`).
 - Buses: `report(run, { x, z, y, yaw, v })` each frame; the core detects arrival at the next stop, runs the dwell (longer with more boarding) and departs; the game reads `run.phase`, `run.next` (the target stop event `line.profile.stops[run.next]`), `run.dwellLeft`.
-- Players: `board(run)`, `alight(rider)`, `skipTo(run, stopIndex)`, `etaTo(run, stopIndex)`, `arrivals(stopId, n)`, `queue(stopId)`, `setDriver(run, 'player')`, `ensureNear(run)`.
+- Players: `board(run)`, `alight(rider)`, `skipTo(run, stopIndex)`, `etaTo(run, stopIndex)`, `arrivals(stopId, n, { ends })` (`ends` also lists the arrival that closes a loop or ends a leg), `queue(stopId)`, `setDriver(run, 'player')`, `ensureNear(run)`.
 - Disruption: `closeSection(lineId, { leg, s })`, `clearClosure(id)`, `suspend(lineId, seconds)`, `holdAtStop(run, seconds)`, `delay(run, seconds)`, `aspects(lineId, leg)` for signal lamps, `authority(run)`.
 - Poses: `run.pose`, `cars(run)` for multi-car trains.
 - Parts: `createPath`, `buildCycleProfile`, `createFollower`, `createBlocks`, `createFares`, `createQueues`, `createShift`, `periodAt/headwayAt/demandAt`.

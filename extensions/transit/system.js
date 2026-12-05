@@ -554,11 +554,11 @@ export function createTransit(net, options = {}) {
       return line.profile.stops[index].arrive - equivalentElapsed(run, line);
     },
     /** Upcoming arrivals at a stop: [{ line, run, eta, headsign }], soonest first. */
-    arrivals(stopId, count = 4) {
+    arrivals(stopId, count = 4, { ends = false } = {}) {
       const out = [];
       for (const state of states.values()) {
         const { line } = state;
-        const events = line.profile.stops.filter(ev => ev.id === stopId && ev.role !== 'end');
+        const events = line.profile.stops.filter(ev => ev.id === stopId && (ends || ev.role !== 'end'));
         if (!events.length) continue;
         for (const run of state.runs) {
           const eq = equivalentElapsed(run, line);

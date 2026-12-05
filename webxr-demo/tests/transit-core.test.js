@@ -337,3 +337,12 @@ test('system: near slots go to the runs closest to the observer, and a nearer ru
   assert.equal(held().length, 2);
   for (const run of held()) assert.ok(far.includes(run), `${run.id} at ${run.pose.x} kept a slot while ${far.map(r => r.pose.x | 0)} were nearer`);
 });
+
+test('system: arrivals lists the lap-closing arrival at a loop\'s first stop only when asked for ends', () => {
+  const data = { schema: 'gamesystems.transit.v1', stops: [{ id: 'a', at: [0, 0] }, { id: 'b', at: [100, 0] }, { id: 'c', at: [100, 100] }], lines: [{ id: 'L', mode: 'bus', loop: true, service: { day: 60 }, stops: ['a', 'b', 'c'], path: [[0, 0], [100, 0], [100, 100], [0, 100]] }] };
+  const transit = createTransit(compile(data), { seed: 2 });
+  for (let t = 0; t < 120; t += 0.5) transit.update(0.5, { hour: 13, observers: [] });
+  const plain = transit.arrivals('a', 8).filter(item => item.run);
+  const withEnds = transit.arrivals('a', 8, { ends: true }).filter(item => item.run);
+  assert.ok(withEnds.length > plain.length, `a bus about to close its lap at a is only listed with ends (${plain.length} vs ${withEnds.length})`);
+});
