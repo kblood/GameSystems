@@ -372,7 +372,7 @@ function paintUniforms(THREE, shared, kind, from) {
   };
 }
 
-const installed = new WeakMap(); // material -> { uniforms, kind }
+const installed = new WeakMap(); // material -> { uniforms, kind, followers, car }
 export const paintUniformsOf = material => installed.get(material)?.uniforms ?? null;
 export const isPaintPatched = material => installed.has(material);
 
@@ -382,7 +382,8 @@ export const isPaintPatched = material => installed.has(material);
 export function installPaint(material, { THREE, shared, kind = PAINT_KINDS.paint, from } = {}) {
   if (installed.has(material)) return installed.get(material).uniforms;
   const uniforms = paintUniforms(THREE, shared, kind, from);
-  installed.set(material, { uniforms, kind });
+  const entry = { uniforms, kind, followers: new Set(), car: false };
+  installed.set(material, entry);
   const compile = material.onBeforeCompile, key = material.customProgramCacheKey;
   const ownKey = Object.hasOwn(material, 'customProgramCacheKey');
   material.onBeforeCompile = function (shader, renderer) {
@@ -396,6 +397,9 @@ export function installPaint(material, { THREE, shared, kind = PAINT_KINDS.paint
     // A copy made by an earlier patch's clone already carries that patch; a plain copy carries none (Material.copy drops hooks).
     if (!cloneBefore) { copy.onBeforeCompile = compile ?? copy.onBeforeCompile; if (ownKey) copy.customProgramCacheKey = key; }
     installPaint(copy, { THREE, shared, kind, from: uniforms });
+    // Copies follow this material's model-level state (fleet grime, tier, model livery) until a car skin claims them.
+    entry.followers.add(copy);
+    copy.addEventListener('dispose', () => entry.followers.delete(copy));
     return copy;
   };
   material.needsUpdate = true;
@@ -425,6 +429,29 @@ export function applyFinish(material, finish, { THREE, tier } = {}) {
     uniforms.uOcFinish.value.w = Math.max(uniforms.uOcFinish.value.w, finish.wrap);
   }
   return material;
+}
+
+// A car's own copy: model-level updates stop reaching it (its skin writes the car's grime, tier and livery itself).
+export function markCarMaterial(material) {
+  const entry = installed.get(material);
+  if (entry) entry.car = true;
+}
+
+// Push a source material's model-level state (dirt and mud, the finish's flake, peel and wrap, the model livery) to every copy made
+// from it that no car has claimed: the instanced batch and pivot materials the vehicle renderer clones for pristine cars, and the
+// per-car tint copies. Uniform writes only.
+export function syncFollowers(material) {
+  const entry = installed.get(material);
+  if (!entry) return;
+  for (const copy of entry.followers) {
+    const own = installed.get(copy);
+    if (!own || own.car) continue;
+    own.uniforms.uOcDirt.value.copy(entry.uniforms.uOcDirt.value);
+    own.uniforms.uOcFinish.value.copy(entry.uniforms.uOcFinish.value);
+    own.uniforms.uOcLivery.value = entry.uniforms.uOcLivery.value;
+    if (material.userData.ocFinish) copy.userData.ocFinish = { ...material.userData.ocFinish };
+    syncFollowers(copy);
+  }
 }
 
 // Scale a finished material's flake and orange peel to a quality tier (uniforms only).

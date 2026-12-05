@@ -7,7 +7,7 @@
 //
 // Every switch here (finish, tier, crack, dirt, livery) is a uniform or a texture: the programs are compiled by `warm` and the bake
 // prewarm, so play never links a shader. See docs/vehicle_materials.md.
-import { applyFinish, createPaintShared, isPaintPatched, paintUniformsOf, PAINT_KINDS } from './paint-material.js';
+import { applyFinish, createPaintShared, isPaintPatched, markCarMaterial, paintUniformsOf, PAINT_KINDS, syncFollowers } from './paint-material.js';
 import { createWearSystem, wearKind } from './wear.js';
 import { createGrimeBaker, wheelSpheres } from './ao-bake.js';
 import { createGlassBursts, createGlassSkin, installGlass, isGlassPatched, GLASS_KINDS } from './glass.js';
@@ -19,7 +19,7 @@ import { classifyMesh } from '../vehicle-damage/crumple.js';
 export * from './finishes.js';
 export * from './tiers.js';
 export { analyseUV1, generateBoxUV1, UV1_REFERENCE, UV1_OVERLAP_LIMIT, UV1_DENSITY_CV_LIMIT } from './uv1.js';
-export { applyFinish, retierFinish, installPaint, paintUniformsOf, isPaintPatched, createPaintShared, PAINT_KINDS, PAINT_PROGRAM_KEY } from './paint-material.js';
+export { applyFinish, retierFinish, syncFollowers, markCarMaterial, installPaint, paintUniformsOf, isPaintPatched, createPaintShared, PAINT_KINDS, PAINT_PROGRAM_KEY } from './paint-material.js';
 export { createWearSystem, isWearMaterial, wearKind, relayoutGeometry } from './wear.js';
 export { createSurfaceIndex, createField, paintStroke, strokeReach } from './wear-paint.js';
 export { createGrimeBaker, bakeDirections, wheelSpheres } from './ao-bake.js';
@@ -55,11 +55,13 @@ export function createVehicleMaterials({ THREE, scene, quality = 'MEDIUM', now =
   const warmedPrograms = new Set();
   let warmedBursts = false, bakerWarming = null, bakerWarm = false;
   const stats = { bakes: 0, bakeMs: 0, glassPanes: 0 };
+  const sourceMaterials = new WeakSet();
 
   // ---- sources ------------------------------------------------------------------------------------------------------------------
   // Once per loaded GLB (every LOD), before any car is cloned from it and before batching reads it.
   function prepare(root, { distant = false, file } = {}) {
     const record = wear.prepare(root, { distant, wheels });
+    for (const material of record.materials) sourceMaterials.add(material);
     for (const material of record.materials) {
       if (wearKind(material) !== PAINT_KINDS.paint) continue;
       const finish = finishFor(material, { file, distant });
@@ -121,6 +123,9 @@ export function createVehicleMaterials({ THREE, scene, quality = 'MEDIUM', now =
     const resolved = resolvePaint(paint);
     for (const material of paintMaterialsOf(root)) {
       applyFinish(material, colour ? resolved.primary : { ...resolved.primary, color: null }, { THREE, tier });
+      // The car's own copy keeps its finish when the fleet's grime or tier changes; a source is the model's.
+      if (sourceMaterials.has(material)) syncFollowers(material);
+      else markCarMaterial(material);
     }
     return resolved;
   }
@@ -141,6 +146,7 @@ export function createVehicleMaterials({ THREE, scene, quality = 'MEDIUM', now =
       const uniforms = paintUniformsOf(material);
       uniforms.uOcLivery.value = texture ?? shared.blankLivery;
       uniforms.uOcFinish.value.w = texture ? on : 0;
+      syncFollowers(material);
     }
   }
 

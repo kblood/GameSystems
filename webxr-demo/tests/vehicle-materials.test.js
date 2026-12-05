@@ -6,6 +6,7 @@ import {
   FINISHES, FINISH_NAMES, FINISH_PROGRAMS, MATERIAL_TIERS, TIER_NAMES, createFrameBudget, materialTier, programsFor, resolveFinish,
   resolvePaint, validatePaint, analyseUV1, generateBoxUV1, createSurfaceIndex, createField, paintStroke, isWearMaterial,
   relayoutGeometry, installGlass, crackGlass, clearGlass, glassKind, GLASS_KINDS, createVehicleMaterials, paintLivery,
+  syncFollowers, markCarMaterial,
   createLiveryTexture, installPaint, paintUniformsOf, isPaintPatched, createPaintShared, applyFinish, applyTint,
 } from '../../extensions/vehicle-materials/index.js';
 import { patchPaintShader } from '../../extensions/vehicle-materials/paint-material.js';
@@ -126,6 +127,36 @@ test('the paint and glass patches find every hook in three r170 and chain with a
   assert.ok(isPaintPatched(copy));
   assert.notEqual(paintUniformsOf(copy).uOcField, paintUniformsOf(material).uOcField, 'car-level uniforms are copied');
   assert.equal(paintUniformsOf(copy).uOcGrime, paintUniformsOf(material).uOcGrime, 'the model grime map is shared');
+  shared.dispose();
+});
+
+test('the renderer batch, pivot and lamp clones keep the paint patch and follow the model until a car claims them', async () => {
+  const { createVehiclePivots } = await import('../src/vendor/extensions/vehicle-render/pivots.js');
+  const { instancedLampMaterial } = await import('../src/vendor/extensions/vehicle-render/lamp-batches.js');
+  const shared = createPaintShared(THREE);
+  const source = new THREE.MeshPhysicalMaterial({ name: 'Paint' });
+  installPaint(source, { THREE, shared });
+  const batch = source.clone();
+  const pivot = createVehiclePivots([]).material(source);
+  const lamp = instancedLampMaterial(source);
+  for (const [copy, key] of [[pivot, 'vehicle-pivots'], [lamp, 'vehicle-lamp-instances']]) {
+    assert.ok(copy.customProgramCacheKey().includes('oc-vm-paint-1') && copy.customProgramCacheKey().includes(key), copy.customProgramCacheKey());
+    const shader = { uniforms: {}, vertexShader: THREE.ShaderLib.physical.vertexShader, fragmentShader: THREE.ShaderLib.physical.fragmentShader };
+    copy.onBeforeCompile(shader, null);
+    assert.match(shader.fragmentShader, /RE_Direct_Oc/, `${key} keeps the paint patch`);
+    assert.match(shader.vertexShader, /vOcUv1 = uv1/);
+  }
+  // Model-level state reaches unclaimed copies (and copies of copies); a car's claimed copy keeps its own.
+  const car = batch.clone();
+  markCarMaterial(car);
+  const tinted = batch.clone();
+  paintUniformsOf(source).uOcDirt.value.set(0.4, 0.3, 1, 0);
+  paintUniformsOf(car).uOcDirt.value.set(0.9, 0, 1, 0);
+  syncFollowers(source);
+  for (const copy of [batch, pivot, tinted]) assert.equal(paintUniformsOf(copy).uOcDirt.value.x, 0.4);
+  assert.equal(paintUniformsOf(car).uOcDirt.value.x, 0.9, 'the claimed copy keeps the car value');
+  tinted.dispose();
+  syncFollowers(source);
   shared.dispose();
 });
 
