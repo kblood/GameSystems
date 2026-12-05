@@ -344,6 +344,23 @@ test('seat occupancy, locked doors, stopped pose and blocked exits use the core 
   assert.equal(drive.enter('car', 'alex', 'driver').reason, 'unsafe-pose');
 });
 
+test('a running entry claims the seat of a car rolling up to maxSpeed; its locked door still refuses', () => {
+  const { drive, vehicle, physics, state } = setup({ physics: fakeVehiclePhysics() });
+  physics.applyImpulse(drive.body('car'), [0, 0, 2200]);
+  const speed = Math.hypot(...drive.state('car').linear);
+  assert.ok(speed > 0.5, `rolling at ${speed} m/s`);
+  assert.equal(drive.enter('car', 'alex', 'driver').reason, 'unsafe-pose', 'a stopped-only entry refuses');
+  assert.equal(drive.enter('car', 'alex', 'driver', { maxSpeed: speed * 0.5 }).reason, 'unsafe-pose', 'too fast for the limit');
+  vehicle.setLocked('car', 'door_fl', true);
+  assert.deepEqual(drive.enter('car', 'alex', 'driver', { maxSpeed: speed + 1 }), { ok: false, reason: 'door' });
+  vehicle.setLocked('car', 'door_fl', false);
+  const entered = drive.enter('car', 'alex', 'driver', { maxSpeed: speed + 1 });
+  assert.equal(entered.ok, true);
+  assert.equal(state().occupants.driver, 'alex');
+  // the moving door is the caller's to swing: it is not asked to open
+  assert.equal(vehicle.state('car').parts.door_fl.target, 0);
+});
+
 test('real Cannon wall collision emits front damage and stops the chassis', () => {
   const { drive, physics, vehicle, inputs, state, events } = setup();
   const wall = physics.addBody({ type: 'box', size: [6, 2, 1] }, 0, { position: [0, 1, 22] }, { group: 1, contacts: false });

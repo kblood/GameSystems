@@ -439,10 +439,12 @@ export function createVehicleDynamicsSystem({
     };
   }
 
-  const stoppedUpright = car => {
-    const motion = car.body == null ? car.motion : readBody(car);
-    return norm(motion.linear) <= 0.5 && norm(motion.angular) <= 0.6 && rotate(motion.quaternion, [0, 1, 0])[1] >= 0.75;
-  };
+  // Upright, not spinning, and no faster than `maxSpeed` m/s (stopped by default; a running entry allows more).
+  const STOPPED_SPEED = 0.5;
+  const motionOf = car => car.body == null ? car.motion : readBody(car);
+  const settledUpright = (car, maxSpeed = STOPPED_SPEED, motion = motionOf(car)) =>
+    norm(motion.linear) <= maxSpeed && norm(motion.angular) <= 0.6 && rotate(motion.quaternion, [0, 1, 0])[1] >= 0.75;
+  const stoppedUpright = car => settledUpright(car);
 
   function seatMap(layout, parts) {
     return new Map((vehicleSeatLayout(layout, parts)?.seats ?? []).map(seat => [seat.id, seat]));
@@ -668,17 +670,24 @@ export function createVehicleDynamicsSystem({
       }
       return best;
     },
-    enter(id, occupantId, seat) {
+    /**
+     * Claims `seat` for `occupantId`. The car must be upright and stopped, unless `maxSpeed` (m/s) allows a running
+     * entry: an animated boarding of a car still rolling at up to that speed. A moving car's door does not open on
+     * request (the caller's animation swings it), but a locked one still refuses.
+     */
+    enter(id, occupantId, seat, { maxSpeed = STOPPED_SPEED } = {}) {
       mutable();
       stateId(occupantId, 'occupant id');
       const car = cars.get(id), anchor = car.seats.get(seat);
       if (!anchor) return { ok: false, reason: 'seat' };
       if (car.occupants.has(seat) || occupants.has(occupantId)) return { ok: false, reason: 'occupied' };
       if (!car.damage.health) return { ok: false, reason: 'destroyed' };
-      if (!stoppedUpright(car)) return { ok: false, reason: 'unsafe-pose' };
+      const motion = motionOf(car);
+      if (!settledUpright(car, Math.max(STOPPED_SPEED, maxSpeed), motion)) return { ok: false, reason: 'unsafe-pose' };
       const foldedFrontSeat = frontSeatToFold(car, anchor);
       if (car.occupants.has(foldedFrontSeat)) return { ok: false, reason: 'front-seat-occupied' };
-      if (!vehicle.setPart(id, anchor.door, 1)) return { ok: false, reason: 'door' };
+      const rolling = norm(motion.linear) > STOPPED_SPEED;
+      if (rolling ? vehicle.state(id).parts[anchor.door].locked : !vehicle.setPart(id, anchor.door, 1)) return { ok: false, reason: 'door' };
       car.occupants.set(seat, occupantId);
       occupants.set(occupantId, { id, seat });
       const detail = { vehicleId: id, occupantId, seat, ...seatWorld(car, anchor),
