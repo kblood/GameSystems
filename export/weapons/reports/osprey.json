@@ -1,0 +1,198 @@
+{
+  "id": "osprey",
+  "name": "Osprey Battle Rifle",
+  "kind": "firearm",
+  "source": "scripts/bpy/weapons/designs/osprey.py",
+  "blend": "src/weapons/osprey.blend",
+  "lod0": {
+    "file": "osprey.glb",
+    "bytes": 261948,
+    "sha256": "161b828288afb6c90df0293220bb54fa5ae5ee3868cb2a4164c2e86e47218860",
+    "triangles": 12908,
+    "budget": 20000,
+    "nodes": 34,
+    "meshes": 9,
+    "materials": [
+      "Ceramic_oxide",
+      "Paint_ivory",
+      "Polymer_graphite",
+      "Rubber_grip",
+      "Steel_bead_blast",
+      "Steel_machined"
+    ],
+    "images": 0,
+    "problems": [],
+    "bounds": {
+      "min": [
+        -0.042,
+        -0.169,
+        -0.69
+      ],
+      "max": [
+        0.034,
+        0.135,
+        0.3308
+      ],
+      "length": 1.0208,
+      "height": 0.304,
+      "width": 0.076
+    },
+    "markers": [
+      "attach_grip_primary",
+      "attach_grip_support",
+      "attach_holster",
+      "attach_magazine_insert",
+      "attach_magazine_well",
+      "attach_mechanism",
+      "attach_muzzle",
+      "attach_optic",
+      "attach_side",
+      "attach_sight_front",
+      "attach_sight_rear",
+      "attach_stock",
+      "attach_stock_mount",
+      "attach_under"
+    ],
+    "positions": {
+      "attach_grip_primary": [
+        0.0,
+        -0.037,
+        0.032
+      ],
+      "attach_grip_support": [
+        0.0,
+        0.029,
+        -0.36
+      ],
+      "attach_holster": [
+        0.0,
+        0.032,
+        0.09
+      ],
+      "attach_magazine_insert": [
+        0.0,
+        -0.016,
+        -0.135
+      ],
+      "attach_magazine_well": [
+        0.0,
+        -0.042,
+        -0.135
+      ],
+      "attach_mechanism": [
+        -0.038,
+        0.074,
+        -0.17
+      ],
+      "attach_muzzle": [
+        0.0,
+        0.058,
+        -0.69
+      ],
+      "attach_optic": [
+        0.0,
+        0.101,
+        -0.05
+      ],
+      "attach_side": [
+        0.034,
+        0.0595,
+        -0.485
+      ],
+      "attach_sight_front": [
+        0.0,
+        0.124,
+        -0.547
+      ],
+      "attach_sight_rear": [
+        0.0,
+        0.124,
+        0.073
+      ],
+      "attach_stock": [
+        0.0,
+        0.006,
+        0.33
+      ],
+      "attach_stock_mount": [
+        0.0,
+        0.055,
+        0.095
+      ],
+      "attach_under": [
+        0.0,
+        0.026,
+        -0.4625
+      ]
+    },
+    "rotations": {},
+    "parts": [
+      "part_magazine",
+      "part_mechanism",
+      "part_selector",
+      "part_sight_folding",
+      "part_stock",
+      "part_trigger"
+    ]
+  },
+  "lod1": {
+    "file": "osprey_lod1.glb",
+    "bytes": 102112,
+    "sha256": "cf293799ed530dbb8af6bf5fc90fa2d0d21ff5de17bae8116c05bb7b8fad8c72",
+    "triangles": 4011,
+    "budget": null,
+    "nodes": 34,
+    "meshes": 9,
+    "materials": [
+      "Ceramic_oxide",
+      "Paint_ivory",
+      "Polymer_graphite",
+      "Rubber_grip",
+      "Steel_bead_blast",
+      "Steel_machined"
+    ],
+    "images": 0,
+    "problems": [],
+    "bounds": {
+      "min": [
+        -0.042,
+        -0.16882,
+        -0.69
+      ],
+      "max": [
+        0.03381,
+        0.13479,
+        0.3304
+      ],
+      "length": 1.0204,
+      "height": 0.3036,
+      "width": 0.0758
+    },
+    "markers": [
+      "attach_grip_primary",
+      "attach_grip_support",
+      "attach_holster",
+      "attach_magazine_insert",
+      "attach_magazine_well",
+      "attach_mechanism",
+      "attach_muzzle",
+      "attach_optic",
+      "attach_side",
+      "attach_sight_front",
+      "attach_sight_rear",
+      "attach_stock",
+      "attach_stock_mount",
+      "attach_under"
+    ],
+    "rotations": {},
+    "parts": [
+      "part_magazine",
+      "part_mechanism",
+      "part_selector",
+      "part_sight_folding",
+      "part_stock",
+      "part_trigger"
+    ]
+  },
+  "problems": []
+}
