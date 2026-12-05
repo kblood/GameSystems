@@ -1,0 +1,188 @@
+{
+  "id": "tern",
+  "name": "Tern Compact Carbine",
+  "kind": "firearm",
+  "source": "scripts/bpy/weapons/designs/tern.py",
+  "blend": "src/weapons/tern.blend",
+  "lod0": {
+    "file": "tern.glb",
+    "bytes": 311204,
+    "sha256": "d42ee6b29744f7f762eac8e07973bd6535246236d37720dcccf0300c8da6107d",
+    "triangles": 15676,
+    "budget": 20000,
+    "nodes": 33,
+    "meshes": 10,
+    "materials": [
+      "Ceramic_oxide",
+      "Paint_ivory",
+      "Polymer_graphite",
+      "Rubber_grip",
+      "Steel_bead_blast",
+      "Steel_machined"
+    ],
+    "images": 0,
+    "problems": [],
+    "bounds": {
+      "min": [
+        -0.0475,
+        -0.1625,
+        -0.3665
+      ],
+      "max": [
+        0.0355,
+        0.1165,
+        0.2335
+      ],
+      "length": 0.6,
+      "height": 0.279,
+      "width": 0.083
+    },
+    "markers": [
+      "attach_grip_primary",
+      "attach_grip_support",
+      "attach_holster",
+      "attach_magazine_insert",
+      "attach_magazine_well",
+      "attach_mechanism",
+      "attach_muzzle",
+      "attach_optic",
+      "attach_side",
+      "attach_sight_front",
+      "attach_sight_rear",
+      "attach_stock",
+      "attach_under"
+    ],
+    "positions": {
+      "attach_grip_primary": [
+        0.0,
+        -0.052,
+        0.015
+      ],
+      "attach_grip_support": [
+        0.0,
+        0.023,
+        -0.256
+      ],
+      "attach_holster": [
+        0.0,
+        0.026,
+        0.082
+      ],
+      "attach_magazine_insert": [
+        0.0,
+        -0.005,
+        -0.125
+      ],
+      "attach_magazine_well": [
+        0.0,
+        -0.028,
+        -0.125
+      ],
+      "attach_mechanism": [
+        -0.044,
+        0.059,
+        -0.054
+      ],
+      "attach_muzzle": [
+        0.0,
+        0.052,
+        -0.3665
+      ],
+      "attach_optic": [
+        0.0,
+        0.094,
+        -0.071409
+      ],
+      "attach_side": [
+        0.0355,
+        0.052,
+        -0.26125
+      ],
+      "attach_sight_front": [
+        0.0,
+        0.1165,
+        -0.271
+      ],
+      "attach_sight_rear": [
+        0.0,
+        0.1165,
+        0.041
+      ],
+      "attach_stock": [
+        0.0,
+        -0.006,
+        0.2335
+      ],
+      "attach_under": [
+        0.0,
+        0.006,
+        -0.26125
+      ]
+    },
+    "rotations": {},
+    "parts": [
+      "part_magazine",
+      "part_mechanism",
+      "part_selector",
+      "part_sight_folding",
+      "part_trigger"
+    ]
+  },
+  "lod1": {
+    "file": "tern_lod1.glb",
+    "bytes": 96340,
+    "sha256": "a6253036a487afbec99f5ff4807c6476972a30f7d39806df5c96ed9dfea2dd3e",
+    "triangles": 4260,
+    "budget": null,
+    "nodes": 31,
+    "meshes": 8,
+    "materials": [
+      "Ceramic_oxide",
+      "Polymer_graphite",
+      "Rubber_grip",
+      "Steel_bead_blast",
+      "Steel_machined"
+    ],
+    "images": 0,
+    "problems": [],
+    "bounds": {
+      "min": [
+        -0.04737,
+        -0.16217,
+        -0.3665
+      ],
+      "max": [
+        0.03537,
+        0.11639,
+        0.2335
+      ],
+      "length": 0.6,
+      "height": 0.2786,
+      "width": 0.0827
+    },
+    "markers": [
+      "attach_grip_primary",
+      "attach_grip_support",
+      "attach_holster",
+      "attach_magazine_insert",
+      "attach_magazine_well",
+      "attach_mechanism",
+      "attach_muzzle",
+      "attach_optic",
+      "attach_side",
+      "attach_sight_front",
+      "attach_sight_rear",
+      "attach_stock",
+      "attach_under"
+    ],
+    "rotations": {},
+    "parts": [
+      "part_magazine",
+      "part_mechanism",
+      "part_selector",
+      "part_sight_folding",
+      "part_trigger"
+    ]
+  },
+  "problems": []
+}

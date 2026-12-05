@@ -1,0 +1,115 @@
+{
+  "id": "pipe",
+  "name": "Steel Pipe",
+  "kind": "melee",
+  "source": "scripts/bpy/weapons/designs/pipe.py",
+  "blend": "src/weapons/pipe.blend",
+  "lod0": {
+    "file": "pipe.glb",
+    "bytes": 73724,
+    "sha256": "cb05bb4b50ced970be7c95fc41ba51187afc7f41911601bb81f152acc0483e69",
+    "triangles": 3008,
+    "budget": 4000,
+    "nodes": 7,
+    "meshes": 1,
+    "materials": [
+      "Paint_ivory",
+      "Steel_bead_blast",
+      "Steel_machined"
+    ],
+    "images": 0,
+    "problems": [],
+    "bounds": {
+      "min": [
+        -0.017,
+        -0.01778,
+        -0.55993
+      ],
+      "max": [
+        0.0192,
+        0.0445,
+        0.0
+      ],
+      "length": 0.5599,
+      "height": 0.0623,
+      "width": 0.0362
+    },
+    "markers": [
+      "attach_contact_base",
+      "attach_contact_tip",
+      "attach_grip_primary",
+      "attach_grip_support",
+      "attach_holster"
+    ],
+    "positions": {
+      "attach_contact_base": [
+        0.0,
+        0.0,
+        -0.38
+      ],
+      "attach_contact_tip": [
+        0.0,
+        0.0,
+        -0.54
+      ],
+      "attach_grip_primary": [
+        0.0,
+        0.0,
+        -0.095
+      ],
+      "attach_grip_support": [
+        0.0,
+        0.0,
+        -0.215
+      ],
+      "attach_holster": [
+        0.0,
+        0.0,
+        -0.29
+      ]
+    },
+    "rotations": {},
+    "parts": []
+  },
+  "lod1": {
+    "file": "pipe_lod1.glb",
+    "bytes": 17452,
+    "sha256": "57adef9e7451505f7eb7220e460a0573bab649881bccb641ba5ee1409caaabae",
+    "triangles": 744,
+    "budget": null,
+    "nodes": 7,
+    "meshes": 1,
+    "materials": [
+      "Paint_ivory",
+      "Steel_bead_blast",
+      "Steel_machined"
+    ],
+    "images": 0,
+    "problems": [],
+    "bounds": {
+      "min": [
+        -0.017,
+        -0.0155,
+        -0.55947
+      ],
+      "max": [
+        0.017,
+        0.0445,
+        0.0
+      ],
+      "length": 0.5595,
+      "height": 0.06,
+      "width": 0.034
+    },
+    "markers": [
+      "attach_contact_base",
+      "attach_contact_tip",
+      "attach_grip_primary",
+      "attach_grip_support",
+      "attach_holster"
+    ],
+    "rotations": {},
+    "parts": []
+  },
+  "problems": []
+}

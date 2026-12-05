@@ -184,6 +184,12 @@ test('loadout: grant, buy, mount, finish, serialize and tolerant restore', () =>
   assert.equal(tolerant.warnings.length, 3);
   assert.throws(() => createLoadout(index, { version: 99, weapons: {} }), /Unsupported/);
   for (const slot of Object.keys(restored.attachments('heron'))) assert.ok(SLOTS.includes(slot));
+
+  // Weapons without a finish set (melee, throwables) round-trip their implicit 'factory' without a warning.
+  const plain = createLoadout(index);
+  plain.grant('bat');
+  plain.grant('pip');
+  assert.deepEqual(createLoadout(index, JSON.parse(JSON.stringify(plain.serialize()))).warnings, []);
 });
 
 test('Godot export follows nightfall.weapon-catalog.v1 and the gs_weapon_catalog parser limits', () => {
