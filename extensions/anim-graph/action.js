@@ -4,8 +4,14 @@
 // -X; the mirrored clip serves the other side). Its markers:
 //   { type: 'align',   t, anchor, effector = 'root', axes = 'xz' | 'xyz' | 'y', yaw = false, from }  motion warping key
 //   { type: 'contact', effector, anchor, t0, t1, t2, t3, offset?, pole?, grip?, rot? }     IK onto a (moving) anchor
-//   { type: 'plant',   effector, t0, t1, t2, t3 }    hold the effector where it was authored (feet stay on the ground
-//                                                    while the root is warped up a truck step)
+//   { type: 'plant',   effector, t0, t1, t2, t3, space?, maxSlip? }  hold the effector where it was authored (feet stay
+//                                                    on the ground while the root is warped up a truck step). space:
+//                                                    'world' takes the authored point carried by the root warp (xz +
+//                                                    yaw at t1, authored height), latches it in WORLD space at t1 and
+//                                                    holds it there, so a foot on the road stays put while the action
+//                                                    frame (a rolling car) moves on; past maxSlip metres (default 0.6)
+//                                                    from where it was planted on the frame the plant lets go (the foot
+//                                                    drags instead of over-stretching the leg)
 //   { type: 'look',    anchor, t0, t1, t2, t3 }      head look-at
 // Contact/plant/look weights ramp 0 -> 1 over [t0, t1], hold, and 1 -> 0 over [t2, t3] (smoothstep).
 //
@@ -69,6 +75,21 @@ export function createActionRunner(skel, { tier = 'HIGH', limits = true } = {}) 
   let clip = null, t = 0, speed = 1, anchors = null, frame = null, onEvent = null, active = false, done = false;
   let leader = null, leaderClip = null, follow = null, followOffset = new Float32Array(3), targetCount = 0;
   const grabPoint = new Float32Array(3); // action-space position of this runner's `follow.joint` (read by a leader)
+  // world-space plants: marker -> { set, p: world point } (allocated at start(), reused by update())
+  const latches = new Map();
+  let worldPlants = false;
+  const PLANT_SLIP = 0.6, PLANT_FADE = 0.2;
+  const PM4 = new Float32Array(4), PW4 = new Float32Array(4), PQ = new Float32Array(4), P3 = new Float32Array(3), D3 = new Float32Array(3);
+  // world plant target: the authored point at t1, moved with the root warp at t1 (xz offset + yaw about the root), kept
+  // on its authored height - so a car whose handle sits wider than the authoring car does not leave the foot behind
+  function plantPoint(m, eff, out) {
+    sampleEffector(clip, EFFECTOR_INDEX[eff], m.t1, out, 0);
+    sampleMotion(clip, m.t1, PM4); warp.sample(m.t1, PW4);
+    P3[0] = out[0] - PM4[0]; P3[1] = 0; P3[2] = out[2] - PM4[2];
+    qyaw(PQ, 0, PW4[3]); qrot(D3, 0, PQ, 0, P3, 0);
+    out[0] = PM4[0] + PW4[0] + D3[0]; out[2] = PM4[2] + PW4[2] + D3[2];
+    return out;
+  }
 
   // ---- action space <-> world / character frame ----
   function toWorld(out, p, po = 0) {        // action space point -> world
@@ -146,6 +167,9 @@ export function createActionRunner(skel, { tier = 'HIGH', limits = true } = {}) 
       clip = c; t = opts.startAt ?? 0; speed = opts.speed ?? 1; anchors = opts.anchors || (() => false);
       frame = opts.frame || null; onEvent = opts.onEvent || null; leader = opts.leader || null; leaderClip = leader ? leader.clip : null; follow = opts.follow || null;
       active = true; done = false; followOffset.fill(0);
+      worldPlants = opts.plants === 'world';
+      for (const l of latches.values()) l.set = false;
+      for (const m of clip.markers) if (m.type === 'plant' && (worldPlants || m.space === 'world') && !latches.has(m)) latches.set(m, { set: false, p: new Float32Array(3) });
       if (lik) lik.reset();
       if (leader) { leader._followers = leader._followers || []; }
       buildWarp(opts.from);
@@ -191,8 +215,8 @@ export function createActionRunner(skel, { tier = 'HIGH', limits = true } = {}) 
       targetCount = 0;
       for (const m of clip.markers) {
         if (m.type === 'align') continue;
-        const w = ramp(m, t);
-        if (w <= 0) continue;
+        let w = ramp(m, t);
+        if (w <= 0) { const l = m.type === 'plant' && latches.get(m); if (l) l.set = false; continue; }
         if (m.type === 'look') {
           if (!T.look || !anchors(m.anchor, A3, 0)) continue;
           toChar(B3, A3); lookAt(skel, pose, fkState, B3, 0, w * (m.weight ?? 1));
@@ -201,7 +225,22 @@ export function createActionRunner(skel, { tier = 'HIGH', limits = true } = {}) 
         const eff = m.effector;
         if (!tierAllowsIK(T, eff)) { if (m.grip != null && T.fingers) applyGrip(pose, grip, eff.startsWith('left') ? 'left' : 'right', m.grip, w); continue; }
         let have = false;
-        if (m.type === 'plant') { sampleEffector(clip, EFFECTOR_INDEX[eff], m.t1, A3, 0); have = true; }
+        if (m.type === 'plant') {
+          const l = (worldPlants || m.space === 'world') && frame ? latches.get(m) : null;
+          if (l) plantPoint(m, eff, A3); else sampleEffector(clip, EFFECTOR_INDEX[eff], m.t1, A3, 0);
+          have = true;
+          if (l) {
+            // ramping in: the warped authored (frame-carried) point; from t1 on: the latched world point, back in action space
+            if (!l.set && t >= m.t1) { toWorld(l.p, A3, 0); l.set = true; }
+            if (l.set) {
+              worldToAction(B3, l.p);
+              const slip = Math.hypot(B3[0] - A3[0], B3[2] - A3[2]), max = m.maxSlip ?? PLANT_SLIP;
+              if (slip > max) w *= clamp(1 - (slip - max) / PLANT_FADE, 0, 1);
+              A3[0] = B3[0]; A3[1] = B3[1]; A3[2] = B3[2];
+              if (w <= 0) continue;
+            }
+          }
+        }
         else if (m.anchor === '@grab' && m.source) {
           const src = m.source();
           if (src) { A3.set(src.grabPoint); have = true; if (m.offset && eff === runner._handName) runner.grabOffset.set(m.offset); }

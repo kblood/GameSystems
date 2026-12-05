@@ -5,7 +5,10 @@
 // body is downed or inert and blends back to the animated pose while recovering.
 //
 //   const reactor = createHitReactor(THREE, { character, config, physics, lost })
-//   reactor.hit({ region, point, direction, impulse })   world space (THREE.Vector3 or arrays); returns the reaction result
+//   reactor.hit({ region, point, direction, impulse, velocity })   world space (THREE.Vector3 or arrays); returns the
+//                                                          reaction result. velocity: world m/s the ragdoll starts with
+//                                                          when this hit knocks the body down (a fall from a moving car)
+//   reactor.knockdown({ direction, velocity })            scripted knockdown now ('downed'), the ragdoll carrying velocity
 //   const r = reactor.update(dt, animatedPose)            after the animator: applies the pose, returns
 //                                                          { state, events: [{ from, to }], ragdoll, blend }
 //   reactor.kill()  dead -> 'inert';  reactor.reset();  reactor.takeRecenter() -> world [dx, 0, dz] | null;  dispose()
@@ -52,8 +55,9 @@ export function createHitReactor(THREE, { character, config = {}, physics = null
     const localFrames = segmentFrames(H, base, rest), worldFrames = {};
     for (const [k, f] of Object.entries(localFrames)) worldFrames[k] = { center: toWorld(f.center), quaternion: qMul(qa, f.quaternion) };
     const skip = new Set(Object.values(rest).filter(r => lost?.(r.region)).map(r => r.key));
-    driver.activate({ frames: worldFrames, joints: jointFrames(H, base, localFrames, rest, scale), rest, scale, skip, muscles });
-    if (pendingKnock && cfg.ragdoll.knockdownImpulse > 0) {
+    driver.activate({ frames: worldFrames, joints: jointFrames(H, base, localFrames, rest, scale), rest, scale, skip, muscles,
+      velocity: pendingKnock?.velocity ?? [0, 0, 0] });
+    if (pendingKnock?.direction && cfg.ragdoll.knockdownImpulse > 0) {
       const d = pendingKnock.direction, k = cfg.ragdoll.knockdownImpulse;
       driver.applyImpulse('upperChest', [d[0] * k, d[1] * k, d[2] * k], null);
     }
@@ -70,14 +74,15 @@ export function createHitReactor(THREE, { character, config = {}, physics = null
     get ragdollActive() { return !!driver?.active; },
 
     /** A hit in world space. impulse N·s (the ai hit hook's value). */
-    hit({ region = 'chest', point = null, direction = null, impulse = 0 } = {}) {
+    hit({ region = 'chest', point = null, direction = null, impulse = 0, velocity = null } = {}) {
       frame();
-      const p = arr(point), d = arr(direction);
+      const p = arr(point), d = arr(direction), vel = arr(velocity);
       const heads = lastPose ? fkPositions(H, local0(lastPose)) : H;
       const result = reaction.hit({ region, point: p ? toLocal(p) : null, direction: d ? dirToLocal(d) : null, impulse, heads });
+      if (vel) pendingKnock = { direction: null, velocity: vel.slice(0, 3) };
       if (d) {
         const l = Math.hypot(...d) || 1, dir = [d[0] / l, d[1] / l, d[2] / l];
-        pendingKnock = { direction: dir };
+        pendingKnock = { direction: dir, velocity: vel ? vel.slice(0, 3) : null };
         if (driver?.active) {
           const shot = cfg.ragdoll.shotImpulse > 0 ? cfg.ragdoll.shotImpulse : impulse;
           driver.applyImpulse(segmentForRegion(region), [dir[0] * shot, dir[1] * shot, dir[2] * shot], p);
@@ -86,6 +91,13 @@ export function createHitReactor(THREE, { character, config = {}, physics = null
       return result;
     },
     kill() { reaction.kill(); },
+    /** Scripted knockdown (thrown from a moving car, a fall): 'downed' now; the ragdoll starts with `velocity` (world m/s). */
+    knockdown({ direction = null, velocity = null } = {}) {
+      const d = arr(direction), vel = arr(velocity), l = d ? Math.hypot(...d) || 1 : 1;
+      pendingKnock = { direction: d ? [d[0] / l, d[1] / l, d[2] / l] : null, velocity: vel ? vel.slice(0, 3) : null };
+      if (reaction.state !== 'inert') reaction.setState('downed');
+      return reaction.state;
+    },
     /** World [dx, 0, dz] the host may add to the body's position when recovering from a ragdoll fall (once), or null. */
     takeRecenter() {
       const r = recenter; recenter = null;

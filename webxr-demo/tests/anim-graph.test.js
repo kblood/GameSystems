@@ -313,3 +313,111 @@ test('animator: override layer, additive breathing/recoil, action hand-off back 
   anim.update(1 / 60);
   assert.ok(poseDelta(before, anim.pose) < 0.2, 'leaving an action blends instead of popping');
 });
+
+// ---------------------------------------------------------------- B11: transfers on a rolling car
+/** A car frame rolling along its own +Z at v m/s, heading `yaw`. */
+function rolling(yaw = 0.35, v = 2.8) {
+  const q = [0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2)], frame = { position: [3, 0, -2], quaternion: q };
+  return {
+    frame, v,
+    step(dt) { frame.position[0] += Math.sin(yaw) * v * dt; frame.position[2] += Math.cos(yaw) * v * dt; },
+    toWorld(p, out = [0, 0, 0]) { AG.qrot(out, 0, q, 0, p, 0); out[0] += frame.position[0]; out[1] += frame.position[1]; out[2] += frame.position[2]; return out; },
+    toLocal(p, out = [0, 0, 0]) { const d = [p[0] - frame.position[0], p[1] - frame.position[1], p[2] - frame.position[2]]; AG.qrotInv(out, 0, q, 0, d, 0); return out; },
+  };
+}
+
+test('world plants hold a foot on the road while the action frame rolls; action-space plants ride along; past maxSlip it lets go', () => {
+  const H = skel.rig.heads, hs = H.hips[1] - 0.015, ah = H.leftFoot[1];
+  const stand = t => ({ t, pelvis: [0, hs, 0], lf: [0.11, ah, 0], rf: [-0.11, ah, 0], lh: [0.21, hs - 0.15, 0], rh: [-0.21, hs - 0.15, 0] });
+  const make = extra => AG.bakeKeyed(skel, { name: 'plant_probe', keys: [stand(0), stand(1)],
+    markers: [{ type: 'plant', effector: 'rightFoot', t0: 0.15, t1: 0.2, t2: 0.8, t3: 0.85, ...extra }] });
+  const drift = (clip, v, opts = {}) => {
+    const car = rolling(0.2, v), run = AG.createActionRunner(skel, { tier: 'HIGH' });
+    run.start(clip, { frame: car.frame, blend: 0, ...opts });
+    let a = null, b = null;
+    for (let i = 0; i < 60; i++) { car.step(1 / 60); run.update(1 / 60);
+      if (Math.abs(run.t - 0.25) < 1e-6 + 1 / 120 && !a) a = worldJoint(run, 'rightFoot'); if (Math.abs(run.t - 0.75) < 1e-6 + 1 / 120 && !b) b = worldJoint(run, 'rightFoot'); }
+    return dist(a, b);
+  };
+  assert.ok(drift(make({ space: 'world' }), 0.3) < 0.02, 'world plant holds');
+  assert.ok(drift(make({}), 0.3) > 0.13, 'action-space plant rides with the frame');
+  assert.ok(drift(make({}), 0.3, { plants: 'world' }) < 0.02, 'start({ plants: "world" }) holds every plant');
+  assert.ok(drift(make({ space: 'world', maxSlip: 0.2 }), 2) > 0.8, 'past maxSlip the plant lets go and the foot rides again');
+});
+
+/** Play a running clip on one car's driver seat while the car rolls; returns probes. */
+function playRolling(asset, clip, { v = 2.8, tier = 'HIGH', dt = 1 / 60, start = null, from = null } = {}) {
+  const seat = vehicleAnchors(asset).forSeat('driver'), st = { doorFraction: 0, steer: 0 }, car = rolling(0.35, v);
+  const run = AG.createActionRunner(skel, { tier }), events = [];
+  const slot = car.toWorld([seat.point('approach')[0] - 0.05, 0, seat.point('approach')[2] - 0.1]);
+  run.start(clip, { anchors: seat.provider(st), frame: car.frame, blend: 0, from: from === false ? undefined : (from ?? { position: slot, yaw: 0.35 }), fromPose: start, onEvent: e => events.push([e.name, run.t]) });
+  const track = []; let maxLocalStep = 0, last = null;
+  while (!run.done) {
+    car.step(dt); st.doorFraction = run.curve('door'); run.update(dt);
+    const local = car.toLocal(Array.from(run.position));
+    if (last) maxLocalStep = Math.max(maxLocalStep, dist(local, last));
+    last = local;
+    track.push({ t: run.t, legs: run.curve('legs'), rf: worldJoint(run, 'rightFoot'), lh: worldJoint(run, 'leftHand'), hips: worldJoint(run, 'hips'),
+      handle: car.toWorld(seat.point('handle', st)), seatW: car.toWorld(seat.point('seat', st)), sill: seat.point('sill', st), root: local });
+    assert.ok(AG.poseFinite(run.pose), `${asset} finite at ${run.t}`);
+  }
+  return { run, events, track, maxLocalStep, seat, car };
+}
+const near = (track, t) => track.reduce((a, b) => (Math.abs(b.t - t) < Math.abs(a.t - t) ? b : a));
+
+test('vehicle_enter_running on every car, car at 10 km/h: hand on the handle, push-off foot holds the road, hips on the seat, no pops', () => {
+  const clip = ACTIONS.enterRunning, leap = clip.meta.leap;
+  assert.equal(AG.sampleCurve(clip, 'legs', 0, -1), 1, 'legs curve baked');
+  for (const asset of ASSETS) {
+    const { events, track, maxLocalStep } = playRolling(asset, clip);
+    assert.deepEqual(events.map(e => e[0]), ['door_handle_grab', 'door_open', 'door_release', 'leap', 'foot_in', 'seat_contact', 'door_close', 'door_latch', 'done'], asset);
+    const grab = near(track, 0.36);
+    assert.ok(dist(grab.lh, grab.handle) < 0.12, `${asset} near hand at the handle (${dist(grab.lh, grab.handle).toFixed(3)} m)`);
+    const sit = near(track, clip.meta.seatContact);
+    assert.ok(dist(sit.hips, sit.seatW) < 0.02, `${asset} hips on the seat (${dist(sit.hips, sit.seatW).toFixed(3)} m)`);
+    const a = near(track, leap + 0.005), b = near(track, leap + 0.075);
+    assert.ok(dist(a.rf, b.rf) < 0.04, `${asset} push-off foot stays on the road (${dist(a.rf, b.rf).toFixed(3)} m while the car rolls ${(0.07 * 2.8).toFixed(2)} m)`);
+    assert.ok(near(track, 0.2).legs > 0.99 && near(track, leap + 0.1).legs < 0.01, `${asset} locomotion legs until the leap`);
+    // after the push-off the outer foot never touches the road again before it is in the car
+    for (const s of track) if (s.t > leap + 0.16 && s.t < leap + 0.75) assert.ok(s.rf[1] > 0.12, `${asset} outer foot clear of the road at ${s.t.toFixed(2)} (${s.rf[1].toFixed(3)})`);
+    assert.ok(maxLocalStep < 0.06, `${asset} root never pops in the car frame (max ${maxLocalStep.toFixed(3)} m/frame)`);
+  }
+});
+
+test('vehicle_exit_moving: out of a rolling car onto the road beside it, running, the legs curve handing over to locomotion', () => {
+  const seat = vehicleAnchors('aster_sedan').forSeat('driver'), st = { doorFraction: 0, steer: 0 };
+  const idle = AG.createActionRunner(skel);
+  idle.start(ACTIONS.driveIdle, { anchors: seat.provider(st) }); idle.update(0.5);
+  for (const asset of ['aster_sedan', 'halden_suv', 'tolvan_box']) {
+    const { events, track, run, maxLocalStep, seat: s } = playRolling(asset, ACTIONS.exitMoving, { from: false, start: idle.pose });
+    assert.deepEqual(events.map(e => e[0]), ['door_unlatch', 'door_open', 'foot_out', 'leap', 'land', 'done'], asset);
+    const end = track.at(-1);
+    assert.ok(Math.abs(end.root[1]) < 0.02, `${asset} on the road (${end.root[1].toFixed(3)})`);
+    assert.ok(end.root[0] < s.point('sill')[0] - 0.3, `${asset} clear of the body (${end.root[0].toFixed(2)} vs sill ${s.point('sill')[0].toFixed(2)})`);
+    assert.ok(end.legs > 0.99 && near(track, 0.5).legs < 0.01, `${asset} legs curve hands over to locomotion at the landing`);
+    assert.ok(maxLocalStep < 0.08, `${asset} no pops (${maxLocalStep.toFixed(3)})`);
+    assert.ok(run.done);
+  }
+});
+
+test('vehicle_jack_running + vehicle_jacked on a rolling car: the near hand takes the occupant, who is out of the opening at release; the attacker ends seated', () => {
+  for (const asset of ['aster_sedan', 'halden_suv']) {
+    const seat = vehicleAnchors(asset).forSeat('driver'), st = { doorFraction: 0, steer: 0 }, car = rolling(0.35, 1.6);
+    const A = AG.createActionRunner(skel), V = AG.createActionRunner(skel);
+    const pair = AG.createPairedAction(A, V, { leaderClip: ACTIONS.jackRunning, followerClip: ACTIONS.jacked, anchors: seat.provider(st), frame: car.frame,
+      hand: ACTIONS.jackRunning.meta.hand });
+    const slot = car.toWorld([seat.point('approach')[0] - 0.05, 0, seat.point('approach')[2] - 0.1]);
+    const events = [];
+    pair.start({ leader: { from: { position: slot, yaw: 0.35 }, onEvent: e => events.push(e.name) } });
+    let grab = null, release = null;
+    while (!A.done) {
+      car.step(1 / 60); st.doorFraction = A.curve('door'); pair.update(1 / 60);
+      if (!grab && A.t >= 1.36) grab = { hand: worldJoint(A, 'leftHand'), chest: worldJoint(V, 'upperChest') };
+      if (!release && A.t >= 2.25) release = car.toLocal(worldJoint(V, 'hips'));
+    }
+    assert.deepEqual(events, ['door_handle_grab', 'door_open', 'grab', 'release', 'leap', 'seat_contact', 'door_close', 'door_latch', 'done'], asset);
+    assert.ok(dist(grab.hand, grab.chest) < 0.25, `${asset} near hand at the occupant (${dist(grab.hand, grab.chest).toFixed(3)})`);
+    assert.ok(release[0] < seat.point('sill')[0], `${asset} occupant out past the sill at release (${release[0].toFixed(2)})`);
+    assert.ok(dist(car.toLocal(worldJoint(A, 'hips')), seat.point('seat')) < 0.03, `${asset} attacker seated`);
+  }
+});

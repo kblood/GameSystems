@@ -18,7 +18,8 @@
 //   graph.js          createAnimator(): state machine + layers + additives + action + IK + tiers
 //   tiers.js          HIGH / MEDIUM / LOW / MINIMAL quality tiers
 //   three-binding.js  bindCharacter(): pose -> three.js bones / root
-//   vehicle-actions.js  original keyed vehicle actions (enter, drive idle, exit, carjack pair)
+//   vehicle-actions.js  original keyed vehicle actions (enter, drive idle, exit, carjack pair; running entry, moving
+//                     exit and running carjack for rolling cars)
 // Docs: docs/anim_graph.md.
 export * from './math.js';
 export { JOINT_NAMES, JOINT_COUNT, JOINT_INDEX, PARENT_INDEX, MIRROR_INDEX, J, LIMBS, EFFECTORS, createSkeleton, fk, fkFrom, createFK } from './skeleton.js';
@@ -37,5 +38,6 @@ export { createApproach } from './approach.js';
 export { createAnimator } from './graph.js';
 export { ANIM_TIERS, TIER_NAMES, tierOf, tierAllowsIK } from './tiers.js';
 export { bindCharacter } from './three-binding.js';
-export { REFERENCE_ANCHORS, vehicleEnterSpec, vehicleDriveIdleSpec, vehicleExitSpec, vehicleJackSpec, vehicleJackedSpec, bakeVehicleActions } from './vehicle-actions.js';
+export { REFERENCE_ANCHORS, vehicleEnterSpec, vehicleDriveIdleSpec, vehicleExitSpec, vehicleJackSpec, vehicleJackedSpec,
+  vehicleEnterRunningSpec, vehicleExitMovingSpec, vehicleJackRunningSpec, bakeVehicleActions } from './vehicle-actions.js';
 export { LIMIT_KIND, twistAngle, swingTwist, createJointLimits, limitsFor } from './limits.js';

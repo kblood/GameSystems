@@ -197,3 +197,24 @@ test('three layer: the ragdoll needs an adapter with the capability (enabled + f
   assert.equal(reactor.ragdollEnabled, false);
   assert.throws(() => createHitReactor(THREE, { character: {} }), /humanoid contract/);
 });
+
+test('three layer: a knockdown carries the body velocity into the ragdoll (thrown from a moving car), then it settles and gets up', () => {
+  const ch = character(), physics = world();
+  const reactor = Object.assign(createHitReactor(THREE, { character: ch, physics, config: { ragdoll: { enabled: true, knockdownImpulse: 0 } } }), { physics });
+  assert.equal(reactor.knockdown({ velocity: [0, 0, 6] }), 'downed');
+  reactor.update(DT, REST);
+  assert.ok(reactor.ragdollActive, 'the ragdoll took the body at once');
+  assert.ok(Math.abs(reactor.driver.maxSpeed() - 6) < 0.3, `segments start at the car's speed (${reactor.driver.maxSpeed().toFixed(2)} m/s)`);
+  const start = reactor.driver.read().hips.center[2];
+  const events = [];
+  drive(reactor, ch, 0.5, r => events.push(...r.events.map(e => `${e.from}->${e.to}`)));
+  assert.ok(reactor.driver.active && reactor.driver.read().hips.center[2] - start > 1, 'the body slid on along the road');
+  drive(reactor, ch, 8, r => events.push(...r.events.map(e => `${e.from}->${e.to}`)));
+  assert.deepEqual(events, ['downed->recovering', 'recovering->standing']);
+  // a hit with a velocity does the same through the normal knockdown path
+  reactor.reset();
+  reactor.hit({ region: 'chest', direction: [0, 0, 1], impulse: 40, velocity: [3, 0, 0] });
+  drive(reactor, ch, 0.05);
+  assert.ok(reactor.ragdollActive);
+  reactor.dispose();
+});
