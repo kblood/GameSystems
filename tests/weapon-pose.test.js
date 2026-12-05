@@ -257,6 +257,73 @@ test('melee guards: blade forward with the free hand up, bat up over the right s
   assert.ok(bat.muzzle.direction[1] > 0.6, 'bat tip up');
 });
 
+test('melee swings: wind-up, contact in front at the target, follow-through, events in order, feet planted', () => {
+  const MELEE = [[KNIFE, 'slash'], [KNIFE, 'thrust'], [SWORD, 'cut'], [SWORD, 'thrust'], [BAT, 'swing']];
+  const target = [0, 1.2, 3];
+  for (const tierName of ['HIGH', 'MEDIUM', 'LOW', 'MINIMAL']) for (const [weapon, kind] of MELEE) {
+    const wp = createWeaponPose(rig, { weapon, tier: tierName });
+    const input = { mode: 'guard', aim: target };
+    const rest = settle(wp, input, 40);
+    const feet0 = [JOINT_INDEX.leftFoot, JOINT_INDEX.rightFoot].map(j => [...rest.fk.P.subarray(j * 3, j * 3 + 3)]);
+    const sw = wp.swing(kind);
+    assert.ok(sw && sw.kind === kind && sw.duration > 0.3, `${weapon.id} ${kind}`);
+    assert.ok(sw.contact[0] > 0.3 * sw.duration && sw.contact[1] >= sw.contact[0], `${weapon.id} ${kind}: wind-up before contact`);
+    assert.equal(wp.swing(kind), null, 'a swing in progress is not restarted');
+    const events = [];
+    let contactTip = null, maxPalm = 0, maxFoot = 0, hipsTurn = 0;
+    for (let t = 0; t < sw.duration + 0.1; t += 1 / 120) {
+      const o = wp.update(null, input, 1 / 120);
+      events.push(...o.events);
+      assert.ok(allFinite(o), `${tierName} ${weapon.id} ${kind} finite`);
+      if (o.swing.contact && !contactTip) contactTip = [...o.muzzle.position];
+      maxPalm = Math.max(maxPalm, o.stats.palmGap[0]);
+      [JOINT_INDEX.leftFoot, JOINT_INDEX.rightFoot].forEach((j, i) => { maxFoot = Math.max(maxFoot, len(sub(o.fk.P.subarray(j * 3, j * 3 + 3), feet0[i]))); });
+      const h = o.fk.W.subarray(JOINT_INDEX.hips * 4, JOINT_INDEX.hips * 4 + 4);
+      hipsTurn = Math.max(hipsTurn, 2 * Math.asin(Math.min(1, Math.abs(h[1]))));
+    }
+    const order = events.filter(e => ['windup', 'contact', 'contactEnd', 'follow', 'swingEnd'].includes(e));
+    assert.deepEqual(order, ['windup', 'contact', 'contactEnd', 'follow', 'swingEnd'], `${weapon.id} ${kind}: ${events}`);
+    assert.ok(contactTip, `${weapon.id} ${kind}: a contact frame`);
+    assert.ok(contactTip[2] > 0.45 && contactTip[1] > 0.7 && contactTip[1] < 1.7, `${weapon.id} ${kind}: contact in front ${contactTip}`);
+    assert.ok(Math.abs(Math.atan2(contactTip[0], contactTip[2])) < 0.75, `${weapon.id} ${kind}: contact toward the target ${contactTip}`);
+    assert.ok(maxPalm <= 0.02, `${tierName} ${weapon.id} ${kind}: hand on the grip through the swing (${maxPalm.toFixed(3)} m)`);
+    assert.ok(maxFoot <= 0.02, `${tierName} ${weapon.id} ${kind}: feet planted (${maxFoot.toFixed(3)} m)`);
+    if (tierName === 'MINIMAL') assert.ok(hipsTurn < 0.01, 'MINIMAL keeps the hips');
+    else assert.ok(hipsTurn > 0.12, `${tierName} ${weapon.id} ${kind}: the hips lead (${hipsTurn.toFixed(2)} rad)`);
+    assert.equal(wp.out.swing.active, false);
+    assert.equal(wp.out.ready, true, 'ready again after the swing');
+  }
+});
+
+test('melee weight: the bat swings slower than the knife, a heavier weapon of a class slower still, firearms do not swing', () => {
+  const dur = w => createWeaponPose(rig, { weapon: w }).swing().duration;
+  assert.ok(dur(BAT) > 2 * dur(KNIFE), `bat ${dur(BAT)} knife ${dur(KNIFE)}`);
+  assert.ok(dur(SWORD) > dur(KNIFE) && dur(BAT) > dur(SWORD));
+  const heavy = weaponDescriptor({ id: 'heavy_bat', animClass: 'bat', massKg: 1.5 }, { attach_grip_primary: [0, 0, 0.3], attach_grip_support: [0, 0, 0.4], attach_contact_tip: [0, 0, -0.42] });
+  assert.ok(dur(heavy) > dur(BAT) * 1.15, 'a 1.5 kg bat swings slower than the 0.95 kg reference');
+  assert.equal(createWeaponPose(rig, { weapon: PISTOL }).swing(), null);
+  const drawing = createWeaponPose(rig, {}).select(KNIFE);
+  assert.equal(drawing.swing(), null, 'no swing before the draw finishes');
+});
+
+test('melee block: the guard blends to the block stance and back; a swing cancels it', () => {
+  for (const weapon of [KNIFE, SWORD, BAT]) {
+    const wp = createWeaponPose(rig, { weapon, tier: 'MEDIUM' });
+    const guard = settle(wp, { mode: 'guard', aim: TARGETS[0] });
+    const g = [...guard.weapon.position];
+    const blocked = settle(wp, { mode: 'carry', block: 1, aim: TARGETS[0] }, 30);
+    assert.ok(blocked.swing.block > 0.95, `${weapon.id} block weight`);
+    assert.ok(len(sub(blocked.weapon.position, g)) > 0.05, `${weapon.id} moved into the block`);
+    assert.ok(blocked.stats.palmGap[0] <= 0.02 && blocked.stats.palmGap[1] <= 0.02, `${weapon.id} hands on the weapon`);
+    assert.ok(allFinite(blocked));
+    if (weapon === BAT) assert.ok(blocked.muzzle.direction[0] < -0.7, 'bat barrel across to the right');
+    else assert.ok(blocked.muzzle.position[1] > 1.3, `${weapon.id} blade raised`);
+    wp.swing();
+    const o = settle(wp, { mode: 'guard', block: 1, aim: TARGETS[0] }, 10);
+    assert.ok(o.swing.active && o.swing.block < 0.6, 'the swing takes over from the block');
+  }
+});
+
 test('every GameSystems weapons catalog entry gets a pose class and poses finite', () => {
   const catalog = JSON.parse(readFileSync(new URL('../extensions/weapons/catalog.json', import.meta.url), 'utf8'));
   assert.ok(catalog.weapons.length > 10);

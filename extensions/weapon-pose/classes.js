@@ -95,15 +95,68 @@ export const CLASSES = Object.freeze({
     offGuard: { at: [0.1, 0.2, 0.3], F: [-0.15, 0.9, 0.4], D: [0.25, -0.38, 0.89] },
     carry: { place: 'hand', pitch: 0.35, yaw: 0, roll: 0, twist: 0, lean: 0.02, yawShare: 0, pitchShare: 0, head: [0, 0], shrug: 0, protract: 0, look: 0 },
     guard: { place: 'grip', at: [-0.12, 0, 0.36], pitch: -0.55, yaw: 0.25, roll: -0.2, twist: -0.25, lean: 0.12, yawShare: 0.7, pitchShare: 0.2, head: [0.06, 0], shrug: 0.04, protract: 0.06, look: 1 },
+    block: { at: [-0.06, 0.2, 0.3], pitch: -1.1, yaw: 0.1, roll: -0.2, twist: -0.1, lean: 0.05 },
+    swing: 'slash',
+    swings: {
+      // forehand slash, right to left across the target line: short wrist-and-elbow arc
+      slash: { dur: 0.42, keys: [
+        { u: 0.28, ev: 'windup', at: [-0.26, 0.07, 0.26], pitch: -0.3, yaw: -0.45, roll: -0.6, twist: -0.5, hips: -0.1, lean: 0.08 },
+        { u: 0.45, ev: 'contact', at: [-0.08, 0.02, 0.5], pitch: -0.1, yaw: 0.4, roll: -0.9, twist: -0.05, hips: 0.1, lean: 0.2 },
+        { u: 0.56, ev: 'contactEnd', at: [0.08, 0, 0.45], yaw: 1.1, twist: 0.15, hips: 0.15 },
+        { u: 0.74, ev: 'follow', at: [0.18, -0.06, 0.3], pitch: 0.1, yaw: 1.7, roll: -1.1, twist: 0.3, hips: 0.15, lean: 0.15 },
+      ] },
+      // thrust: cock back, extend the arm with the hips behind it
+      thrust: { dur: 0.45, keys: [
+        { u: 0.26, ev: 'windup', at: [-0.18, -0.04, 0.16], pitch: -0.1, yaw: 0.05, twist: -0.4, hips: -0.15, lean: 0.04 },
+        { u: 0.46, ev: 'contact', at: [-0.04, 0.02, 0.5], pitch: -0.22, yaw: -0.15, twist: 0.15, hips: 0.15, lean: 0.28 },
+        { u: 0.58, ev: 'contactEnd', at: [-0.05, 0.02, 0.48] },
+        { u: 0.76, ev: 'follow', at: [-0.1, 0, 0.42], twist: -0.1, hips: 0.05, lean: 0.15 },
+      ] },
+    },
     poles: [[-0.6, -0.8, -0.1], [0.5, -0.85, 0]] }),
   sword: Object.freeze({ hands: 1, melee: true, frames: { primary: HAMMER }, holster: 'back', draw: 0.58, stow: 0.62, massKg: 1.2,
     offGuard: { at: [0.14, 0.12, 0.24], F: [-0.15, 0.9, 0.4], D: [0.25, -0.38, 0.89] },
     carry: { place: 'hand', pitch: 0.55, yaw: 0, roll: 0, twist: 0, lean: 0.02, yawShare: 0, pitchShare: 0, head: [0, 0], shrug: 0, protract: 0, look: 0 },
     guard: { place: 'grip', at: [-0.08, 0.06, 0.36], pitch: -0.75, yaw: 0.35, roll: 0, twist: -0.3, lean: 0.1, yawShare: 0.7, pitchShare: 0.2, head: [0.05, 0], shrug: 0.03, protract: 0.05, look: 1 },
+    block: { at: [-0.12, 0.3, 0.32], pitch: -0.15, yaw: 1.35, roll: 1.5, twist: -0.15, lean: 0.05 },
+    swing: 'cut',
+    swings: {
+      // diagonal cut: hand over the right shoulder with the torso coiled, hips lead, blade through the target line in
+      // front of the body, follow-through down to the left hip
+      cut: { dur: 0.78, keys: [
+        { u: 0.3, ev: 'windup', at: [-0.22, 0.3, 0.08], pitch: -1.3, yaw: -2.2, roll: 0.5, twist: -0.7, hips: -0.2, lean: 0 },
+        { u: 0.44, at: [-0.18, 0.22, 0.3], pitch: -0.9, yaw: -0.6, roll: 0.6, twist: -0.35, hips: 0.1, lean: 0.1 },
+        { u: 0.5, ev: 'contact', at: [-0.04, 0.08, 0.48], pitch: -0.15, yaw: 0.35, roll: 0.8, twist: 0.05, hips: 0.25, lean: 0.2 },
+        { u: 0.58, ev: 'contactEnd', at: [0.04, -0.02, 0.38], pitch: 0.35, yaw: 0.9, twist: 0.3, hips: 0.3 },
+        { u: 0.73, ev: 'follow', at: [0.08, -0.1, 0.3], pitch: 0.75, yaw: 1.5, twist: 0.5, hips: 0.3, lean: 0.18 },
+      ] },
+      thrust: { dur: 0.62, keys: [
+        { u: 0.28, ev: 'windup', at: [-0.2, 0.04, 0.12], pitch: -0.15, yaw: 0.05, twist: -0.45, hips: -0.2, lean: 0.02 },
+        { u: 0.48, ev: 'contact', at: [-0.04, 0.06, 0.5], pitch: -0.32, yaw: -0.3, twist: 0.2, hips: 0.2, lean: 0.32 },
+        { u: 0.6, ev: 'contactEnd', at: [-0.05, 0.06, 0.48] },
+        { u: 0.78, ev: 'follow', at: [-0.08, 0.06, 0.45], twist: -0.15, hips: 0.05, lean: 0.15 },
+      ] },
+    },
     poles: [[-0.25, -0.95, 0], [0.5, -0.85, 0]] }),
   bat: Object.freeze({ hands: 2, melee: true, frames: { primary: BAT_TOP, support: BAT_BOTTOM }, supportCurl: 'fist', holster: 'back', draw: 0.58, stow: 0.62, massKg: 0.95,
     carry: { place: 'grip', at: [-0.12, 0.25, 0.12], pitch: -2.3, yaw: 0, roll: -1.5, twist: 0, lean: 0.02, yawShare: 0, pitchShare: 0, head: [0, 0], shrug: 0.03, protract: 0, look: 0, oneHand: true },
     guard: { place: 'grip', at: [-0.12, 0.2, 0.2], pitch: -0.9, yaw: -2.6, roll: -1.5, twist: -0.4, lean: 0.1, yawShare: 0.6, pitchShare: 0.15, head: [0.04, 0], shrug: 0.05, protract: 0.05, look: 1 },
+    // across the face, barrel to the right (top hand right, knob hand left)
+    block: { at: [-0.2, 0.22, 0.3], pitch: -0.1, yaw: -1.45, roll: -1.5, twist: 0, lean: 0.04 },
+    swing: 'swing',
+    swings: {
+      // heavy flat swing: load onto the back foot (shoulders turned, hands back at shoulder height), the hips fire first,
+      // the shoulders follow, arms extend at contact in front of the lead hip, the follow-through wraps around the lead
+      // shoulder, and the bat comes back over the head to the guard (endYaw: one full turn on)
+      swing: { dur: 1.05, endYaw: 2 * Math.PI, keys: [
+        { u: 0.3, ev: 'windup', at: [-0.2, 0.16, 0.06], pitch: -0.75, yaw: -2.35, twist: -0.85, lean: 0, hips: -0.2 },
+        { u: 0.42, at: [-0.24, 0.02, 0.18], pitch: -0.15, yaw: -1.75, twist: -0.55, lean: 0.08, hips: 0.15 },
+        { u: 0.49, ev: 'contact', at: [-0.02, -0.04, 0.38], pitch: -0.18, yaw: 0.15, twist: 0.05, lean: 0.18, hips: 0.3 },
+        { u: 0.55, ev: 'contactEnd', at: [0.12, -0.03, 0.35], pitch: -0.15, yaw: 0.95, twist: 0.4, hips: 0.35 },
+        { u: 0.7, ev: 'follow', at: [0.22, 0.08, 0.2], pitch: -0.5, yaw: 2.1, twist: 0.75, lean: 0.12, hips: 0.35 },
+        { u: 0.82, at: [0.15, 0.2, 0.12], pitch: -0.95, yaw: 2.8, twist: 0.6, hips: 0.25 },
+      ] },
+    },
     poles: [[-0.5, -0.85, 0], [0.4, -0.9, 0]] }),
 });
 // catalog animClass / class values -> pose class (a held throwable uses the knife's one-handed hammer grip)
@@ -181,9 +234,9 @@ export const RELOADS = Object.freeze({
 //   limitIK: the arm IK picks elbow directions inside the joint limits; fingers: per-finger grip curls;
 //   weld: rifle cheek weld (eye onto the sight line); look: head look-at; recoilBody: recoil reaches chest and shoulder
 export const WEAPON_TIERS = Object.freeze({
-  HIGH: Object.freeze({ name: 'HIGH', limitIK: true, fingers: true, weld: true, look: true, recoilBody: true }),
-  MEDIUM: Object.freeze({ name: 'MEDIUM', limitIK: false, fingers: true, weld: true, look: true, recoilBody: true }),
-  LOW: Object.freeze({ name: 'LOW', limitIK: false, fingers: false, weld: true, look: true, recoilBody: false }),
-  MINIMAL: Object.freeze({ name: 'MINIMAL', limitIK: false, fingers: false, weld: false, look: false, recoilBody: false }),
+  HIGH: Object.freeze({ name: 'HIGH', limitIK: true, fingers: true, weld: true, look: true, recoilBody: true, hipsLead: true }),
+  MEDIUM: Object.freeze({ name: 'MEDIUM', limitIK: false, fingers: true, weld: true, look: true, recoilBody: true, hipsLead: true }),
+  LOW: Object.freeze({ name: 'LOW', limitIK: false, fingers: false, weld: true, look: true, recoilBody: false, hipsLead: true }),
+  MINIMAL: Object.freeze({ name: 'MINIMAL', limitIK: false, fingers: false, weld: false, look: false, recoilBody: false, hipsLead: false }),
 });
 export const weaponTier = t => (typeof t === 'string' ? WEAPON_TIERS[t.toUpperCase()] : t?.name ? WEAPON_TIERS[t.name] ?? t : t) || WEAPON_TIERS.HIGH;
