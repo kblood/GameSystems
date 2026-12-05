@@ -55,7 +55,8 @@ test('surface: LODs follow the camera within a build budget; a tier change rebui
 
 test('visuals: splashes, rings, underwater camera event, fog and bed material hook', async () => {
   const events = [];
-  const world = createWaterWorld({ seed: 3, wind: [5, 0], bodies: bodies(), quality: 'high', emit: (n, d) => events.push([n, d]) });
+  const world = createWaterWorld({ seed: 3, wind: [5, 0], bodies: bodies(), quality: 'high', emit: (n, d) => events.push([n, d]),
+    obstacles: [{ type: 'segment', a: [96, -5], b: [96, 5] }, { type: 'circle', center: [400, 0], radius: 1 }] });
   const scene = new THREE.Scene();
   scene.fog = new THREE.Fog(0xffffff, 10, 200);
   const cam = camera(100, 3, 0);
@@ -64,20 +65,31 @@ test('visuals: splashes, rings, underwater camera event, fog and bed material ho
   visuals.update(0.016);
   assert.ok(visuals.splashes.spawned > 0, 'droplets spawned');
   assert.equal(visuals.surface.uniforms.uRingCount.value, 1, 'one ring in the shader');
+  assert.equal(visuals.surface.uniforms.uEdgeCount.value, 1, 'the near wall has a foam lip, the far pillar does not');
+  assert.deepEqual(visuals.surface.uniforms.uEdgeA.value[0].toArray(), [96, -5, 96, 5]);
   assert.equal(visuals.underwater, false);
+  assert.equal(visuals.backdrop.mesh.visible, false);
   cam.position.y = -4;
   visuals.update(0.016);
   assert.equal(visuals.underwater, true);
   assert.ok(events.some(([n, d]) => n === 'water:camera' && d.underwater && d.body === 'sea'));
   assert.ok(visuals.overlay.mesh.visible);
   assert.ok(visuals.applyFog(scene.fog) && scene.fog.far < 40, 'underwater fog');
+  // The backdrop is the fog colour and drawn first, so nothing under water shows the sky.
+  assert.ok(visuals.backdrop.mesh.visible && visuals.backdrop.mesh.renderOrder < 0);
+  assert.equal(visuals.backdrop.material.uniforms.uColor.value.getHex(), scene.fog.color.getHex());
   cam.position.y = 5;
   visuals.update(0.016);
   assert.equal(visuals.overlay.mesh.visible, false);
+  assert.equal(visuals.backdrop.mesh.visible, false);
   // Bed hook: patches a standard material's shader once and shares one program key.
   const a = visuals.beds.apply(new THREE.MeshStandardMaterial(), { level: -2 });
   const b = visuals.beds.apply(new THREE.MeshStandardMaterial({ color: '#c2b280' }), { level: 0.1 });
   assert.equal(a.customProgramCacheKey(), b.customProgramCacheKey());
+  // a pond's bank takes none of the sea's swell; a beach all of it
+  const bank = visuals.beds.apply(new THREE.MeshStandardMaterial(), { level: 0.05, swell: 0.04 });
+  assert.equal(bank.userData.waterBed.uBedSwellScale.value, 0.04);
+  assert.equal(a.userData.waterBed.uBedSwellScale.value, 1);
   const shader = { uniforms: {}, vertexShader: '#include <common>\n#include <project_vertex>', fragmentShader: '#include <common>\n#include <color_fragment>\n#include <roughnessmap_fragment>\n#include <emissivemap_fragment>' };
   a.onBeforeCompile(shader);
   assert.ok(shader.fragmentShader.includes('bedWet') && shader.uniforms.uBedLevel.value === -2);
@@ -97,6 +109,7 @@ test('shaders: no ShaderMaterial re-includes the chunks three prepends; toneMapp
   // prewarm compiled is the one it draws with after the game changed any of those (it linked in play on minimal and low).
   const overlay = visuals.overlay.mesh.material;
   assert.ok(overlay.isRawShaderMaterial, 'raw underwater overlay');
+  assert.ok(visuals.backdrop.material.isRawShaderMaterial, 'raw underwater backdrop');
   assert.match(overlay.vertexShader, /attribute vec3 position;/);
   assert.match(overlay.fragmentShader, /precision mediump float;/);
   const materials = [...visuals.surface.materials.values(), visuals.splashes.mesh.material];

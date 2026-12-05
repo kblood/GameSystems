@@ -36,7 +36,9 @@ const water = createWaterWorld({
     { id: 'pond', kind: 'lake', style: 'pond', level: 0.08,
       shape: { type: 'ellipse', center: [24, 168], radius: [11, 8] }, bed: { type: 'bowl', depth: 1.6 } },
   ],
-  shelter: [{ shape: { type: 'rect', min: [248, -150], max: [330, 248] }, factor: 0.3, feather: 40 }],
+  shelter: [{ shape: { type: 'rect', min: [248, -150], max: [330, 248] }, factor: 0.3, feather: 40, murk: 0.5 }],
+  obstacles: [{ type: 'segment', a: [248, -150], b: [248, 160] },        // a quay face
+    { type: 'circle', center: [300, 40], radius: 1.2 }],                  // a pillar
 });
 water.bindWeather(weatherSystem);   // or setWind(vx, vz) / setRain(0..1)
 // every fixed step: water.step(1 / 120)
@@ -51,7 +53,12 @@ and `shoreFloor` (waves fade to `shoreFloor` over the last `shoreDepth` metres o
 Shelter zones are world-level and multiply the exposure with a feathered edge, so a harbour that is part of the sea body
 calms smoothly towards its quays and a canal opening off it matches at the mouth (connected water should be one body or
 share a level and exposure 1, with shelter zones doing the calming; a step in exposure between two touching bodies is a
-visible step in the surface).
+visible step in the surface). A zone's optional `murk` (0..1) is turbidity the renderer adds inside it
+(`world.murk(x, z)`): a harbour basin reads greener and cloudier than the sea outside.
+
+Obstacles are walls, moles and pillars standing in the water, given as `segment` (`a`, `b`), `rect` (`min`, `max`:
+its four sides) or `circle` (`center`, `radius`). `world.edges` lists them as `[ax, az, bx, bz, radius]`; the surface
+draws a foam lip along the ones nearest the camera. They do not change the waves or the queries.
 
 ## Queries (the interface boats and physics use)
 
@@ -149,6 +156,7 @@ sits `WATERLINE[clip] × hipHeight` above it. Authored or anim-graph clips can r
 const visuals = createWaterVisuals({ THREE, scene, camera, renderer, world: water, looks });
 await visuals.prewarm();                       // loading: every water program compiled (A7g)
 visuals.beds.apply(sandMaterial, { level: -2 }); // shore / bed materials (MeshStandardMaterial)
+visuals.beds.apply(lawnBank, { level: 0.05, wetBand: 0.06, swell: pond.exposure }); // a pond's bank: no sea swell
 const geo = visuals.bedGeometry({ body: 'bay', min: [248, -344], max: [344, -150], step: 4 });
 // per frame, after water.step:
 visuals.setLighting({ sunDirection, sunColor, sky, horizon, sunStrength });
@@ -164,8 +172,15 @@ The surface:
   canal, river, lake, pond, pool, swamp).
 - **Colour.** Depth colour runs from the shallow colour to the deep one. Light is absorbed per channel along the view
   ray to the bed. Reflection is Fresnel (Schlick) against an analytic sky, with a sun highlight.
-- **Tiers.** Detail normals: 0 on minimal, 3 on high. Shoreline swash foam, crest foam in a fresh wind, and foam rings
-  around objects are on from low. Rain ripples are on from mid. Refraction (a framebuffer copy by the first tile drawn
+- **Foam.** Per style: `shoreFoam` (swash on a sloping shore) and `edgeFoam` (the lip at obstacle edges) in
+  `WATER_LOOK`, so a pool, pond or fen has none and a canal a little. Whitecaps follow the local wave energy (the
+  modulation), so a sheltered harbour has fewer than the sea beside it. Up to 12 obstacle edges nearest the camera
+  (within 160 m) are uniforms each frame; a lip is at least a few pixels wide, so a far pillar keeps its ring.
+- **Murk.** A per-vertex attribute from `world.murk` pulls the scattered colour towards a silt colour and shortens the
+  visibility through the column.
+- **Tiers.** Detail normals: 0 on minimal, 3 on high. Shoreline swash foam, crest foam in a fresh wind, foam lips and
+  foam rings around objects are on from low. Rain ripples are on from mid (fine rings close up, larger and sparser
+  rings at mid distance), and rain greys the reflection. Refraction (a framebuffer copy by the first tile drawn
   in a frame) is on mid and high. Caustics on the bed are high only.
 - **No recompiles.** Every tier feature is a uniform, so changing tier or weather never compiles a program.
 
@@ -173,7 +188,8 @@ The effects:
 - **Splashes.** Pooled instanced droplets with ballistic motion on the GPU, spawned from `splash` and strong `wake`
   disturbances. The budget is 0 on minimal and 256 on high.
 - **Underwater.** A full-screen tint and vignette while the camera is under the surface (a raw shader, so the program
-  prewarm compiles serves every light, shadow and tone-mapping state). The surface seen from below
+  prewarm compiles serves every light, shadow and tone-mapping state), and a fog-coloured backdrop drawn first so no
+  ray that misses every mesh shows the sky colour. The surface seen from below
   shows Snell's window, and `applyFog` swaps in the water's fog. `water:camera { underwater, depth, body }` is the
   muffled-audio hook.
 
@@ -191,7 +207,7 @@ the weather and the host physics adapter. `capabilities` (`sampleSurface`, `buoy
 - how the sea state builds;
 - the bed types and the physics heightfield triangle match;
 - batched sampling;
-- shelter;
+- shelter, murk and obstacle edges;
 - disturbances and capture / restore;
 - buoyancy equilibrium;
 - flooding events;

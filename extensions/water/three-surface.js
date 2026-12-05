@@ -9,18 +9,23 @@
 // aliasing into moire; the physics keeps them.
 //
 // Tier features are uniforms, never defines: detail normals, foam, rain ripples, screen-space refraction (a framebuffer
-// copy, mid and high), sun sparkle. Switching tier or weather never compiles a program (A7g). prewarm() compiles it.
+// copy, mid and high), sun sparkle. Foam is per style (a pool or a fen has no swash) and follows the local wave energy
+// (whitecaps only where the waves are big); the world's obstacle edges nearest the camera get a foam lip; a sheltered
+// basin's murk (world.murk) greens and clouds it. Switching tier or weather never compiles a program (A7g). prewarm() compiles it.
 // The fragment composites in display space so the result matches the scene's tone mapping and output colour space.
 import { MAX_WAVES, WAVES_GLSL } from './waves.js';
 
 export const MAX_RINGS = 16;
+export const MAX_EDGES = 12;
 
 const VERTEX = /* glsl */`
 #define WATER_WAVES ${MAX_WAVES}
 attribute float aBed;
 attribute float aMod;
 attribute float aSkirt;
+attribute float aMurk;
 varying vec3 vWorld;
+varying float vMurk;
 varying vec3 vNormalW;
 varying float vBed;
 varying float vMod;
@@ -53,6 +58,7 @@ void main() {
   vNormalW = n;
   vBed = aBed;
   vMod = aMod;
+  vMurk = aMurk;
   vLevel = position.y;
   vCrest = d.y / max(uAmpSum * max(aMod, 0.02), 0.02);
   vec4 mvPosition = viewMatrix * vec4(world, 1.0);
@@ -64,6 +70,7 @@ void main() {
 
 const FRAGMENT = /* glsl */`
 #define MAX_RINGS ${MAX_RINGS}
+#define MAX_EDGES ${MAX_EDGES}
 uniform float uTime;
 uniform float uRain;
 uniform float uWind;
@@ -76,10 +83,16 @@ uniform vec3 uSky;
 uniform vec3 uHorizon;
 uniform vec3 uSunDir;
 uniform vec3 uSunColor;
+uniform float uSunStrength;  // 1 in clear daylight, less under cloud, 0 at night
 uniform vec3 uFoam;
 uniform float uClarity;
 uniform vec4 uTier;        // x detail normal waves (0..3), y foam, z rain ripples, w refraction
 uniform vec4 uTier2;       // x sparkle, y underwater camera, z murk (0..1 per material), w crest foam scale
+uniform vec4 uLook;        // x shore swash foam, y foam lip at obstacle edges (per material)
+uniform vec3 uSilt;        // the colour a sheltered basin's murk pulls the water towards
+uniform vec4 uEdgeA[MAX_EDGES];   // obstacle segment a.x, a.z, b.x, b.z
+uniform float uEdgeR[MAX_EDGES];  // its radius (a pillar is a point and a radius)
+uniform int uEdgeCount;
 uniform sampler2D uScene;
 uniform vec2 uViewport;
 uniform vec4 uRingA[MAX_RINGS];   // x, z, age, life
@@ -91,6 +104,7 @@ varying float vBed;
 varying float vMod;
 varying float vLevel;
 varying float vCrest;
+varying float vMurk;
 #include <common>
 #include <fog_pars_fragment>
 #include <logdepthbuf_pars_fragment>
@@ -122,7 +136,7 @@ void main() {
   // which grows with the wind and is capped (a storm once tilted them past 45 degrees into bright parallel bands), scaled by
   // the body's exposure (a sheltered harbour or canal is choppier than a pool, calmer than the sea), broken into wave
   // groups by a slow noise envelope, and faded by the pixel footprint along its own direction.
-  float chop = min(0.04 + 0.006 * uWind, 0.15) * clamp(0.25 + 0.75 * vMod, 0.2, 1.0);
+  float chop = min(0.04 + 0.006 * uWind, 0.15) * clamp(0.1 + 0.9 * vMod, 0.1, 1.0);
   for (int i = 0; i < 3; i++) {
     if (float(i) >= uTier.x) break;
     float fi = float(i);
@@ -149,6 +163,19 @@ void main() {
     float ring = sin((r - age * 0.38) * 55.0) * exp(-abs(r - age * 0.38) * 32.0) * (1.0 - age) * step(h, uRain * 1.1);
     N.xz += normalize(local - c + 1e-4) * ring * 0.35 * rippleFade;
   }
+  // Farther out the same rain reads as fewer, larger rings (cells of 2.4 m, rings 0.35 m apart), until those are a few
+  // pixels too.
+  float rippleFar = smoothstep(0.02, 0.05, fw) * (1.0 - smoothstep(0.12, 0.25, fw));
+  if (uTier.z > 0.5 && uRain > 0.02 && rippleFar > 0.0) {
+    vec2 cell = floor(p / 2.4);
+    vec2 local = p - (cell + 0.5) * 2.4;
+    float h = hash12(cell + 91.0);
+    vec2 c = (vec2(hash12(cell + 5.0), hash12(cell + 13.0)) - 0.5) * 1.2;
+    float age = fract(uTime * (0.5 + 0.5 * h) + h);
+    float r = length(local - c);
+    float ring = sin((r - age * 1.1) * 18.0) * exp(-abs(r - age * 1.1) * 7.0) * (1.0 - age) * step(h, uRain * 1.1);
+    N.xz += normalize(local - c + 1e-4) * ring * 0.3 * rippleFar;
+  }
   // Disturbance rings (wakes, splashes): foam and a little normal kick.
   float ringFoam = 0.0;
   for (int i = 0; i < MAX_RINGS; i++) {
@@ -174,7 +201,9 @@ void main() {
     float c = abs(dot(Nb, V));
     float window = smoothstep(0.62, 0.72, c);
     vec3 deep = uDeep * 0.55 + uScatter * 0.25;
-    vec3 col = mix(deep, mix(uHorizon, uSky, 0.4) * 0.9 + uSunColor * pow(max(dot(-V, uSunDir), 0.0), 40.0) * 0.6, window);
+    // the window is the brightest thing under water: the sky squeezed into a cone, lightest at its rim (the horizon)
+    vec3 sky = mix(uHorizon, uSky, smoothstep(0.66, 0.75, c)) * 1.25;
+    vec3 col = mix(deep * 0.8, sky + uSunColor * pow(max(dot(-V, uSunDir), 0.0), 40.0) * 0.8, window);
     gl_FragColor = vec4(outColor(col), 1.0);
     #include <fog_fragment>
     return;
@@ -190,11 +219,15 @@ void main() {
   float sun = pow(max(dot(R, uSunDir), 0.0), 900.0) * 9.0 + pow(max(dot(R, uSunDir), 0.0), 90.0) * 0.18;
   if (uTier2.x > 0.5) sun += step(0.9965, max(dot(R, uSunDir), 0.0)) * mix(vnoise(p * 9.0 + uTime * 3.0), 0.5, smoothstep(0.03, 0.08, fw)) * 4.0;
   vec3 reflection = sky + uSunColor * sun;
+  // Rain breaks the mirror: the reflection greys towards the overcast sky.
+  reflection = mix(reflection, mix(uHorizon, uSky, 0.3) * 0.85, uRain * 0.35);
+  float murk = clamp(uTier2.z + vMurk, 0.0, 1.0);
   // Absorption along the view ray down to the bed; scattering colour from the depth (turquoise shallows, dark deep).
-  float path = column / max(0.14, V.y) * (1.0 + uTier2.z * 2.5);
+  float path = column / max(0.14, V.y) * (1.0 + murk * 2.5);
   vec3 T = exp(-uAbsorb * path * uClarity);
   float transmit = clamp(dot(T, vec3(0.299, 0.587, 0.114)), 0.0, 1.0);
   vec3 scatter = mix(uDeep, uShallow, exp(-depthStill * 0.28)) * mix(vec3(1.0), uScatter, uTier2.z);
+  scatter = mix(scatter, uSilt * (0.7 + 0.3 * exp(-depthStill * 0.2)), vMurk * 0.75);
   // Foam: shoreline swash, crests in a fresh wind, and around objects.
   float foam = 0.0;
   if (uTier.y > 0.5) {
@@ -203,14 +236,33 @@ void main() {
     float n1 = mix(vnoise(p * 1.7 + vec2(uTime * 0.35, -uTime * 0.2)), 0.5, smoothstep(0.15, 0.35, fw));
     float n2 = mix(vnoise(p * 4.3 - vec2(uTime * 0.25, uTime * 0.4)), 0.5, smoothstep(0.06, 0.14, fw));
     float lace = smoothstep(0.42, 0.75, n1 * 0.65 + n2 * 0.35);
-    foam += shore * (0.35 + 0.65 * swash) * mix(0.55, 1.0, lace) * step(0.001, depthStill + 0.4);
-    foam += smoothstep(0.55, 1.05, vCrest) * smoothstep(5.0, 10.0, uWind) * lace * uTier2.w;
+    foam += shore * (0.35 + 0.65 * swash) * mix(0.55, 1.0, lace) * step(0.001, depthStill + 0.4) * uLook.x;
+    // whitecaps where the waves are big (the open sea), not on a sheltered harbour's or a pond's small ones
+    foam += smoothstep(0.55, 1.05, vCrest) * smoothstep(5.0, 10.0, uWind) * smoothstep(0.35, 0.8, vMod) * lace * uTier2.w;
     foam += ringFoam * mix(0.6, 1.0, lace);
+    // a lip where the water slaps a wall, a mole or a pillar
+    if (uLook.y > 0.0) {
+      float lip = 0.0;
+      for (int i = 0; i < MAX_EDGES; i++) {
+        if (i >= uEdgeCount) break;
+        vec4 E = uEdgeA[i];
+        vec2 ab = E.zw - E.xy;
+        float h = clamp(dot(p - E.xy, ab) / max(dot(ab, ab), 1e-6), 0.0, 1.0);
+        float d = length(p - E.xy - ab * h) - uEdgeR[i];
+        // at least a few pixels wide on screen, so a far pillar still shows its ring
+        lip = max(lip, 1.0 - smoothstep(0.0, 0.45 + 0.9 * calm + 2.5 * fw, d));
+      }
+      float pulse = 0.6 + 0.4 * sin(uTime * 1.9 + dot(p, vec2(0.37, 0.23)) + vnoise(p * 0.5) * 3.0);
+      foam += lip * (0.55 + 0.45 * pulse) * mix(0.6, 1.0, lace) * uLook.y;
+    }
   } else {
-    foam += (1.0 - smoothstep(0.0, 0.3, column)) * 0.5 + ringFoam * 0.5;
+    foam += (1.0 - smoothstep(0.0, 0.3, column)) * 0.5 * uLook.x + ringFoam * 0.5;
   }
   foam = clamp(foam, 0.0, 1.0);
-  vec3 scatterD = outColor(scatter * (0.55 + 0.45 * max(uSunDir.y, 0.0)));
+  // Light scattered up out of the water: the sun's share, and under cloud or at night only what the sky gives.
+  float skyLum = dot(uSky, vec3(0.2126, 0.7152, 0.0722));
+  float light = (0.55 + 0.45 * max(uSunDir.y, 0.0)) * mix(max(skyLum * 1.4, 0.06), 1.0, clamp(uSunStrength, 0.0, 1.0));
+  vec3 scatterD = outColor(scatter * light);
   vec3 reflectD = outColor(reflection);
   vec3 foamD = outColor(uFoam * (0.6 + 0.4 * max(uSunDir.y, 0.0)));
   vec3 col;
@@ -229,23 +281,25 @@ void main() {
   }
   col = mix(col, foamD, foam * 0.85);
   alpha = max(alpha, foam * 0.85);
-  // Fade the waterline itself a touch so the shore edge is never a hard seam.
-  alpha *= smoothstep(0.0, 0.06, column + 0.02);
+  // Fade the waterline a touch so the shore is never a hard seam; still water thins out over a wider band, so the bed's
+  // triangles do not draw a jagged waterline.
+  alpha *= smoothstep(0.0, mix(0.22, 0.06, calm), column + 0.02);
   gl_FragColor = vec4(col, alpha);
   #include <fog_fragment>
 }
 `;
 
 /** Default look: tropical-harbour shallows into a dark green-blue deep. Override per body style through materials(). */
+// shoreFoam: swash on a sloping shore; edgeFoam: the lip at obstacle edges (walls, moles, pillars). Still water has neither.
 export const WATER_LOOK = Object.freeze({
-  sea: { shallow: '#3fb7a6', deep: '#0b3442', scatter: '#ffffff', absorb: [0.45, 0.11, 0.075], clarity: 1, murk: 0 },
-  harbour: { shallow: '#3b9e93', deep: '#0d3a44', scatter: '#ffffff', absorb: [0.5, 0.14, 0.11], clarity: 1.25, murk: 0.15 },
-  canal: { shallow: '#3d7e6e', deep: '#12332f', scatter: '#c9d8b0', absorb: [0.6, 0.24, 0.22], clarity: 1.6, murk: 0.35 },
-  river: { shallow: '#4a8c78', deep: '#173c37', scatter: '#d6dcb4', absorb: [0.55, 0.2, 0.18], clarity: 1.4, murk: 0.3 },
-  lake: { shallow: '#4f9a86', deep: '#183f3d', scatter: '#e0e6c0', absorb: [0.5, 0.17, 0.15], clarity: 1.3, murk: 0.2 },
-  pond: { shallow: '#5b8e6c', deep: '#1f3a2c', scatter: '#d9d7a1', absorb: [0.6, 0.26, 0.3], clarity: 1.8, murk: 0.45 },
-  pool: { shallow: '#5fd3e0', deep: '#1e8fb5', scatter: '#ffffff', absorb: [0.32, 0.06, 0.045], clarity: 0.55, murk: 0 },
-  swamp: { shallow: '#5d6a3a', deep: '#252b16', scatter: '#b9a36a', absorb: [0.9, 0.55, 0.7], clarity: 2.6, murk: 0.9 },
+  sea: { shallow: '#3fb7a6', deep: '#0b3442', scatter: '#ffffff', absorb: [0.45, 0.11, 0.075], clarity: 1, murk: 0, shoreFoam: 1, edgeFoam: 1 },
+  harbour: { shallow: '#3b9e93', deep: '#0d3a44', scatter: '#ffffff', absorb: [0.5, 0.14, 0.11], clarity: 1.25, murk: 0.15, shoreFoam: 1, edgeFoam: 0.9 },
+  canal: { shallow: '#3d7e6e', deep: '#12332f', scatter: '#c9d8b0', absorb: [0.6, 0.24, 0.22], clarity: 1.6, murk: 0.35, shoreFoam: 0.3, edgeFoam: 0.45 },
+  river: { shallow: '#4a8c78', deep: '#173c37', scatter: '#d6dcb4', absorb: [0.55, 0.2, 0.18], clarity: 1.4, murk: 0.3, shoreFoam: 0.6, edgeFoam: 0.6 },
+  lake: { shallow: '#4f9a86', deep: '#183f3d', scatter: '#e0e6c0', absorb: [0.5, 0.17, 0.15], clarity: 1.3, murk: 0.2, shoreFoam: 0.45, edgeFoam: 0.4 },
+  pond: { shallow: '#5b8e6c', deep: '#1f3a2c', scatter: '#d9d7a1', absorb: [0.6, 0.26, 0.3], clarity: 1.8, murk: 0.45, shoreFoam: 0, edgeFoam: 0.1 },
+  pool: { shallow: '#5fd3e0', deep: '#1e8fb5', scatter: '#ffffff', absorb: [0.32, 0.06, 0.045], clarity: 0.55, murk: 0, shoreFoam: 0, edgeFoam: 0 },
+  swamp: { shallow: '#5d6a3a', deep: '#252b16', scatter: '#b9a36a', absorb: [0.9, 0.55, 0.7], clarity: 2.6, murk: 0.9, shoreFoam: 0, edgeFoam: 0 },
 });
 
 const color = (THREE, value) => new THREE.Color(value);
@@ -257,6 +311,7 @@ const color = (THREE, value) => new THREE.Color(value);
 export function createWaterSurface({
   THREE, world, scene = null, quality = world.quality, tile = 96, looks = {},
   spacing = { minimal: 2, low: 1.5, mid: 1, high: 0.8 }, lodDistance = [56, 150], lodFactor = [1, 2.5, 8], buildBudgetMs = 2.5,
+  silt = '#24402f', edgeRange = 160,
 } = {}) {
   if (!THREE) throw new TypeError('createWaterSurface needs THREE');
   const group = new THREE.Group();
@@ -267,11 +322,13 @@ export function createWaterSurface({
   const wavesA = new Float32Array(MAX_WAVES * 4), wavesB = new Float32Array(MAX_WAVES * 4);
   const ringA = Array.from({ length: MAX_RINGS }, () => new THREE.Vector4(0, 0, 0, 1));
   const ringB = Array.from({ length: MAX_RINGS }, () => new THREE.Vector4());
+  const edgeA = Array.from({ length: MAX_EDGES }, () => new THREE.Vector4());
+  const edgeR = new Float32Array(MAX_EDGES);
   const shared = {
     uWaveA: { value: wavesA }, uWaveB: { value: wavesB }, uAmpSum: { value: 0.1 },
     uTime: { value: 0 }, uRain: { value: 0 }, uWind: { value: 0 }, uWindDir: { value: new THREE.Vector2(1, 0) },
     uSky: { value: color(THREE, '#6f9fd8') }, uHorizon: { value: color(THREE, '#c9dcec') },
-    uSunDir: { value: new THREE.Vector3(0.3, 0.8, 0.2).normalize() }, uSunColor: { value: color(THREE, '#fff4e0') },
+    uSunDir: { value: new THREE.Vector3(0.3, 0.8, 0.2).normalize() }, uSunColor: { value: color(THREE, '#fff4e0') }, uSunStrength: { value: 1 },
     uFoam: { value: color(THREE, '#f4f7f6') },
     uTier: { value: new THREE.Vector4() }, uScene: { value: blank }, uViewport: { value: new THREE.Vector2(1, 1) },
     // Wave filter: near vertex spacing, LOD distances, pixel angle (set from the camera each frame; 60 degrees over 800 px
@@ -279,6 +336,7 @@ export function createWaterSurface({
     uFilter: { value: new THREE.Vector4(1, lodDistance[0], lodDistance[1], 0.00144) },
     uLodFactor: { value: new THREE.Vector3(lodFactor[0], lodFactor[1], lodFactor[2]) },
     uRingA: { value: ringA }, uRingB: { value: ringB }, uRingCount: { value: 0 },
+    uEdgeA: { value: edgeA }, uEdgeR: { value: edgeR }, uEdgeCount: { value: 0 }, uSilt: { value: color(THREE, silt) },
   };
   const materials = new Map();
   function materialFor(style) {
@@ -291,6 +349,7 @@ export function createWaterSurface({
         uShallow: { value: color(THREE, look.shallow) }, uDeep: { value: color(THREE, look.deep) },
         uScatter: { value: color(THREE, look.scatter) }, uAbsorb: { value: new THREE.Vector3(...look.absorb) },
         uClarity: { value: look.clarity }, uTier2: { value: new THREE.Vector4(1, 0, look.murk, 1) },
+        uLook: { value: new THREE.Vector4(look.shoreFoam ?? 1, look.edgeFoam ?? 1, 0, 0) },
       }]),
       fog: true, transparent: true, depthWrite: true, side: THREE.DoubleSide,
     });
@@ -310,11 +369,13 @@ export function createWaterSurface({
     const cols = nx + 1, rows = nz + 1;
     const count = cols * rows + 2 * (cols + rows);   // grid + skirt ring
     const pos = new Float32Array(count * 3), bed = new Float32Array(count), mod = new Float32Array(count), skirt = new Float32Array(count);
+    const murk = new Float32Array(count);
     let v = 0;
     const put = (x, z, s) => {
       pos[v * 3] = x; pos[v * 3 + 1] = body.level; pos[v * 3 + 2] = z;
       bed[v] = body.bed.height(x, z);
       mod[v] = world.modulation(x, z, body.id);
+      murk[v] = world.murk?.(x, z) ?? 0;
       skirt[v] = s;
       return v++;
     };
@@ -339,6 +400,7 @@ export function createWaterSurface({
     g.setAttribute('aBed', new THREE.BufferAttribute(bed.subarray(0, v), 1));
     g.setAttribute('aMod', new THREE.BufferAttribute(mod.subarray(0, v), 1));
     g.setAttribute('aSkirt', new THREE.BufferAttribute(skirt.subarray(0, v), 1));
+    g.setAttribute('aMurk', new THREE.BufferAttribute(murk.subarray(0, v), 1));
     g.setIndex(index);
     const margin = 4;
     g.boundingBox = new THREE.Box3(new THREE.Vector3(x0 - margin, body.level - margin - 1, z0 - margin), new THREE.Vector3(x1 + margin, body.level + margin, z1 + margin));
@@ -412,6 +474,7 @@ export function createWaterSurface({
 
   let lastCamera = null;
   const counters = { builds: 0 };
+  const nearEdges = [];
   function update(camera, dt = 0) {
     lastCamera = camera;
     group.userData.nextFrame?.();
@@ -438,6 +501,26 @@ export function createWaterSurface({
       n++;
     }
     shared.uRingCount.value = n;
+    // Foam lips: the obstacle edges nearest the camera (within edgeRange), nearest first.
+    const edges = world.edges ?? [];
+    let m = 0;
+    if (camera && edges.length) {
+      const cx = camera.position.x, cz = camera.position.z;
+      nearEdges.length = 0;
+      for (const e of edges) {
+        const abx = e[2] - e[0], abz = e[3] - e[1], len2 = abx * abx + abz * abz;
+        const h = len2 > 0 ? Math.min(1, Math.max(0, ((cx - e[0]) * abx + (cz - e[1]) * abz) / len2)) : 0;
+        const d = Math.hypot(cx - e[0] - abx * h, cz - e[1] - abz * h) - e[4];
+        if (d < edgeRange) nearEdges.push([d, e]);
+      }
+      if (nearEdges.length > MAX_EDGES) nearEdges.sort((a, b) => a[0] - b[0]);
+      for (; m < MAX_EDGES && m < nearEdges.length; m++) {
+        const e = nearEdges[m][1];
+        edgeA[m].set(e[0], e[1], e[2], e[3]);
+        edgeR[m] = e[4];
+      }
+    }
+    shared.uEdgeCount.value = m;
     if (camera) {
       // LOD per tile from the camera's horizontal distance; build at most a few geometries per frame.
       const started = typeof performance !== 'undefined' ? performance.now() : 0;
@@ -477,7 +560,8 @@ export function createWaterSurface({
     update, setQuality, applyTier,
     get camera() { return lastCamera; },
     /** Sun direction (towards the sun), sun colour, sky zenith and horizon colours (linear, THREE.Color or hex). */
-    setLighting({ sunDirection, sunColor, sky, horizon } = {}) {
+    setLighting({ sunDirection, sunColor, sky, horizon, sunStrength } = {}) {
+      if (Number.isFinite(sunStrength)) shared.uSunStrength.value = sunStrength;
       if (sunDirection) shared.uSunDir.value.set(sunDirection[0] ?? sunDirection.x, sunDirection[1] ?? sunDirection.y, sunDirection[2] ?? sunDirection.z).normalize();
       if (sunColor !== undefined) shared.uSunColor.value.set(sunColor);
       if (sky !== undefined) shared.uSky.value.set(sky);

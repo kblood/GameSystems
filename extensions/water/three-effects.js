@@ -67,6 +67,12 @@ void main() {
 }
 `;
 
+const BACKDROP_FRAGMENT = /* glsl */`
+precision mediump float;
+uniform vec3 uColor;
+void main() { gl_FragColor = vec4(uColor, 1.0); }
+`;
+
 const hash = (n) => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
 
 export function createSplashes({ THREE, world, max = 512, life = 1.3, color = '#e9f3f2' } = {}) {
@@ -133,6 +139,32 @@ export function createSplashes({ THREE, world, max = 512, life = 1.3, color = '#
       }
     },
     dispose() { geometry.dispose(); quad.dispose(); material.dispose(); },
+  };
+}
+
+// Under water nothing should show the sky: rays that pass every mesh (the far end of a channel, the gap between the bed
+// and the surface at the horizon) would hit the clear colour. This fog-coloured full-screen triangle is drawn before
+// everything else, only while the camera is under water.
+export function createUnderwaterBackdrop({ THREE } = {}) {
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
+  const material = new THREE.RawShaderMaterial({
+    name: 'WaterUnderwaterBackdrop', vertexShader: OVERLAY_VERTEX, fragmentShader: BACKDROP_FRAGMENT,
+    uniforms: { uColor: { value: new THREE.Color('#0d4a4f') } },
+    depthTest: false, depthWrite: false,
+  });
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.name = 'WaterUnderwaterBackdrop';
+  mesh.frustumCulled = false;
+  mesh.renderOrder = -1e9;
+  mesh.visible = false;
+  return {
+    mesh, material,
+    set(on, color = null) {
+      mesh.visible = on;
+      if (color) material.uniforms.uColor.value.copy(color);
+    },
+    dispose() { geometry.dispose(); material.dispose(); },
   };
 }
 

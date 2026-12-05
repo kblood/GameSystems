@@ -9,20 +9,22 @@
 // Events (world.emit): water:camera { underwater, depth, body } when the camera crosses the surface (audio lowpass hook).
 import { createWaterSurface, WATER_LOOK } from './three-surface.js';
 import { createBedMaterials, createBedGeometry } from './three-bed.js';
-import { createSplashes, createUnderwaterOverlay } from './three-effects.js';
+import { createSplashes, createUnderwaterBackdrop, createUnderwaterOverlay } from './three-effects.js';
 
 export function createWaterVisuals({ THREE, scene = null, camera, renderer = null, world, looks = {}, surface: surfaceOptions = {} } = {}) {
   const surface = createWaterSurface({ THREE, world, scene, looks, ...surfaceOptions });
   const beds = createBedMaterials({ THREE, world });
   const splashes = createSplashes({ THREE, world });
   const overlay = createUnderwaterOverlay({ THREE });
+  const backdrop = createUnderwaterBackdrop({ THREE });
   const group = new THREE.Group();
   group.name = 'WaterVisuals';
-  group.add(surface.group, splashes.mesh, overlay.mesh);
+  group.add(surface.group, splashes.mesh, overlay.mesh, backdrop.mesh);
   scene?.add(group);
   let underwater = false, cameraDepth = 0, cameraBody = null;
   const fogSaved = { color: new THREE.Color(), near: 0, far: 0, density: 0 };
-  const tint = new THREE.Color();
+  const tint = new THREE.Color(), fogColor = new THREE.Color(), shallow = new THREE.Color();
+  const lookOf = (body) => ({ ...(WATER_LOOK[body?.style] ?? WATER_LOOK.sea), ...(looks[body?.style] ?? {}) });
 
   function setQuality(tier = world.quality) {
     surface.setQuality(tier);
@@ -47,14 +49,17 @@ export function createWaterVisuals({ THREE, scene = null, camera, renderer = nul
       world.emit('water:camera', { underwater: now, depth: cameraDepth, body: cameraBody?.id ?? null });
     }
     if (underwater) {
-      const look = { ...(WATER_LOOK[cameraBody?.style] ?? WATER_LOOK.sea), ...(looks[cameraBody?.style] ?? {}) };
-      tint.set(look.deep).lerp(new THREE.Color(look.shallow), 0.35);
+      const look = lookOf(cameraBody);
+      shallow.set(look.shallow);
+      tint.set(look.deep).lerp(shallow, 0.35);
+      fogColor.set(look.deep).lerp(shallow, 0.25);
       overlay.set(true, { tint, strength: 0.42 + 0.3 * Math.min(1, cameraDepth / 8), time: world.time % 3600 });
-    } else overlay.set(false);
+      backdrop.set(true, fogColor);
+    } else { overlay.set(false); backdrop.set(false); }
   }
 
   return {
-    group, surface, beds, splashes, overlay,
+    group, surface, beds, splashes, overlay, backdrop,
     get underwater() { return underwater; },
     get cameraDepth() { return cameraDepth; },
     update, setQuality,
@@ -66,9 +71,9 @@ export function createWaterVisuals({ THREE, scene = null, camera, renderer = nul
     /** Mutates the scene fog while the camera is under water (call after the game's own fog update every frame). */
     applyFog(fog) {
       if (!fog || !underwater) return false;
-      const look = { ...(WATER_LOOK[cameraBody?.style] ?? WATER_LOOK.sea), ...(looks[cameraBody?.style] ?? {}) };
+      const look = lookOf(cameraBody);
       fogSaved.color.copy(fog.color);
-      fog.color.set(look.deep).lerp(new THREE.Color(look.shallow), 0.25);
+      fog.color.copy(fogColor);
       const visibility = Math.max(3, 26 / (look.clarity ?? 1) - Math.min(10, cameraDepth));
       if (fog.isFogExp2) fog.density = 2.2 / visibility;
       else { fog.near = 0.2; fog.far = visibility; }
@@ -90,7 +95,7 @@ export function createWaterVisuals({ THREE, scene = null, camera, renderer = nul
       }
     },
     dispose() {
-      surface.dispose(); splashes.dispose(); overlay.dispose();
+      surface.dispose(); splashes.dispose(); overlay.dispose(); backdrop.dispose();
       scene?.remove(group);
     },
   };

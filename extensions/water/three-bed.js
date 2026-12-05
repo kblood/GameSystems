@@ -12,6 +12,7 @@ varying vec3 vBedWorld;
 uniform float uBedLevel;
 uniform float uBedTime;
 uniform float uBedSwell;
+uniform float uBedSwellScale;
 uniform float uBedWetBand;
 uniform float uBedWetDarken;
 uniform float uBedCaustics;
@@ -32,9 +33,10 @@ float bedCells(vec2 p) {
 }
 `;
 const FRAGMENT_COLOR = /* glsl */`
-float bedSwash = uBedSwell * (0.6 + 0.4 * sin(uBedTime * 0.7 + vBedWorld.x * 0.11 + vBedWorld.z * 0.07));
+float bedSwell = uBedSwell * uBedSwellScale;
+float bedSwash = bedSwell * (0.6 + 0.4 * sin(uBedTime * 0.7 + vBedWorld.x * 0.11 + vBedWorld.z * 0.07));
 float bedAbove = vBedWorld.y - (uBedLevel + bedSwash);
-float bedWet = 1.0 - smoothstep(0.0, uBedWetBand + uBedSwell, bedAbove);
+float bedWet = 1.0 - smoothstep(0.0, uBedWetBand + bedSwell, bedAbove);
 float bedUnder = clamp(-bedAbove, 0.0, 40.0);
 diffuseColor.rgb *= mix(1.0, uBedWetDarken, bedWet);
 diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * uBedWaterTint, uBedTint * smoothstep(0.0, 3.0, bedUnder));
@@ -52,7 +54,8 @@ if (uBedCaustics > 0.0 && bedAbove < 0.0) {
 
 /**
  * Patches a MeshStandardMaterial (or Physical) into a bed / shore material for a body with still level `level`.
- * Shared uniforms (time, swell, caustics, sun) are updated by update(world); per-material: level and tints.
+ * Shared uniforms (time, swell, caustics, sun) are updated by update(world); per-material: level, tints and `swell`, the
+ * share of the sea's swell that reaches this shore (1 on a beach, a body's exposure for a pond: its bank stays dry).
  */
 export function createBedMaterials({ THREE, world }) {
   const shared = {
@@ -60,10 +63,11 @@ export function createBedMaterials({ THREE, world }) {
   };
   const made = [];
   let caustics = 0, sunStrength = 1;
-  function apply(material, { level, wetBand = 0.45, wetDarken = 0.58, tint = 0.35, waterTint = '#7fb2a8' } = {}) {
+  function apply(material, { level, wetBand = 0.45, wetDarken = 0.58, tint = 0.35, waterTint = '#7fb2a8', swell = 1 } = {}) {
     if (!Number.isFinite(level)) throw new RangeError('bed material needs the still level');
     const own = {
       uBedLevel: { value: level }, uBedWetBand: { value: wetBand }, uBedWetDarken: { value: wetDarken },
+      uBedSwellScale: { value: Math.min(1, Math.max(0, swell)) },
       uBedTint: { value: tint }, uBedWaterTint: { value: new THREE.Color(waterTint) },
     };
     material.userData.waterBed = own;

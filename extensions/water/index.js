@@ -11,7 +11,7 @@
 //   swim-clips.js     SWIM_CLIPS: procedural swim, tread and dive clips in the avatar clip format (a fallback)
 //   three-surface.js  createWaterSurface: one program, tiles with distance LODs, tier features as uniforms
 //   three-bed.js      createBedMaterials (wet-sand band, caustics) and createBedGeometry
-//   three-effects.js  createSplashes (pooled droplets), createUnderwaterOverlay
+//   three-effects.js  createSplashes (pooled droplets), createUnderwaterOverlay, createUnderwaterBackdrop
 //   three-layer.js    createWaterVisuals: all of the above in one object
 import { SYSTEM_TIERS } from '../host/system.js';
 import { createWaterWorld } from './core.js';
