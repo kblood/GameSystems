@@ -1,0 +1,198 @@
+{
+  "id": "corvid",
+  "name": "Corvid AR",
+  "kind": "firearm",
+  "source": "scripts/bpy/weapons/designs/corvid.py",
+  "blend": "src/weapons/corvid.blend",
+  "lod0": {
+    "file": "corvid.glb",
+    "bytes": 219036,
+    "sha256": "0ceb7529fc695c07ffdb4b99e2aac9748594e7bf4e84b54bee80b7886e7fb7e3",
+    "triangles": 10672,
+    "budget": 20000,
+    "nodes": 34,
+    "meshes": 9,
+    "materials": [
+      "Ceramic_oxide",
+      "Paint_ivory",
+      "Polymer_graphite",
+      "Rubber_grip",
+      "Steel_bead_blast",
+      "Steel_machined"
+    ],
+    "images": 0,
+    "problems": [],
+    "bounds": {
+      "min": [
+        -0.0375,
+        -0.159,
+        -0.57
+      ],
+      "max": [
+        0.032,
+        0.129,
+        0.3168
+      ],
+      "length": 0.8868,
+      "height": 0.288,
+      "width": 0.0695
+    },
+    "markers": [
+      "attach_grip_primary",
+      "attach_grip_support",
+      "attach_holster",
+      "attach_magazine_insert",
+      "attach_magazine_well",
+      "attach_mechanism",
+      "attach_muzzle",
+      "attach_optic",
+      "attach_side",
+      "attach_sight_front",
+      "attach_sight_rear",
+      "attach_stock",
+      "attach_stock_mount",
+      "attach_under"
+    ],
+    "positions": {
+      "attach_grip_primary": [
+        0.0,
+        -0.037,
+        0.03
+      ],
+      "attach_grip_support": [
+        0.0,
+        0.025,
+        -0.325
+      ],
+      "attach_holster": [
+        0.0,
+        0.03,
+        0.08
+      ],
+      "attach_magazine_insert": [
+        0.0,
+        -0.016,
+        -0.12523
+      ],
+      "attach_magazine_well": [
+        0.0,
+        -0.04,
+        -0.12723
+      ],
+      "attach_mechanism": [
+        -0.034,
+        0.068,
+        -0.15
+      ],
+      "attach_muzzle": [
+        0.0,
+        0.055,
+        -0.57
+      ],
+      "attach_optic": [
+        0.0,
+        0.095,
+        -0.045
+      ],
+      "attach_side": [
+        0.032,
+        0.056,
+        -0.39
+      ],
+      "attach_sight_front": [
+        0.0,
+        0.118,
+        -0.443
+      ],
+      "attach_sight_rear": [
+        0.0,
+        0.118,
+        0.065
+      ],
+      "attach_stock": [
+        0.0,
+        0.006,
+        0.316
+      ],
+      "attach_stock_mount": [
+        0.0,
+        0.052,
+        0.085
+      ],
+      "attach_under": [
+        0.0,
+        0.022,
+        -0.37
+      ]
+    },
+    "rotations": {},
+    "parts": [
+      "part_magazine",
+      "part_mechanism",
+      "part_selector",
+      "part_sight_folding",
+      "part_stock",
+      "part_trigger"
+    ]
+  },
+  "lod1": {
+    "file": "corvid_lod1.glb",
+    "bytes": 87400,
+    "sha256": "935b90e65b2fb30759408ad515c9ba04b6388e214ed40702be89b2a01fd421a2",
+    "triangles": 3341,
+    "budget": null,
+    "nodes": 34,
+    "meshes": 9,
+    "materials": [
+      "Ceramic_oxide",
+      "Paint_ivory",
+      "Polymer_graphite",
+      "Rubber_grip",
+      "Steel_bead_blast",
+      "Steel_machined"
+    ],
+    "images": 0,
+    "problems": [],
+    "bounds": {
+      "min": [
+        -0.0375,
+        -0.15868,
+        -0.57
+      ],
+      "max": [
+        0.03181,
+        0.12879,
+        0.3164
+      ],
+      "length": 0.8864,
+      "height": 0.2875,
+      "width": 0.0693
+    },
+    "markers": [
+      "attach_grip_primary",
+      "attach_grip_support",
+      "attach_holster",
+      "attach_magazine_insert",
+      "attach_magazine_well",
+      "attach_mechanism",
+      "attach_muzzle",
+      "attach_optic",
+      "attach_side",
+      "attach_sight_front",
+      "attach_sight_rear",
+      "attach_stock",
+      "attach_stock_mount",
+      "attach_under"
+    ],
+    "rotations": {},
+    "parts": [
+      "part_magazine",
+      "part_mechanism",
+      "part_selector",
+      "part_sight_folding",
+      "part_stock",
+      "part_trigger"
+    ]
+  },
+  "problems": []
+}

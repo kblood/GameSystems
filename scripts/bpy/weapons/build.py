@@ -38,6 +38,24 @@ ONLY = {name for name in ARGS.only.split(",") if name}
 RES = tuple(int(v) for v in ARGS.resolution.lower().split("x"))
 
 
+def restore_socket_names(path):
+    """Blender keeps object names unique, so the second attachment's attach_muzzle exports as attach_muzzle.001. The
+    runtime looks sockets up by exact name inside each att_ root, so strip Blender's .NNN suffix from attach_ nodes."""
+    import re
+    import struct
+    data = Path(path).read_bytes()
+    length = struct.unpack_from("<I", data, 12)[0]
+    doc = json.loads(data[20:20 + length])
+    for node in doc.get("nodes", []):
+        if node.get("name", "").startswith("attach_"):
+            node["name"] = re.sub(r"\.\d{3}$", "", node["name"])
+    text = json.dumps(doc, separators=(",", ":")).encode()
+    text += b" " * (-len(text) % 4)
+    rest = data[20 + length:]
+    Path(path).write_bytes(struct.pack("<4sII", b"glTF", 2, 12 + 8 + len(text) + len(rest)) +
+                           struct.pack("<II", len(text), 0x4E4F534A) + text + rest)
+
+
 def load(path):
     spec = importlib.util.spec_from_file_location(f"weapon_design_{path.stem}", path)
     module = importlib.util.module_from_spec(spec)
@@ -84,6 +102,7 @@ for path in sorted((HERE / "designs").glob("*.py")):
             lod0 = L.export_glb(L.EXPORT / file)
             roots = None
             if spec["kind"] == "attachments":
+                restore_socket_names(lod0)
                 import bpy  # noqa: E402
                 roots = [o.name for o in bpy.context.scene.objects if o.parent is None and o.name.startswith("att_")]
             report0 = L.inspect(lod0, spec.get("budget"), roots)

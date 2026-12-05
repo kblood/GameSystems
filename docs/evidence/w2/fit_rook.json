@@ -1,0 +1,92 @@
+{
+  "weapon": "rook",
+  "builds": {
+    "fit_rook_scope8_supp-rifle_vgrip_laser": {
+      "attachments": [
+        "scope8",
+        "supp-rifle",
+        "vgrip",
+        "laser"
+      ],
+      "hidden": [
+        "part_sight_folding"
+      ],
+      "images": [
+        "docs/evidence/w2/fit_rook_scope8_supp-rifle_vgrip_laser.png",
+        "docs/evidence/w2/fit_rook_scope8_supp-rifle_vgrip_laser_side.png"
+      ],
+      "parts": [
+        {
+          "attachment": "scope8",
+          "slot": "optic",
+          "problems": [],
+          "socket": "optic",
+          "socket_rotated": false,
+          "socket_gap_mm": -0.0,
+          "seat_gap_mm": 0.0,
+          "part_samples_inside_weapon": 0,
+          "part_inside_depth_mm": 0.0,
+          "weapon_samples_inside_part": 0,
+          "weapon_inside_depth_mm": 0.0,
+          "part_sockets": [
+            "attach_sight_front",
+            "attach_sight_rear"
+          ],
+          "sight_over_bore_mm": 85.0
+        },
+        {
+          "attachment": "supp-rifle",
+          "slot": "muzzle",
+          "problems": [],
+          "socket": "muzzle",
+          "socket_rotated": false,
+          "socket_gap_mm": 0.0,
+          "seat_gap_mm": 0.0,
+          "part_samples_inside_weapon": 0,
+          "part_inside_depth_mm": 0.0,
+          "weapon_samples_inside_part": 0,
+          "weapon_inside_depth_mm": 0.0,
+          "part_sockets": [
+            "attach_muzzle"
+          ]
+        },
+        {
+          "attachment": "vgrip",
+          "slot": "under",
+          "problems": [],
+          "socket": "under",
+          "socket_rotated": false,
+          "socket_gap_mm": 0.0,
+          "seat_gap_mm": -0.0,
+          "part_samples_inside_weapon": 0,
+          "part_inside_depth_mm": 0.0,
+          "weapon_samples_inside_part": 0,
+          "weapon_inside_depth_mm": 0.0,
+          "part_sockets": [
+            "attach_grip_support"
+          ]
+        },
+        {
+          "attachment": "laser",
+          "slot": "side",
+          "problems": [],
+          "socket": "side",
+          "socket_rotated": false,
+          "socket_gap_mm": 0.0,
+          "seat_gap_mm": -0.0,
+          "part_samples_inside_weapon": 0,
+          "part_inside_depth_mm": 0.0,
+          "weapon_samples_inside_part": 0,
+          "weapon_inside_depth_mm": 0.0,
+          "part_sockets": [
+            "attach_emit"
+          ]
+        }
+      ]
+    }
+  },
+  "before": [
+    "docs/evidence/w2/fit_rook_before.png",
+    "docs/evidence/w2/fit_rook_before_side.png"
+  ]
+}

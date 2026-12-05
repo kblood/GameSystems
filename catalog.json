@@ -1902,6 +1902,28 @@
       "license": "MIT"
     },
     {
+      "id": "kestrel",
+      "family": "weapon",
+      "class": "pistol",
+      "file": "export/weapons/kestrel.glb",
+      "lod1": "export/weapons/kestrel_lod1.glb",
+      "blend": "src/weapons/kestrel.blend",
+      "length_m": 0.1953,
+      "license": "MIT",
+      "catalog": "extensions/weapons/catalog.json"
+    },
+    {
+      "id": "pipit",
+      "family": "weapon",
+      "class": "pistol",
+      "file": "export/weapons/pipit.glb",
+      "lod1": "export/weapons/pipit_lod1.glb",
+      "blend": "src/weapons/pipit.blend",
+      "length_m": 0.1653,
+      "license": "MIT",
+      "catalog": "extensions/weapons/catalog.json"
+    },
+    {
       "id": "morrow",
       "family": "weapon",
       "class": "pistol",
@@ -1909,6 +1931,39 @@
       "lod1": "export/weapons/morrow_lod1.glb",
       "blend": "src/weapons/morrow.blend",
       "length_m": 0.2766,
+      "license": "MIT",
+      "catalog": "extensions/weapons/catalog.json"
+    },
+    {
+      "id": "vesper",
+      "family": "weapon",
+      "class": "revolver",
+      "file": "export/weapons/vesper.glb",
+      "lod1": "export/weapons/vesper_lod1.glb",
+      "blend": "src/weapons/vesper.blend",
+      "length_m": 0.238,
+      "license": "MIT",
+      "catalog": "extensions/weapons/catalog.json"
+    },
+    {
+      "id": "harrier",
+      "family": "weapon",
+      "class": "smg",
+      "file": "export/weapons/harrier.glb",
+      "lod1": "export/weapons/harrier_lod1.glb",
+      "blend": "src/weapons/harrier.blend",
+      "length_m": 0.572,
+      "license": "MIT",
+      "catalog": "extensions/weapons/catalog.json"
+    },
+    {
+      "id": "brant",
+      "family": "weapon",
+      "class": "shotgun",
+      "file": "export/weapons/brant.glb",
+      "lod1": "export/weapons/brant_lod1.glb",
+      "blend": "src/weapons/brant.blend",
+      "length_m": 0.9965,
       "license": "MIT",
       "catalog": "extensions/weapons/catalog.json"
     },
@@ -1924,6 +1979,28 @@
       "catalog": "extensions/weapons/catalog.json"
     },
     {
+      "id": "corvid",
+      "family": "weapon",
+      "class": "assault-rifle",
+      "file": "export/weapons/corvid.glb",
+      "lod1": "export/weapons/corvid_lod1.glb",
+      "blend": "src/weapons/corvid.blend",
+      "length_m": 0.8868,
+      "license": "MIT",
+      "catalog": "extensions/weapons/catalog.json"
+    },
+    {
+      "id": "osprey",
+      "family": "weapon",
+      "class": "battle-rifle",
+      "file": "export/weapons/osprey.glb",
+      "lod1": "export/weapons/osprey_lod1.glb",
+      "blend": "src/weapons/osprey.blend",
+      "length_m": 1.0208,
+      "license": "MIT",
+      "catalog": "extensions/weapons/catalog.json"
+    },
+    {
       "id": "rook",
       "family": "weapon",
       "class": "marksman",
@@ -1931,6 +2008,28 @@
       "lod1": "export/weapons/rook_lod1.glb",
       "blend": "src/weapons/rook.blend",
       "length_m": 0.87,
+      "license": "MIT",
+      "catalog": "extensions/weapons/catalog.json"
+    },
+    {
+      "id": "heron",
+      "family": "weapon",
+      "class": "sniper",
+      "file": "export/weapons/heron.glb",
+      "lod1": "export/weapons/heron_lod1.glb",
+      "blend": "src/weapons/heron.blend",
+      "length_m": 1.182,
+      "license": "MIT",
+      "catalog": "extensions/weapons/catalog.json"
+    },
+    {
+      "id": "auk",
+      "family": "weapon",
+      "class": "lmg",
+      "file": "export/weapons/auk.glb",
+      "lod1": "export/weapons/auk_lod1.glb",
+      "blend": "src/weapons/auk.blend",
+      "length_m": 1.018,
       "license": "MIT",
       "catalog": "extensions/weapons/catalog.json"
     },
@@ -2074,6 +2173,15 @@
       "lod1": "export/weapons/falchion_lod1.glb",
       "blend": "src/weapons/falchion.blend",
       "length_m": 0.8459,
+      "license": "MIT",
+      "catalog": "extensions/weapons/catalog.json"
+    },
+    {
+      "id": "weapon_attachments",
+      "family": "weapon-attachments",
+      "file": "export/weapons/attachments.glb",
+      "blend": "src/weapons/attachments.blend",
+      "count": 17,
       "license": "MIT",
       "catalog": "extensions/weapons/catalog.json"
     }

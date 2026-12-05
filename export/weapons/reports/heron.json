@@ -1,0 +1,169 @@
+{
+  "id": "heron",
+  "name": "Heron Longbolt",
+  "kind": "firearm",
+  "source": "scripts/bpy/weapons/designs/heron.py",
+  "blend": "src/weapons/heron.blend",
+  "lod0": {
+    "file": "heron.glb",
+    "bytes": 185440,
+    "sha256": "ff27ac5c0cd188ab6c7a3b16425b49b234e9f19875cbe887602504d4366d323a",
+    "triangles": 9324,
+    "budget": 20000,
+    "nodes": 25,
+    "meshes": 6,
+    "materials": [
+      "Ceramic_oxide",
+      "Polymer_graphite",
+      "Rubber_grip",
+      "Steel_bead_blast",
+      "Steel_machined"
+    ],
+    "images": 0,
+    "problems": [],
+    "bounds": {
+      "min": [
+        -0.0305,
+        -0.11589,
+        -0.83
+      ],
+      "max": [
+        0.057,
+        0.09493,
+        0.352
+      ],
+      "length": 1.182,
+      "height": 0.2108,
+      "width": 0.0875
+    },
+    "markers": [
+      "attach_grip_primary",
+      "attach_grip_support",
+      "attach_holster",
+      "attach_magazine_insert",
+      "attach_magazine_well",
+      "attach_mechanism",
+      "attach_muzzle",
+      "attach_optic",
+      "attach_sight_front",
+      "attach_sight_rear",
+      "attach_stock"
+    ],
+    "positions": {
+      "attach_grip_primary": [
+        0.0,
+        -0.036,
+        0.024
+      ],
+      "attach_grip_support": [
+        0.0,
+        0.017,
+        -0.36
+      ],
+      "attach_holster": [
+        0.0,
+        0.03,
+        0.084
+      ],
+      "attach_magazine_insert": [
+        0.0,
+        0.01,
+        -0.13
+      ],
+      "attach_magazine_well": [
+        0.0,
+        -0.014,
+        -0.13
+      ],
+      "attach_mechanism": [
+        0.047,
+        0.025,
+        0.069
+      ],
+      "attach_muzzle": [
+        0.0,
+        0.05,
+        -0.83
+      ],
+      "attach_optic": [
+        0.0,
+        0.082,
+        -0.12
+      ],
+      "attach_sight_front": [
+        0.0,
+        0.122,
+        -0.29
+      ],
+      "attach_sight_rear": [
+        0.0,
+        0.122,
+        0.05
+      ],
+      "attach_stock": [
+        0.0,
+        -0.011,
+        0.352
+      ]
+    },
+    "rotations": {},
+    "parts": [
+      "part_magazine",
+      "part_mechanism",
+      "part_trigger"
+    ]
+  },
+  "lod1": {
+    "file": "heron_lod1.glb",
+    "bytes": 69868,
+    "sha256": "40f5c53506ccaa93ca8f9e71789f3bd8de5231b16d95f6a90b3c9aff8b55df06",
+    "triangles": 2937,
+    "budget": null,
+    "nodes": 25,
+    "meshes": 6,
+    "materials": [
+      "Ceramic_oxide",
+      "Polymer_graphite",
+      "Rubber_grip",
+      "Steel_bead_blast",
+      "Steel_machined"
+    ],
+    "images": 0,
+    "problems": [],
+    "bounds": {
+      "min": [
+        -0.0305,
+        -0.1152,
+        -0.83
+      ],
+      "max": [
+        0.05706,
+        0.09451,
+        0.35149
+      ],
+      "length": 1.1815,
+      "height": 0.2097,
+      "width": 0.0876
+    },
+    "markers": [
+      "attach_grip_primary",
+      "attach_grip_support",
+      "attach_holster",
+      "attach_magazine_insert",
+      "attach_magazine_well",
+      "attach_mechanism",
+      "attach_muzzle",
+      "attach_optic",
+      "attach_sight_front",
+      "attach_sight_rear",
+      "attach_stock"
+    ],
+    "rotations": {},
+    "parts": [
+      "part_magazine",
+      "part_mechanism",
+      "part_trigger"
+    ]
+  },
+  "problems": []
+}

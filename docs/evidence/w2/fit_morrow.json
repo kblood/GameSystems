@@ -1,0 +1,143 @@
+{
+  "weapon": "morrow",
+  "builds": {
+    "fit_morrow_reddot_supp-pistol_light": {
+      "attachments": [
+        "reddot",
+        "supp-pistol",
+        "light"
+      ],
+      "hidden": [],
+      "images": [
+        "docs/evidence/w2/fit_morrow_reddot_supp-pistol_light.png"
+      ],
+      "parts": [
+        {
+          "attachment": "reddot",
+          "slot": "optic",
+          "problems": [],
+          "socket": "optic",
+          "socket_rotated": false,
+          "socket_gap_mm": 0.0,
+          "seat_gap_mm": 0.0,
+          "part_samples_inside_weapon": 0,
+          "part_inside_depth_mm": 0.0,
+          "weapon_samples_inside_part": 0,
+          "weapon_inside_depth_mm": 0.0,
+          "part_sockets": [
+            "attach_sight_front",
+            "attach_sight_rear"
+          ],
+          "sight_over_bore_mm": 39.8
+        },
+        {
+          "attachment": "supp-pistol",
+          "slot": "muzzle",
+          "problems": [],
+          "socket": "muzzle",
+          "socket_rotated": false,
+          "socket_gap_mm": 1.0,
+          "seat_gap_mm": -0.0,
+          "part_samples_inside_weapon": 0,
+          "part_inside_depth_mm": 0.0,
+          "weapon_samples_inside_part": 0,
+          "weapon_inside_depth_mm": 0.0,
+          "part_sockets": [
+            "attach_muzzle"
+          ]
+        },
+        {
+          "attachment": "light",
+          "slot": "side",
+          "problems": [],
+          "socket": "side",
+          "socket_rotated": true,
+          "socket_gap_mm": 0.53,
+          "seat_gap_mm": -0.0,
+          "part_samples_inside_weapon": 0,
+          "part_inside_depth_mm": 0.0,
+          "weapon_samples_inside_part": 0,
+          "weapon_inside_depth_mm": 0.0,
+          "part_sockets": [
+            "attach_emit"
+          ]
+        }
+      ]
+    },
+    "fit_morrow_comp_laser": {
+      "attachments": [
+        "comp",
+        "laser"
+      ],
+      "hidden": [],
+      "images": [
+        "docs/evidence/w2/fit_morrow_comp_laser.png"
+      ],
+      "parts": [
+        {
+          "attachment": "comp",
+          "slot": "muzzle",
+          "problems": [],
+          "socket": "muzzle",
+          "socket_rotated": false,
+          "socket_gap_mm": 1.0,
+          "seat_gap_mm": -0.0,
+          "part_samples_inside_weapon": 0,
+          "part_inside_depth_mm": 0.0,
+          "weapon_samples_inside_part": 0,
+          "weapon_inside_depth_mm": 0.0,
+          "part_sockets": [
+            "attach_muzzle"
+          ]
+        },
+        {
+          "attachment": "laser",
+          "slot": "side",
+          "problems": [],
+          "socket": "side",
+          "socket_rotated": true,
+          "socket_gap_mm": 0.53,
+          "seat_gap_mm": 0.0,
+          "part_samples_inside_weapon": 0,
+          "part_inside_depth_mm": 0.0,
+          "weapon_samples_inside_part": 0,
+          "weapon_inside_depth_mm": 0.0,
+          "part_sockets": [
+            "attach_emit"
+          ]
+        }
+      ]
+    },
+    "fit_morrow_combo": {
+      "attachments": [
+        "combo"
+      ],
+      "hidden": [],
+      "images": [
+        "docs/evidence/w2/fit_morrow_combo.png"
+      ],
+      "parts": [
+        {
+          "attachment": "combo",
+          "slot": "side",
+          "problems": [],
+          "socket": "side",
+          "socket_rotated": true,
+          "socket_gap_mm": 0.53,
+          "seat_gap_mm": 0.0,
+          "part_samples_inside_weapon": 0,
+          "part_inside_depth_mm": 0.0,
+          "weapon_samples_inside_part": 0,
+          "weapon_inside_depth_mm": 0.0,
+          "part_sockets": [
+            "attach_emit",
+            "attach_emit_laser"
+          ]
+        }
+      ]
+    }
+  },
+  "before": [
+    "docs/evidence/w2/fit_morrow_before.png"
+  ]
+}

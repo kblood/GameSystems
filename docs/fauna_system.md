@@ -1,0 +1,112 @@
+# Fauna system (`extensions/fauna`)
+
+Real-world animals that live in a game world and react to the player: cats, dogs, city birds, rats and squirrels, farm
+animals in pens, and deer, foxes and rabbits at the edges. The core is an engine-free simulation the host steps with `dt`
+and reads; drawing is the host's job (OpenCity draws creature-kit real-species GLBs from it). MIT.
+
+Tests: `cd webxr-demo && node --test tests/fauna-core.test.js`.
+
+```
+species.js      behaviour data per species, per-tier budgets, zone table, cue names     (pure data)
+temperament.js  threat, fear, trust, comfort radius, body language, HUD hint             (pure functions)
+zones.js        rect, circle, strip and polygon wander zones; a pen is bounded
+population.js   planPopulation(): deterministic spawn list within the tier budget, stable keys
+core.js         createFaunaSystem(): perception, states, locomotion, pet / feed, leash, follow, hits
+rng.js          seeded streams
+index.js        re-exports + default faunaExtension(options)   (host lifecycle)
+```
+
+## The calm-approach mechanic
+
+Each animal has per-individual traits (boldness, curiosity, drawn from the species ranges) and three live values:
+**fear**, **trust** (tameable species only) and a curiosity drive.
+
+- **Fear rises** with the player's pace (a slow walk is fine, a run is not), how fast and how *directly* they close in,
+  noise (footsteps, shouting), and crowding inside the **comfort radius**. Crouching cuts the person's threat to 40 %.
+  Vehicles that are fast and closing, and noises (gunshot ~60 m, explosion ~120 m, horn ~25 m) add to it; a noise is an
+  instant startle.
+- **Fear decays** while nothing threatens, faster the calmer the scene: someone moving about, still (or nobody near), or
+  crouched (fastest). Bold individuals settle faster and rise slower.
+- **Trust** shrinks the comfort radius (a cat from 3 m to 0.6 m) and damps every threat term. A calm person nearby earns
+  up to half trust by habituation; feeding (+30 % of the remaining) and petting (+18 %, more for bold animals) earn the
+  rest.
+- Thresholds: **alert** at 0.25 (stops, watches), **wary** at 0.4, **back off** at 0.5 (retreats at a walk; hisses or
+  barks when crowded), **bolt** at 0.75 (flees; birds fly). A flight ends when fear is below 0.3 and the animal is past
+  its flee distance; it then **hides** (rests, wary) for a few seconds.
+- A tameable animal that is not afraid becomes **curious** when the player stands still or crouches within 9 m
+  (curiosity x (0.4 + trust), +0.15 crouched, +0.15 with food) and walks up to stop within reach. That is the intended
+  way in: approach slowly, stop a couple of metres off, crouch, wait.
+- **Pet** needs fear below 0.35 and the player within reach (cat 0.9 m, dog 1.1 m, +0.3 m); **feed** tolerates fear up to
+  0.55 and 0.9 m more distance. Trying while it is scared fails: fear +0.35, it warns and backs off.
+- A **fed dog follows** the player for four minutes (keeps up at a walk or run, waits when they stop; `dismiss(id)` ends
+  it). A **stray cat remembers**: spawn with a `key` and pass the saved `memory()` back to a new system, and the same cat
+  keeps its trust, feed and pet counts.
+- **Farm and wild animals are fear-only**: no trust, no pet or feed; the HUD hint says to keep your distance.
+
+Reference distances (flight initiation, for tuning): urban pigeons 2-3 m, sparrows 3-4 m (Møller 2008); squirrels
+4-6 m; deer 30-60 m and foxes 12-30 m in suburban areas (Stankowich 2008 review; Blumstein 2006). Domestic cat and dog
+comfort radii follow handbook approach guidance (approach side-on, stop at 2-3 m, crouch, let the animal come; Bradshaw
+2012; Horwitz & Mills 2009).
+
+## Core API
+
+```js
+import { createFaunaSystem, rectZone, planPopulation } from './extensions/fauna/index.js';
+const fauna = createFaunaSystem({ seed: 1, quality: 'high', emit: (type, detail) => bus.emit(type, detail),
+  ground: (x, z) => terrainHeight(x, z),          // optional: y of the ground
+  blocked: (x0, z0, x1, z1) => wallBetween(...),  // optional: true if a step is blocked (steers around it)
+  memory: savedMemory });                          // optional: stray memory from a previous session
+fauna.addZone(rectZone({ id: 'yard-3', kind: 'yard', min: [10, 4], max: [22, 14] }));
+const cat = fauna.spawn({ species: 'cat', position: [12, 0, 6], zone: 'yard-3', key: 'yard-3:cat:0',
+  clipSpeeds: { walk: 0.37, run: 0.83 } });      // the rendered clips' speeds, so playback never skates
+fauna.setPlayer({ position, velocity, crouched, noise, food });   // every frame
+fauna.setVehicles([{ position, velocity }, ...]);                  // every frame (nearby cars)
+fauna.noise({ position, kind: 'gunshot' });                        // gunshot | explosion | horn | shout | crash
+fauna.step(dt);
+```
+
+Per animal (read only): `x, y, z, heading` (faces `(sin h, cos h)`: three.js `rotation.y = h` for a model facing +Z),
+`speed`, `gait` (`idle | sit | lie | eat | walk | run | fly`) and `rate` (clip playback rate, capped at `maxRate`, default
+2.5), `state`, `cue` and `expression` (below), `fear`, `trust`, `vocal` (last cue), `follow`, `altitude` (birds).
+
+Interaction: `interactable(playerPos, { food })` returns the animal a context key would act on, its `action` (`pet`,
+`feed`, or `null` for fear-only species), whether it is `ready`, and a `hint` (`{ code, text }`: `pet`, `feed`, `closer`,
+`crouch`, `slow`, `back-off`, `fleeing`, `wild`, `wait`). `interact(id, action)` returns `{ ok, reason }`; `dismiss(id)`;
+`hit(id, { kind, direction, strength })` knocks the animal down with a cry, then it limps away (it is never removed: a
+host that wants more may do so). `memory()` returns the stray memory to persist.
+
+Events: `fauna:spawn`, `fauna:despawn`, `fauna:state` `{id, from, to}`, `fauna:flee`, `fauna:vocal`
+`{id, species, cue, sound, position}` (cue `warn | calm | greet | hurt`; sound the species' name for it: hiss, purr,
+bark, yelp, coo, ...), `fauna:pet` / `fauna:feed` `{id, ok, reason?|trust}`, `fauna:follow` `{id, following}`,
+`fauna:hit`.
+
+## Body language
+
+`bodyLanguage(spec, {fear, trust, state})` gives a cue (`relaxed, friendly, curious, alert, wary, afraid`) and
+continuous expression values in creature-kit's `ComposerExpression` ranges: `ears` -1 flattened back .. +1 pricked,
+`tail` -1 tucked .. +1 raised, `wag` 0..1, `crouch` 0..1, `head` -1 low .. +1 high. A cat greets tail-up and never wags;
+a dog's friendly ears soften back while it wags. `FAUNA_CUE_CLIPS` names the baked clip per cue (`idle`, `idle-happy`,
+`idle-alert`, `idle-fear`); a renderer cross-fades between them.
+
+## Leashes, pens, birds
+
+- `spawn({ leash: { anchor: () => [x, y, z], length: 1.8 } })`: walks beside the owner (anchor) when they move, sniffs
+  around within the leash when they stop, never leaves the leash circle, and cowers behind the owner instead of bolting.
+- A zone of kind `pen` (or `bounded: true`) keeps its animals inside even while they flee.
+- Flying species (pigeon, sparrow) take off when they bolt, climb to 3-8 m, glide down at a landing point past their
+  flee distance and settle.
+
+## Tiers and population
+
+`FAUNA_BUDGETS` caps live animals per class (`pet / urban / farm / wild`) per tier: minimal 2/4/6/1, low 4/8/10/2,
+mid 8/14/16/4, high 14/24/24/6. Animals beyond the tier's `simRadius` from the focus (the player) step every fourth call
+with the accumulated time; `excess()` lists animals over budget or past `cullRadius`, farthest first, for the host to
+despawn. `planPopulation({ zones, tier, seed, center, radius })` returns a deterministic spawn list within budget, using
+`ZONE_FAUNA` (yard: cats; sidewalk: pigeons, a cat, a dog; park: squirrels, pigeons, dogs, sparrows; alley: rats and
+cats; field and woods: rabbits, foxes, deer) or a zone's own `fauna: [[species, weight], ...]` (a pen's sheep). Flock
+species come in groups of 3-6. Every spawn has a stable `key` and `seed`.
+
+## Determinism
+
+Each animal draws from its own seeded stream (seed + id + key); a step is sliced into substeps of at most 0.1 s, so the
+same seed and inputs give the same world whatever the frame rate.
