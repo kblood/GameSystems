@@ -13,16 +13,16 @@ import { classifyMesh } from '../vehicle-damage/crumple.js';
 import { createMaskPool } from '../vehicle-damage/scratch-gpu.js';
 import { pushStrokes, sanitizeStrokes } from '../vehicle-damage/scratch-model.js';
 import { analyseUV1, generateBoxUV1, modelPositions } from './uv1.js';
-import { clearField, createSurfaceIndex, startStroke } from './wear-paint.js';
+import { clearField, createSurfaceIndex, fieldPeriod, startStroke } from './wear-paint.js';
 import { PAINT_KINDS, createPaintShared, installPaint, isPaintPatched, markCarMaterial, paintUniformsOf, retierFinish, syncFollowers }
   from './paint-material.js';
 import { createFrameBudget, materialTier } from './tiers.js';
 
 // Which body materials take wear, and which of them are plastic. Anything else on the body (cavities, chassis, chrome, lettering)
-// keeps its own look.
-export const WEAR_MATERIAL = /paint|plastic|skin|bumper|body|panel|wrap|livery/i;
+// keeps its own look. Black trim (a rub strip, an arch lip, a window surround) is plastic: a scrape along a flank marks it too.
+export const WEAR_MATERIAL = /paint|plastic|skin|bumper|body|panel|wrap|livery|trim/i;
 export const NOT_WEAR_MATERIAL = /cavity|chassis|engine|lettering|plate|reservoir|chrome|glass|lamp|light|interior|tyre|tire|rubber|carpet/i;
-export const PLASTIC_MATERIAL = /plastic|cladding|trim_black/i;
+export const PLASTIC_MATERIAL = /plastic|cladding|trim/i;
 export const isWearMaterial = material => Boolean(material?.name) && WEAR_MATERIAL.test(material.name) && !NOT_WEAR_MATERIAL.test(material.name);
 export const wearKind = material => PLASTIC_MATERIAL.test(material?.name ?? '') ? PAINT_KINDS.plastic : PAINT_KINDS.paint;
 // The body colour by name: the paint a car's finish and colour go to. Other paint-kind wear materials (a box van's skin, a steel
@@ -31,6 +31,11 @@ export const BODY_PAINT = /paint|body_?colou?r/i;
 export const NOT_BODY_PAINT = /caliper|brake|accent|stripe|trim|skin|bumper/i;
 export const isBodyPaintName = material => isWearMaterial(material) && wearKind(material) === PAINT_KINDS.paint
   && BODY_PAINT.test(material.name) && !NOT_BODY_PAINT.test(material.name);
+// The materials a livery prints on: the body colour and a skin or panel (a box van's box). Plastic, trim, a steel bumper and a
+// caliper keep their own look under a wrap.
+export const LIVERY_MATERIAL = /skin|panel|wrap|livery/i;
+export const takesLivery = material => isBodyPaintName(material) || (isWearMaterial(material)
+  && wearKind(material) === PAINT_KINDS.paint && LIVERY_MATERIAL.test(material.name) && !/caliper|brake|bumper/i.test(material.name));
 const supported = material => Boolean(material?.isMeshStandardMaterial);
 const materialsOf = node => Array.isArray(node.material) ? node.material : node.material ? [node.material] : [];
 
@@ -277,11 +282,16 @@ export function createWearSystem({ THREE, shared, quality = 'MEDIUM', budget, no
           uniforms.uOcField.value = texture;
           uniforms.uOcWear.value.x = field ? 1 : 0;
           uniforms.uOcWear.value.y = carTier.detail;
+          uniforms.uOcWear.value.w = field?.period ?? 0.28;
           uniforms.uOcDirt.value.x = dirt ?? fleet.dirt;
           uniforms.uOcDirt.value.y = mud ?? fleet.mud;
           uniforms.uOcDirt.value.z = carTier.grime;
           retierFinish(material, carTier);
-          if (livery) { uniforms.uOcLivery.value = livery; uniforms.uOcFinish.value.w = liveryOn; }
+          if (livery) {
+            const takes = takesLivery(material);
+            uniforms.uOcLivery.value = takes ? livery : shared.blankLivery;
+            uniforms.uOcFinish.value.w = takes ? liveryOn : 0;
+          }
         }
       }
       for (const [source, copy] of clones) if (source.color && copy.color && !copy.color.equals(source.color)) copy.color.copy(source.color);
@@ -290,6 +300,8 @@ export function createWearSystem({ THREE, shared, quality = 'MEDIUM', budget, no
     function take() {
       if (field || disposed || !record?.index) return;
       field = pool.acquire(skin, carTier.wear, carTier.wearFields);
+      // The phase period of this car's lines (wear-paint.js): a pooled field may come from a car of another model or tier.
+      field.period = fieldPeriod(record.metresPerUV, field.size);
       dropJob();
       queue.length = 0;
       queue.push(...strokes);

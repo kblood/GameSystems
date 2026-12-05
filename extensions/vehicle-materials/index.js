@@ -8,7 +8,7 @@
 // Every switch here (finish, tier, crack, dirt, livery) is a uniform or a texture: the programs are compiled by `warm` and the bake
 // prewarm, so play never links a shader. See docs/vehicle_materials.md.
 import { applyFinish, createPaintShared, isPaintPatched, markCarMaterial, paintUniformsOf, PAINT_KINDS, syncFollowers } from './paint-material.js';
-import { createWearSystem, isBodyPaintName, wearKind } from './wear.js';
+import { createWearSystem, isBodyPaintName, takesLivery, wearKind } from './wear.js';
 import { createGrimeBaker, wheelSpheres } from './ao-bake.js';
 import { createGlassBursts, createGlassSkin, installGlass, isGlassPatched, GLASS_KINDS } from './glass.js';
 import { createFrameBudget, materialTier } from './tiers.js';
@@ -20,7 +20,7 @@ export * from './finishes.js';
 export * from './tiers.js';
 export { analyseUV1, generateBoxUV1, UV1_REFERENCE, UV1_OVERLAP_LIMIT, UV1_DENSITY_CV_LIMIT } from './uv1.js';
 export { applyFinish, retierFinish, syncFollowers, markCarMaterial, installPaint, paintUniformsOf, isPaintPatched, createPaintShared, PAINT_KINDS, PAINT_PROGRAM_KEY } from './paint-material.js';
-export { createWearSystem, isWearMaterial, isBodyPaintName, wearKind, relayoutGeometry } from './wear.js';
+export { createWearSystem, isWearMaterial, isBodyPaintName, takesLivery, wearKind, relayoutGeometry } from './wear.js';
 // A source material (or a copy of one) that takes the car's finish and colour (marked by `prepare`).
 export const isBodyPaint = material => material?.userData?.ocBodyPaint === true;
 export { createSurfaceIndex, createField, paintStroke, startStroke, strokeReach } from './wear-paint.js';
@@ -151,8 +151,9 @@ export function createVehicleMaterials({ THREE, scene, quality = 'MEDIUM', now =
     const record = wear.modelOf(sourceRoot);
     for (const material of record?.materials ?? []) {
       const uniforms = paintUniformsOf(material);
-      uniforms.uOcLivery.value = texture ?? shared.blankLivery;
-      uniforms.uOcFinish.value.w = texture ? on : 0;
+      const takes = Boolean(texture) && takesLivery(material);
+      uniforms.uOcLivery.value = takes ? texture : shared.blankLivery;
+      uniforms.uOcFinish.value.w = takes ? on : 0;
       syncFollowers(material);
     }
   }

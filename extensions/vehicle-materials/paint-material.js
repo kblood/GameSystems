@@ -6,7 +6,7 @@
 //   flake    metallic flakes: a sparkle of tilted micro-facets in the base layer, faded to its mean once a pixel spans several flakes
 //   peel     clear-coat orange peel: a faint long-wave ripple in the coat's reflection, close up only
 //   wear     the scratch field (wear-paint.js) drawn as fine lines, gouges through to primer and bare metal, and a scuffed haze; the
-//            lines are laid out in metres (UV1 x metresPerUV), so they keep their size on every car
+//            lines are laid out across the stroke in metres (the field's phase), so they run straight over triangles and seams
 //   grime    the model's AO/affinity map (R ambient occlusion, G dirt, B mud) times the car's dirt and mud levels, broken up by noise
 //   livery   a per-car RGBA texture in UV1: a wrap, a two-tone split, decals
 //   sky      without an environment map (OpenCity has none) metals and the clear coat reflect a small analytic sky instead of black;
@@ -29,15 +29,17 @@ const FRAGMENT_DECLARE = `
   uniform sampler2D uOcGrime;
   uniform sampler2D uOcLivery;
   uniform vec4 uOcModel;     // per model: x metres per UV1 unit, y grime map on
-  uniform vec4 uOcWear;      // x field on, y detail, z kind (0 paint, 1 plastic)
+  uniform vec4 uOcWear;      // x field on, y detail, z kind (0 paint, 1 plastic), w the field's phase period (metres)
   uniform vec4 uOcFinish;    // x flake, y flake scale, z orange peel, w livery on
   uniform vec4 uOcDirt;      // x dirt level, y mud level, z breakup on
+  uniform vec4 uOcFlop;      // rgb what the base colour turns to at grazing angles, w how far (metallic flop, pearl shift)
   uniform vec4 uOcSkyZenith; // rgb zenith radiance, w sky fill on
   uniform vec3 uOcSkyHorizon;
   uniform vec3 uOcSkyGround;
   varying vec2 vOcUv1;
   float ocCoat, ocPrimer, ocMetal, ocDark, ocHaze, ocAO, ocDirtAmt, ocMudAmt, ocFlakeOn;
-  vec2 ocTilt, ocP, ocDpx, ocDpy;
+  vec2 ocTilt, ocP, ocDpx, ocDpy, ocPh, ocAcrossDir;
+  float ocAcross, ocAcrossFw, ocLineOn;
   vec3 ocFlakeTilt, ocFlakeN;
   float ocHasUv;
   uvec3 ocHash(uvec3 v) {
@@ -54,21 +56,23 @@ const FRAGMENT_DECLARE = `
   // cold start (stock physical paint: 0.1 s), and a city's worth of paint variants held the warm-up past a minute. Each repeated
   // call below is one loop body instead. Same maths, same image.
   int ocLoops(int n) { return n + int(min(uOcModel.x, 0.0)); }
-  // The wear field where a mark is: a cubic B-spline from four bilinear taps (Sigg and Hadwiger 2005). Line presence and primer
-  // are thresholds of the field, and bilinear isolines kink at every texel edge (small squares round each mark, blocks at 128²);
-  // the spline keeps them round. Clean paint, the common case, pays only the first tap. The field has no mipmaps, so the taps
-  // inside the branch take level 0 explicitly: no derivatives in divergent flow.
-  vec4 ocFieldAt(vec2 uv) {
-    vec4 m = textureLod(uOcField, uv, 0.0);
-    if (m.r + m.g < 0.002) return m;
-    vec2 size = vec2(textureSize(uOcField, 0)), st = uv * size - 0.5, i = floor(st), f = st - i;
+  // A texture read through a cubic B-spline from four bilinear taps (Sigg and Hadwiger 2005). Thresholds of a bilinear read kink at
+  // every texel edge (small squares round each scratch, stair-steps along the edge of the mud); the spline keeps them round. The
+  // maps have no mipmaps worth reading here, so the taps take level 0 explicitly: no derivatives in divergent flow.
+  vec4 ocCubic(sampler2D map, vec2 uv) {
+    vec2 size = vec2(textureSize(map, 0)), st = uv * size - 0.5, i = floor(st), f = st - i;
     vec2 f2 = f * f, f3 = f2 * f;
     vec2 w0 = (1.0 - 3.0 * f + 3.0 * f2 - f3) / 6.0, w1 = (4.0 - 6.0 * f2 + 3.0 * f3) / 6.0;
     vec2 w2 = (1.0 + 3.0 * f + 3.0 * f2 - 3.0 * f3) / 6.0, w3 = f3 / 6.0;
     vec2 g0 = w0 + w1, g1 = w2 + w3;
     vec2 h0 = (i - 0.5 + w1 / g0) / size, h1 = (i + 1.5 + w3 / g1) / size;
-    return g0.y * (g0.x * textureLod(uOcField, h0, 0.0) + g1.x * textureLod(uOcField, vec2(h1.x, h0.y), 0.0))
-      + g1.y * (g0.x * textureLod(uOcField, vec2(h0.x, h1.y), 0.0) + g1.x * textureLod(uOcField, h1, 0.0));
+    return g0.y * (g0.x * textureLod(map, h0, 0.0) + g1.x * textureLod(map, vec2(h1.x, h0.y), 0.0))
+      + g1.y * (g0.x * textureLod(map, vec2(h0.x, h1.y), 0.0) + g1.x * textureLod(map, h1, 0.0));
+  }
+  // The wear field: clean paint, the common case, pays one tap; a mark takes the spline.
+  vec4 ocFieldAt(vec2 uv) {
+    vec4 m = textureLod(uOcField, uv, 0.0);
+    return m.r + m.g < 0.002 ? m : ocCubic(uOcField, uv);
   }
   float ocNoise(vec2 x, uint salt) {
     vec2 i = floor(x), f = x - i;
@@ -88,106 +92,81 @@ const FRAGMENT_DECLARE = `
     return vec3(a + (b - a) * u.x + (c - a) * u.y + (a - b - c + d) * u.x * u.y,
       du * vec2(b - a + (a - b - c + d) * u.y, c - a + (a - b - c + d) * u.x));
   }
-  // One family of parallel lines along dir (vehicle-damage scratch-gpu.js, unchanged): spacing between line cells, segLen the mean
-  // length of a line's unbroken runs, presence the share of cells that hold a line, width the line width as a share of the spacing.
-  float ocLines(vec2 p, vec2 dir, vec2 dpx, vec2 dpy, float spacing, float segLen, float presence, float width, uint salt,
+  // One family of parallel lines across the stroke coordinate "acr" (metres, from the field's phase; fw its change over a pixel):
+  // spacing between line cells, runs the mean length of a line's unbroken runs, presence the share of cells that hold a line,
+  // width the line width as a share of the spacing. A line breaks where a noise of the surface position (offset per line, so
+  // neighbours break apart) drops low.
+  float ocLines(float acr, float fw, float spacing, float runs, float presence, float width, uint salt,
       out float depth, out float across, out float halo, out float crisp) {
-    vec2 perp = vec2(-dir.y, dir.x);
-    float t = dot(p, perp), s = dot(p, dir);
-    float fw = abs(dot(dpx, perp)) + abs(dot(dpy, perp)) + 1e-6;
-    float cell = floor(t / spacing);
-    uint c = uint(int(cell));
+    float cell = floor(acr / spacing);
+    uint c = uint(int(cell) + 4096);
     uvec3 a = ocHash(uvec3(c, salt, 17u));
     uvec3 b = ocHash(uvec3(c, salt, 29u));
     depth = ocUnit(b.x);
-    float len = segLen * (0.45 + ocUnit(b.y) * 1.1);
-    float runs = (s + ocUnit(b.z) * len) / len;
-    float run = floor(runs);
-    uvec3 e = ocHash(uvec3(uint(int(run)), c, salt + 101u));
-    float u = runs - run, start = ocUnit(e.x) * 0.3, stop = 1.0 - ocUnit(e.y) * 0.3;
-    float on = smoothstep(start, start + 0.06, u) * smoothstep(stop, stop - 0.06, u) * step(ocUnit(e.z), 0.82);
+    float gap = ocNoise(ocP / (runs * (0.6 + 0.8 * ocUnit(b.y))) + vec2(ocUnit(b.z), ocUnit(a.z)) * 89.0, salt + 101u);
+    float on = smoothstep(0.3, 0.36, gap);
     float w = spacing * width * (0.35 + 0.65 * ocUnit(a.z));
-    float dist = t - cell * spacing - mix(w, spacing - w, ocUnit(a.y));
+    float dist = acr - cell * spacing - mix(w, spacing - w, ocUnit(a.y));
     across = clamp(dist / (w * 0.5), -1.0, 1.0);
     float live = step(ocUnit(a.x), presence) * on;
     float line = clamp((w * 0.5 + fw * 0.5 - abs(dist)) / fw, 0.0, 1.0) * min(1.0, w / fw) * live;
     float wide = clamp((w * 1.7 + fw * 0.5 - abs(dist)) / fw, 0.0, 1.0) * min(1.0, w * 3.4 / fw) * live;
     float far = smoothstep(0.35, 1.4, fw / spacing);
-    float mean = presence * 0.5 * width * 0.68;
+    float mean = presence * 0.8 * width * 0.68;
     crisp = smoothstep(1.5, 4.0, w / fw) * (1.0 - far);
     halo = mix(wide, mean * 3.4, far);
     return mix(line, mean, far);
   }
-  // The two line families of one direction bin: fine clear-coat lines (some through to primer), then deep gouges (bare metal, a
-  // primer rim and a dark edge). One loop body (see ocLoops).
-  void ocBin(vec2 p, vec2 dpx, vec2 dpy, float bin, float weight, float scuff, float gouge, float coherence) {
-    float angle = bin * 0.2617994;
-    vec2 dir = vec2(cos(angle), sin(angle)), perp = vec2(-dir.y, dir.x);
-    uint salt = uint(int(bin) + 64);
+  // The two line families: fine clear-coat lines (some through to primer), then deep gouges (bare metal with a primer rim and a
+  // faint dark edge). One loop body (see ocLoops). Grooves tilt the normal across the line (ocAcrossDir, UV1 metres).
+  void ocLineFamilies(float scuff, float gouge) {
     int families = ocLoops(2);
     for (int family = 0; family < families; family++) {
       bool fine = family == 0;
       float depth, across, halo, crisp;
-      float line = weight * ocLines(p, dir, dpx, dpy, fine ? 0.004 : 0.014,
-        fine ? mix(0.035, 0.45, coherence) : mix(0.03, 0.3, coherence), fine ? smoothstep(0.02, 0.9, scuff) : gouge * 0.75,
-        fine ? 0.42 : 0.36, fine ? salt : salt + 7u, depth, across, halo, crisp);
+      float line = ocLines(ocAcross, ocAcrossFw, fine ? 0.004 : 0.014, fine ? 0.32 : 0.22,
+        (fine ? smoothstep(0.02, 0.9, scuff) : gouge * 0.85) * ocLineOn, fine ? 0.42 : 0.5, fine ? 64u : 71u, depth, across, halo, crisp);
       if (fine) {
         float primer = step(1.0 - scuff * 0.35, depth);
         ocCoat = max(ocCoat, line * (1.0 - primer));
         ocPrimer = max(ocPrimer, line * primer * 0.85);
-        ocTilt += perp * across * line * crisp * 0.35;
+        ocTilt += ocAcrossDir * across * line * crisp * 0.35;
       } else {
-        float core = mix(1.0 - smoothstep(0.3, 0.75, abs(across)), 0.4, 1.0 - crisp) * step(0.35, depth);
+        float core = mix(1.0 - smoothstep(0.25, 0.55, abs(across)), 0.45, 1.0 - crisp) * step(0.3, depth);
         ocMetal = max(ocMetal, line * core);
         ocPrimer = max(ocPrimer, line * (1.0 - core));
-        ocDark = max(ocDark, weight * halo * min(1.0, gouge * 1.5));
-        ocTilt += perp * across * line * crisp * 0.9;
+        ocDark = max(ocDark, halo * (1.0 - line) * min(1.0, gouge * 1.5) * 0.6);
+        ocTilt += ocAcrossDir * across * line * crisp * 0.9;
       }
     }
   }
-  // The pressure and streak noise of a scuff along one direction bin (x press, y streak). Like the lines it runs along the bin's
-  // fixed direction, never the field's own angle: ocP is metres from the UV1 origin, so a 0.01 rad wobble of the angle (an 8-bit
-  // field near a stroke's edge) would slide t by centimetres, many periods of this noise, and draw contour rings round the scuff.
-  vec2 ocStreaks(float bin, float coherence) {
-    float angle = bin * 0.2617994;
-    vec2 dir = vec2(cos(angle), sin(angle)), perp = vec2(-dir.y, dir.x);
-    float s = dot(ocP, dir), t = dot(ocP, perp);
-    float fw = length(vec2(dot(ocDpx, perp), dot(ocDpy, perp))) + 1e-6;
-    // Press, streak and (detail) a finer streak: three octaves of one noise, as one loop body (see ocLoops).
+  // The pressure and streak noise of a scuff (x press, y streak). The press is a slow patchiness of the surface. The streaks run
+  // along the lines: a noise of the phase (a point on a circle, so it wraps with the phase) shifted by a slow surface coordinate,
+  // fast across the lines and slow along them.
+  vec2 ocStreaks() {
     vec3 octave = vec3(0.5);
+    float along = dot(ocP, vec2(2.1, 2.9));
     int octaves = ocLoops(uOcWear.y > 0.5 ? 3 : 2);
     for (int k = 0; k < octaves; k++) {
-      vec3 freq = k == 0 ? vec3(4.0, 0.9, 16.0) : k == 1 ? vec3(14.0, 3.0, 70.0) : vec3(30.0, 6.0, 300.0);
-      float value = ocNoise(vec2(s * mix(freq.x, freq.y, coherence), t * freq.z), k == 0 ? 9u : k == 1 ? 3u : 5u);
+      // Cells per period: 70 or 300 per metre across the lines, so the circle's radius is that times the period over 2 pi.
+      float radius = uOcWear.w * (k == 1 ? 11.14 : 47.75);
+      vec2 at = k == 0 ? ocP * 4.0 : ocPh * radius + along * (k == 1 ? 1.0 : 2.0);
+      float value = ocNoise(at, k == 0 ? 9u : k == 1 ? 3u : 5u);
       if (k == 0) octave.x = value; else if (k == 1) octave.y = value; else octave.z = value;
     }
-    float press = mix(smoothstep(0.2, 0.8, octave.x), 0.5, smoothstep(0.02, 0.06, fw));
-    float streak = mix(octave.y, 0.5, smoothstep(0.004, 0.02, fw));
-    if (uOcWear.y > 0.5) streak = streak * 0.6 + 0.4 * mix(octave.z, 0.5, smoothstep(0.001, 0.005, fw));
+    float fwP = max(length(ocDpx), length(ocDpy));
+    float press = mix(smoothstep(0.2, 0.8, octave.x), 0.5, smoothstep(0.06, 0.2, fwP));
+    float streak = mix(octave.y, 0.5, max(smoothstep(0.004, 0.02, ocAcrossFw), 1.0 - ocLineOn));
+    if (uOcWear.y > 0.5) streak = streak * 0.6 + 0.4 * mix(octave.z, 0.5, max(smoothstep(0.001, 0.005, ocAcrossFw), 1.0 - ocLineOn));
     return vec2(press, streak);
   }
   // The wear field at this pixel, as line coverages (ocCoat fine clear-coat lines, ocPrimer, ocMetal, ocDark edges, ocHaze).
   void ocWear(vec4 m) {
     float scuff = m.r, gouge = m.g;
     if (uOcWear.x < 0.5 || ocHasUv < 0.5 || scuff + gouge < 0.004) return;
-    vec2 field = m.ba * 2.0 - 1.0;
-    float coherence = clamp(length(field), 0.0, 1.0);
-    float angle = coherence > 0.02 ? 0.5 * atan(field.y, field.x) : 0.0;
-    float bins = angle / 0.2617994, low = floor(bins);
-    float blend = smoothstep(0.3, 0.7, bins - low);
-    if (uOcWear.y < 0.5) blend = step(0.5, blend);
-    // The two bins as loop bodies (see ocLoops); a bin whose weight is ~0 is skipped, as before.
-    int pair = ocLoops(2);
-    vec2 noise = vec2(0.0);
-    for (int k = 0; k < pair; k++) {
-      float weight = k == 0 ? 1.0 - blend : blend;
-      if (weight > 0.001) noise += ocStreaks(low + float(k), coherence) * weight;
-    }
+    vec2 noise = ocStreaks();
     scuff *= mix(0.4, 1.0, noise.x);
-    for (int k = 0; k < pair; k++) {
-      float weight = k == 0 ? 1.0 - blend : blend;
-      if (weight > 0.001) ocBin(ocP, ocDpx, ocDpy, low + float(k), weight, scuff, gouge, coherence);
-    }
+    ocLineFamilies(scuff, gouge);
     ocHaze = scuff * smoothstep(0.15, 0.85, noise.y + scuff * 0.25);
   }
   // A view-space tangent frame of UV1 in metres (the cotangent frame of three's perturbNormal2Arb).
@@ -228,9 +207,39 @@ const COLOR = `
   ocHasUv = step(1e-12, dot(ocDpx, ocDpx) + dot(ocDpy, ocDpy)) * step(1e-6, uOcModel.x);
   vec4 ocField = ocFieldAt(vOcUv1);
   vec4 ocLivery = texture2D(uOcLivery, vOcUv1);
-  vec4 ocGrime = texture2D(uOcGrime, vOcUv1);
+  vec4 ocGrime = ocCubic(uOcGrime, vOcUv1);
   {
-    diffuseColor.rgb = mix(diffuseColor.rgb, ocLivery.rgb, ocLivery.a * uOcFinish.w * ocHasUv);
+    // The stroke coordinate across the lines, from the field's phase, in [0, period): the period is a whole number of line cells,
+    // so the wrap falls between two lines. Its change over a pixel (unwrapped) gives the line filter width, and its gradient in UV1
+    // metres the direction across the lines. Derivatives here, in uniform flow.
+    float ocPeriod = max(uOcWear.w, 1e-3);
+    ocPh = ocField.ba * 2.0 - 1.0;
+    // The phase's length is the painter's confidence: 0 where the phase turned too fast per texel to filter; lines need it.
+    float ocPhLen = length(ocPh);
+    ocLineOn = smoothstep(0.3, 0.7, ocPhLen);
+    ocPh /= max(ocPhLen, 1e-3);
+    ocAcross = fract(atan(ocPh.y, ocPh.x) * 0.15915494 + 1.0) * ocPeriod;
+    float ocAx = dFdx(ocAcross), ocAy = dFdy(ocAcross);
+    ocAx -= ocPeriod * floor(ocAx / ocPeriod + 0.5);
+    ocAy -= ocPeriod * floor(ocAy / ocPeriod + 0.5);
+    ocAcrossFw = abs(ocAx) + abs(ocAy) + 1e-6;
+    float ocDet = ocDpx.x * ocDpy.y - ocDpx.y * ocDpy.x;
+    vec2 ocG = vec2(ocDpy.y * ocAx - ocDpx.y * ocAy, ocDpx.x * ocAy - ocDpy.x * ocAx) / (abs(ocDet) > 1e-14 ? ocDet : 1e-14);
+    ocAcrossDir = dot(ocG, ocG) > 1e-12 ? normalize(ocG) : vec2(0.0);
+  }
+  {
+    // The livery texture is premultiplied sRGB, stored raw (livery.js), so filtering at an edge blends towards the paint, not to
+    // black. It is decoded here, after the filter: unpremultiply, sRGB to linear, premultiply. A straight mix (and a decode per
+    // texel before filtering) darkened every mask edge and decal rim into a grey line.
+    float ocLiveryOn = uOcFinish.w * ocHasUv;
+    vec3 ocLiveryColor = sRGBTransferEOTF(vec4(ocLivery.rgb / max(ocLivery.a, 1e-3), 1.0)).rgb * ocLivery.a;
+    diffuseColor.rgb = diffuseColor.rgb * (1.0 - ocLivery.a * ocLiveryOn) + ocLiveryColor * ocLiveryOn;
+    // The flop: aluminium flakes lie flat in the base coat, so a metallic is light face-on and dark edge-on; pearl mica shifts its
+    // hue towards the edges. Both are what tells them from a solid colour across a curved panel.
+    if (uOcFlop.w > 0.0) {
+      float ocEdge = 1.0 - abs(dot(normalize(vNormal), normalize(vViewPosition)));
+      diffuseColor.rgb *= mix(vec3(1.0), uOcFlop.rgb, uOcFlop.w * ocEdge * ocEdge);
+    }
     ocWear(ocField);
     vec3 ocBase = diffuseColor.rgb;
     float ocLum = dot(ocBase, vec3(0.2126, 0.7152, 0.0722));
@@ -239,9 +248,9 @@ const COLOR = `
       vec3 ocScuffed = mix(ocBase, vec3(ocLum) * 1.1 + 0.1, 0.75);
       ocBase = mix(ocBase, ocScuffed, clamp(ocHaze * 0.85, 0.0, 1.0));
       ocBase = mix(ocBase, vec3(ocLum) * 1.2 + 0.2, ocCoat * 0.85);
-      ocBase *= 1.0 - ocDark * 0.45;
-      ocBase = mix(ocBase, vec3(0.30, 0.295, 0.28), ocPrimer);
-      ocBase = mix(ocBase, vec3(0.46, 0.46, 0.48), ocMetal);
+      ocBase *= 1.0 - ocDark * 0.35;
+      ocBase = mix(ocBase, vec3(0.34, 0.335, 0.32), ocPrimer);
+      ocBase = mix(ocBase, vec3(0.56, 0.56, 0.58), ocMetal);
     } else {
       // Plastic: scratches stress-whiten the polymer; deep gouges are pale and rough, never metal.
       ocBase = mix(ocBase, ocBase * 0.6 + vec3(0.28), clamp(ocHaze * 0.7 + ocCoat * 0.8, 0.0, 1.0));
@@ -252,9 +261,9 @@ const COLOR = `
     vec3 ocWorldN = normalize((vec4(normalize(vNormal), 0.0) * viewMatrix).xyz);
     float ocUseMap = uOcModel.y * ocHasUv;
     ocAO = mix(1.0, ocGrime.r, ocUseMap);
-    // Without the bake only the facing is known: undersides and lower slopes take film and mud, open sides a light dulling.
-    float ocDirtAff = mix(0.35 - 0.25 * ocWorldN.y, ocGrime.g, ocUseMap);
-    float ocMudAff = mix(0.4 * smoothstep(0.1, -0.7, ocWorldN.y), ocGrime.b, ocUseMap);
+    // Without the bake only the facing is known: undersides and lower slopes take film and mud, sides a film, tops stay cleaner.
+    float ocDirtAff = mix(0.62 - 0.32 * ocWorldN.y, ocGrime.g, ocUseMap);
+    float ocMudAff = mix(0.75 * smoothstep(0.05, -0.6, ocWorldN.y), ocGrime.b, ocUseMap);
     float ocBreak = 0.5, ocSplat = 0.5;
     if (uOcDirt.z > 0.5 && ocHasUv > 0.5 && uOcDirt.x + uOcDirt.y > 0.001) {
       // Rotated octaves and a domain warp: value noise on its own grid thresholds into square blocks.
@@ -288,7 +297,7 @@ const ROUGHNESS = `
   #include <roughnessmap_fragment>
   roughnessFactor = mix(roughnessFactor, uOcWear.z < 0.5 ? 0.6 : 0.75, max(ocHaze * 0.7, ocCoat));
   roughnessFactor = mix(roughnessFactor, 0.85, ocPrimer);
-  roughnessFactor = mix(roughnessFactor, uOcWear.z < 0.5 ? 0.18 : 0.8, ocMetal);
+  roughnessFactor = mix(roughnessFactor, uOcWear.z < 0.5 ? 0.32 : 0.8, ocMetal);
   roughnessFactor = mix(roughnessFactor, 0.78, ocDirtAmt);
   roughnessFactor = mix(roughnessFactor, 0.9, ocMudAmt);
   // Metallic flakes: one random facet per flake cell (UV1 metres), its tilt resolved only while a pixel spans few flakes.
@@ -307,7 +316,7 @@ const ROUGHNESS = `
 const METALNESS = `
   #include <metalnessmap_fragment>
   metalnessFactor = mix(metalnessFactor, 0.0, max(max(ocPrimer, ocCoat * 0.5), max(ocDirtAmt, ocMudAmt)));
-  metalnessFactor = mix(metalnessFactor, 1.0, ocMetal * (1.0 - uOcWear.z));`;
+  metalnessFactor = mix(metalnessFactor, 0.9, ocMetal * (1.0 - uOcWear.z));`;
 // Scratch grooves and flakes tilt the base layer's normal (UV1 frame); orange peel ripples the clear coat's.
 const NORMAL = `
   #include <normal_fragment_maps>
@@ -360,12 +369,22 @@ const LIGHTS = `
 // The flakes and chrome mirror the open sky. The clear coat mirrors the street (the skyline up to ~25 degrees, in shade) and only
 // 0.3 of the sky. A bright fill sky has no detail, so mirroring all of it at the clear coat's Fresnel lays a grey veil over the
 // whole body (a deep blue read as dusty pale blue, a solid red as pink). This keeps the base deep and the sharp skyline line.
+// Under a clear coat the base layer's own reflection is the pigment's: a solid colour has none worth drawing (its 4 % Fresnel of
+// the open sky is the milky veil the blind review saw), metallic flakes and pearl mica keep theirs, strongest face-on (the flop).
 const SKY = `
   #include <lights_fragment_maps>
   #if !defined( USE_ENVMAP ) && defined( RE_IndirectSpecular )
     if (uOcSkyZenith.w > 0.0) {
       vec3 ocR = normalize((vec4(reflect(-geometryViewDir, geometryNormal), 0.0) * viewMatrix).xyz);
-      radiance += ocSky(ocR, material.roughness, 0.16, 0.0) * uOcSkyZenith.w;
+      float ocBaseSky = 1.0;
+      #ifdef USE_CLEARCOAT
+        float ocPigment = metalnessFactor;
+        #ifdef USE_IRIDESCENCE
+          ocPigment = max(ocPigment, material.iridescence * 0.8);
+        #endif
+        ocBaseSky = mix(1.0, ocPigment * (0.35 + 0.65 * saturate(dot(geometryNormal, geometryViewDir))), material.clearcoat);
+      #endif
+      radiance += ocSky(ocR, material.roughness, 0.16, 0.0) * uOcSkyZenith.w * ocBaseSky;
       #ifdef USE_CLEARCOAT
         vec3 ocRc = normalize((vec4(reflect(-geometryViewDir, geometryClearcoatNormal), 0.0) * viewMatrix).xyz);
         clearcoatRadiance += ocSky(ocRc, material.clearcoatRoughness, 0.42, 1.0) * (uOcSkyZenith.w * 0.3);
@@ -428,7 +447,7 @@ export function createPaintShared(THREE) {
   const shared = {
     blankField: pixel([0, 0, 128, 128], THREE.NoColorSpace),
     blankGrime: pixel([255, 110, 40, 255], THREE.NoColorSpace),
-    blankLivery: pixel([0, 0, 0, 0], THREE.SRGBColorSpace),
+    blankLivery: pixel([0, 0, 0, 0], THREE.NoColorSpace),
     uOcSkyZenith: { value: new THREE.Vector4(0, 0, 0, 0) },
     uOcSkyHorizon: { value: new THREE.Vector3() },
     uOcSkyGround: { value: new THREE.Vector3() },
@@ -463,9 +482,10 @@ function paintUniforms(THREE, shared, kind, from) {
     uOcGrime: from?.uOcGrime ?? { value: shared.blankGrime },
     uOcField: { value: from?.uOcField.value ?? shared.blankField },
     uOcLivery: { value: from?.uOcLivery.value ?? shared.blankLivery },
-    uOcWear: { value: from ? from.uOcWear.value.clone() : new THREE.Vector4(0, 1, kind, 0) },
+    uOcWear: { value: from ? from.uOcWear.value.clone() : new THREE.Vector4(0, 1, kind, 0.28) },
     uOcFinish: { value: from ? from.uOcFinish.value.clone() : new THREE.Vector4(0, 1, 0, 0) },
     uOcDirt: { value: from ? from.uOcDirt.value.clone() : new THREE.Vector4(0, 0, 1, 0) },
+    uOcFlop: { value: from ? from.uOcFlop.value.clone() : new THREE.Vector4(1, 1, 1, 0) },
     uOcSkyZenith: shared.uOcSkyZenith,
     uOcSkyHorizon: shared.uOcSkyHorizon,
     uOcSkyGround: shared.uOcSkyGround,
@@ -526,6 +546,8 @@ export function applyFinish(material, finish, { THREE, tier } = {}) {
     material.userData.ocFinish = { flake: finish.flake, peel: finish.peel };
     retierFinish(material, tier);
     uniforms.uOcFinish.value.y = finish.flakeScale || 1;
+    const flop = finish.flop ?? [1, 1, 1, 0];
+    uniforms.uOcFlop.value.set(flop[0], flop[1], flop[2], flop[3]);
     uniforms.uOcFinish.value.w = Math.max(uniforms.uOcFinish.value.w, finish.wrap);
   }
   return material;
@@ -548,6 +570,7 @@ export function syncFollowers(material) {
     if (!own || own.car) continue;
     own.uniforms.uOcDirt.value.copy(entry.uniforms.uOcDirt.value);
     own.uniforms.uOcFinish.value.copy(entry.uniforms.uOcFinish.value);
+    own.uniforms.uOcFlop.value.copy(entry.uniforms.uOcFlop.value);
     own.uniforms.uOcLivery.value = entry.uniforms.uOcLivery.value;
     if (material.userData.ocFinish) copy.userData.ocFinish = { ...material.userData.ocFinish };
     syncFollowers(copy);

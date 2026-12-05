@@ -2,10 +2,13 @@
 // cracks are uniforms (so the first crack on a pane compiles nothing):
 //   laminated  windscreens: a PVB interlayer holds the glass, so a hit leaves a crushed white star, radial cracks and, harder, a
 //              spider web of rings, and the pane stays in place
-//   tempered   side, rear and roof glass: no partial cracks. A hard enough hit crazes the whole pane into small cubes (it can hang
-//              in the frame a moment), then it drops out in a burst of instanced cubes (createGlassBursts)
+//   tempered   side, rear and roof glass: no partial cracks. A hard enough hit crazes the whole pane (cracks running out from the
+//              hit, a network of larger plates, and the ~12 mm cubes inside them); it hangs in the frame a moment, then drops out
+//              in a burst of instanced cubes (createGlassBursts), leaving a few cubes on the sill
 //   acrylic    lamp covers: short crazing round the hit, then a broken lens with a jagged hole
-// Cracks are placed in the pane's own frame (the mesh's local position and normal), so they ride on a door that opens.
+// Cracks are placed in the pane's own frame (the mesh's local position and normal), so they ride on a door that opens. A crack keeps
+// the normal of the pane where it hit, and draws only where the glass faces the same way: a windscreen and the quarter light next
+// to it can share one mesh, and a star must not wrap round onto the side glass.
 // Tint (privacy glass) is the material's colour and opacity: `applyTint`, no shader.
 
 export const GLASS_PROGRAM_KEY = 'oc-vm-glass-1';
@@ -31,6 +34,7 @@ const VERTEX_BODY = `
   vOcGlassN = objectNormal;`;
 const FRAGMENT_DECLARE = `
   uniform vec4 uOcCrack[${MAX_CRACKS}];     // xyz centre (mesh frame), w radius (m)
+  uniform vec4 uOcCrackN[${MAX_CRACKS}];    // xyz the pane's normal at the hit (mesh frame; 0 = any)
   uniform vec4 uOcCrackInfo[${MAX_CRACKS}]; // x seed, y web (0 star .. 1 dense spider web), z rings, w hole (share of the radius)
   uniform vec4 uOcGlass;                    // x kind, y crack count, z crazed (tempered, 0..1), w detail
   varying vec3 vOcGlassP;
@@ -86,9 +90,10 @@ const FRAGMENT_DECLARE = `
     }
     return max(lines, crush);
   }
-  // Tempered glass crazed into ~12 mm cubes: cell edges of a jittered grid (Voronoi F2 - F1), their mean once they blur.
-  float ocGDice(vec2 q) {
-    vec2 p = q / 0.012, ip = floor(p), fp = p - ip;
+  // Crazed tempered glass: cell edges of a jittered grid (Voronoi F2 - F1) of "cell" metres, "width" wide, and "far" (their
+  // mean) once they blur. Called for the plates (~5 cm, crisp) and the cubes inside them (~12 mm, soft).
+  float ocGDice(vec2 q, float cell, float width, float far) {
+    vec2 p = q / cell, ip = floor(p), fp = p - ip;
     float f1 = 8.0, f2 = 8.0;
     for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
       vec2 o = vec2(float(x), float(y));
@@ -96,10 +101,9 @@ const FRAGMENT_DECLARE = `
       float d = length(c - fp);
       if (d < f1) { f2 = f1; f1 = d; } else if (d < f2) f2 = d;
     }
-    float edge = (f2 - f1) * 0.012;
+    float edge = (f2 - f1) * cell;
     float fw = fwidth(edge);
-    float far = smoothstep(0.0015, 0.006, fw);
-    return mix(ocGLine(edge, 0.0012, fw), 0.35, far);
+    return mix(ocGLine(edge, width, fw), far, smoothstep(cell * 0.12, cell * 0.5, fw));
   }
   void ocGlass() {
     ocGlassCrack = 0.0;
@@ -110,13 +114,32 @@ const FRAGMENT_DECLARE = `
     float hole = 0.0;
     for (int i = 0; i < ${MAX_CRACKS}; i++) {
       if (i >= count) break;
+      // Only glass facing the way the pane faced at the hit (both windings: a double-sided pane's normal can point in).
+      vec3 cn = uOcCrackN[i].xyz;
+      bool anyWay = dot(cn, cn) < 0.25;
+      float facing = anyWay ? 1.0 : smoothstep(0.75, 0.9, abs(dot(n, cn)));
+      if (facing <= 0.0) continue;
+      vec3 axis = anyWay ? n : normalize(cn);
+      vec3 c1, c2;
+      ocGFrame(axis, c1, c2);
       vec3 r = vOcGlassP - uOcCrack[i].xyz;
-      r -= n * dot(r, n);
+      r -= axis * dot(r, axis);
       float h;
-      ocGlassCrack = max(ocGlassCrack, ocGStar(vec2(dot(r, t1), dot(r, t2)), uOcCrack[i].w, uOcCrackInfo[i], uOcGlass.w, h));
-      hole = max(hole, h);
+      ocGlassCrack = max(ocGlassCrack, ocGStar(vec2(dot(r, c1), dot(r, c2)), uOcCrack[i].w, uOcCrackInfo[i], uOcGlass.w, h) * facing);
+      hole = max(hole, h * facing);
     }
-    if (uOcGlass.z > 0.0) ocGlassCrack = max(ocGlassCrack, ocGDice(vec2(dot(vOcGlassP, t1), dot(vOcGlassP, t2))) * uOcGlass.z);
+    if (uOcGlass.z > 0.0) {
+      // The plates and the cubes inside them, as one loop body (the trip count goes through a uniform, so it is not unrolled).
+      vec2 q = vec2(dot(vOcGlassP, t1), dot(vOcGlassP, t2));
+      float crazed = 0.0;
+      int layers = 2 + int(min(uOcGlass.w, 0.0));
+      for (int k = 0; k < layers; k++) {
+        bool plates = k == 0;
+        crazed = max(crazed, ocGDice(plates ? q : q + 3.7, plates ? 0.05 : 0.012, plates ? 0.0016 : 0.001, plates ? 0.16 : 0.12)
+          * (plates ? 0.95 : 0.55));
+      }
+      ocGlassCrack = max(ocGlassCrack, crazed * uOcGlass.z);
+    }
     if (hole > 0.5) discard;
   }`;
 const COLOR = `
@@ -151,6 +174,7 @@ export function patchGlassShader(shader, uniforms) {
 function glassUniforms(THREE, kind, from) {
   return {
     uOcCrack: { value: Array.from({ length: MAX_CRACKS }, (_, i) => from ? from.uOcCrack.value[i].clone() : new THREE.Vector4()) },
+    uOcCrackN: { value: Array.from({ length: MAX_CRACKS }, (_, i) => from ? from.uOcCrackN.value[i].clone() : new THREE.Vector4()) },
     uOcCrackInfo: { value: Array.from({ length: MAX_CRACKS }, (_, i) => from ? from.uOcCrackInfo.value[i].clone() : new THREE.Vector4()) },
     uOcGlass: { value: from ? from.uOcGlass.value.clone() : new THREE.Vector4(kind, 0, 0, 1) },
   };
@@ -182,10 +206,10 @@ export function installGlass(material, { THREE, kind = GLASS_KINDS.tempered, fro
   return uniforms;
 }
 
-// Crack a (car's own) glass material at `point` (mesh frame). `severity` 0..1: a star at 0, a dense web at 1; a laminated pane takes
-// up to four separate hits, the newest replacing the oldest. Tempered panes craze instead (they cannot crack partially). Returns the
-// crack index, or -1.
-export function crackGlass(material, { point, severity = 0.5, seed = 1, tier, kind } = {}) {
+// Crack a (car's own) glass material at `point` (mesh frame; `normal` the pane's normal there). `severity` 0..1: a star at 0, a
+// dense web at 1; a laminated pane takes up to four separate hits, the newest replacing the oldest. Tempered panes craze all over
+// instead (they cannot crack partially), with long cracks running out from the hit. Returns the crack index, or -1.
+export function crackGlass(material, { point, normal = null, severity = 0.5, seed = 1, tier, kind } = {}) {
   const entry = installed.get(material);
   if (!entry || !point) return -1;
   const { uniforms } = entry;
@@ -194,12 +218,20 @@ export function crackGlass(material, { point, severity = 0.5, seed = 1, tier, ki
   glass.w = tier?.detail ?? 1;
   if (glassKindValue === GLASS_KINDS.tempered) {
     glass.z = Math.max(glass.z, Math.min(1, 0.4 + severity));
+    // The cracks from the hit: spokes only (no rings, no crushed web), long enough to cross the pane.
+    if (glass.y < 1) {
+      uniforms.uOcCrack.value[0].set(point[0], point[1], point[2], 0.9);
+      uniforms.uOcCrackN.value[0].set(normal?.[0] ?? 0, normal?.[1] ?? 0, normal?.[2] ?? 0, 0);
+      uniforms.uOcCrackInfo.value[0].set((seed % 997) + 1, 0.15, 0, 0);
+      glass.y = 1;
+    }
     return 0;
   }
   const at = Math.min(MAX_CRACKS - 1, glass.y | 0);
   const slot = glass.y >= MAX_CRACKS ? (seed >>> 0) % MAX_CRACKS : at;
   const radius = glassKindValue === GLASS_KINDS.acrylic ? 0.04 + severity * 0.08 : 0.12 + severity * 0.38;
   uniforms.uOcCrack.value[slot].set(point[0], point[1], point[2], radius);
+  uniforms.uOcCrackN.value[slot].set(normal?.[0] ?? 0, normal?.[1] ?? 0, normal?.[2] ?? 0, 0);
   const rings = Math.min(tier?.crackRings ?? 5, Math.round(1 + severity * 5));
   const hole = glassKindValue === GLASS_KINDS.acrylic && severity > 0.6 ? 0.35 : 0;
   uniforms.uOcCrackInfo.value[slot].set((seed % 997) + 1, Math.min(1, 0.15 + severity), rings, hole);
@@ -304,9 +336,46 @@ export function createGlassBursts({ THREE, parent, capacity = 480, life = 2.6, g
     return alive > 0;
   }
 
+  // A few cubes left lying on the frame's sill after a pane drops out: an instanced mesh beside the pane (same program as the
+  // burst), in the pane's own frame along its lowest edge, so they ride with the door.
+  const sills = new Set();
+  function sill(pane, count = 18) {
+    const position = pane.geometry?.attributes?.position;
+    if (!position || !pane.parent || count <= 0) return null;
+    if (!pane.geometry.boundingBox) pane.geometry.computeBoundingBox();
+    const low = pane.geometry.boundingBox.min.y, edge = [];
+    for (let i = 0; i < position.count; i++) if (position.getY(i) < low + 0.03) edge.push(i);
+    if (!edge.length) return null;
+    const cubes = new THREE.InstancedMesh(geometry, material, count);
+    cubes.name = 'glass-sill';
+    cubes.frustumCulled = false;
+    for (let k = 0; k < count; k++) {
+      const a = edge[Math.floor(Math.random() * edge.length)], b = edge[Math.floor(Math.random() * edge.length)];
+      const f = Math.random();
+      p.set(position.getX(a) + (position.getX(b) - position.getX(a)) * f, low + 0.004,
+        position.getZ(a) + (position.getZ(b) - position.getZ(a)) * f);
+      p.x += (Math.random() - 0.5) * 0.01; p.z += (Math.random() - 0.5) * 0.01;
+      e.set(Math.random() * 0.6, Math.random() * 6, Math.random() * 0.6);
+      matrix.compose(p, q.setFromEuler(e), s.setScalar(0.8 + Math.random() * 0.4));
+      cubes.setMatrixAt(k, matrix);
+    }
+    cubes.matrixAutoUpdate = false;
+    cubes.matrix.copy(pane.matrix);
+    pane.parent.add(cubes);
+    sills.add(cubes);
+    return cubes;
+  }
+  function dropSill(cubes) {
+    if (!cubes || !sills.delete(cubes)) return;
+    cubes.removeFromParent();
+    cubes.dispose?.();
+  }
+
   return {
     mesh,
     burst,
+    sill,
+    dropSill,
     update,
     // A one-cube copy for the warm-up pass: compiles the instanced burst program before the first shatter.
     stage() {
@@ -316,7 +385,10 @@ export function createGlassBursts({ THREE, parent, capacity = 480, life = 2.6, g
       return new THREE.Group().add(staged);
     },
     get alive() { return alive; },
-    dispose() { mesh.removeFromParent(); geometry.dispose(); material.dispose(); mesh.dispose?.(); },
+    dispose() {
+      for (const cubes of [...sills]) dropSill(cubes);
+      mesh.removeFromParent(); geometry.dispose(); material.dispose(); mesh.dispose?.();
+    },
   };
 }
 
@@ -324,12 +396,15 @@ export function createGlassBursts({ THREE, parent, capacity = 480, life = 2.6, g
 // The glass half of a car's material skin. The damage layer (vehicle-damage/visuals.js paint) hands it each pane or lamp it would
 // crack or darken; it answers true when it drew the change itself: the pane gets its own copy of the patched material (same
 // program) and the crack goes in as uniforms. A tempered pane crazes, then a moment later drops out as a burst of cubes.
-const BURST_DELAY_MS = [90, 380];
+// A crazed pane hangs in its frame a moment before it drops: long enough to see the crazing at play speed.
+const BURST_DELAY_MS = [250, 700];
 export function createGlassSkin({ THREE, root, tier, bursts, now = () => performance.now(), groundY } = {}) {
   const panes = new Map();   // mesh -> { copies, kind, scheduled }
   const pending = [];        // tempered panes waiting to burst: { mesh, at }
   const hidden = new Set();
   const local = new THREE.Vector3(), world = new THREE.Vector3(), inverse = new THREE.Matrix4(), box = new THREE.Box3();
+  const triangle = new THREE.Triangle(), closest = new THREE.Vector3(), best = new THREE.Vector3(), normal = new THREE.Vector3();
+  const sillCubes = [];
   const last = new THREE.Vector3(), velocity = new THREE.Vector3();
   let seed = 1, lastAt = -1, disposed = false;
 
@@ -356,9 +431,25 @@ export function createGlassSkin({ THREE, root, tier, bursts, now = () => perform
       local.fromArray(point).applyMatrix4(root.matrixWorld).applyMatrix4(inverse.copy(mesh.matrixWorld).invert());
       geometry.boundingBox.clampPoint(local, local);
     } else geometry.boundingBox.getCenter(local);
+    // Onto the nearest triangle of the pane, keeping its normal (a pane is a few hundred triangles at most).
+    const position = geometry.attributes.position, index = geometry.index;
+    const triangles = (index ? index.count : position.count) / 3 | 0;
+    let nearest = Infinity;
+    normal.set(0, 0, 0);
+    for (let t = 0; t < triangles; t++) {
+      triangle.a.fromBufferAttribute(position, index ? index.getX(t * 3) : t * 3);
+      triangle.b.fromBufferAttribute(position, index ? index.getX(t * 3 + 1) : t * 3 + 1);
+      triangle.c.fromBufferAttribute(position, index ? index.getX(t * 3 + 2) : t * 3 + 2);
+      triangle.closestPointToPoint(local, closest);
+      const distance = closest.distanceToSquared(local);
+      if (distance < nearest) { nearest = distance; best.copy(closest); triangle.getNormal(normal); }
+    }
+    if (nearest < Infinity) local.copy(best);
     const severity = lamp ? 0.85 : Math.min(1, Math.max(0.25, depth / 0.12));
     seed = (seed * 1103515245 + 12345) >>> 0;
-    for (const copy of pane.copies) crackGlass(copy, { point: local.toArray(), severity, seed: seed % 9973, tier, kind: pane.kind });
+    for (const copy of pane.copies) {
+      crackGlass(copy, { point: local.toArray(), normal: normal.toArray(), severity, seed: seed % 9973, tier, kind: pane.kind });
+    }
     if (pane.kind === GLASS_KINDS.tempered && !pane.scheduled && bursts && (tier?.shards ?? 0) > 0) {
       pane.scheduled = true;
       pending.push({ mesh, at: now() + BURST_DELAY_MS[0] + Math.random() * (BURST_DELAY_MS[1] - BURST_DELAY_MS[0]) });
@@ -381,6 +472,8 @@ export function createGlassSkin({ THREE, root, tier, bursts, now = () => perform
       if (!mesh.visible || !mesh.parent) continue;
       const ground = groundY ? groundY(mesh) : box.setFromObject(root).min.y;
       bursts.burst(mesh, { count: tier.shards, velocity: velocity.toArray(), ground });
+      const cubes = bursts.sill?.(mesh, Math.min(24, Math.round(tier.shards / 6)));
+      if (cubes) sillCubes.push(cubes);
       mesh.visible = false;
       hidden.add(mesh);
     }
@@ -395,6 +488,8 @@ export function createGlassSkin({ THREE, root, tier, bursts, now = () => perform
       if (disposed) return;
       disposed = true;
       for (const mesh of hidden) mesh.visible = true;
+      for (const cubes of sillCubes) bursts.dropSill?.(cubes);
+      sillCubes.length = 0;
       for (const { copies } of panes.values()) for (const copy of copies) copy.dispose();
       hidden.clear();
       panes.clear();

@@ -6,10 +6,19 @@
 // to one point of the model's rest surface (UV1 is never touched by the crumple deformer), so a mark stays on the metal it was painted
 // on and follows every dent, on any LOD, at any later time.
 //
-// Field channels (the same as A3e's mask, so the line shader carries over):
+// Field channels:
 //   R scuff (worn clear coat: fine parallel scratches and a matte haze)
 //   G gouge (deep marks through to primer and bare metal)
-//   BA the scratch direction in UV1 axes as a doubled angle (cos 2a, sin 2a) times coherence, stored as v * 0.5 + 0.5
+//   BA the stroke's across coordinate as a phase: (cos, sin) of 2 pi across / period, times a confidence, stored as
+//      v * 0.5 + 0.5. The confidence drops to 0 where the phase turns too fast per texel to filter (a sliver of the atlas, steep to
+//      its projection: a wheel-arch lip); the shader draws only the haze there, not lines.
+//
+// The lines are drawn from the across coordinate (metres on the surface, at right angles to the slide), not from a direction in
+// UV1 axes. The direction of a surface line in UV1 changes from triangle to triangle (and at every chart seam), and lines drawn
+// from a texel's direction in UV1 metres stepped at triangle edges and bent into contour ripples round a scuff (the first blind
+// review). The across coordinate is one smooth 3D quantity, so a line runs straight over triangles and seams, and the shader
+// takes the line's direction from the phase's own gradient. The phase wraps every `period` metres (fieldPeriod below): a field
+// texel holds a smooth phase, so a line comes out sharper than the texels.
 //
 // Painting works in 3D, against the model's rest triangles: a stroke defines a frame on the surface (origin a, `d` along the slide,
 // `t` across it, `n` out of the paint). Only triangles that face the stroke and stand proud of it are painted: the contact plane is
@@ -18,6 +27,15 @@
 import { IMPACT_SLIDE_M, STROKE_KINDS, hash01, noise1 } from '../vehicle-damage/scratch-model.js';
 
 export const FIELD_NEUTRAL = 128;
+// The shader's line spacings (fine 4 mm, deep 14 mm) both divide PHASE_UNIT_M, so a wrap of the phase falls between two line cells.
+export const PHASE_UNIT_M = 0.028;
+// The phase period (metres) for a field of `size` texels over `metresPerUV`: at least 12 texels a period, so the phase turns at
+// most 30 degrees a texel and the filtered (cos, sin) keeps it, and at least 0.168 m, so the line pattern does not repeat inside
+// a scrape.
+export function fieldPeriod(metresPerUV, size) {
+  const texel = (metresPerUV > 0 ? metresPerUV : 4) / Math.max(1, size);
+  return PHASE_UNIT_M * Math.max(6, Math.round(12 * texel / PHASE_UNIT_M));
+}
 const smooth = (edge0, edge1, x) => {
   const t = Math.min(1, Math.max(0, (x - edge0) / (edge1 - edge0)));
   return t * t * (3 - 2 * t);
@@ -130,21 +148,34 @@ function touch(field, x, y) {
   if (x < d[0]) d[0] = x; if (y < d[1]) d[1] = y; if (x > d[2]) d[2] = x; if (y > d[3]) d[3] = y;
 }
 
-// Keep the stronger of what the texel holds and the new (scuff, gouge) pair, with the direction of whichever wins (A3e's rule:
-// painting a stroke twice changes nothing; strokes accumulate through their strength).
-function put(field, x, y, scuff, gouge, du, dv, coherence) {
+// Keep the stronger of what the texel holds and the new (scuff, gouge) pair (A3e's rule: painting a stroke twice changes nothing;
+// strokes accumulate through their strength). The phase changes hands only to a clearly stronger mark: two crossing strokes of
+// similar strength would otherwise trade texels with their ragged edges, and the filtered phase would wobble.
+const PHASE_TAKEOVER = 24;
+// The phase alone, on an unmarked texel round a mark (the rest of the footprint). The shader filters the field over 4 x 4 texels;
+// at a ragged mark edge (and along a thin tail of one) only some of them held a phase, the filtered phase leant towards them, and
+// the lines bent with the edge's texel steps. With the phase written round the mark the filter sees a whole neighbourhood.
+function halo(field, x, y, phase, confidence) {
+  const { data, size } = field;
+  const at = (y * size + x) * 4;
+  if (data[at] || data[at + 1] || data[at + 2] !== FIELD_NEUTRAL || data[at + 3] !== FIELD_NEUTRAL) return;
+  touch(field, x, y);
+  data[at + 2] = Math.round(255 * (Math.cos(phase) * confidence * 0.5 + 0.5));
+  data[at + 3] = Math.round(255 * (Math.sin(phase) * confidence * 0.5 + 0.5));
+}
+function put(field, x, y, scuff, gouge, phase, confidence) {
   const { data, size } = field;
   const at = (y * size + x) * 4;
   const r = Math.round(255 * Math.min(1, scuff)), g = Math.round(255 * Math.min(1, gouge));
+  if (r === 0 && g === 0) { halo(field, x, y, phase, confidence); return; }
   if (r <= data[at] && g <= data[at + 1]) return;
   touch(field, x, y);
   const old = Math.max(data[at], data[at + 1]);
   if (r > data[at]) data[at] = r;
   if (g > data[at + 1]) data[at + 1] = g;
-  if (Math.max(r, g) < old) return;
-  const c = du * du - dv * dv, s = 2 * du * dv;
-  data[at + 2] = Math.round(255 * (c * coherence * 0.5 + 0.5));
-  data[at + 3] = Math.round(255 * (s * coherence * 0.5 + 0.5));
+  if (old > 0 && Math.max(r, g) < old + PHASE_TAKEOVER) return;
+  data[at + 2] = Math.round(255 * (Math.cos(phase) * confidence * 0.5 + 0.5));
+  data[at + 3] = Math.round(255 * (Math.sin(phase) * confidence * 0.5 + 0.5));
 }
 
 // ---- brushes in the stroke's surface frame (metres) -------------------------------------------------------------------------------
@@ -177,14 +208,14 @@ function scrapeBrush(stroke, length) {
       if (off >= 1) return false;
       out.scuff = s * smooth(1, 0.3, off) * wgt;
       out.gouge = gouge * smooth(0.65, 0.05, off) * wgt;
-      out.angle = 0;
-      out.coherence = 1;
       return true;
     },
   };
 }
 
-// An impact: lumpy patches of scuff with gouges at their centres (A3e's patch), the lines along the slide when the bodies slid.
+// An impact: lumpy patches of scuff with gouges at their centres (A3e's patch). Every patch draws the stroke's one set of lines
+// (along d: the slide when the bodies slid, else level across the panel): lumps with lines of their own crossed at ragged
+// borders, and the filtered phase turned into whorls there.
 const LUMP_STEPS = 64;
 function lumpTable(seed, r) {
   const lumps = new Float32Array(LUMP_STEPS + 1);
@@ -194,7 +225,7 @@ function lumpTable(seed, r) {
   }
   return lumps;
 }
-function patchBrush(cx, cy, radius, { strength, gouge, seed, angle, coherence }) {
+function patchBrush(cx, cy, radius, { strength, gouge, seed }) {
   const r = Math.max(0.015, radius), lumps = lumpTable(seed, r);
   return { cx, cy, r, eval(x, y, out) {
     const rx = x - cx, ry = y - cy, distance = Math.hypot(rx, ry);
@@ -204,27 +235,23 @@ function patchBrush(cx, cy, radius, { strength, gouge, seed, angle, coherence })
     if (off >= 1) return false;
     out.scuff = strength * smooth(1, 0.35, off);
     out.gouge = gouge * smooth(0.7, 0.1, off);
-    out.angle = angle;
-    out.coherence = coherence;
     return true;
   } };
 }
-function impactBrush(stroke, slid) {
+function impactBrush(stroke) {
   const { seed, w, s, k } = stroke;
-  const course = slid ? 0 : hash01(seed, 1) * Math.PI;
   if (k === STROKE_KINDS.scuff) {
-    const patch = patchBrush(0, 0, w * 0.7, { strength: s * 0.8, gouge: s * 0.15, seed, angle: course, coherence: slid ? 0.7 : 0.4 });
+    const patch = patchBrush(0, 0, w * 0.7, { strength: s * 0.8, gouge: s * 0.15, seed });
     return { reach: patch.r * 1.2, radius: patch.r * 1.2, eval: patch.eval };
   }
   const patches = [];
   const lumps = 2 + (seed % 2);
   for (let i = 0; i < lumps; i++) {
     const around = hash01(seed, i, 35) * Math.PI * 2, spread = w * 0.3 * Math.sqrt(hash01(seed, i, 34));
-    const angle = slid ? (hash01(seed, i, 31) - 0.5) * 0.5 : hash01(seed, i, 31) * Math.PI;
     patches.push(patchBrush(Math.cos(around) * spread, Math.sin(around) * spread, w * (0.35 + hash01(seed, i, 33) * 0.2),
-      { strength: s * 0.8, gouge: s * (0.45 + hash01(seed, i, 36) * 0.4), seed: seed + i * 29, angle, coherence: slid ? 0.65 : 0.35 }));
+      { strength: s * 0.8, gouge: s * (0.45 + hash01(seed, i, 36) * 0.4), seed: seed + i * 29 }));
   }
-  const best = { scuff: 0, gouge: 0, angle: 0, coherence: 0 }, one = { scuff: 0, gouge: 0, angle: 0, coherence: 0 };
+  const best = { scuff: 0, gouge: 0 }, one = { scuff: 0, gouge: 0 };
   return { reach: w * 1.1, radius: w * 1.1, eval(x, y, out) {
     let hit = false;
     best.scuff = best.gouge = 0;
@@ -253,7 +280,7 @@ export function strokeFrame(stroke) {
   const length = d ? Math.hypot(ab[0] - n[0] * along, ab[1] - n[1] * along, ab[2] - n[2] * along) : 0;
   const slid = Boolean(d) && length > 0.25 * IMPACT_SLIDE_M;
   if (!d) {
-    // No slide: any tangent (a scuff or gash then scatters its lines every way).
+    // No slide: a level tangent (on a flank the lines run fore and aft, the way most car-to-car contact goes).
     const helper = Math.abs(n[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0];
     d = norm3(cross3(helper, n));
   }
@@ -266,7 +293,7 @@ export const strokeReach = stroke => stroke.k === STROKE_KINDS.scrape ? 0.015 + 
 const FACING_MIN = 0.2;
 const BIN_M = 0.25;          // the contact plane is found per quarter metre along a stroke
 const SLAB_M = 0.35;         // how far in front of and behind the stroke's own point the surface may lie
-const sample = { scuff: 0, gouge: 0, angle: 0, coherence: 0 };
+const sample = { scuff: 0, gouge: 0 };
 
 // Polygons are flat runs of [x, y, h, l0, l1, l2] vertices in reused Float64Arrays, so painting a stroke makes no garbage beyond
 // its brush (a crash paints several strokes inside one frame). A triangle clipped by the 4 sides of a rectangle has at most 7
@@ -312,7 +339,7 @@ export function startStroke(field, index, stroke) {
   let buffers = null, begun = false, clipAt = 0, next = 0, row = -1, written = 0, done = false;
   const frame = strokeFrame(stroke);
   const { n, d, t, length } = frame;
-  const brush = stroke.k === STROKE_KINDS.scrape ? scrapeBrush(stroke, length) : impactBrush(stroke, frame.slid);
+  const brush = stroke.k === STROKE_KINDS.scrape ? scrapeBrush(stroke, length) : impactBrush(stroke);
   const a = stroke.a;
   // The footprint in the stroke's frame: x along d, y along t.
   const fx0 = -brush.reach, fx1 = length + brush.reach, fy = brush.radius + 0.02;
@@ -320,6 +347,11 @@ export function startStroke(field, index, stroke) {
   const bins = Math.max(1, Math.ceil((fx1 - fx0) / BIN_M));
   const { P, U, N, S } = index;
   const size = field.size;
+  // The phase: 2 pi across / period, with across measured along t from the model origin. Two strokes with one direction (the
+  // strokes of one hit share the slide) then write the same phase where they overlap, so their lines are one set; a per-stroke
+  // offset made overlapping strokes trade texels and the lines wobbled.
+  const period = field.period > 0 ? field.period : 0.28;
+  const toPhase = Math.PI * 2 / period, phaseOffset = dot3(a, t);
   let top = null, found = null;
   // The contact height at x along the stroke, linear between bin centres.
   const topAt = x => {
@@ -393,21 +425,6 @@ export function startStroke(field, index, stroke) {
     for (let i = first; i < first + count; i++) highest = Math.max(highest, kept[i * VERT + 2] - topAt(kept[i * VERT]));
     if (highest < -reach) return -1;
     const o = tri * 9, q = tri * 6;
-    // UV direction of a surface direction on this triangle: dir = alpha e1 + beta e2 -> uv = alpha f1 + beta f2.
-    const e1 = [P[o + 3] - P[o], P[o + 4] - P[o + 1], P[o + 5] - P[o + 2]], e2 = [P[o + 6] - P[o], P[o + 7] - P[o + 1], P[o + 8] - P[o + 2]];
-    const f1 = [U[q + 2] - U[q], U[q + 3] - U[q + 1]], f2 = [U[q + 4] - U[q], U[q + 5] - U[q + 1]];
-    const g11 = dot3(e1, e1), g12 = dot3(e1, e2), g22 = dot3(e2, e2), det3 = g11 * g22 - g12 * g12;
-    if (!(Math.abs(det3) > 1e-14)) return -1;
-    // UV direction (du, dv) of the surface direction x d + y t.
-    const toUV = (x, y) => {
-      const dir0 = d[0] * x + t[0] * y, dir1 = d[1] * x + t[1] * y, dir2 = d[2] * x + t[2] * y;
-      const b1 = dir0 * e1[0] + dir1 * e1[1] + dir2 * e1[2], b2 = dir0 * e2[0] + dir1 * e2[1] + dir2 * e2[2];
-      const alpha = (b1 * g22 - b2 * g12) / det3, beta = (b2 * g11 - b1 * g12) / det3;
-      const u = alpha * f1[0] + beta * f2[0], v = alpha * f1[1] + beta * f2[1];
-      const l = Math.hypot(u, v) || 1;
-      du = u / l;
-      dv = v / l;
-    };
     // Rasterise the part of the triangle inside the footprint, in field texels, one texel wider all round so bilinear lookups at
     // chart edges see paint.
     const X0 = U[q] * size - 0.5, Y0 = U[q + 1] * size - 0.5, X1 = U[q + 2] * size - 0.5, Y1 = U[q + 3] * size - 0.5;
@@ -425,7 +442,14 @@ export function startStroke(field, index, stroke) {
     // One texel outside an edge, in barycentric units of that edge.
     const slack0 = Math.hypot(X2 - X1, Y2 - Y1) / Math.abs(det), slack1 = Math.hypot(X2 - X0, Y2 - Y0) / Math.abs(det);
     const slack2 = Math.hypot(X1 - X0, Y1 - Y0) / Math.abs(det);
-    let cachedAngle = NaN, du = 1, dv = 0;
+    // The stroke frame's y per texel step on this triangle (the map is affine): how fast the phase turns per texel.
+    const e1x = P[o + 3] - P[o], e1y = P[o + 4] - P[o + 1], e1z = P[o + 5] - P[o + 2];
+    const e2x = P[o + 6] - P[o], e2y = P[o + 7] - P[o + 1], e2z = P[o + 8] - P[o + 2];
+    const l1X = (Y2 - Y0) / det, l1Y = -(X2 - X0) / det, l2X = -(Y1 - Y0) / det, l2Y = (X1 - X0) / det;
+    const pXx = l1X * e1x + l2X * e2x, pXy = l1X * e1y + l2X * e2y, pXz = l1X * e1z + l2X * e2z;
+    const pYx = l1Y * e1x + l2Y * e2x, pYy = l1Y * e1y + l2Y * e2y, pYz = l1Y * e1z + l2Y * e2z;
+    const syX = pXx * t[0] + pXy * t[1] + pXz * t[2], syY = pYx * t[0] + pYy * t[1] + pYz * t[2];
+    const turn = Math.hypot(syX, syY) * toPhase, confidence = smooth(1.3, 0.8, turn);
     for (let y = Math.max(y0, from); y <= y1; y++) {
       if (y > from && y > y0 && !allows()) return y;
       for (let x = x0; x <= x1; x++) {
@@ -433,6 +457,11 @@ export function startStroke(field, index, stroke) {
       let l2 = ((X1 - X0) * (y - Y0) - (x - X0) * (Y1 - Y0)) / det;
       let l0 = 1 - l1 - l2;
       if (l0 < -slack0 || l1 < -slack1 || l2 < -slack2) continue;
+      // The texel's own point in the triangle's plane (a texel just outside an edge extrapolates): its phase then matches what
+      // the neighbouring triangle of the chart gives it. Clamped to the triangle, a sliver's edge texels took far points.
+      const ex = P[o] * l0 + P[o + 3] * l1 + P[o + 6] * l2 - a[0];
+      const ey = P[o + 1] * l0 + P[o + 4] * l1 + P[o + 7] * l2 - a[1];
+      const ez = P[o + 2] * l0 + P[o + 5] * l1 + P[o + 8] * l2 - a[2];
       l0 = Math.max(0, l0); l1 = Math.max(0, l1); l2 = Math.max(0, l2);
       const total = l0 + l1 + l2;
       l0 /= total; l1 /= total; l2 /= total;
@@ -441,14 +470,12 @@ export function startStroke(field, index, stroke) {
       const pz = P[o + 2] * l0 + P[o + 5] * l1 + P[o + 8] * l2 - a[2];
       const sx = px * d[0] + py * d[1] + pz * d[2], sy = px * t[0] + py * t[1] + pz * t[2];
       const below = topAt(sx) - (px * n[0] + py * n[1] + pz * n[2]);
-      if (below > reach || !brush.eval(sx, sy, sample)) continue;
+      if (below > reach) continue;
+      const phase = (ex * t[0] + ey * t[1] + ez * t[2] + phaseOffset) * toPhase;
+      if (!brush.eval(sx, sy, sample)) { halo(field, x, y, phase, confidence); continue; }
       // Proud surfaces take the full mark; it fades into the hollow over the reach.
       const proud = smooth(reach, reach * 0.4, below);
-      if (sample.angle !== cachedAngle) {
-        cachedAngle = sample.angle;
-        toUV(Math.cos(sample.angle), Math.sin(sample.angle));
-      }
-      put(field, x, y, sample.scuff * proud, sample.gouge * proud, du, dv, sample.coherence);
+      put(field, x, y, sample.scuff * proud, sample.gouge * proud, phase, confidence);
       written++;
       }
     }
