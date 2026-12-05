@@ -165,7 +165,7 @@ three.js is passed in (`{ THREE }`), so the extension has no three import of its
   and tucks the legs from one instanced vec4 per bird; one program for every species and level (and one depth program
   for shadows). Frustum and distance culling per bird. Pigeons get a stable plumage morph each (blue-bar, checker, pale,
   red, dark) through the instance colour.
-- `createLeashLines({ THREE, parent, capacity })`: every leash in one line draw; a slack leash sags to about its rope
+- `createLeashLines({ THREE, parent, capacity, radius, color, style })`: every leash in one draw, a thin flat strap (4 sides, 32 triangles a leash; `style: 'line'` for 1-px lines, which vanish against dark walls at a few metres); a slack leash sags to about its rope
   length (`leashCurve`), a taut one runs straight.
 
 Tests: `webxr-demo/tests/fauna-flock.test.js` (flocks, the harmless hit, meshes, leashes, the renderer's packing).
