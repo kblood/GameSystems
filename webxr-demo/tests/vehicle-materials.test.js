@@ -189,6 +189,13 @@ test('the paint and glass patches find every hook in three r170 and chain with a
   const glass = shader();
   patchGlassShader(glass, {});
   assert.match(glass.fragmentShader, /ocGlass\(\)/);
+  // The compile budget on D3D11: FXC inlines every call, so each costly function has one call site and its repeats are loop bodies
+  // (ocLoops). Written out per call, the patch took 3-5 s per paint program to compile (stock physical paint: 0.1 s) and held
+  // OpenCity's cold-start warm-up past a minute. A new call site of these is a compile-time regression; loop it instead.
+  const calls = name => paint.fragmentShader.split(new RegExp(`\\b${name}\\(`)).length - 1 - 1;   // minus the definition
+  assert.deepEqual({ ocLines: calls('ocLines'), ocStreaks: calls('ocStreaks'), ocBin: calls('ocBin'), ocNoise: calls('ocNoise'),
+    ocNoiseGrad: calls('ocNoiseGrad') }, { ocLines: 1, ocStreaks: 1, ocBin: 1, ocNoise: 3, ocNoiseGrad: 1 });
+  assert.equal(paint.fragmentShader.match(/ocLoops\(/g).length - 1, 6, 'the loops run through ocLoops (trip counts FXC cannot unroll)');
   const material = new THREE.MeshPhysicalMaterial({ name: 'Paint' });
   const shared = createPaintShared(THREE);
   installPaint(material, { THREE, shared });

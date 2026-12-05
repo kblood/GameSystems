@@ -45,6 +45,16 @@ UV unit, and a texture's size costs memory (1 MB at 512, 4 MB at 1024), not shad
 image over its own footprint, so a decal edge is smooth rather than stepped. A livery job is 0.1 to 0.3 s of CPU on the five cars
 (1024), cut into slices of about 0.2 to 0.7 ms.
 
+### Compile cost (cold start on Windows)
+On Windows, Chrome draws WebGL through ANGLE's D3D11 back end, and FXC compiles every program from HLSL on a cold start (a fresh
+profile or a new driver). FXC inlines and optimises every function call. With the wear lines, streaks, dirt breakup and peel noise
+written out once per call, one paint program took 2-5 s to compile, where stock physical paint takes about 0.1 s. OpenCity compiles
+19 patched paint and plastic programs, so its warm-up ran past a minute (WARP measure: 130 s against 65 s without the kit). Now each
+costly function has one call site, and its repeats are loop bodies whose trip count runs through a uniform (`ocLoops`), so FXC
+cannot unroll them. The maths is the same and the image is identical (CPU previews diff to at most 1/255). A program now compiles
+2.3 times faster, and OpenCity's warm-up is back to its pre-kit length (58 s on WARP). A test caps the call sites. To measure a
+shader, dump it with `WEBGL_debug_shaders` and time D3DCompile on the "compiler input" HLSL, by CPU time.
+
 ## Which materials take what
 - **Wear** (scratches, grime, AO): every body material `isWearMaterial` accepts: paint, plastic, skin, bumper, body, panel, wrap and
   livery, minus cavities, chassis, chrome, glass, lamps, interiors and tyres.

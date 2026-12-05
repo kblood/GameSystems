@@ -48,11 +48,18 @@ const FRAGMENT_DECLARE = `
     return v;
   }
   float ocUnit(uint h) { return float(h >> 8u) * (1.0 / 16777216.0); }
+  // The trip count of a loop whose body is too big to copy: n, but through a uniform (metres per UV unit, never negative), so the
+  // shader compiler cannot unroll it. D3D11's compiler (FXC, under ANGLE on Windows) inlines and optimises every call of every
+  // function; with the wear lines, the dirt and the peel each written out per call, one paint program took 3-5 s to compile on a
+  // cold start (stock physical paint: 0.1 s), and a city's worth of paint variants held the warm-up past a minute. Each repeated
+  // call below is one loop body instead. Same maths, same image.
+  int ocLoops(int n) { return n + int(min(uOcModel.x, 0.0)); }
   // The wear field where a mark is: a cubic B-spline from four bilinear taps (Sigg and Hadwiger 2005). Line presence and primer
   // are thresholds of the field, and bilinear isolines kink at every texel edge (small squares round each mark, blocks at 128²);
-  // the spline keeps them round. Clean paint, the common case, pays only the first tap.
+  // the spline keeps them round. Clean paint, the common case, pays only the first tap. The field has no mipmaps, so the taps
+  // inside the branch take level 0 explicitly: no derivatives in divergent flow.
   vec4 ocFieldAt(vec2 uv) {
-    vec4 m = texture2D(uOcField, uv);
+    vec4 m = textureLod(uOcField, uv, 0.0);
     if (m.r + m.g < 0.002) return m;
     vec2 size = vec2(textureSize(uOcField, 0)), st = uv * size - 0.5, i = floor(st), f = st - i;
     vec2 f2 = f * f, f3 = f2 * f;
@@ -60,8 +67,8 @@ const FRAGMENT_DECLARE = `
     vec2 w2 = (1.0 + 3.0 * f + 3.0 * f2 - 3.0 * f3) / 6.0, w3 = f3 / 6.0;
     vec2 g0 = w0 + w1, g1 = w2 + w3;
     vec2 h0 = (i - 0.5 + w1 / g0) / size, h1 = (i + 1.5 + w3 / g1) / size;
-    return g0.y * (g0.x * texture2D(uOcField, h0) + g1.x * texture2D(uOcField, vec2(h1.x, h0.y)))
-      + g1.y * (g0.x * texture2D(uOcField, vec2(h0.x, h1.y)) + g1.x * texture2D(uOcField, h1));
+    return g0.y * (g0.x * textureLod(uOcField, h0, 0.0) + g1.x * textureLod(uOcField, vec2(h1.x, h0.y), 0.0))
+      + g1.y * (g0.x * textureLod(uOcField, vec2(h0.x, h1.y), 0.0) + g1.x * textureLod(uOcField, h1, 0.0));
   }
   float ocNoise(vec2 x, uint salt) {
     vec2 i = floor(x), f = x - i;
@@ -111,24 +118,32 @@ const FRAGMENT_DECLARE = `
     halo = mix(wide, mean * 3.4, far);
     return mix(line, mean, far);
   }
+  // The two line families of one direction bin: fine clear-coat lines (some through to primer), then deep gouges (bare metal, a
+  // primer rim and a dark edge). One loop body (see ocLoops).
   void ocBin(vec2 p, vec2 dpx, vec2 dpy, float bin, float weight, float scuff, float gouge, float coherence) {
     float angle = bin * 0.2617994;
     vec2 dir = vec2(cos(angle), sin(angle)), perp = vec2(-dir.y, dir.x);
     uint salt = uint(int(bin) + 64);
-    float depth, across, halo, crisp;
-    float fine = weight * ocLines(p, dir, dpx, dpy, 0.004, mix(0.035, 0.45, coherence), smoothstep(0.02, 0.9, scuff), 0.42, salt,
-      depth, across, halo, crisp);
-    float primer = step(1.0 - scuff * 0.35, depth);
-    ocCoat = max(ocCoat, fine * (1.0 - primer));
-    ocPrimer = max(ocPrimer, fine * primer * 0.85);
-    ocTilt += perp * across * fine * crisp * 0.35;
-    float deep = weight * ocLines(p, dir, dpx, dpy, 0.014, mix(0.03, 0.3, coherence), gouge * 0.75, 0.36, salt + 7u,
-      depth, across, halo, crisp);
-    float core = mix(1.0 - smoothstep(0.3, 0.75, abs(across)), 0.4, 1.0 - crisp) * step(0.35, depth);
-    ocMetal = max(ocMetal, deep * core);
-    ocPrimer = max(ocPrimer, deep * (1.0 - core));
-    ocDark = max(ocDark, weight * halo * min(1.0, gouge * 1.5));
-    ocTilt += perp * across * deep * crisp * 0.9;
+    int families = ocLoops(2);
+    for (int family = 0; family < families; family++) {
+      bool fine = family == 0;
+      float depth, across, halo, crisp;
+      float line = weight * ocLines(p, dir, dpx, dpy, fine ? 0.004 : 0.014,
+        fine ? mix(0.035, 0.45, coherence) : mix(0.03, 0.3, coherence), fine ? smoothstep(0.02, 0.9, scuff) : gouge * 0.75,
+        fine ? 0.42 : 0.36, fine ? salt : salt + 7u, depth, across, halo, crisp);
+      if (fine) {
+        float primer = step(1.0 - scuff * 0.35, depth);
+        ocCoat = max(ocCoat, line * (1.0 - primer));
+        ocPrimer = max(ocPrimer, line * primer * 0.85);
+        ocTilt += perp * across * line * crisp * 0.35;
+      } else {
+        float core = mix(1.0 - smoothstep(0.3, 0.75, abs(across)), 0.4, 1.0 - crisp) * step(0.35, depth);
+        ocMetal = max(ocMetal, line * core);
+        ocPrimer = max(ocPrimer, line * (1.0 - core));
+        ocDark = max(ocDark, weight * halo * min(1.0, gouge * 1.5));
+        ocTilt += perp * across * line * crisp * 0.9;
+      }
+    }
   }
   // The pressure and streak noise of a scuff along one direction bin (x press, y streak). Like the lines it runs along the bin's
   // fixed direction, never the field's own angle: ocP is metres from the UV1 origin, so a 0.01 rad wobble of the angle (an 8-bit
@@ -138,9 +153,17 @@ const FRAGMENT_DECLARE = `
     vec2 dir = vec2(cos(angle), sin(angle)), perp = vec2(-dir.y, dir.x);
     float s = dot(ocP, dir), t = dot(ocP, perp);
     float fw = length(vec2(dot(ocDpx, perp), dot(ocDpy, perp))) + 1e-6;
-    float press = mix(smoothstep(0.2, 0.8, ocNoise(vec2(s * mix(4.0, 0.9, coherence), t * 16.0), 9u)), 0.5, smoothstep(0.02, 0.06, fw));
-    float streak = mix(ocNoise(vec2(s * mix(14.0, 3.0, coherence), t * 70.0), 3u), 0.5, smoothstep(0.004, 0.02, fw));
-    if (uOcWear.y > 0.5) streak = streak * 0.6 + 0.4 * mix(ocNoise(vec2(s * mix(30.0, 6.0, coherence), t * 300.0), 5u), 0.5, smoothstep(0.001, 0.005, fw));
+    // Press, streak and (detail) a finer streak: three octaves of one noise, as one loop body (see ocLoops).
+    vec3 octave = vec3(0.5);
+    int octaves = ocLoops(uOcWear.y > 0.5 ? 3 : 2);
+    for (int k = 0; k < octaves; k++) {
+      vec3 freq = k == 0 ? vec3(4.0, 0.9, 16.0) : k == 1 ? vec3(14.0, 3.0, 70.0) : vec3(30.0, 6.0, 300.0);
+      float value = ocNoise(vec2(s * mix(freq.x, freq.y, coherence), t * freq.z), k == 0 ? 9u : k == 1 ? 3u : 5u);
+      if (k == 0) octave.x = value; else if (k == 1) octave.y = value; else octave.z = value;
+    }
+    float press = mix(smoothstep(0.2, 0.8, octave.x), 0.5, smoothstep(0.02, 0.06, fw));
+    float streak = mix(octave.y, 0.5, smoothstep(0.004, 0.02, fw));
+    if (uOcWear.y > 0.5) streak = streak * 0.6 + 0.4 * mix(octave.z, 0.5, smoothstep(0.001, 0.005, fw));
     return vec2(press, streak);
   }
   // The wear field at this pixel, as line coverages (ocCoat fine clear-coat lines, ocPrimer, ocMetal, ocDark edges, ocHaze).
@@ -153,11 +176,18 @@ const FRAGMENT_DECLARE = `
     float bins = angle / 0.2617994, low = floor(bins);
     float blend = smoothstep(0.3, 0.7, bins - low);
     if (uOcWear.y < 0.5) blend = step(0.5, blend);
-    vec2 noise = blend < 0.999 ? ocStreaks(low, coherence) * (1.0 - blend) : vec2(0.0);
-    if (blend > 0.001) noise += ocStreaks(low + 1.0, coherence) * blend;
+    // The two bins as loop bodies (see ocLoops); a bin whose weight is ~0 is skipped, as before.
+    int pair = ocLoops(2);
+    vec2 noise = vec2(0.0);
+    for (int k = 0; k < pair; k++) {
+      float weight = k == 0 ? 1.0 - blend : blend;
+      if (weight > 0.001) noise += ocStreaks(low + float(k), coherence) * weight;
+    }
     scuff *= mix(0.4, 1.0, noise.x);
-    if (blend < 0.999) ocBin(ocP, ocDpx, ocDpy, low, 1.0 - blend, scuff, gouge, coherence);
-    if (blend > 0.001) ocBin(ocP, ocDpx, ocDpy, low + 1.0, blend, scuff, gouge, coherence);
+    for (int k = 0; k < pair; k++) {
+      float weight = k == 0 ? 1.0 - blend : blend;
+      if (weight > 0.001) ocBin(ocP, ocDpx, ocDpy, low + float(k), weight, scuff, gouge, coherence);
+    }
     ocHaze = scuff * smoothstep(0.15, 0.85, noise.y + scuff * 0.25);
   }
   // A view-space tangent frame of UV1 in metres (the cotangent frame of three's perturbNormal2Arb).
@@ -226,11 +256,23 @@ const COLOR = `
     float ocBreak = 0.5, ocSplat = 0.5;
     if (uOcDirt.z > 0.5 && ocHasUv > 0.5 && uOcDirt.x + uOcDirt.y > 0.001) {
       // Rotated octaves and a domain warp: value noise on its own grid thresholds into square blocks.
+      // As loop bodies (see ocLoops): the two warp noises, then the breakup's three octaves and the splats' two.
       vec2 ocQ = mat2(0.8, -0.6, 0.6, 0.8) * ocP, ocR = mat2(0.5, 0.866, -0.866, 0.5) * ocP;
-      vec2 ocWarp = vec2(ocNoise(ocQ * 2.3, 61u), ocNoise(ocR * 2.3, 67u)) - 0.5;
-      ocBreak = ocNoise(ocQ * 4.0 + ocWarp * 1.6, 41u) * 0.55 + ocNoise(ocR * 13.0 + ocWarp * 3.0, 43u) * 0.3
-        + ocNoise(ocQ.yx * 37.0, 59u) * 0.15;
-      ocSplat = ocNoise(ocR * 9.0 + ocWarp * 2.5, 47u) * 0.55 + ocNoise(ocQ * 29.0 + ocWarp * 6.0, 53u) * 0.45;
+      vec2 ocWarp = vec2(0.0);
+      int ocWarps = ocLoops(2), ocOctaves = ocLoops(5);
+      for (int k = 0; k < ocWarps; k++) {
+        float ocV = ocNoise((k == 0 ? ocQ : ocR) * 2.3, k == 0 ? 61u : 67u) - 0.5;
+        if (k == 0) ocWarp.x = ocV; else ocWarp.y = ocV;
+      }
+      ocBreak = 0.0; ocSplat = 0.0;
+      for (int k = 0; k < ocOctaves; k++) {
+        // (point, warp, salt, weight): Q*4 + w*1.6, R*13 + w*3, Q.yx*37 (the breakup); R*9 + w*2.5, Q*29 + w*6 (the splats).
+        vec2 ocAt = k == 0 ? ocQ * 4.0 : k == 1 ? ocR * 13.0 : k == 2 ? ocQ.yx * 37.0 : k == 3 ? ocR * 9.0 : ocQ * 29.0;
+        float ocW = k == 0 ? 1.6 : k == 1 ? 3.0 : k == 2 ? 0.0 : k == 3 ? 2.5 : 6.0;
+        float ocV = ocNoise(ocAt + ocWarp * ocW, k == 0 ? 41u : k == 1 ? 43u : k == 2 ? 59u : k == 3 ? 47u : 53u)
+          * (k == 0 ? 0.55 : k == 1 ? 0.3 : k == 2 ? 0.15 : k == 3 ? 0.55 : 0.45);
+        if (k < 3) ocBreak += ocV; else ocSplat += ocV;
+      }
     }
     // Road film grows with the affinity (crevices, low panels, the tail); the breakup scales it rather than adding to it, so clean
     // upper panels stay clean instead of collecting blotches.
@@ -298,7 +340,11 @@ const CLEARCOAT_NORMAL = `
       float ocFwP = max(length(ocDpx), length(ocDpy));
       float ocVisP = 1.0 - smoothstep(0.08 * ocWave, 0.6 * ocWave, ocFwP);
       if (ocVisP > 0.0) {
-        vec2 ocG = ocNoiseGrad(ocP / ocWave, 83u).yz + 0.3 * ocNoiseGrad(ocP / (ocWave * 0.5), 89u).yz;
+        // Two octaves as one loop body (see ocLoops).
+        vec2 ocG = vec2(0.0);
+        int ocOctaves = ocLoops(2);
+        for (int k = 0; k < ocOctaves; k++)
+          ocG += (k == 0 ? 1.0 : 0.3) * ocNoiseGrad(ocP / (k == 0 ? ocWave : ocWave * 0.5), k == 0 ? 83u : 89u).yz;
         clearcoatNormal = normalize(clearcoatNormal - (ocT * ocG.x + ocB * ocG.y) * 0.0045 * uOcFinish.z * ocVisP);
       }
     }
