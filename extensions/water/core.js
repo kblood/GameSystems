@@ -13,6 +13,9 @@
 //   getBedHeight(x, z)               bed world y (NaN outside every body)
 //   getFlow(x, z, out)               current velocity [vx, vz] in m/s
 //   bodyAt(x, z)                     { id, kind, style, density, level, exposure } or null
+//   murk(x, z)                       extra turbidity (0..1) of a sheltered basin at a point (the renderer greens it)
+// Obstacles: solid things standing in the water (quay faces, moles, pillars) as { type: 'segment', a, b } | { type: 'rect',
+// min, max } | { type: 'circle', center, radius }. The renderer draws a foam lip along them; nothing else reads them yet.
 //   isUnderwater([x, y, z], t)       below the moving surface and above the bed
 //   immersion([x, y, z], t)          metres below the moving surface (negative above it; NaN outside water)
 // Weather in: setWind(vx, vz) / setRain(intensity), or bindWeather(weather) to read `wind` and `rainIntensity` each step.
@@ -73,12 +76,24 @@ function normaliseBody(def, index) {
 function normaliseShelter(def) {
   const shape = createShape(def.shape);
   return Object.freeze({ shape, factor: clamp(finite(def.factor ?? 0.3, 'shelter factor'), 0, 1),
-    feather: positive(def.feather ?? 20, 'shelter feather') });
+    feather: positive(def.feather ?? 20, 'shelter feather'), murk: clamp(finite(def.murk ?? 0, 'shelter murk'), 0, 1) });
+}
+
+/** An obstacle as 2D segments [ax, az, bx, bz, radius]: a wall face, a box's four sides, or a pillar (a point and its radius). */
+function obstacleSegments(def) {
+  const v = (p, name) => [finite(p?.[0], name + ' x'), finite(p?.[1], name + ' z')];
+  if (def?.type === 'segment') { const [ax, az] = v(def.a, 'obstacle a'), [bx, bz] = v(def.b, 'obstacle b'); return [[ax, az, bx, bz, 0]]; }
+  if (def?.type === 'circle') { const [x, z] = v(def.center, 'obstacle center'); return [[x, z, x, z, positive(def.radius, 'obstacle radius')]]; }
+  if (def?.type === 'rect') {
+    const [x0, z0] = v(def.min, 'obstacle min'), [x1, z1] = v(def.max, 'obstacle max');
+    return [[x0, z0, x1, z0, 0], [x1, z0, x1, z1, 0], [x1, z1, x0, z1, 0], [x0, z1, x0, z0, 0]];
+  }
+  throw new RangeError(`Unknown obstacle type: ${def?.type} (use segment, rect or circle)`);
 }
 
 export function createWaterWorld({
   seed = 1, quality = 'high', emit = () => {}, bodies = [], shelter = [], waves: waveOptions = {}, responseS = 25,
-  rainResponseS = 2, wind = [0, 0], swellAngle = null, clock = 0,
+  rainResponseS = 2, wind = [0, 0], swellAngle = null, clock = 0, obstacles = [],
 } = {}) {
   if (typeof emit !== 'function') throw new TypeError('emit must be a function');
   finite(seed, 'seed');
@@ -92,6 +107,7 @@ export function createWaterWorld({
   const list = [];
   const byId = new Map();
   const shelters = shelter.map(normaliseShelter);
+  const edges = Object.freeze(obstacles.flatMap(obstacleSegments).map(e => Object.freeze(e)));
   let time = finite(clock, 'clock');
   let windX = finite(wind[0] ?? 0, 'wind x'), windZ = finite(wind[1] ?? 0, 'wind z');
   let rainTarget = 0, rain = 0;
@@ -144,6 +160,18 @@ export function createWaterWorld({
       f *= 1 - (1 - s.factor) * smooth(0, s.feather, s.shape.inside(x, z));
     }
     return f;
+  }
+
+  /** Turbidity a sheltered basin adds at a point (0..1): each zone's murk, full `feather` metres inside it. */
+  function murkAt(x, z) {
+    let m = 0;
+    for (const s of shelters) {
+      if (!s.murk) continue;
+      const [x0, z0, x1, z1] = s.shape.bounds;
+      if (x < x0 - s.feather || x > x1 + s.feather || z < z0 - s.feather || z > z1 + s.feather) continue;
+      m = Math.max(m, s.murk * smooth(0, s.feather, s.shape.inside(x, z)));
+    }
+    return m;
   }
 
   /** Wave modulation (0..1) at a rest point of a body: exposure x shelter x shoreline attenuation. The renderer uses it per vertex. */
@@ -298,6 +326,9 @@ export function createWaterWorld({
     get wind() { return [windX, windZ]; },
     get seaState() { return { hs: target.hs, peak: target.peak, amplitudes: Array.from(amp) }; },
     get disturbances() { return disturbances; },
+    /** Obstacle edges as frozen [ax, az, bx, bz, radius] (the renderer's foam lips). */
+    get edges() { return edges; },
+    murk: (x, z) => murkAt(x, z),
     get buoyancy() { return buoyancy; },
     body: id => byId.get(id) ?? null,
     addBody,

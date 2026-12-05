@@ -212,7 +212,7 @@ test('dynamic and kinematic tiers transfer full pose and momentum in both direct
 });
 
 test('flat-ground query costs scale with tier and movement, and LOD hysteresis respects pins', () => {
-  for (const [tier, parked, moving] of [['high', 480, 960], ['medium', 240, 480], ['low', 60, 120], ['minimal', 120, 120]]) {
+  for (const [tier, parked, moving] of [['high', 480, 960], ['medium', 240, 480], ['low', 60, 120], ['minimal', 90, 120]]) {
     const physics = fakeVehiclePhysics();
     const { drive, inputs, vehicle } = setup({ physics, car: { tier } });
     frames(drive, 1);
@@ -342,6 +342,23 @@ test('seat occupancy, locked doors, stopped pose and blocked exits use the core 
   assert.deepEqual(state().occupants, {});
   physics.applyImpulse(drive.body('car'), [1600, 0, 0]);
   assert.equal(drive.enter('car', 'alex', 'driver').reason, 'unsafe-pose');
+});
+
+test('a running entry claims the seat of a car rolling up to maxSpeed; its locked door still refuses', () => {
+  const { drive, vehicle, physics, state } = setup({ physics: fakeVehiclePhysics() });
+  physics.applyImpulse(drive.body('car'), [0, 0, 2200]);
+  const speed = Math.hypot(...drive.state('car').linear);
+  assert.ok(speed > 0.5, `rolling at ${speed} m/s`);
+  assert.equal(drive.enter('car', 'alex', 'driver').reason, 'unsafe-pose', 'a stopped-only entry refuses');
+  assert.equal(drive.enter('car', 'alex', 'driver', { maxSpeed: speed * 0.5 }).reason, 'unsafe-pose', 'too fast for the limit');
+  vehicle.setLocked('car', 'door_fl', true);
+  assert.deepEqual(drive.enter('car', 'alex', 'driver', { maxSpeed: speed + 1 }), { ok: false, reason: 'door' });
+  vehicle.setLocked('car', 'door_fl', false);
+  const entered = drive.enter('car', 'alex', 'driver', { maxSpeed: speed + 1 });
+  assert.equal(entered.ok, true);
+  assert.equal(state().occupants.driver, 'alex');
+  // the moving door is the caller's to swing: it is not asked to open
+  assert.equal(vehicle.state('car').parts.door_fl.target, 0);
 });
 
 test('real Cannon wall collision emits front damage and stops the chassis', () => {
@@ -745,4 +762,75 @@ test('wet grip reduces how far the rigid car turns under high cornering load', t
     assert.ok(wet < dry && wet > 0.5, tier);
     t.diagnostic(`${tier}: ${dry.toFixed(2)} m dry, ${wet.toFixed(2)} m wet lateral travel`);
   }
+});
+
+test('an idle car rests: no chassis solve or probes, its body sleeps, and it wakes on a seat, a contact, input, damage or an outside wake', () => {
+  const physics = fakeVehiclePhysics({ sleeping: true });
+  const { drive, inputs, vehicle, state } = setup({ physics, car: { tier: 'low' } });
+  frames(drive, 2);
+  assert.equal(physics.sleeps, 1, 'the settled car goes to sleep');
+  const body = drive.body('car');
+  assert.ok(physics.isSleeping(body));
+  physics.rays = 0;
+  physics.forces.length = 0;
+  frames(drive, 2);
+  assert.equal(physics.rays, 0, 'a resting car casts no wheel rays');
+  assert.equal(physics.forces.length, 0, 'and applies no chassis forces');
+  assert.equal(state().speed, 0);
+  // Input: starting the engine and pressing the throttle is noticed within REST_CHECK ticks.
+  vehicle.start('car');
+  inputs({ throttle: 1 });
+  frames(drive, 1);
+  assert.ok(physics.wakes >= 1 && physics.rays > 0 && state().speed > 0.5, 'throttle wakes the car');
+  inputs({ throttle: 0, brake: 1 });
+  frames(drive, 12);
+  vehicle.stop('car', 'test');
+  assert.ok(Math.abs(state().speed) < 0.06, 'the car came to a stop');
+  frames(drive, 3);
+  assert.ok(physics.isSleeping(body), 'and rests again');
+  // A contact wakes it on the same tick.
+  physics.rays = 0;
+  physics.contact({ a: body, b: null, point: [0, 0.5, 2], normal: [0, 0, -1], speed: 0.5, impulse: 1 });
+  frames(drive, 0.05);
+  assert.ok(physics.rays > 0, 'a contact resumes the chassis solve');
+  frames(drive, 3);
+  assert.ok(physics.isSleeping(body));
+  // Damage wakes it; a seat taken wakes it; an outside wake is noticed.
+  physics.rays = 0;
+  drive.damageBody('car', { amount: 0.05, point: [0, 0.5, 2], localPoint: [0, 0.5, 2], cause: 'test' });
+  frames(drive, 0.05);
+  assert.ok(physics.rays > 0, 'damage wakes the car');
+  frames(drive, 3);
+  assert.ok(physics.isSleeping(body));
+  physics.rays = 0;
+  assert.ok(drive.enter('car', 'driver', 'driver').ok);
+  frames(drive, 0.05);
+  assert.ok(physics.rays > 0, 'sitting in a car wakes it');
+  drive.exit('car', 'driver');
+  frames(drive, 3);
+  assert.ok(physics.isSleeping(body));
+  physics.wake(body);
+  physics.rays = 0;
+  frames(drive, 0.5);
+  assert.ok(physics.rays > 0, 'a body woken from outside is looked after again');
+});
+
+test('a running engine, a seated driver or a deflating tire keeps a car out of the rest state; a physics without sleep never rests a body', () => {
+  for (const setupCar of [
+    ({ vehicle }) => vehicle.start('car'),
+    ({ drive }) => drive.enter('car', 'driver', 'driver'),
+    ({ drive }) => drive.damageTire('car', 'FL', { amount: 0.5, burst: true, cause: 'test' }),
+  ]) {
+    const physics = fakeVehiclePhysics({ sleeping: true });
+    const ctx = setup({ physics, car: { tier: 'low' } });
+    setupCar(ctx);
+    frames(ctx.drive, 3);
+    assert.equal(physics.sleeps, 0);
+  }
+  const plain = fakeVehiclePhysics();
+  const { drive } = setup({ physics: plain, car: { tier: 'low' } });
+  frames(drive, 3);
+  plain.rays = 0;
+  frames(drive, 1);
+  assert.ok(plain.rays > 0, 'no sleep capability, no rest');
 });

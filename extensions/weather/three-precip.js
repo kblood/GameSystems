@@ -89,7 +89,7 @@ void main() {
   vec2 rel = mod(cell - uCenter.xz + 0.5 * uVolume.xz, uVolume.xz) - 0.5 * uVolume.xz;
   vec3 world = vec3(uCenter.x + rel.x, uGround + 0.02, uCenter.z + rel.y);
   float dist = length(cameraPosition - world);
-  float grow = 0.08 + age * uRadius * (0.6 + 0.8 * aSeed.w);
+  float grow = 0.02 + age * uRadius * (0.6 + 0.8 * aSeed.w);
   world.xz += position.xz * grow;
   vAlpha = uAlpha * (1.0 - age) * (1.0 - age) * (1.0 - smoothstep(uFadeFar * 0.5, uFadeFar, dist));
   vUv = position.xz * 2.0;
@@ -115,8 +115,8 @@ const WRAP_SECONDS = 600; // the particle field is statistically uniform, so the
 
 export function createPrecipitation({
   THREE, scene = null, camera, weather, volume = [38, 26, 38], groundY = 0, rainFall = 11, snowFall = 1.6,
-  rainStreakM = 0.85, rainWidthM = 0.016, snowSizeM = 0.075, rainColor = '#c4d4e2', snowColor = '#f2f6fb',
-  splashRadiusM = 0.34, viewportHeight = 1080, maxRain, maxSnow, maxSplashes, parent = null, seed = 1234,
+  rainStreakM = 1.1, rainWidthM = 0.024, snowSizeM = 0.075, rainColor = '#c4d4e2', snowColor = '#f2f6fb',
+  splashRadiusM = 0.11, viewportHeight = 1080, maxRain, maxSnow, maxSplashes, parent = null, seed = 1234,
 } = {}) {
   if (!THREE?.Mesh || !THREE.InstancedBufferGeometry || !camera || !weather) throw new TypeError('Precipitation needs THREE, a camera and a weather system');
   const capacity = {
@@ -249,7 +249,7 @@ export function createPrecipitation({
         u.uStreakDir.value.y = Math.min(u.uStreakDir.value.y, -rainFall * 0.6);
         u.uSize.value.set(rainWidthM, rainStreakM * (0.8 + 0.4 * intensityRain));
         u.uPixel.value = pixel;
-        u.uAlpha.value = (0.22 + 0.28 * intensityRain) * (0.35 + 0.65 * light);
+        u.uAlpha.value = (0.4 + 0.4 * intensityRain) * (0.5 + 0.5 * light);
         u.uColor.value.copy(tint.set(rainColor)).multiplyScalar(0.25 + 0.75 * light);
       }
       if (snowCount > 0) {
@@ -267,7 +267,7 @@ export function createPrecipitation({
         const u = splashUniforms;
         u.uTime.value = state.time;
         u.uCenter.value.copy(center);
-        u.uAlpha.value = (0.16 + 0.2 * intensityRain) * (0.35 + 0.65 * light);
+        u.uAlpha.value = (0.1 + 0.1 * intensityRain) * (0.35 + 0.65 * light);
         u.uColor.value.copy(tint.set(rainColor)).multiplyScalar(0.3 + 0.7 * light);
       }
     },

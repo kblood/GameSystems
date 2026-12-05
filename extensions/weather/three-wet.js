@@ -18,7 +18,7 @@ uniform float uWxSnow;
 uniform vec4 uWxMode;
 uniform float uWxTime;
 uniform vec3 uWxSky;
-float wxHash( vec2 p ) { return fract( sin( dot( p, vec2( 127.1, 311.7 ) ) ) * 43758.5453 ); }
+float wxHash( vec2 p ) { vec3 q = fract( vec3( p.xyx ) * 0.1031 ); q += dot( q, q.yzx + 33.33 ); return fract( ( q.x + q.y ) * q.z ); }
 float wxNoise( vec2 p ) {
   vec2 i = floor( p ); vec2 f = fract( p ); f = f * f * ( 3.0 - 2.0 * f );
   return mix( mix( wxHash( i ), wxHash( i + vec2( 1.0, 0.0 ) ), f.x ), mix( wxHash( i + vec2( 0.0, 1.0 ) ), wxHash( i + vec2( 1.0, 1.0 ) ), f.x ), f.y );
@@ -39,7 +39,7 @@ const FRAGMENT_BODY = `
   float wxFlat = smoothstep( 0.6, 0.95, wxUp );
   float wxWet = clamp( uWxWet * uWxMode.x, 0.0, 1.0 );
   float wxPud = 0.0;
-  if ( uWxPuddle * uWxMode.y > 0.001 ) {
+  if ( uWxPuddle * uWxMode.y > 0.001 && wxFlat > 0.01 && wxWet > 0.01 ) {
     float n = wxNoise( vWxWorld.xz * 0.09 ) * 0.62 + wxNoise( vWxWorld.xz * 0.31 + 7.3 ) * 0.38;
     float thr = 0.78 - 0.3 * uWxPuddle;
     wxPud = smoothstep( thr, thr + 0.07, n ) * wxFlat * wxWet;
@@ -50,7 +50,7 @@ const FRAGMENT_BODY = `
     roughnessFactor = mix( roughnessFactor, mix( roughnessFactor * 0.45, 0.06, wxPud ), wxWet );
   #endif
   float wxSnowMask = 0.0;
-  if ( uWxSnow > 0.001 ) {
+  if ( uWxSnow > 0.001 && wxUp > 0.35 ) {
     float sn = wxNoise( vWxWorld.xz * 0.8 ) * 0.5 + wxNoise( vWxWorld.xz * 2.3 + 3.1 ) * 0.5;
     wxSnowMask = smoothstep( 0.05, 0.3, uWxSnow * 1.2 - ( 1.0 - sn ) * 0.6 ) * smoothstep( 0.35, 0.8, wxUp );
     diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.8, 0.83, 0.88 ), wxSnowMask );
@@ -76,7 +76,7 @@ const FRAGMENT_BODY = `
   #endif
 }`;
 
-const CACHE_TAG = '|weather-wet-1';
+const CACHE_TAG = '|weather-wet-2';
 
 export function createWetSurfaces({ THREE, weather = null } = {}) {
   if (!THREE?.Color || !THREE?.Vector4) throw new TypeError('Wet surfaces need THREE');

@@ -41,6 +41,13 @@ gun.configure(loadout.attachments('kestrel'), loadout.finish('kestrel'));
 gun.setMagazineStretch(stats.magazineStretch);
 ```
 
+## Sound
+
+Every firearm names a `sound.kind` and a `loudness` radius (metres); a suppressor names its own `sound` and scales the
+loudness. The top-level `soundProfiles` map each kind to a gunshot bank, a mechanism (slide, carrier, cylinder, pump,
+bolt) and layer gains for `extensions/gunshot-audio`. `resolveWeapon(...).sound.profile` is the resolved profile: a
+suppressor swaps the blast but keeps the weapon's own mechanism. `validateCatalog` fails when a kind has no profile.
+
 ## Asset contract
 
 Every weapon GLB is built by `scripts/bpy/weapons/*.py` and checked into `export/weapons/` with a `_lod1` twin.

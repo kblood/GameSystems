@@ -31,22 +31,30 @@ varying float vFade;
 #include <common>
 #include <fog_pars_fragment>
 #include <logdepthbuf_pars_fragment>
-#include <tonemapping_pars_fragment>
-#include <colorspace_pars_fragment>
 void main() {
   #include <logdepthbuf_fragment>
   float r = length(vUv - 0.5) * 2.0;
   float a = (1.0 - smoothstep(0.55, 1.0, r)) * vFade * 0.85;
   if (a < 0.01) discard;
-  gl_FragColor = linearToOutputTexel(vec4(toneMapping(uColor), a));
+  vec3 color = uColor;
+  #ifdef TONE_MAPPING
+  color = toneMapping(color);
+  #endif
+  gl_FragColor = linearToOutputTexel(vec4(color, a));
   #include <fog_fragment>
 }
 `;
+// A raw shader: its program key carries no light, shadow, fog, tone-mapping or render-target state, so the program
+// prewarm() compiles is the one every later draw uses, whatever the game changed in between (A7g). The tint is written
+// as given.
 const OVERLAY_VERTEX = /* glsl */`
+precision mediump float;
+attribute vec3 position;
 varying vec2 vUv;
 void main() { vUv = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.0, 1.0); }
 `;
 const OVERLAY_FRAGMENT = /* glsl */`
+precision mediump float;
 uniform vec3 uTint;
 uniform float uStrength;
 uniform float uTime;
@@ -57,6 +65,12 @@ void main() {
   float shimmer = 0.04 * sin(vUv.x * 23.0 + uTime * 1.7) * sin(vUv.y * 17.0 - uTime * 1.3);
   gl_FragColor = vec4(uTint * (1.0 + shimmer), clamp(uStrength * (0.35 + 0.5 * vignette), 0.0, 0.92));
 }
+`;
+
+const BACKDROP_FRAGMENT = /* glsl */`
+precision mediump float;
+uniform vec3 uColor;
+void main() { gl_FragColor = vec4(uColor, 1.0); }
 `;
 
 const hash = (n) => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
@@ -128,10 +142,36 @@ export function createSplashes({ THREE, world, max = 512, life = 1.3, color = '#
   };
 }
 
+// Under water nothing should show the sky: rays that pass every mesh (the far end of a channel, the gap between the bed
+// and the surface at the horizon) would hit the clear colour. This fog-coloured full-screen triangle is drawn before
+// everything else, only while the camera is under water.
+export function createUnderwaterBackdrop({ THREE } = {}) {
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
+  const material = new THREE.RawShaderMaterial({
+    name: 'WaterUnderwaterBackdrop', vertexShader: OVERLAY_VERTEX, fragmentShader: BACKDROP_FRAGMENT,
+    uniforms: { uColor: { value: new THREE.Color('#0d4a4f') } },
+    depthTest: false, depthWrite: false,
+  });
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.name = 'WaterUnderwaterBackdrop';
+  mesh.frustumCulled = false;
+  mesh.renderOrder = -1e9;
+  mesh.visible = false;
+  return {
+    mesh, material,
+    set(on, color = null) {
+      mesh.visible = on;
+      if (color) material.uniforms.uColor.value.copy(color);
+    },
+    dispose() { geometry.dispose(); material.dispose(); },
+  };
+}
+
 export function createUnderwaterOverlay({ THREE } = {}) {
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
-  const material = new THREE.ShaderMaterial({
+  const material = new THREE.RawShaderMaterial({
     name: 'WaterUnderwater', vertexShader: OVERLAY_VERTEX, fragmentShader: OVERLAY_FRAGMENT,
     uniforms: { uTint: { value: new THREE.Color('#0d4a4f') }, uStrength: { value: 0 }, uTime: { value: 0 } },
     transparent: true, depthTest: false, depthWrite: false,

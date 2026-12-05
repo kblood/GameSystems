@@ -124,6 +124,24 @@ test('water: shelter zones calm a harbour smoothly; shallow water damps waves to
   assert.ok(w.modulation(20, -200) < w.modulation(300, -200), 'shallower: smaller waves');
 });
 
+test('water: shelter murk feathers in; obstacles become edges; bad obstacles throw', () => {
+  const w = createWaterWorld({ seed: 3, bodies: [SEA],
+    shelter: [{ shape: { type: 'rect', min: [-400, 100], max: [-100, 400] }, factor: 0.2, feather: 30, murk: 0.6 }],
+    obstacles: [{ type: 'segment', a: [0, 0], b: [10, 0] }, { type: 'circle', center: [5, 5], radius: 1.5 },
+      { type: 'rect', min: [20, 20], max: [24, 30] }] });
+  close(w.murk(-250, 250), 0.6, 1e-9, 'deep inside');
+  assert.equal(w.murk(-250, -250), 0, 'outside');
+  const edge = w.murk(-110, 250);
+  assert.ok(edge > 0 && edge < 0.6, 'feathered edge');
+  assert.equal(w.edges.length, 1 + 1 + 4);
+  assert.deepEqual([...w.edges[0]], [0, 0, 10, 0, 0]);
+  assert.deepEqual([...w.edges[1]], [5, 5, 5, 5, 1.5]);
+  assert.ok(Object.isFrozen(w.edges) && Object.isFrozen(w.edges[2]));
+  assert.equal(createWaterWorld({ bodies: [SEA] }).murk(0, 0), 0, 'no shelter: no murk');
+  assert.throws(() => createWaterWorld({ bodies: [SEA], obstacles: [{ type: 'blob' }] }), /obstacle/);
+  assert.throws(() => createWaterWorld({ bodies: [SEA], obstacles: [{ type: 'circle', center: [0, 0], radius: -1 }] }));
+});
+
 test('water: disturbances live for their life and survive capture / restore', () => {
   const w = createWaterWorld({ seed: 1, wind: [5, 0], bodies: [SEA] });
   assert.equal(w.disturb({ x: 1000, z: 0 }), null, 'no water there');

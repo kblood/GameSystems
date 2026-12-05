@@ -37,20 +37,26 @@ export function layoutAtlas(signs, { width = 1024, maxHeight = 1024, pixelsPerMe
   return { width, height, entries, overflow };
 }
 
-/** Paints a laid-out atlas. `font` is a CSS family list; styles: 'box' (panel and border), 'neon' (glow), 'glyph'. */
-export function paintAtlas(ctx, atlas, { font = '"Trebuchet MS", "Segoe UI", Arial, sans-serif' } = {}) {
+/**
+ * Paints a laid-out atlas. `font` is a CSS family list; styles: 'box' (panel and border), 'neon' (glow), 'glyph'.
+ * The panel is painted at `panelAlpha` and the lettering opaque, so a host can use the alpha as a glow mask: a lit sign
+ * then glows mostly in its lettering and keeps its contrast at night. Hosts that ignore alpha see the same colours.
+ */
+export function paintAtlas(ctx, atlas, { font = '"Trebuchet MS", "Segoe UI", Arial, sans-serif', panelAlpha = 0.5 } = {}) {
   ctx.clearRect(0, 0, atlas.width, atlas.height);
   for (const { x, y, w, h, sign } of atlas.entries.values()) {
     ctx.save();
+    ctx.globalAlpha = panelAlpha;
     ctx.fillStyle = sign.background;
     ctx.fillRect(x, y, w, h);
+    ctx.globalAlpha = 1;
     if (sign.style === 'box') {
       ctx.strokeStyle = 'rgba(255,255,255,0.35)';
       ctx.lineWidth = Math.max(1, h * 0.05);
       ctx.strokeRect(x + ctx.lineWidth, y + ctx.lineWidth, w - ctx.lineWidth * 2, h - ctx.lineWidth * 2);
     }
-    const weight = sign.style === 'glyph' ? '900' : '700';
-    let size = h * (sign.style === 'glyph' ? 0.82 : 0.58);
+    const weight = sign.style === 'glyph' ? '900' : sign.style === 'box' ? '800' : '700';
+    let size = h * (sign.style === 'glyph' ? 0.82 : sign.style === 'box' ? 0.64 : 0.58);
     ctx.font = `${weight} ${size}px ${font}`;
     const fit = w * 0.9;
     const measured = ctx.measureText(sign.text).width;
@@ -58,7 +64,7 @@ export function paintAtlas(ctx, atlas, { font = '"Trebuchet MS", "Segoe UI", Ari
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = sign.color;
-    if (sign.style === 'neon') { ctx.shadowColor = sign.color; ctx.shadowBlur = h * 0.25; }
+    // Neon: no baked halo (it would show by day). The host's glow mask lights the tube lettering at night.
     ctx.fillText(sign.text, x + w / 2, y + h / 2 + size * 0.04);
     ctx.restore();
   }
