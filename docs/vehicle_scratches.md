@@ -83,7 +83,7 @@ The painter writes a coarse **field**, not lines. It is at 1–2 cm per texel an
 
 ## 6. The paint it relies on
 
-1. **Car reflections.** One small procedural environment (sky gradient, sun, a city skyline band and ground), prefiltered once with PMREM. It is set as `envMap` on car paint, glass, chrome and trim only, so the rest of the city is unchanged. It follows the time of day and weather. MINIMAL is off, LOW uses a smaller map.
+1. **Car reflections** (`extensions/vehicle/reflections.js`, implemented). A small procedural surround: the sky the player sees, deeper towards the zenith with a soft glow around the sun; two rows of facades at the horizon, lit by the sun and the sky, with windows that mirror the sky by day and glow at night; the street below. It is drawn into a 128² cube and prefiltered with PMREM into one fixed-size texture, set as `envMap` on every car material outside the cabin (`REFLECTION_SKIP` keeps leather, carpet, displays, cavities and engine bays out), so the rest of the city is unchanged. `specularOnlyEnvironment(THREE)` removes the environment's diffuse term from the shader chunk once at start-up: the hemisphere light stays the diffuse sky, and the surround only adds reflections. The game redraws it when the sky, hemisphere, sun, lit windows or fog change enough to show (at most four times a second). The texture object never changes, so a car material compiles once with it. Without it, a car had no reflected light at all: chrome and machined rims rendered near black, metallic paint went flat and a scuff had no reflection to break.
 2. **Shared car paint.** It has layers for clear coat (orange peel on HIGH), a colour coat with metallic flake normal (procedural, HIGH and MEDIUM), primer and bare metal. A material "substrate" (paint over steel, paint over plastic, bare plastic, chrome, glass, rubber) decides what the deep layers look like, using the material and node names the models already have (`Paint`, `Bumper_*`, `Trim_*`, `Plastic_*`).
 3. **Baked AO and curvature**, which `vehicle_model_spec.md` already asks for. Dirt settles in crevices and in old scratches, and chips start on edges. Relief maps provide a curvature fallback until the generators bake it.
 4. **Crease cracks.** The crumple deformer knows where metal bent. It writes a per-vertex strain value alongside the dent, and the shader cracks and flakes the clear coat where strain is high. Crash marks then follow the dent on any model.
@@ -97,7 +97,7 @@ The painter writes a coarse **field**, not lines. It is at 1–2 cm per texel an
 | Groove normals | yes | yes | no | no |
 | Relief gate | yes | yes | half-space | half-space |
 | Transfer colour | texture | texture | per stroke, averaged | no |
-| Reflections | 256 PMREM | 128 PMREM | 64 PMREM | off |
+| Reflections | 128 PMREM | 128 PMREM | 128 PMREM | 128 PMREM (one texture fetch per car pixel; one program set for every tier) |
 
 Shader programs are prewarmed, so the program count stays constant. A hit costs a CPU repaint of the stroke's bounding box (under 0.5 ms for a scrape band on HIGH), and a growing scrape repaints at the 90 ms upload cadence.
 

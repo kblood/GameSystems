@@ -75,6 +75,7 @@ const VERTEX_BODY = `
   vScratchP = (uScratchInv * (modelMatrix * vec4(transformed, 1.0))).xyz;
   vScratchN = (uScratchInv * (modelMatrix * vec4(objectNormal, 0.0))).xyz;`;
 const FRAGMENT_DECLARE = `
+  #define OC_SCRATCH_LAYERS
   uniform sampler2D uScratchMap;
   uniform vec4 uScratchTiles[5];
   uniform vec3 uScratchMin;
