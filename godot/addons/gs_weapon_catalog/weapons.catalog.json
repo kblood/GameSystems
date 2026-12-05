@@ -490,8 +490,30 @@
       "kind": "rifle",
       "source_kind": "blender_glb",
       "scene": "res://assets/weapons/corvid.glb",
-      "attachments": [],
-      "moving_parts": [],
+      "attachments": [
+        "attach_grip_primary",
+        "attach_grip_support",
+        "attach_holster",
+        "attach_magazine_insert",
+        "attach_magazine_well",
+        "attach_mechanism",
+        "attach_muzzle",
+        "attach_optic",
+        "attach_side",
+        "attach_sight_front",
+        "attach_sight_rear",
+        "attach_stock",
+        "attach_stock_mount",
+        "attach_under"
+      ],
+      "moving_parts": [
+        "part_magazine",
+        "part_mechanism",
+        "part_selector",
+        "part_sight_folding",
+        "part_stock",
+        "part_trigger"
+      ],
       "capacity": 30,
       "fire_modes": [
         "semi",
@@ -515,8 +537,8 @@
         "lod1": "res://assets/weapons/corvid_lod1.glb",
         "dimensions": {
           "length": 0.88,
-          "height": 0.245,
-          "width": 0.062,
+          "height": 0.254,
+          "width": 0.07,
           "barrel": 0.37,
           "mass": 3.4
         },
@@ -564,8 +586,30 @@
       "kind": "rifle",
       "source_kind": "blender_glb",
       "scene": "res://assets/weapons/osprey.glb",
-      "attachments": [],
-      "moving_parts": [],
+      "attachments": [
+        "attach_grip_primary",
+        "attach_grip_support",
+        "attach_holster",
+        "attach_magazine_insert",
+        "attach_magazine_well",
+        "attach_mechanism",
+        "attach_muzzle",
+        "attach_optic",
+        "attach_side",
+        "attach_sight_front",
+        "attach_sight_rear",
+        "attach_stock",
+        "attach_stock_mount",
+        "attach_under"
+      ],
+      "moving_parts": [
+        "part_magazine",
+        "part_mechanism",
+        "part_selector",
+        "part_sight_folding",
+        "part_stock",
+        "part_trigger"
+      ],
       "capacity": 20,
       "fire_modes": [
         "semi",
@@ -589,8 +633,8 @@
         "lod1": "res://assets/weapons/osprey_lod1.glb",
         "dimensions": {
           "length": 1.02,
-          "height": 0.255,
-          "width": 0.066,
+          "height": 0.27,
+          "width": 0.076,
           "barrel": 0.46,
           "mass": 4.3
         },
@@ -725,8 +769,24 @@
       "kind": "rifle",
       "source_kind": "blender_glb",
       "scene": "res://assets/weapons/heron.glb",
-      "attachments": [],
-      "moving_parts": [],
+      "attachments": [
+        "attach_grip_primary",
+        "attach_grip_support",
+        "attach_holster",
+        "attach_magazine_insert",
+        "attach_magazine_well",
+        "attach_mechanism",
+        "attach_muzzle",
+        "attach_optic",
+        "attach_sight_front",
+        "attach_sight_rear",
+        "attach_stock"
+      ],
+      "moving_parts": [
+        "part_magazine",
+        "part_mechanism",
+        "part_trigger"
+      ],
       "capacity": 5,
       "fire_modes": [
         "semi"
@@ -749,8 +809,8 @@
         "lod1": "res://assets/weapons/heron_lod1.glb",
         "dimensions": {
           "length": 1.18,
-          "height": 0.2,
-          "width": 0.07,
+          "height": 0.211,
+          "width": 0.088,
           "barrel": 0.62,
           "mass": 5.8
         },

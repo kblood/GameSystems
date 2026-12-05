@@ -816,8 +816,8 @@
       },
       "dimensions": {
         "length": 0.88,
-        "height": 0.245,
-        "width": 0.062,
+        "height": 0.254,
+        "width": 0.07,
         "barrel": 0.37,
         "mass": 3.4
       },
@@ -909,7 +909,7 @@
       "provenance": {
         "origin": "original",
         "author": "GameSystems W2 lane",
-        "source": "scripts/bpy/weapons/arsenal.py#corvid",
+        "source": "scripts/bpy/weapons/designs/corvid.py",
         "blend": "src/weapons/corvid.blend"
       },
       "licence": "MIT"
@@ -921,15 +921,15 @@
       "animClass": "rifle",
       "hands": 2,
       "holster": "back",
-      "description": "Full-power 7.6 mm rifle with a 20-round magazine, a long free-floated handguard and a solid stock.",
+      "description": "Full-power 7.6 mm rifle with a 20-round magazine, a long free-floated handguard and an adjustable skeleton stock.",
       "model": {
         "lod0": "osprey.glb",
         "lod1": "osprey_lod1.glb"
       },
       "dimensions": {
         "length": 1.02,
-        "height": 0.255,
-        "width": 0.066,
+        "height": 0.27,
+        "width": 0.076,
         "barrel": 0.46,
         "mass": 4.3
       },
@@ -1020,7 +1020,7 @@
       "provenance": {
         "origin": "original",
         "author": "GameSystems W2 lane",
-        "source": "scripts/bpy/weapons/arsenal.py#osprey",
+        "source": "scripts/bpy/weapons/designs/osprey.py",
         "blend": "src/weapons/osprey.blend"
       },
       "licence": "MIT"
@@ -1145,8 +1145,8 @@
       },
       "dimensions": {
         "length": 1.18,
-        "height": 0.2,
-        "width": 0.07,
+        "height": 0.211,
+        "width": 0.088,
         "barrel": 0.62,
         "mass": 5.8
       },
@@ -1225,7 +1225,7 @@
       "provenance": {
         "origin": "original",
         "author": "GameSystems W2 lane",
-        "source": "scripts/bpy/weapons/arsenal.py#heron",
+        "source": "scripts/bpy/weapons/designs/heron.py",
         "blend": "src/weapons/heron.blend"
       },
       "licence": "MIT"
@@ -1901,7 +1901,7 @@
       "licence": "MIT",
       "provenance": {
         "origin": "original",
-        "source": "scripts/bpy/weapons/arsenal.py#att_reddot"
+        "source": "scripts/bpy/weapons/designs/attachments.py#att_reddot"
       }
     },
     {
@@ -1932,7 +1932,7 @@
       "licence": "MIT",
       "provenance": {
         "origin": "original",
-        "source": "scripts/bpy/weapons/arsenal.py#att_holo"
+        "source": "scripts/bpy/weapons/designs/attachments.py#att_holo"
       }
     },
     {
@@ -1969,7 +1969,7 @@
       "licence": "MIT",
       "provenance": {
         "origin": "original",
-        "source": "scripts/bpy/weapons/arsenal.py#att_scope4"
+        "source": "scripts/bpy/weapons/designs/attachments.py#att_scope4"
       }
     },
     {
@@ -2006,7 +2006,7 @@
       "licence": "MIT",
       "provenance": {
         "origin": "original",
-        "source": "scripts/bpy/weapons/arsenal.py#att_scope8"
+        "source": "scripts/bpy/weapons/designs/attachments.py#att_scope8"
       }
     },
     {
@@ -2014,7 +2014,7 @@
       "name": "Hush Can P",
       "category": "suppressor",
       "slot": "muzzle",
-      "description": "150 mm pistol-calibre suppressor.",
+      "description": "158 mm pistol-calibre suppressor.",
       "fits": {
         "ammo": [
           "pistol-9",
@@ -2055,7 +2055,7 @@
       "licence": "MIT",
       "provenance": {
         "origin": "original",
-        "source": "scripts/bpy/weapons/arsenal.py#att_supp_pistol"
+        "source": "scripts/bpy/weapons/designs/attachments.py#att_supp_pistol"
       }
     },
     {
@@ -2105,7 +2105,7 @@
       "licence": "MIT",
       "provenance": {
         "origin": "original",
-        "source": "scripts/bpy/weapons/arsenal.py#att_supp_rifle"
+        "source": "scripts/bpy/weapons/designs/attachments.py#att_supp_rifle"
       }
     },
     {
@@ -2140,7 +2140,7 @@
       "licence": "MIT",
       "provenance": {
         "origin": "original",
-        "source": "scripts/bpy/weapons/arsenal.py#att_brake"
+        "source": "scripts/bpy/weapons/designs/attachments.py#att_brake"
       }
     },
     {
@@ -2170,7 +2170,7 @@
       "licence": "MIT",
       "provenance": {
         "origin": "original",
-        "source": "scripts/bpy/weapons/arsenal.py#att_comp"
+        "source": "scripts/bpy/weapons/designs/attachments.py#att_comp"
       }
     },
     {
@@ -2205,7 +2205,7 @@
       "licence": "MIT",
       "provenance": {
         "origin": "original",
-        "source": "scripts/bpy/weapons/arsenal.py#att_choke"
+        "source": "scripts/bpy/weapons/designs/attachments.py#att_choke"
       }
     },
     {
@@ -2235,7 +2235,7 @@
       "licence": "MIT",
       "provenance": {
         "origin": "original",
-        "source": "scripts/bpy/weapons/arsenal.py#att_vgrip"
+        "source": "scripts/bpy/weapons/designs/attachments.py#att_vgrip"
       }
     },
     {
@@ -2260,7 +2260,7 @@
       "licence": "MIT",
       "provenance": {
         "origin": "original",
-        "source": "scripts/bpy/weapons/arsenal.py#att_agrip"
+        "source": "scripts/bpy/weapons/designs/attachments.py#att_agrip"
       }
     },
     {
@@ -2282,7 +2282,7 @@
       "licence": "MIT",
       "provenance": {
         "origin": "original",
-        "source": "scripts/bpy/weapons/arsenal.py#att_light"
+        "source": "scripts/bpy/weapons/designs/attachments.py#att_light"
       }
     },
     {
@@ -2307,7 +2307,7 @@
       "licence": "MIT",
       "provenance": {
         "origin": "original",
-        "source": "scripts/bpy/weapons/arsenal.py#att_laser"
+        "source": "scripts/bpy/weapons/designs/attachments.py#att_laser"
       }
     },
     {
@@ -2341,7 +2341,7 @@
       "licence": "MIT",
       "provenance": {
         "origin": "original",
-        "source": "scripts/bpy/weapons/arsenal.py#att_combo"
+        "source": "scripts/bpy/weapons/designs/attachments.py#att_combo"
       }
     },
     {
@@ -2410,7 +2410,7 @@
       "licence": "MIT",
       "provenance": {
         "origin": "original",
-        "source": "scripts/bpy/weapons/arsenal.py#att_stock_brace"
+        "source": "scripts/bpy/weapons/designs/attachments.py#att_stock_brace"
       }
     },
     {
@@ -2440,7 +2440,7 @@
       "licence": "MIT",
       "provenance": {
         "origin": "original",
-        "source": "scripts/bpy/weapons/arsenal.py#att_stock_precision"
+        "source": "scripts/bpy/weapons/designs/attachments.py#att_stock_precision"
       }
     }
   ],

@@ -133,6 +133,137 @@
       "parts": [],
       "problems": []
     },
+    "corvid": {
+      "file": "corvid.glb",
+      "lod1": "corvid_lod1.glb",
+      "source": "scripts/bpy/weapons/designs/corvid.py",
+      "blend": "src/weapons/corvid.blend",
+      "triangles": 10672,
+      "lod1Triangles": 3341,
+      "bytes": 219036,
+      "sha256": "0ceb7529fc695c07ffdb4b99e2aac9748594e7bf4e84b54bee80b7886e7fb7e3",
+      "materials": [
+        "Ceramic_oxide",
+        "Paint_ivory",
+        "Polymer_graphite",
+        "Rubber_grip",
+        "Steel_bead_blast",
+        "Steel_machined"
+      ],
+      "bounds": {
+        "min": [
+          -0.0375,
+          -0.159,
+          -0.57
+        ],
+        "max": [
+          0.032,
+          0.129,
+          0.3168
+        ],
+        "length": 0.8868,
+        "height": 0.288,
+        "width": 0.0695
+      },
+      "markers": [
+        "attach_grip_primary",
+        "attach_grip_support",
+        "attach_holster",
+        "attach_magazine_insert",
+        "attach_magazine_well",
+        "attach_mechanism",
+        "attach_muzzle",
+        "attach_optic",
+        "attach_side",
+        "attach_sight_front",
+        "attach_sight_rear",
+        "attach_stock",
+        "attach_stock_mount",
+        "attach_under"
+      ],
+      "positions": {
+        "attach_grip_primary": [
+          0,
+          -0.037,
+          0.03
+        ],
+        "attach_grip_support": [
+          0,
+          0.025,
+          -0.325
+        ],
+        "attach_holster": [
+          0,
+          0.03,
+          0.08
+        ],
+        "attach_magazine_insert": [
+          0,
+          -0.016,
+          -0.12523
+        ],
+        "attach_magazine_well": [
+          0,
+          -0.04,
+          -0.12723
+        ],
+        "attach_mechanism": [
+          -0.034,
+          0.068,
+          -0.15
+        ],
+        "attach_muzzle": [
+          0,
+          0.055,
+          -0.57
+        ],
+        "attach_optic": [
+          0,
+          0.095,
+          -0.045
+        ],
+        "attach_side": [
+          0.032,
+          0.056,
+          -0.39
+        ],
+        "attach_sight_front": [
+          0,
+          0.118,
+          -0.443
+        ],
+        "attach_sight_rear": [
+          0,
+          0.118,
+          0.065
+        ],
+        "attach_stock": [
+          0,
+          0.006,
+          0.316
+        ],
+        "attach_stock_mount": [
+          0,
+          0.052,
+          0.085
+        ],
+        "attach_under": [
+          0,
+          0.022,
+          -0.37
+        ]
+      },
+      "rotations": {},
+      "parts": [
+        "part_magazine",
+        "part_mechanism",
+        "part_selector",
+        "part_sight_folding",
+        "part_stock",
+        "part_trigger"
+      ],
+      "problems": []
+    },
     "crowbar": {
       "file": "crowbar.glb",
       "lod1": "crowbar_lod1.glb",
@@ -401,6 +532,115 @@
       "parts": [],
       "problems": []
     },
+    "heron": {
+      "file": "heron.glb",
+      "lod1": "heron_lod1.glb",
+      "source": "scripts/bpy/weapons/designs/heron.py",
+      "blend": "src/weapons/heron.blend",
+      "triangles": 9324,
+      "lod1Triangles": 2937,
+      "bytes": 185440,
+      "sha256": "ff27ac5c0cd188ab6c7a3b16425b49b234e9f19875cbe887602504d4366d323a",
+      "materials": [
+        "Ceramic_oxide",
+        "Polymer_graphite",
+        "Rubber_grip",
+        "Steel_bead_blast",
+        "Steel_machined"
+      ],
+      "bounds": {
+        "min": [
+          -0.0305,
+          -0.11589,
+          -0.83
+        ],
+        "max": [
+          0.057,
+          0.09493,
+          0.352
+        ],
+        "length": 1.182,
+        "height": 0.2108,
+        "width": 0.0875
+      },
+      "markers": [
+        "attach_grip_primary",
+        "attach_grip_support",
+        "attach_holster",
+        "attach_magazine_insert",
+        "attach_magazine_well",
+        "attach_mechanism",
+        "attach_muzzle",
+        "attach_optic",
+        "attach_sight_front",
+        "attach_sight_rear",
+        "attach_stock"
+      ],
+      "positions": {
+        "attach_grip_primary": [
+          0,
+          -0.036,
+          0.024
+        ],
+        "attach_grip_support": [
+          0,
+          0.017,
+          -0.36
+        ],
+        "attach_holster": [
+          0,
+          0.03,
+          0.084
+        ],
+        "attach_magazine_insert": [
+          0,
+          0.01,
+          -0.13
+        ],
+        "attach_magazine_well": [
+          0,
+          -0.014,
+          -0.13
+        ],
+        "attach_mechanism": [
+          0.047,
+          0.025,
+          0.069
+        ],
+        "attach_muzzle": [
+          0,
+          0.05,
+          -0.83
+        ],
+        "attach_optic": [
+          0,
+          0.082,
+          -0.12
+        ],
+        "attach_sight_front": [
+          0,
+          0.122,
+          -0.29
+        ],
+        "attach_sight_rear": [
+          0,
+          0.122,
+          0.05
+        ],
+        "attach_stock": [
+          0,
+          -0.011,
+          0.352
+        ]
+      },
+      "rotations": {},
+      "parts": [
+        "part_magazine",
+        "part_mechanism",
+        "part_trigger"
+      ],
+      "problems": []
+    },
     "longsword": {
       "file": "longsword.glb",
       "lod1": "longsword_lod1.glb",
@@ -584,6 +824,137 @@
       "parts": [
         "part_magazine",
         "part_mechanism",
+        "part_trigger"
+      ],
+      "problems": []
+    },
+    "osprey": {
+      "file": "osprey.glb",
+      "lod1": "osprey_lod1.glb",
+      "source": "scripts/bpy/weapons/designs/osprey.py",
+      "blend": "src/weapons/osprey.blend",
+      "triangles": 12908,
+      "lod1Triangles": 4011,
+      "bytes": 261948,
+      "sha256": "161b828288afb6c90df0293220bb54fa5ae5ee3868cb2a4164c2e86e47218860",
+      "materials": [
+        "Ceramic_oxide",
+        "Paint_ivory",
+        "Polymer_graphite",
+        "Rubber_grip",
+        "Steel_bead_blast",
+        "Steel_machined"
+      ],
+      "bounds": {
+        "min": [
+          -0.042,
+          -0.169,
+          -0.69
+        ],
+        "max": [
+          0.034,
+          0.135,
+          0.3308
+        ],
+        "length": 1.0208,
+        "height": 0.304,
+        "width": 0.076
+      },
+      "markers": [
+        "attach_grip_primary",
+        "attach_grip_support",
+        "attach_holster",
+        "attach_magazine_insert",
+        "attach_magazine_well",
+        "attach_mechanism",
+        "attach_muzzle",
+        "attach_optic",
+        "attach_side",
+        "attach_sight_front",
+        "attach_sight_rear",
+        "attach_stock",
+        "attach_stock_mount",
+        "attach_under"
+      ],
+      "positions": {
+        "attach_grip_primary": [
+          0,
+          -0.037,
+          0.032
+        ],
+        "attach_grip_support": [
+          0,
+          0.029,
+          -0.36
+        ],
+        "attach_holster": [
+          0,
+          0.032,
+          0.09
+        ],
+        "attach_magazine_insert": [
+          0,
+          -0.016,
+          -0.135
+        ],
+        "attach_magazine_well": [
+          0,
+          -0.042,
+          -0.135
+        ],
+        "attach_mechanism": [
+          -0.038,
+          0.074,
+          -0.17
+        ],
+        "attach_muzzle": [
+          0,
+          0.058,
+          -0.69
+        ],
+        "attach_optic": [
+          0,
+          0.101,
+          -0.05
+        ],
+        "attach_side": [
+          0.034,
+          0.0595,
+          -0.485
+        ],
+        "attach_sight_front": [
+          0,
+          0.124,
+          -0.547
+        ],
+        "attach_sight_rear": [
+          0,
+          0.124,
+          0.073
+        ],
+        "attach_stock": [
+          0,
+          0.006,
+          0.33
+        ],
+        "attach_stock_mount": [
+          0,
+          0.055,
+          0.095
+        ],
+        "attach_under": [
+          0,
+          0.026,
+          -0.4625
+        ]
+      },
+      "rotations": {},
+      "parts": [
+        "part_magazine",
+        "part_mechanism",
+        "part_selector",
+        "part_sight_folding",
+        "part_stock",
         "part_trigger"
       ],
       "problems": []
@@ -1233,5 +1604,536 @@
       "problems": []
     }
   },
-  "attachments": {}
+  "attachments": {
+    "agrip": {
+      "root": "att_agrip",
+      "file": "attachments.glb",
+      "bounds": {
+        "min": [
+          -0.2169,
+          -0.03933,
+          0.23511
+        ],
+        "max": [
+          -0.1823,
+          0.009,
+          0.313
+        ],
+        "length": 0.0779,
+        "height": 0.0483,
+        "width": 0.0346
+      },
+      "markers": [
+        "attach_grip_support"
+      ],
+      "positions": {
+        "attach_grip_support": [
+          -0.2,
+          -0.018,
+          0.275
+        ]
+      },
+      "rotations": {},
+      "parts": []
+    },
+    "brake": {
+      "root": "att_brake",
+      "file": "attachments.glb",
+      "bounds": {
+        "min": [
+          -0.111,
+          -0.011,
+          -0.298
+        ],
+        "max": [
+          -0.089,
+          0.011,
+          -0.24
+        ],
+        "length": 0.058,
+        "height": 0.022,
+        "width": 0.022
+      },
+      "markers": [
+        "attach_muzzle"
+      ],
+      "positions": {
+        "attach_muzzle": [
+          -0.1,
+          0,
+          -0.298
+        ]
+      },
+      "rotations": {},
+      "parts": []
+    },
+    "choke": {
+      "root": "att_choke",
+      "file": "attachments.glb",
+      "bounds": {
+        "min": [
+          0.027,
+          -0.013,
+          -0.284
+        ],
+        "max": [
+          0.053,
+          0.013,
+          -0.24
+        ],
+        "length": 0.044,
+        "height": 0.026,
+        "width": 0.026
+      },
+      "markers": [
+        "attach_muzzle"
+      ],
+      "positions": {
+        "attach_muzzle": [
+          0.04,
+          0,
+          -0.284
+        ]
+      },
+      "rotations": {},
+      "parts": []
+    },
+    "combo": {
+      "root": "att_combo",
+      "file": "attachments.glb",
+      "bounds": {
+        "min": [
+          0.031,
+          -0.017,
+          0.232
+        ],
+        "max": [
+          0.078,
+          0.0177,
+          0.3045
+        ],
+        "length": 0.0725,
+        "height": 0.0347,
+        "width": 0.047
+      },
+      "markers": [
+        "attach_emit",
+        "attach_emit_laser"
+      ],
+      "positions": {
+        "attach_emit": [
+          0.064,
+          -0.003,
+          0.2334
+        ],
+        "attach_emit_laser": [
+          0.0505,
+          0.0115,
+          0.2418
+        ]
+      },
+      "rotations": {},
+      "parts": []
+    },
+    "comp": {
+      "root": "att_comp",
+      "file": "attachments.glb",
+      "bounds": {
+        "min": [
+          -0.041,
+          -0.011,
+          -0.29
+        ],
+        "max": [
+          -0.019,
+          0.011,
+          -0.24
+        ],
+        "length": 0.05,
+        "height": 0.022,
+        "width": 0.022
+      },
+      "markers": [
+        "attach_muzzle"
+      ],
+      "positions": {
+        "attach_muzzle": [
+          -0.03,
+          0,
+          -0.29
+        ]
+      },
+      "rotations": {},
+      "parts": []
+    },
+    "extmag": {
+      "root": "att_extmag",
+      "file": "attachments.glb"
+    },
+    "holo": {
+      "root": "att_holo",
+      "file": "attachments.glb",
+      "bounds": {
+        "min": [
+          -0.2273,
+          -0.009,
+          -0.0375
+        ],
+        "max": [
+          -0.1812,
+          0.05195,
+          0.0379
+        ],
+        "length": 0.0754,
+        "height": 0.0609,
+        "width": 0.0461
+      },
+      "markers": [
+        "attach_sight_front",
+        "attach_sight_rear"
+      ],
+      "positions": {
+        "attach_sight_front": [
+          -0.2,
+          0.0283,
+          -0.024
+        ],
+        "attach_sight_rear": [
+          -0.2,
+          0.0283,
+          0.0365
+        ]
+      },
+      "rotations": {},
+      "parts": []
+    },
+    "laser": {
+      "root": "att_laser",
+      "file": "attachments.glb",
+      "bounds": {
+        "min": [
+          -0.049,
+          -0.0169,
+          0.246
+        ],
+        "max": [
+          -0.0128,
+          0.0177,
+          0.3002
+        ],
+        "length": 0.0542,
+        "height": 0.0346,
+        "width": 0.0362
+      },
+      "markers": [
+        "attach_emit"
+      ],
+      "positions": {
+        "attach_emit": [
+          -0.023,
+          0.003,
+          0.2471
+        ]
+      },
+      "rotations": {},
+      "parts": []
+    },
+    "light": {
+      "root": "att_light",
+      "file": "attachments.glb",
+      "bounds": {
+        "min": [
+          -0.129,
+          -0.0169,
+          0.2295
+        ],
+        "max": [
+          -0.0835,
+          0.0177,
+          0.3185
+        ],
+        "length": 0.089,
+        "height": 0.0346,
+        "width": 0.0455
+      },
+      "markers": [
+        "attach_emit"
+      ],
+      "positions": {
+        "attach_emit": [
+          -0.099,
+          0,
+          0.2314
+        ]
+      },
+      "rotations": {},
+      "parts": []
+    },
+    "reddot": {
+      "root": "att_reddot",
+      "file": "attachments.glb",
+      "bounds": {
+        "min": [
+          -0.3155,
+          -0.009,
+          -0.023
+        ],
+        "max": [
+          -0.2845,
+          0.03,
+          0.019
+        ],
+        "length": 0.042,
+        "height": 0.039,
+        "width": 0.031
+      },
+      "markers": [
+        "attach_sight_front",
+        "attach_sight_rear"
+      ],
+      "positions": {
+        "attach_sight_front": [
+          -0.3,
+          0.0178,
+          -0.015
+        ],
+        "attach_sight_rear": [
+          -0.3,
+          0.0178,
+          0.019
+        ]
+      },
+      "rotations": {},
+      "parts": []
+    },
+    "scope4": {
+      "root": "att_scope4",
+      "file": "attachments.glb",
+      "bounds": {
+        "min": [
+          -0.0911,
+          -0.009,
+          -0.135
+        ],
+        "max": [
+          -0.0427,
+          0.0593,
+          0.135
+        ],
+        "length": 0.27,
+        "height": 0.0683,
+        "width": 0.0484
+      },
+      "markers": [
+        "attach_sight_front",
+        "attach_sight_rear"
+      ],
+      "positions": {
+        "attach_sight_front": [
+          -0.07,
+          0.032,
+          -0.135
+        ],
+        "attach_sight_rear": [
+          -0.07,
+          0.032,
+          0.135
+        ]
+      },
+      "rotations": {},
+      "parts": []
+    },
+    "scope8": {
+      "root": "att_scope8",
+      "file": "attachments.glb",
+      "bounds": {
+        "min": [
+          0.0505,
+          -0.009,
+          -0.17
+        ],
+        "max": [
+          0.117,
+          0.077,
+          0.16
+        ],
+        "length": 0.33,
+        "height": 0.086,
+        "width": 0.0665
+      },
+      "markers": [
+        "attach_sight_front",
+        "attach_sight_rear"
+      ],
+      "positions": {
+        "attach_sight_front": [
+          0.08,
+          0.04,
+          -0.17
+        ],
+        "attach_sight_rear": [
+          0.08,
+          0.04,
+          0.16
+        ]
+      },
+      "rotations": {},
+      "parts": []
+    },
+    "stock-brace": {
+      "root": "att_stock_brace",
+      "file": "attachments.glb",
+      "bounds": {
+        "min": [
+          -0.276,
+          -0.07,
+          0.38
+        ],
+        "max": [
+          -0.244,
+          0.01643,
+          0.609
+        ],
+        "length": 0.229,
+        "height": 0.0864,
+        "width": 0.032
+      },
+      "markers": [
+        "attach_stock"
+      ],
+      "positions": {
+        "attach_stock": [
+          -0.26,
+          -0.027,
+          0.609
+        ]
+      },
+      "rotations": {},
+      "parts": []
+    },
+    "stock-precision": {
+      "root": "att_stock_precision",
+      "file": "attachments.glb",
+      "bounds": {
+        "min": [
+          -0.147,
+          -0.10386,
+          0.38
+        ],
+        "max": [
+          -0.097,
+          0.04,
+          0.71
+        ],
+        "length": 0.33,
+        "height": 0.1439,
+        "width": 0.05
+      },
+      "markers": [
+        "attach_stock"
+      ],
+      "positions": {
+        "attach_stock": [
+          -0.12,
+          -0.04,
+          0.71
+        ]
+      },
+      "rotations": {},
+      "parts": []
+    },
+    "supp-pistol": {
+      "root": "att_supp_pistol",
+      "file": "attachments.glb",
+      "bounds": {
+        "min": [
+          -0.3174,
+          -0.0174,
+          -0.398
+        ],
+        "max": [
+          -0.2826,
+          0.0174,
+          -0.24
+        ],
+        "length": 0.158,
+        "height": 0.0348,
+        "width": 0.0348
+      },
+      "markers": [
+        "attach_muzzle"
+      ],
+      "positions": {
+        "attach_muzzle": [
+          -0.3,
+          0,
+          -0.398
+        ]
+      },
+      "rotations": {},
+      "parts": []
+    },
+    "supp-rifle": {
+      "root": "att_supp_rifle",
+      "file": "attachments.glb",
+      "bounds": {
+        "min": [
+          -0.2215,
+          -0.02128,
+          -0.42
+        ],
+        "max": [
+          -0.1785,
+          0.02128,
+          -0.24
+        ],
+        "length": 0.18,
+        "height": 0.0426,
+        "width": 0.043
+      },
+      "markers": [
+        "attach_muzzle"
+      ],
+      "positions": {
+        "attach_muzzle": [
+          -0.2,
+          0,
+          -0.42
+        ]
+      },
+      "rotations": {},
+      "parts": []
+    },
+    "vgrip": {
+      "root": "att_vgrip",
+      "file": "attachments.glb",
+      "bounds": {
+        "min": [
+          -0.3169,
+          -0.1035,
+          0.26
+        ],
+        "max": [
+          -0.2823,
+          0.009,
+          0.3
+        ],
+        "length": 0.04,
+        "height": 0.1125,
+        "width": 0.0346
+      },
+      "markers": [
+        "attach_grip_support"
+      ],
+      "positions": {
+        "attach_grip_support": [
+          -0.3,
+          -0.045,
+          0.28
+        ]
+      },
+      "rotations": {},
+      "parts": []
+    }
+  }
 }

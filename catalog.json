@@ -1924,6 +1924,28 @@
       "catalog": "extensions/weapons/catalog.json"
     },
     {
+      "id": "corvid",
+      "family": "weapon",
+      "class": "assault-rifle",
+      "file": "export/weapons/corvid.glb",
+      "lod1": "export/weapons/corvid_lod1.glb",
+      "blend": "src/weapons/corvid.blend",
+      "length_m": 0.8868,
+      "license": "MIT",
+      "catalog": "extensions/weapons/catalog.json"
+    },
+    {
+      "id": "osprey",
+      "family": "weapon",
+      "class": "battle-rifle",
+      "file": "export/weapons/osprey.glb",
+      "lod1": "export/weapons/osprey_lod1.glb",
+      "blend": "src/weapons/osprey.blend",
+      "length_m": 1.0208,
+      "license": "MIT",
+      "catalog": "extensions/weapons/catalog.json"
+    },
+    {
       "id": "rook",
       "family": "weapon",
       "class": "marksman",
@@ -1931,6 +1953,17 @@
       "lod1": "export/weapons/rook_lod1.glb",
       "blend": "src/weapons/rook.blend",
       "length_m": 0.87,
+      "license": "MIT",
+      "catalog": "extensions/weapons/catalog.json"
+    },
+    {
+      "id": "heron",
+      "family": "weapon",
+      "class": "sniper",
+      "file": "export/weapons/heron.glb",
+      "lod1": "export/weapons/heron_lod1.glb",
+      "blend": "src/weapons/heron.blend",
+      "length_m": 1.182,
       "license": "MIT",
       "catalog": "extensions/weapons/catalog.json"
     },
@@ -2074,6 +2107,15 @@
       "lod1": "export/weapons/falchion_lod1.glb",
       "blend": "src/weapons/falchion.blend",
       "length_m": 0.8459,
+      "license": "MIT",
+      "catalog": "extensions/weapons/catalog.json"
+    },
+    {
+      "id": "weapon_attachments",
+      "family": "weapon-attachments",
+      "file": "export/weapons/attachments.glb",
+      "blend": "src/weapons/attachments.blend",
+      "count": 17,
       "license": "MIT",
       "catalog": "extensions/weapons/catalog.json"
     }
