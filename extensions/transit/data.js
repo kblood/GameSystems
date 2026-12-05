@@ -9,6 +9,7 @@
 //       "vehicle": { "length": 11, "capacity": 40, "cruise": 11, "accel": 1.1, "brake": 1.8, "cars": 1 },
 //       "loop": true | false,                                         // one closed leg, or out and back
 //       "stops": ["central", "..."],                                  // ids, in order, outward leg
+//       "return": ["..."],                                            // optional: the return leg's own stops (the other side of the road)
 //       "path": [[x, z], [x, y, z], ...],                              // optional: the centreline (rail); roads are resolved by the game
 //       "track": 1.9                                                  // rail: offset of each direction from the centreline
 //     }]
@@ -42,7 +43,7 @@ export function validate(def) {
     ids.add(line.id);
     if (!MODES[line.mode]) errors.push(`line ${line.id}: unknown mode ${line.mode}`);
     if (!Array.isArray(line.stops) || line.stops.length < 2) errors.push(`line ${line.id}: needs at least two stops`);
-    for (const id of line.stops ?? []) if (!stops.has(id)) errors.push(`line ${line.id}: unknown stop ${id}`);
+    for (const id of [...(line.stops ?? []), ...(line.return ?? [])]) if (!stops.has(id)) errors.push(`line ${line.id}: unknown stop ${id}`);
     if (!line.service || typeof line.service !== 'object') errors.push(`line ${line.id}: service required`);
   }
   return errors;
@@ -92,7 +93,7 @@ export function compile(def, { resolve } = {}) {
       legPaths = lists.map(points => createPath(points, { closed: Boolean(raw.loop) }));
     }
     const ordered = raw.loop ? [...raw.stops, raw.stops[0]] : raw.stops;
-    const legStopIds = raw.loop ? [ordered] : [raw.stops, [...raw.stops].reverse()];
+    const legStopIds = raw.loop ? [ordered] : [raw.stops, raw.return ?? [...raw.stops].reverse()];
     const legs = legPaths.map((path, li) => {
       const ids = legStopIds[Math.min(li, legStopIds.length - 1)];
       const placed = [];
@@ -119,7 +120,7 @@ export function compile(def, { resolve } = {}) {
       drive, loop: Boolean(raw.loop), service: raw.service, vehicle, fare: raw.fare, legs, profile, raw,
     };
     lines.push(line);
-    for (const id of new Set(raw.stops)) stops.get(id).lines.push(line.id);
+    for (const id of new Set([...raw.stops, ...(raw.return ?? [])])) stops.get(id).lines.push(line.id);
   }
   return { schema: SCHEMA, id: def.id ?? 'transit', stops, lines, byId: new Map(lines.map(line => [line.id, line])), periods: def.periods };
 }

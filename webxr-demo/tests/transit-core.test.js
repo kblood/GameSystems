@@ -266,3 +266,11 @@ test('queues: lazy, seeded, capped and demand-shaped', () => {
   const again = createQueues({ random: createRandom(9), capacity: 30 }); again.get(stop, 0, 8);
   assert.equal(again.get(stop, 600, 8).count, peak, 'same seed, same result');
 });
+
+test('data: an out-and-back line may name its own return stops (the other side of the road)', () => {
+  const net = compile({ schema: 'gamesystems.transit.v1', stops: [{ id: 'a', at: [0, 0] }, { id: 'b', at: [200, 0] }, { id: 'a2', at: [0, 12] }, { id: 'b2', at: [200, 12] }],
+    lines: [{ id: 'R', mode: 'bus', service: { day: 60 }, stops: ['a', 'b'], return: ['b2', 'a2'], path: [[0, 0], [200, 0]] }] });
+  const line = net.byId.get('R');
+  assert.deepEqual(line.legs[1].stops.map(s => s.id), ['b2', 'a2']);
+  assert.deepEqual(net.stops.get('b2').lines, ['R']);
+});

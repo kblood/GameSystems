@@ -403,7 +403,7 @@ export function createTransit(net, options = {}) {
     },
 
     /** An external run's real position and speed (from the game's vehicle). Detects arrival at the next stop. */
-    report(run, { x, z, y = 0, yaw = 0, v = 0, pitch = 0 }) {
+    report(run, { x, z, y = 0, yaw = 0, v = 0, pitch = 0, atStop = false }) {
       const line = lineOf(run);
       const leg = line.legs[run.leg];
       run.pose.x = x; run.pose.y = y; run.pose.z = z; run.pose.yaw = yaw; run.pose.pitch = pitch;
@@ -423,7 +423,7 @@ export function createTransit(net, options = {}) {
       run.off = hit.distance;
       if (run.phase === 'move') {
         const ev = eventOf(run);
-        if (ev && Math.abs(ev.s - run.s) < stopTolerance && v < 0.7) arrive(run, ev);
+        if (ev && v < 0.7 && (Math.abs(ev.s - run.s) < stopTolerance || (atStop && Math.abs(ev.s - run.s) < stopTolerance * 3))) arrive(run, ev);
       } else if (run.phase === 'dwell' && run.driver === 'player' && v > 1.5) {
         run.dwellLeft = Math.max(0, run.dwellLeft);
         departOrAdvance(run, states.get(run.line));
