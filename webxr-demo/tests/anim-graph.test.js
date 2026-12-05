@@ -345,6 +345,20 @@ test('world plants hold a foot on the road while the action frame rolls; action-
   assert.ok(drift(make({ space: 'world', maxSlip: 0.2 }), 2) > 0.8, 'past maxSlip the plant lets go and the foot rides again');
 });
 
+test('the runner world root is valid right after start (a decimated tier reads it before the first update)', () => {
+  const car = rolling(0.35, 2.8), seat = vehicleAnchors('aster_sedan').forSeat('driver'), st = { doorFraction: 0, steer: 0 };
+  const run = AG.createActionRunner(skel, { tier: 'MINIMAL' });
+  // a previous clip left the runner far away: start must not report that stale root
+  run.start(ACTIONS.enterRunning, { frame: { position: [40, 0, 40], quaternion: [0, 0, 0, 1] }, blend: 0 }); run.update(0.5);
+  const from = { position: car.toWorld([-1.4, 0, -0.5]), yaw: 0.35 };
+  run.start(ACTIONS.enterRunning, { anchors: seat.provider(st), frame: car.frame, blend: 0, from });
+  const atStart = Array.from(run.position), q0 = Array.from(run.quaternion);
+  run.update(0);
+  assert.ok(dist(atStart, Array.from(run.position)) < 1e-5, `start root ${atStart} vs first update ${Array.from(run.position)}`);
+  assert.ok(dist(q0, Array.from(run.quaternion)) < 1e-5);
+  assert.ok(dist(atStart, from.position) < 0.05, 'starts where the caller handed over');
+});
+
 /** Play a running clip on one car's driver seat while the car rolls; returns probes. */
 function playRolling(asset, clip, { v = 2.8, tier = 'HIGH', dt = 1 / 60, start = null, from = null } = {}) {
   const seat = vehicleAnchors(asset).forSeat('driver'), st = { doorFraction: 0, steer: 0 }, car = rolling(0.35, v);

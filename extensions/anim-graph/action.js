@@ -121,6 +121,17 @@ export function createActionRunner(skel, { tier = 'HIGH', limits = true } = {}) 
     return Math.atan2(fx, fz);
   };
 
+  function sampleRoot() {
+    sampleMotion(clip, t, M4);
+    const off = warp.sample(t, W4);
+    rootA[0] = M4[0] + off[0]; rootA[1] = M4[1] + off[1]; rootA[2] = M4[2] + off[2]; rootA[3] = M4[3] + off[3];
+  }
+  function worldRoot() {
+    qyaw(yawQ, 0, rootA[3]);
+    toWorld(position, rootA, 0);
+    if (frame) qmul(quaternion, 0, frame.quaternion, 0, yawQ, 0); else quaternion.set(yawQ);
+  }
+  function placeRoot() { sampleRoot(); worldRoot(); }
   function buildWarp(from) {
     warp.clear();
     const motion = M4;
@@ -175,6 +186,7 @@ export function createActionRunner(skel, { tier = 'HIGH', limits = true } = {}) 
       buildWarp(opts.from);
       // entry blend: inertialize from the outgoing pose
       sampleClip(clip, t, pose);
+      placeRoot();   // the world root is valid from start, not only after the first update (a decimated tier reads it first)
       const blend = (opts.blend ?? 0.25) * T.blendScale;
       if (opts.fromPose && blend > 0) inert.start(opts.fromPose, opts.fromPose2 || null, pose, opts.dt || 1 / 60, blend); else inert.cancel();
       return runner;
@@ -193,9 +205,7 @@ export function createActionRunner(skel, { tier = 'HIGH', limits = true } = {}) 
       sampleClip(clip, t, pose);
       inert.apply(pose, dt);
       // root: authored motion + warp (a follower warps to its own anchors; `follow` corrects what the pair disagrees on)
-      sampleMotion(clip, t, M4);
-      const off = warp.sample(t, W4);
-      rootA[0] = M4[0] + off[0]; rootA[1] = M4[1] + off[1]; rootA[2] = M4[2] + off[2]; rootA[3] = M4[3] + off[3];
+      sampleRoot();
       // follower: pulled toward the leader's hand (the offset the leader's contact could not absorb)
       // (kept after the leader detaches: the accumulated offset relaxes instead of popping)
       if (follow) {
@@ -206,10 +216,7 @@ export function createActionRunner(skel, { tier = 'HIGH', limits = true } = {}) 
         else for (let k = 0; k < 3; k++) followOffset[k] *= Math.max(0, 1 - dt * 0.5);
         rootA[0] += followOffset[0]; rootA[1] += followOffset[1]; rootA[2] += followOffset[2];
       }
-      qyaw(yawQ, 0, rootA[3]);
-      // world root
-      toWorld(position, rootA, 0);
-      if (frame) qmul(quaternion, 0, frame.quaternion, 0, yawQ, 0); else quaternion.set(yawQ);
+      worldRoot();
       // IK and contacts
       fk(skel, pose, fkState.W, fkState.P);
       targetCount = 0;
