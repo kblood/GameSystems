@@ -1,0 +1,269 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { fileURLToPath } from 'node:url';
+import * as THREE from 'three';
+import {
+  FINISHES, FINISH_NAMES, FINISH_PROGRAMS, MATERIAL_TIERS, TIER_NAMES, createFrameBudget, materialTier, programsFor, resolveFinish,
+  resolvePaint, validatePaint, analyseUV1, generateBoxUV1, createSurfaceIndex, createField, paintStroke, isWearMaterial,
+  relayoutGeometry, installGlass, crackGlass, clearGlass, glassKind, GLASS_KINDS, createVehicleMaterials, paintLivery,
+  createLiveryTexture, installPaint, paintUniformsOf, isPaintPatched, createPaintShared, applyFinish, applyTint,
+} from '../../extensions/vehicle-materials/index.js';
+import { patchPaintShader } from '../../extensions/vehicle-materials/paint-material.js';
+import { patchGlassShader } from '../../extensions/vehicle-materials/glass.js';
+import { modelPositions } from '../../extensions/vehicle-materials/uv1.js';
+import { readGLB } from '../../extensions/vehicle-materials/tools/glb-parts.mjs';
+import { makeStroke, STROKE_KINDS } from '../../extensions/vehicle-damage/scratch-model.js';
+import { createDamageVisual } from '../../extensions/vehicle-damage/visuals.js';
+
+const glb = name => fileURLToPath(new URL(`../../export/vehicles/${name}`, import.meta.url));
+const markedTexels = field => { let n = 0; for (let i = 0; i < field.data.length; i += 4) if (field.data[i] || field.data[i + 1]) n++; return n; };
+
+// ---- finishes and tiers ----------------------------------------------------------------------------------------------------------
+test('every finish resolves to one of three programs, and a build record validates', () => {
+  for (const name of FINISH_NAMES) assert.ok(FINISH_PROGRAMS.includes(FINISHES[name].program), name);
+  assert.deepEqual(programsFor(FINISH_NAMES).sort(), [...FINISH_PROGRAMS].sort());
+  const metallic = resolveFinish({ finish: 'metallic', color: '#336699' });
+  assert.deepEqual(metallic.errors, []);
+  assert.equal(metallic.program, 'coat');
+  assert.ok(Math.abs(metallic.color[2] - 0.6) < 1e-9);
+  const fallback = resolveFinish({ finish: 'velvet', color: 'blue' });
+  assert.equal(fallback.name, 'solid');
+  assert.equal(fallback.errors.length, 2);
+  assert.ok(validatePaint({ primary: { color: '#ffffff', finish: 'pearl' }, secondary: { color: '#000', finish: 'matte', mask: 'roof' } }).ok);
+  assert.equal(resolvePaint({ primary: { color: '#fff' }, secondary: { color: '#000', mask: 'lower' } }).mask, 2);
+  assert.equal(validatePaint({ secondary: { color: '#000', mask: 'sideways' } }).ok, false);
+});
+
+test('tiers only scale budgets and sizes, and the frame budget always lets one job through', () => {
+  assert.deepEqual(TIER_NAMES, ['HIGH', 'MEDIUM', 'LOW', 'MINIMAL']);
+  for (const key of ['wear', 'strokes', 'uploadMs', 'shards']) {
+    const values = TIER_NAMES.map(name => MATERIAL_TIERS[name][key]);
+    assert.deepEqual([...values].sort((a, b) => b - a), values, `${key} falls with the tier`);
+  }
+  assert.equal(materialTier('nonsense'), MATERIAL_TIERS.MEDIUM);
+  let clock = 0;
+  const budget = createFrameBudget({ now: () => clock, ms: 1 });
+  budget.begin(1);
+  assert.equal(budget.allows(5), true, 'the first job of a frame always runs');
+  budget.run(() => { clock += 5; });
+  assert.equal(budget.allows(0.1), false);
+  budget.begin(2);
+  assert.equal(budget.allows(0.5), true);
+});
+
+// ---- UV1 on the shipped cars ---------------------------------------------------------------------------------------------------
+const SKIP = /wheel|tire|tyre|rim|hub|brake|caliper|steer|interior|seat|dash|pedal|gauge|cabin_in|glass|window|lamp|light|led|lens|cargo|carpet|leather|headliner|display/i;
+const bodyParts = file => readGLB(glb(file)).parts.filter(part => !SKIP.test(part.path.join('/')) && isWearMaterial({ name: part.material }));
+
+for (const car of ['aster_sedan.glb', 'halden_suv.glb', 'mote_hatch.glb', 'tolvan_box.glb', 'vireo_coupe.glb']) {
+  test(`${car}: the generated UV1 atlas meets the A8 contract (no overlap, even density)`, () => {
+    const parts = bodyParts(car);
+    assert.ok(parts.length > 0);
+    const generated = generateBoxUV1(parts);
+    const laid = parts.map((part, i) => {
+      const { remap, uv1, index } = generated.parts[i];
+      const positions = new Float32Array(remap.length * 3);
+      remap.forEach((old, k) => positions.set(part.positions.subarray(old * 3, old * 3 + 3), k * 3));
+      return { positions, index, matrix: part.matrix, uv1 };
+    });
+    const report = analyseUV1(laid);
+    assert.ok(report.ok, report.errors.join('; '));
+    assert.ok(report.metresPerUV > 1 && report.metresPerUV < 30, `metres per UV ${report.metresPerUV}`);
+  });
+}
+
+// ---- the painter ---------------------------------------------------------------------------------------------------------------
+function slab() {
+  // A 1.8 x 1.2 x 4 m body (x right, y up, z forward), its own UV1 atlas.
+  const geometry = new THREE.BoxGeometry(1.8, 1.2, 4, 8, 4, 16);
+  geometry.translate(0, 0.6, 0);
+  const part = { positions: geometry.attributes.position.array, index: geometry.index.array, matrix: null };
+  const generated = generateBoxUV1([part]);
+  relayoutGeometry(THREE, geometry, generated.parts[0]);
+  const laid = { positions: geometry.attributes.position.array, index: geometry.index.array, matrix: null, uv1: generated.parts[0].uv1 };
+  return { geometry, generated, index: createSurfaceIndex([{ positions: modelPositions(laid), index: laid.index, uv1: laid.uv1, normals: geometry.attributes.normal.array }]) };
+}
+
+test('relayoutGeometry keeps every attribute aligned with the new vertex order and adds uv1', () => {
+  const { geometry } = slab();
+  assert.ok(geometry.attributes.uv1);
+  assert.equal(geometry.attributes.uv1.count, geometry.attributes.position.count);
+  assert.equal(geometry.attributes.normal.count, geometry.attributes.position.count);
+  for (let i = 0; i < geometry.attributes.position.count; i++) {
+    const nx = geometry.attributes.normal.getX(i), x = geometry.attributes.position.getX(i);
+    if (Math.abs(nx) > 0.99) assert.ok(Math.abs(Math.abs(x) - 0.9) < 1e-6, 'a +-x normal sits on the +-x face');
+  }
+});
+
+test('a scrape marks the flank it runs along and nothing a metre away', () => {
+  const { index } = slab();
+  const field = createField(256);
+  const scrape = makeStroke(STROKE_KINDS.scrape, [0.9, 0.6, -1.2], [0.9, 0.62, 1.1], [1, 0, 0], 0.05, 0.7, 77);
+  const written = paintStroke(field, index, scrape);
+  assert.ok(written > 50, `texels written ${written}`);
+  assert.ok(markedTexels(field) > 50);
+  const empty = createField(256);
+  paintStroke(empty, index, makeStroke(STROKE_KINDS.scrape, [1.9, 0.6, -1.2], [1.9, 0.6, 1.1], [1, 0, 0], 0.05, 0.7, 78));
+  assert.equal(markedTexels(empty), 0);
+});
+
+// ---- shader patches against three's own physical shader ------------------------------------------------------------------------
+test('the paint and glass patches find every hook in three r170 and chain with a key', () => {
+  const shader = () => ({ uniforms: {}, vertexShader: THREE.ShaderLib.physical.vertexShader, fragmentShader: THREE.ShaderLib.physical.fragmentShader });
+  const paint = shader();
+  patchPaintShader(paint, { uOcModel: { value: new THREE.Vector4() } });
+  assert.match(paint.fragmentShader, /RE_Direct_Oc/);
+  assert.match(paint.vertexShader, /vOcUv1 = uv1/);
+  const glass = shader();
+  patchGlassShader(glass, {});
+  assert.match(glass.fragmentShader, /ocGlass\(\)/);
+  const material = new THREE.MeshPhysicalMaterial({ name: 'Paint' });
+  const shared = createPaintShared(THREE);
+  installPaint(material, { THREE, shared });
+  installGlass(material, { THREE });
+  assert.equal(material.customProgramCacheKey(), '|oc-vm-paint-1|oc-vm-glass-1');
+  const copy = material.clone();
+  assert.ok(isPaintPatched(copy));
+  assert.notEqual(paintUniformsOf(copy).uOcField, paintUniformsOf(material).uOcField, 'car-level uniforms are copied');
+  assert.equal(paintUniformsOf(copy).uOcGrime, paintUniformsOf(material).uOcGrime, 'the model grime map is shared');
+  shared.dispose();
+});
+
+test('finishes switch programs only through clearcoat and iridescence, and tint never compiles', () => {
+  const material = new THREE.MeshPhysicalMaterial({ name: 'Paint' });
+  installPaint(material, { THREE, shared: createPaintShared(THREE) });
+  const version = () => material.version;
+  applyFinish(material, resolveFinish({ finish: 'metallic', color: '#123456' }), { THREE });
+  const coat = version();
+  applyFinish(material, resolveFinish({ finish: 'solid', color: '#654321' }), { THREE });
+  assert.equal(version(), coat, 'solid and metallic share the coat program');
+  applyFinish(material, resolveFinish({ finish: 'matte' }), { THREE });
+  assert.ok(version() > coat, 'matte drops the clear coat (the bare program)');
+  const glass = new THREE.MeshStandardMaterial({ name: 'Glass', transparent: true, opacity: 0.3 });
+  const before = glass.version;
+  applyTint(glass, { tint: 0.7 }, THREE);
+  assert.equal(glass.version, before);
+  assert.ok(glass.opacity > 0.3);
+});
+
+// ---- glass ----------------------------------------------------------------------------------------------------------------------
+test('glass kinds: a windscreen is laminated, lamp covers acrylic, the rest tempered; cracks are uniforms', () => {
+  const root = new THREE.Group();
+  const screen = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.8), new THREE.MeshPhysicalMaterial({ name: 'Glass' }));
+  screen.name = 'Glass_Windshield';
+  const door = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.5), new THREE.MeshPhysicalMaterial({ name: 'Glass' }));
+  door.name = 'Glass_Door_FL';
+  const lens = new THREE.Mesh(new THREE.PlaneGeometry(0.3, 0.1), new THREE.MeshStandardMaterial({ name: 'Lens_Clear' }));
+  lens.name = 'Lamp_Head_L';
+  root.add(screen, door, lens);
+  assert.equal(glassKind(screen, screen.material, root), GLASS_KINDS.laminated);
+  assert.equal(glassKind(door, door.material, root), GLASS_KINDS.tempered);
+  assert.equal(glassKind(lens, lens.material, root), GLASS_KINDS.acrylic);
+  const uniforms = installGlass(screen.material, { THREE });
+  const version = screen.material.version;
+  for (let i = 0; i < 6; i++) crackGlass(screen.material, { point: [0.1 * i, 0, 0], severity: 0.8, seed: i + 1, kind: GLASS_KINDS.laminated });
+  assert.equal(uniforms.uOcGlass.value.y, 4, 'four cracks at most');
+  assert.equal(screen.material.version, version, 'a crack compiles nothing');
+  installGlass(door.material, { THREE });
+  crackGlass(door.material, { point: [0, 0, 0], severity: 0.5, kind: GLASS_KINDS.tempered });
+  assert.ok(Math.abs(installGlass(door.material, { THREE }).uOcGlass.value.z - 0.9) < 1e-6, 'tempered glass crazes all over');
+  clearGlass(screen.material);
+  assert.equal(uniforms.uOcGlass.value.y, 0);
+});
+
+// ---- the whole system on a toy car ---------------------------------------------------------------------------------------------
+function toyCar() {
+  const root = new THREE.Group();
+  const body = new THREE.Mesh(new THREE.BoxGeometry(1.8, 1.0, 4, 6, 4, 12), new THREE.MeshPhysicalMaterial({ name: 'Paint', color: '#335577' }));
+  body.name = 'Body';
+  body.position.y = 0.7;
+  const screen = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.7), new THREE.MeshPhysicalMaterial({ name: 'Glass', transparent: true, opacity: 0.4 }));
+  screen.name = 'Glass_Windshield';
+  screen.position.set(0, 1.4, 0.9);
+  screen.rotation.x = -1.0;
+  const side = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.45), new THREE.MeshPhysicalMaterial({ name: 'Glass', transparent: true, opacity: 0.4 }));
+  side.name = 'Glass_Door_FR';
+  side.position.set(0.91, 1.4, 0.2);
+  side.rotation.y = Math.PI / 2;
+  root.add(body, screen, side);
+  root.updateMatrixWorld(true);
+  return root;
+}
+
+test('createVehicleMaterials: a source is prepared once, cars share its programs, damage paints the wear field and cracks glass', () => {
+  let clock = 0;
+  const scene = new THREE.Scene();
+  const materials = createVehicleMaterials({ THREE, scene, quality: 'HIGH', now: () => clock, bake: false });
+  const source = toyCar();
+  materials.prepare(source, { file: 'toy.glb' });
+  const record = materials.wear.modelOf(source);
+  assert.equal(record.uv1, 'generated');
+  assert.ok(record.index.count > 0);
+  assert.ok(isPaintPatched(source.getObjectByName('Body').material));
+  assert.equal(source.getObjectByName('Body').material.clearcoat, 1, 'the authored paint gets its finish');
+  const car = source.clone(true);
+  scene.add(car);
+  car.updateMatrixWorld(true);
+  const damage = createDamageVisual({ THREE, root: car, rig: {}, quality: 'HIGH', scratches: materials.hooks.scratches() });
+  const skin = damage.scratch;
+  assert.equal(skin.record, record, 'a car finds its model by geometry');
+  skin.add([makeStroke(STROKE_KINDS.scrape, [0.9, 0.7, -1.2], [0.9, 0.72, 1.0], [1, 0, 0], 0.05, 0.7, 5)]);
+  for (let i = 0; i < 20; i++) { clock += 16; materials.update(null, 0.016); damage.enforce(); }
+  assert.ok(markedTexels(skin.field) > 20, 'the scrape is in the field');
+  assert.notEqual(car.getObjectByName('Body').material, source.getObjectByName('Body').material, 'the car paints its own copy');
+  // Laminated: cracked in place, its own copy, no burst.
+  const screen = car.getObjectByName('Glass_Windshield');
+  assert.equal(skin.paintPart(screen, { crack: true, kind: 'glass', point: [0, 1.4, 0.9], depth: 0.08 }), true);
+  assert.equal(paintUniformsOf(screen.material), null);
+  assert.ok(screen.material !== source.getObjectByName('Glass_Windshield').material);
+  // Tempered: crazes, then bursts and hides.
+  const side = car.getObjectByName('Glass_Door_FR');
+  assert.equal(skin.paintPart(side, { crack: true, kind: 'glass', point: [0.91, 1.4, 0.2], depth: 0.1 }), true);
+  clock += 1000;
+  damage.enforce();
+  assert.equal(side.visible, false);
+  assert.ok(materials.bursts.alive > 0);
+  for (let i = 0; i < 400 && materials.bursts.alive; i++) materials.update(null, 0.02);
+  assert.equal(materials.bursts.alive, 0, 'the cubes settle and go');
+  // Not glass: the default tint handles it.
+  assert.equal(skin.paintPart(car.getObjectByName('Body'), { crack: false, kind: 'wreck' }), false);
+  damage.dispose();
+  assert.equal(side.visible, true, 'repair shows the pane again');
+  assert.equal(car.getObjectByName('Body').material, source.getObjectByName('Body').material);
+  materials.dispose();
+});
+
+test('fleet grime reaches the source materials (batched cars) and a car can override it', () => {
+  const materials = createVehicleMaterials({ THREE, scene: new THREE.Scene(), bake: false });
+  const source = toyCar();
+  materials.prepare(source);
+  materials.setFleetGrime({ dirt: 0.4, mud: 0.2 });
+  const uniforms = paintUniformsOf(source.getObjectByName('Body').material);
+  assert.equal(uniforms.uOcDirt.value.x, 0.4);
+  assert.equal(uniforms.uOcDirt.value.y, 0.2);
+  const car = source.clone(true);
+  const skin = materials.attach(car);
+  skin.setGrime({ dirt: 0.9 });
+  skin.tick();
+  assert.equal(paintUniformsOf(car.getObjectByName('Body').material).uOcDirt.value.x, 0.9);
+  assert.equal(paintUniformsOf(car.getObjectByName('Body').material).uOcDirt.value.y, 0.2, 'mud stays the fleet value');
+  skin.dispose();
+  materials.dispose();
+});
+
+test('a livery paints a roof colour above the beltline and stripes along the top, in UV1', () => {
+  const { index, generated } = slab();
+  const target = createLiveryTexture(THREE, 128);
+  const job = paintLivery(target, index, { secondary: { color: '#ff0000', mask: 'roof' }, stripes: [{ color: '#00ff00', width: 0.3 }] },
+    { metresPerUV: generated.metresPerUV, slice: 16 });
+  let steps = 0;
+  while (!job.done) { job.step(() => false); steps++; }
+  assert.ok(steps > 1, 'the job is sliced');
+  let red = 0, green = 0;
+  for (let i = 0; i < target.data.length; i += 4) {
+    if (target.data[i + 3] > 200 && target.data[i] > 200 && target.data[i + 1] < 50) red++;
+    if (target.data[i + 3] > 200 && target.data[i + 1] > 200 && target.data[i] < 50) green++;
+  }
+  assert.ok(red > 100, `roof texels ${red}`);
+  assert.ok(green > 20, `stripe texels ${green}`);
+});

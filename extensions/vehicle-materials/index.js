@@ -1,0 +1,267 @@
+// vehicle-materials: car paint finishes, wear (scratches, dirt, mud) and AO in a UV1 atlas, glass that cracks, crazes and bursts,
+// and liveries, for any three.js vehicle. One system per renderer:
+//
+//   const materials = createVehicleMaterials({ THREE, scene, quality: 'MEDIUM' });
+//   createVehicleRenderer(baseURL, onLOD, { ..., materialHooks: materials.hooks });   // vehicle-render
+//   each frame: materials.update(renderer, dt);
+//
+// Every switch here (finish, tier, crack, dirt, livery) is a uniform or a texture: the programs are compiled by `warm` and the bake
+// prewarm, so play never links a shader. See docs/vehicle_materials.md.
+import { applyFinish, createPaintShared, isPaintPatched, paintUniformsOf, PAINT_KINDS } from './paint-material.js';
+import { createWearSystem, wearKind } from './wear.js';
+import { createGrimeBaker, wheelSpheres } from './ao-bake.js';
+import { createGlassBursts, createGlassSkin, installGlass, isGlassPatched, GLASS_KINDS } from './glass.js';
+import { createFrameBudget, materialTier } from './tiers.js';
+import { FINISHES, FINISH_PROGRAMS, resolveFinish, resolvePaint } from './finishes.js';
+import { createLiveryTexture, paintLivery } from './livery.js';
+import { classifyMesh } from '../vehicle-damage/crumple.js';
+
+export * from './finishes.js';
+export * from './tiers.js';
+export { analyseUV1, generateBoxUV1, UV1_REFERENCE, UV1_OVERLAP_LIMIT, UV1_DENSITY_CV_LIMIT } from './uv1.js';
+export { applyFinish, installPaint, paintUniformsOf, isPaintPatched, createPaintShared, PAINT_KINDS, PAINT_PROGRAM_KEY } from './paint-material.js';
+export { createWearSystem, isWearMaterial, wearKind, relayoutGeometry } from './wear.js';
+export { createSurfaceIndex, createField, paintStroke, strokeReach } from './wear-paint.js';
+export { createGrimeBaker, bakeDirections, wheelSpheres } from './ao-bake.js';
+export { installGlass, crackGlass, clearGlass, applyTint, glassKind, createGlassBursts, createGlassSkin, GLASS_KINDS, GLASS_PROGRAM_KEY } from './glass.js';
+export { createLiveryTexture, paintLivery, compileLivery, makeDecalImage } from './livery.js';
+
+const materialsOf = node => Array.isArray(node.material) ? node.material : node.material ? [node.material] : [];
+const GLAZING = /glass|lens|window|windshield|windscreen/i;
+const WHEEL_NAMES = ['Wheel_FL', 'Wheel_FR', 'Wheel_RL', 'Wheel_RR', 'Tire_FL', 'Tire_FR', 'Tire_RL', 'Tire_RR'];
+// Bake view directions drawn per frame: each is a depth pass of the car plus one atlas pass, GPU work the CPU budget cannot see.
+const BAKE_STEPS_PER_FRAME = 2;
+
+// The finish a model's own paint gets when nothing names one: the authored material decides (a metallic base reads as metallic).
+export function authoredFinish(material) {
+  const name = (material.metalness ?? 0) > 0.3 ? 'metallic' : 'solid';
+  return { ...resolveFinish({ finish: name }), color: null };
+}
+
+export function createVehicleMaterials({ THREE, scene, quality = 'MEDIUM', now = () => performance.now(), wheels = WHEEL_NAMES,
+  groundY, finishFor = authoredFinish, finishVariants = false, bake = true } = {}) {
+  if (!THREE) throw new TypeError('createVehicleMaterials needs THREE');
+  let tier = materialTier(quality), tierName = quality;
+  const shared = createPaintShared(THREE);
+  const budget = createFrameBudget({ now, ms: tier.uploadMs });
+  let frame = 0;
+  const wear = createWearSystem({ THREE, shared, quality, budget, now, frame: () => frame });
+  const baker = createGrimeBaker({ THREE });
+  const bursts = createGlassBursts({ THREE, parent: scene, capacity: Math.max(1, materialTier('HIGH').shards * 3), groundY });
+  const bakes = [];            // model records waiting for a grime bake
+  let baking = null, bakingRecord = null;
+  const baked = new Set();     // finished bake jobs: each owns its grime map's render target
+  const glassSkins = new Set();
+  const warmedPrograms = new Set();
+  let warmedBursts = false, prewarmed = null;
+  const stats = { bakes: 0, bakeMs: 0, glassPanes: 0 };
+
+  // ---- sources ------------------------------------------------------------------------------------------------------------------
+  // Once per loaded GLB (every LOD), before any car is cloned from it and before batching reads it.
+  function prepare(root, { distant = false, file } = {}) {
+    const record = wear.prepare(root, { distant, wheels });
+    for (const material of record.materials) {
+      if (wearKind(material) !== PAINT_KINDS.paint) continue;
+      const finish = finishFor(material, { file, distant });
+      if (finish) applyFinish(material, finish, { THREE, tier });
+    }
+    root.traverse(node => {
+      if (!node.isMesh || node.isInstancedMesh) return;
+      const kind = classifyMesh(node, root, { wheels });
+      if (kind !== 'glass' && kind !== 'lamp') return;
+      for (const material of materialsOf(node)) {
+        if (!material.transparent && !GLAZING.test(material.name ?? '')) continue;
+        if (kind === 'lamp' && !/lens|glass|cover/i.test(material.name ?? '') && !material.transparent) continue;
+        installGlass(material, { THREE, kind: kind === 'lamp' ? GLASS_KINDS.acrylic : GLASS_KINDS.tempered });
+      }
+    });
+    if (bake && !distant && record.index && tier.ao > 0) bakes.push(record);
+    return [];
+  }
+
+  // ---- cars ---------------------------------------------------------------------------------------------------------------------
+  // The skin the damage layer drives (the scratch-system interface of vehicle-damage scratch-gpu.js, plus paintPart for glass).
+  function attach(root, options = {}) {
+    const skin = wear.attach(root, options);
+    const carTier = options.quality ? materialTier(options.quality) : tier;
+    const glass = createGlassSkin({ THREE, root, tier: carTier, bursts, now, groundY });
+    glassSkins.add(glass);
+    const { tick, dispose } = skin;
+    skin.paintPart = (mesh, detail) => glass.paint(mesh, detail);
+    skin.tick = () => { tick(); glass.tick(); };
+    skin.dispose = () => {
+      glass.dispose();
+      glassSkins.delete(glass);
+      dispose();
+    };
+    Object.defineProperty(skin, 'glass', { get: () => glass });
+    return skin;
+  }
+  const scratchSystem = {
+    attach,
+    get pool() { return wear.pool; },
+    get skins() { return wear.skins; },
+    get stats() { return wear.stats; },
+    dispose() {},              // the materials system owns it
+  };
+
+  // The paint materials of one car root (its own copies where it has them), for a per-car finish.
+  function paintMaterialsOf(root) {
+    const out = new Set();
+    root.traverse(node => {
+      if (!node.isMesh) return;
+      for (const material of materialsOf(node)) if (isPaintPatched(material) && wearKind(material) === PAINT_KINDS.paint) out.add(material);
+    });
+    return [...out];
+  }
+  // A build record's paint block on one car (finishes.js resolvePaint). Batched cars draw their model's source material, so a
+  // per-car finish shows once the car is drawn on its own (damaged, or a host that does not batch it).
+  function setCarPaint(root, paint, { colour = true } = {}) {
+    const resolved = resolvePaint(paint);
+    for (const material of paintMaterialsOf(root)) {
+      applyFinish(material, colour ? resolved.primary : { ...resolved.primary, color: null }, { THREE, tier });
+    }
+    return resolved;
+  }
+  // A livery for every car of a model (works with batches) or one car (`skin.setLivery`). Returns the paint job; the texture fills
+  // in over the next frames through `update`.
+  const liveryJobs = new Set();
+  function paintLiveryFor(record, design, { size = tier.wear >= 384 ? 512 : 256 } = {}) {
+    if (!record?.index) return null;
+    const target = createLiveryTexture(THREE, size);
+    const job = paintLivery(target, record.index, design, { metresPerUV: record.metresPerUV });
+    const entry = { job, target };
+    liveryJobs.add(entry);
+    return entry;
+  }
+  function setModelLivery(sourceRoot, texture, { on = 1 } = {}) {
+    const record = wear.modelOf(sourceRoot);
+    for (const material of record?.materials ?? []) {
+      const uniforms = paintUniformsOf(material);
+      uniforms.uOcLivery.value = texture ?? shared.blankLivery;
+      uniforms.uOcFinish.value.w = texture ? on : 0;
+    }
+  }
+
+  // ---- warm-up ------------------------------------------------------------------------------------------------------------------
+  // Staged roots to compile for one loaded asset: the burst cubes once, and with `finishVariants` the other finish programs of its
+  // paint materials, so a per-car finish never links in a frame. The pristine programs compile with the asset itself.
+  function* warm(assetRoot) {
+    if (!warmedBursts && tier.shards > 0) {
+      warmedBursts = true;
+      yield bursts.stage();
+    }
+    if (!finishVariants) return;
+    const group = new THREE.Group();
+    const staged = [];
+    assetRoot.traverse(node => {
+      if (!node.isMesh || node.isInstancedMesh) return;
+      for (const material of materialsOf(node)) {
+        if (!isPaintPatched(material) || wearKind(material) !== PAINT_KINDS.paint || !material.isMeshPhysicalMaterial) continue;
+        for (const program of FINISH_PROGRAMS) {
+          const key = `${material.uuid}|${program}`;
+          if (warmedPrograms.has(key)) continue;
+          warmedPrograms.add(key);
+          const name = Object.keys(FINISHES).find(finish => FINISHES[finish].program === program);
+          const copy = material.clone();
+          applyFinish(copy, { ...resolveFinish({ finish: name }), color: null }, { THREE, tier });
+          const mesh = new THREE.Mesh(node.geometry, copy);
+          mesh.frustumCulled = false;
+          group.add(mesh);
+          staged.push(copy);
+        }
+      }
+    });
+    if (!staged.length) return;
+    try { yield group; }
+    finally { for (const material of staged) material.dispose(); }
+  }
+  // The bake programs, off the frame (call once at load with the renderer).
+  function prewarm(renderer) {
+    prewarmed ??= tier.ao > 0 && bake ? baker.prewarm(renderer) : Promise.resolve();
+    return prewarmed;
+  }
+
+  // ---- per frame ----------------------------------------------------------------------------------------------------------------
+  function update(renderer, dt = 1 / 60) {
+    frame++;
+    budget.begin(frame);
+    if (!baking && bakes.length && renderer) {
+      bakingRecord = bakes.shift();
+      if (bakingRecord.grime || tier.ao <= 0) bakingRecord = null;
+      else {
+        baking = baker.start(bakingRecord, { size: tier.ao, directions: tier.aoDirections,
+          wheels: wheelSpheres(THREE, bakingRecord.scene) });
+        baking.startFrame = frame;
+      }
+    }
+    if (baking) {
+      const start = now();
+      let steps = 0;
+      baking.step(renderer, () => ++steps < BAKE_STEPS_PER_FRAME && budget.allows(0.5));
+      stats.bakeMs += now() - start;
+      if (baking.done) {
+        baked.add(baking);
+        wear.setModelGrime(bakingRecord.scene, baking.texture);
+        stats.bakes++;
+        stats.lastBakeFrames = frame - baking.startFrame;
+        baking = bakingRecord = null;
+      }
+    }
+    for (const entry of liveryJobs) {
+      if (!budget.allows(1)) break;
+      budget.run(() => entry.job.step(() => budget.allows(1)));
+      if (entry.job.done) liveryJobs.delete(entry);
+    }
+    bursts.update(dt);
+  }
+
+  const hooks = {
+    onSourceLoaded: (root, { file, distant }) => prepare(root, { file, distant }),
+    warm: assetRoot => warm(assetRoot),
+    scratches: () => scratchSystem,
+  };
+
+  return {
+    THREE,
+    shared,
+    wear,
+    baker,
+    bursts,
+    budget,
+    hooks,
+    prepare,
+    attach,
+    warm,
+    prewarm,
+    update,
+    setCarPaint,
+    paintMaterialsOf,
+    paintLivery: paintLiveryFor,
+    setModelLivery,
+    setFleetGrime: options => wear.setFleetGrime(options),
+    setSky: options => shared.setSky(options),
+    setSkyFromHemisphere: (light, options) => shared.setSkyFromHemisphere(light, options),
+    get quality() { return tierName; },
+    setQuality(next) {
+      tierName = next;
+      tier = materialTier(next);
+      budget.setLimit(tier.uploadMs);
+      wear.setQuality(next);
+    },
+    get baking() { return baking ? { progress: baking.progress, queued: bakes.length } : bakes.length ? { progress: 0, queued: bakes.length } : null; },
+    get stats() { return { ...stats, wear: wear.stats, budget: budget.stats, bursts: bursts.alive, glassSkins: glassSkins.size, bakesQueued: bakes.length }; },
+    dispose() {
+      baking?.dispose();
+      baking = null;
+      for (const job of baked) job.dispose();
+      baked.clear();
+      for (const entry of liveryJobs) entry.target.texture.dispose();
+      liveryJobs.clear();
+      bursts.dispose();
+      baker.dispose();
+      wear.dispose();
+      shared.dispose();
+    },
+  };
+}

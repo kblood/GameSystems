@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vehicle materials lab</title><link rel="icon" href="data:,">
+<style>
+body{margin:0;background:#1b2229;color:#eef2f4;font:14px system-ui;overflow:hidden}
+aside{position:absolute;z-index:1;top:0;left:0;max-height:100vh;overflow:auto;padding:12px 14px;background:#141a20d9;width:250px;box-sizing:border-box}
+h1{font-size:16px;margin:0 0 8px}label{display:flex;justify-content:space-between;align-items:center;gap:6px;margin:4px 0}
+select,input,button{font:inherit}button{margin:2px 2px 2px 0;padding:4px 8px}fieldset{border:1px solid #3a4652;margin:8px 0;padding:6px 8px}
+#status{font:12px ui-monospace,monospace;white-space:pre-wrap;color:#b8c4cc}canvas{display:block}
+</style>
+<aside>
+<h1>Vehicle materials</h1>
+<label>Car <select id="car"></select></label>
+<label>Finish <select id="finish"></select></label>
+<label>Colour <input id="colour" type="color" value="#1f4e8c"></label>
+<label>Tier <select id="tier"><option>HIGH</option><option selected>MEDIUM</option><option>LOW</option><option>MINIMAL</option></select></label>
+<label>Light <select id="env"><option value="sky">sky fill (no env map)</option><option value="room">room env map</option></select></label>
+<label>Camera <select id="camera"><option>front3q</option><option>rear3q</option><option>side</option><option>close</option><option>glass</option><option>top</option></select></label>
+<fieldset><legend>Grime</legend>
+<label>Dirt <input id="dirt" type="range" min="0" max="1" step="0.05" value="0"></label>
+<label>Mud <input id="mud" type="range" min="0" max="1" step="0.05" value="0"></label></fieldset>
+<fieldset><legend>Damage</legend>
+<button id="scrape">Scrape</button><button id="scuff">Scuff</button><button id="gash">Gash</button><button id="crash">Crash</button>
+<button id="crack">Crack windscreen</button><button id="shatter">Shatter side</button><button id="lamp">Break lamp</button></fieldset>
+<fieldset><legend>Livery</legend>
+<button data-livery="none">None</button><button data-livery="twotone">Two-tone</button><button data-livery="stripes">Stripes</button><button data-livery="decal">Decal</button></fieldset>
+<button id="reset">Reset car</button>
+<p id="status" role="status">Loading</p>
+</aside>
+<script type="module" src="./src/vehicle-materials-lab.js"></script></html>

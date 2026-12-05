@@ -1,0 +1,73 @@
+# vehicle-materials (extension)
+
+Car paint, wear, grime, glass and liveries for any three.js vehicle (M1-E). It is engine-free: it takes `THREE` as a parameter
+and depends only on `vehicle-damage` (scratch strokes, crumple, damage visual). Every switch is a uniform or a texture: a finish,
+a tier, a crack, dirt, mud or a livery never links a shader in play. `warm()` and `prewarm()` compile all of it while loading.
+
+```js
+import { createVehicleMaterials } from './extensions/vehicle-materials/index.js';
+const materials = createVehicleMaterials({ THREE, scene, quality: 'MEDIUM', groundY });
+createVehicleRenderer(baseURL, onLOD, { ..., materialHooks: materials.hooks });  // vehicle-render
+await materials.prewarm(renderer);                     // the AO-bake programs, off the frame
+// every frame:
+materials.update(renderer, dt);                        // bakes, livery paints and glass bursts, all inside the frame budget
+```
+
+Without vehicle-render, call `materials.prepare(gltfScene, { distant })` once per loaded file. Then call `materials.attach(carRoot)`,
+or pass `scratches: materials.hooks.scratches()` to `createDamageVisual`, to get the per-car skin.
+
+## What it draws
+| Part | File | How |
+|---|---|---|
+| Paint finishes | `finishes.js`, `paint-material.js` | `solid`, `metallic`, `pearl`, `satin`, `matte`, `chrome` and `wrap` on MeshPhysicalMaterial. They compile to three programs: coat, pearl (coat + iridescence) and bare. Flake glints per direct light, orange peel in the clear coat, and a sky fill when the scene has no env map |
+| Wear | `wear.js`, `wear-paint.js` | Scratch strokes (the vehicle-damage stroke format, unchanged) are painted on the CPU into a per-car RGBA8 field in UV1. R holds scuff, G gouge, BA the line direction. A surface index addresses the field, so marks follow dents. A per-bin contact plane keeps recesses clean |
+| Grime and AO | `ao-bake.js` | One GPU bake per model into UV1: R ambient occlusion, G dirt affinity (crevices, low panels, the tail), B mud affinity (sills, behind the wheels). It is time-sliced at 2 view directions per frame. Dirt and mud amounts are per fleet (`setFleetGrime`) or per car (`skin.setGrime`) |
+| Glass | `glass.js` | **Laminated** windscreens get a crushed star, radial cracks and spider-web rings, and stay in place (up to 4 hits). **Tempered** side, rear and roof glass crazes into ~12 mm dice, then drops out as an instanced burst of cubes. **Acrylic** lamp covers craze, then break with a jagged hole. Tint (`applyTint`) uses colour and opacity only |
+| Liveries | `livery.js` | A roof or lower second colour, stripes and decal images, written in model metres. They are painted on the CPU into a UV1 texture in slices. Use `setModelLivery` for a whole model (batched cars too) or `skin.setLivery` for one car |
+| UV1 | `uv1.js` | `analyseUV1` checks an authored atlas against the A8 contract. `generateBoxUV1` builds one when a model has none |
+
+## Tiers (`tiers.js`, `MATERIAL_TIERS`)
+| Tier | Wear field | Live fields | AO bake | Bake directions | Burst cubes | Flake | Peel | Grime breakup | Budget |
+|---|---|---|---|---|---|---|---|---|---|
+| HIGH | 512 | 10 | 512 | 96 | 160 | 1 | on | on | 2 ms |
+| MEDIUM | 384 | 8 | 512 | 64 | 90 | 0.8 | on | on | 1.5 ms |
+| LOW | 256 | 6 | 256 | 32 | 36 | 0.5 | off | on | 1 ms |
+| MINIMAL | 128 | 4 | — (flat) | — | — (crazes only) | 0 | off | off | 0.75 ms |
+
+The budget covers every CPU paint, upload, bake step and livery slice of the frame (`createFrameBudget`). The first job of a
+frame always runs, so work never stalls.
+
+## The A8 UV1 contract (for authored vehicles)
+- `uv1` covers every paint, plastic, bumper and panel mesh of LOD0. These are the materials `isWearMaterial` accepts. Glass, lamps,
+  chrome, cavities, interiors and wheels are excluded.
+- No overlap: under 2 % of texels claimed twice at 512².
+- Even texel density: the coefficient of variation of metres per UV across triangles stays under 0.35.
+- Gutters are at least 2 texels at 512.
+- A mirrored or instanced part gets a chart of its own for each placement (the runtime clones shared geometry, but an authored
+  atlas must not share it).
+- Report the density as `metresPerUV`. `analyseUV1` measures it, and the wear brushes and flakes are sized from it.
+- **LOD1 and further LODs reuse LOD0's atlas** (the same UV1 layout on the decimated mesh). Without that, a far LOD draws the
+  finish and grime but no wear lines.
+
+When a model has no `uv1`, or one that fails the contract, `prepare` generates a box-projected atlas. That takes 80–130 ms for
+each model at load, on the main thread.
+
+## Integration with vehicle-render (`materials.hooks`)
+- `onSourceLoaded`: prepares every LOD. It installs the paint patch, the model's finish (`finishFor`, by default taken from the
+  authored material), UV1 and the surface index (near LOD), the glass patch, and queues the bake.
+- `scratches`: replaces the scratch system with the wear skin. That skin keeps the `createScratchSystem` interface and adds
+  `paintPart`, `setGrime`, `setLivery` and `glass`.
+- `warm`: yields the burst cubes once, plus the other finish programs when `finishVariants: true`.
+- Batched pristine cars draw the source materials. Finish, fleet grime, model livery and the AO bake therefore live there and
+  reach every instance. A per-car finish or livery shows once the car draws on its own (damaged, or not batched).
+
+## Damage-layer hook (vehicle-damage, additive)
+`createDamageVisual` `paint(node, color, crack, hit)` asks `skin.paintPart(mesh, { color, crack, kind, point, depth })` first.
+If that returns true, the skin has drawn the change itself (a crack as uniforms), so the default map-based crack never links its
+variant. The crumple's `onBreak(node, kind, hit)` now passes the hit point and the pane's crush depth.
+
+## Tests and lab
+- Tests: `webxr-demo/tests/vehicle-materials.test.js`. They cover finishes, tiers, the budget, UV1 on all five shipped cars, the
+  painter, both shader patches against three r170, glass kinds and cracks, the whole system on a toy car, fleet grime and liveries.
+- Lab: `webxr-demo/vehicle-materials.html`, driven by `node scripts/vehicle-materials-shots.mjs --plan look|finishes|damage|all`. It
+  writes fixed-camera PNGs and a report.json with the program count around every action, and fails if a program compiles in play.

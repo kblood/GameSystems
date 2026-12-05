@@ -152,6 +152,7 @@ export function createCrumple({ THREE, root, quality = 'HIGH', wheels, skip, cur
   const v = new THREE.Vector3(), w = new THREE.Vector3(), u = new THREE.Vector3(), center = new THREE.Vector3();
   const bounds = new THREE.Box3(), meshBox = new THREE.Box3();
   const spots = new Map(), dents = [], broken = new Set();
+  let hitting = null;
   let stats = { hits: 0, vertices: 0, meshes: 0 };
 
   root.updateWorldMatrix(true, true);
@@ -424,7 +425,8 @@ export function createCrumple({ THREE, root, quality = 'HIGH', wheels, skip, cur
     if (record.kind !== 'glass' && record.kind !== 'lamp') return;
     if (broken.has(record.node) || amount < (record.kind === 'glass' ? 0.03 : 0.015)) return;
     broken.add(record.node);
-    onBreak(record.node, record.kind);
+    // The hit being written and how far this pane or lamp was crushed: where a material layer centres the crack.
+    onBreak(record.node, record.kind, { point: hitting?.slice(), depth: amount });
   }
 
   function write({ record, push, rigid, amount }) {
@@ -532,7 +534,8 @@ export function createCrumple({ THREE, root, quality = 'HIGH', wheels, skip, cur
     let vertices = 0;
     for (const entry of found) {
       yield;
-      vertices += write(entry);
+      hitting = P;
+      try { vertices += write(entry); } finally { hitting = null; }
     }
     dents.push({ point: [...P], normal: n, depth: D, radius });
     stats = { hits: stats.hits + 1, vertices: stats.vertices + vertices, meshes: Math.max(stats.meshes, found.length) };

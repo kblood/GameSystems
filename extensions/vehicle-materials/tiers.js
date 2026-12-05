@@ -1,0 +1,65 @@
+// Quality tiers for vehicle materials. Every value here is a uniform, a texture size or a CPU budget: switching a tier never compiles a
+// shader (the A7 rules: prewarm every program, no compile inside a frame, bounded uploads, uncapped frame time as the measure).
+//
+//   wear       per-car wear field edge in texels (UV1 atlas), the most fields alive at once, the strokes one car keeps
+//   detail     1 draws both scratch-line direction bins and groove normals, 0 one bin and no grooves
+//   flake      metallic flake normal on (sparkle) and how strongly
+//   peel       clear-coat orange peel on
+//   grime      procedural dirt and mud breakup on (0 keeps only the flat dirt tint)
+//   ao         runtime AO bake: atlas edge in texels and view directions (0: no bake, flat AO); models with a baked AO keep theirs
+//   shards     tempered-glass fragments per shattered pane; crackRings the spider-web rings a laminated crack can grow
+//   uploadMs   main-thread milliseconds per frame the material system may spend on texture paints and uploads
+export const MATERIAL_TIERS = Object.freeze({
+  HIGH: Object.freeze({ wear: 512, wearFields: 10, strokes: 192, detail: 1, flake: 1, peel: 1, grime: 1, ao: 512, aoDirections: 96,
+    shards: 160, crackRings: 6, uploadMs: 2 }),
+  MEDIUM: Object.freeze({ wear: 384, wearFields: 8, strokes: 160, detail: 1, flake: 0.8, peel: 1, grime: 1, ao: 512, aoDirections: 64,
+    shards: 90, crackRings: 5, uploadMs: 1.5 }),
+  LOW: Object.freeze({ wear: 256, wearFields: 6, strokes: 128, detail: 0, flake: 0.5, peel: 0, grime: 1, ao: 256, aoDirections: 32,
+    shards: 36, crackRings: 4, uploadMs: 1 }),
+  MINIMAL: Object.freeze({ wear: 128, wearFields: 4, strokes: 64, detail: 0, flake: 0, peel: 0, grime: 0, ao: 0, aoDirections: 0,
+    shards: 0, crackRings: 3, uploadMs: 0.75 }),
+});
+export const TIER_NAMES = Object.freeze(Object.keys(MATERIAL_TIERS));
+export const materialTier = quality => MATERIAL_TIERS[quality] ?? MATERIAL_TIERS.MEDIUM;
+
+// A per-frame budget for CPU paints and texture uploads, shared by every car's wear field and the AO bake. `spend(cost)` reports
+// whether a job may run now; a job that does not fit waits for the next frame, except that one job always runs per frame so work
+// never stalls behind a budget smaller than its cheapest job.
+export function createFrameBudget({ now = () => performance.now(), ms = 1.5 } = {}) {
+  let frame = -1, started = 0, used = 0, jobs = 0, limit = ms;
+  const stats = { frames: 0, jobs: 0, deferred: 0, overruns: 0, maxMs: 0 };
+  return {
+    // Call once per rendered frame before any job.
+    begin(frameId) {
+      if (frameId === frame) return;
+      frame = frameId;
+      started = now();
+      used = 0;
+      jobs = 0;
+      stats.frames++;
+    },
+    // Whether a job of about `estimateMs` may run in this frame.
+    allows(estimateMs = 0) {
+      if (jobs === 0) return true;
+      if (used + estimateMs <= limit) return true;
+      stats.deferred++;
+      return false;
+    },
+    // Time a job: returns its result and books its cost.
+    run(job) {
+      const start = now();
+      const result = job();
+      const cost = now() - start;
+      used += cost;
+      jobs++;
+      stats.jobs++;
+      if (used > limit) stats.overruns++;
+      stats.maxMs = Math.max(stats.maxMs, cost);
+      return result;
+    },
+    setLimit(next) { limit = next; },
+    get used() { return used; },
+    get limit() { return limit; },
+    get stats() { return { ...stats, sinceFrameStartMs: now() - started }; },
+  };
+}
