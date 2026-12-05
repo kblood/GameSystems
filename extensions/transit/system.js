@@ -262,6 +262,7 @@ export function createTransit(net, options = {}) {
       }
     }
     nearCount++;
+    run.lagDt = 0;
     counters.promoted++;
     emit('level', { run, level: run.level });
     return true;
@@ -306,6 +307,16 @@ export function createTransit(net, options = {}) {
   }
 
   // ---- per-level stepping ----------------------------------------------------------------------------------------------
+  const LAZY_RADIUS = 2, LAZY_FRAMES = 4;
+  let lazySeed = 0;
+  /** True when this far schedule run skips the frame (its dt is banked and spent on the frame it is stepped). */
+  function lazy(run, dt) {
+    run.lag ??= lazySeed++ % LAZY_FRAMES; // staggered, so the work is spread evenly over the frames
+    if (++run.lag < LAZY_FRAMES) { run.lagDt = (run.lagDt ?? 0) + dt; return true; }
+    run.lag = 0;
+    return false;
+  }
+
   function stepSchedule(run, state, dt) {
     const { line } = state;
     const profile = line.profile;
@@ -427,7 +438,12 @@ export function createTransit(net, options = {}) {
         if (run.retired) continue;
         const state = states.get(run.line);
         if (run.level !== 'schedule' && !run.pinned && run.riders.size === 0 && run.distance > near * hysteresis) demote(run, state);
-        if (run.level === 'schedule') stepSchedule(run, state, dt);
+        if (run.level === 'schedule') {
+          // a timetable position is a function of the clock: runs far from every observer are brought up to date every few frames
+          if (run.distance > near * LAZY_RADIUS && lazy(run, dt)) continue;
+          stepSchedule(run, state, dt + (run.lagDt ?? 0));
+          run.lagDt = 0;
+        }
         else if (run.level === 'sim') stepSim(run, state, dt);
         else stepExternal(run, state, dt);
       }
