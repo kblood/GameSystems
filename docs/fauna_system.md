@@ -110,3 +110,58 @@ species come in groups of 3-6. Every spawn has a stable `key` and `seed`.
 
 Each animal draws from its own seeded stream (seed + id + key); a step is sliced into substeps of at most 0.1 s, so the
 same seed and inputs give the same world whatever the frame rate.
+
+## Bird flocks (`flock.js`)
+
+The core simulates each animal on its own with fear and trust: right for a cat or a dog, too much for sixty pigeons.
+`createBirdFlocks()` is the cheap path for city birds. A flock shares its decisions (where to wheel, when to land), and each
+bird keeps only its position, a small routine and its wing and head pose.
+
+```js
+import { createBirdFlocks, BIRD_BUDGETS } from './extensions/fauna/index.js';
+const flocks = createBirdFlocks({ seed, ground: (x, z) => h, floor: (x, z) => roofOrGround, emit });
+flocks.addFlock({ species: 'pigeon', count: 8, area: { min: [x0, z0], max: [x1, z1] }, key: 'plaza' });
+flocks.addFlock({ species: 'gull', count: 4, perches: [[x, y, z], ...], area: { center: [x, z], radius: 12 }, key: 'quay' });
+flocks.setPeople([{ position, velocity }, ...]);   // the player and nearby walkers
+flocks.setVehicles([{ position, velocity }, ...]);
+flocks.noise({ position, kind: 'gunshot' });       // gunshot | explosion | horn | crash
+flocks.step(dt);
+for (const b of flocks.birds) draw(b);             // x y z yaw pitch bank wing fold head headFwd scale mode act
+```
+
+- **Ground**: idle, walk with the pigeon head-bob (thrust, then hold), peck. A walker inside a couple of metres makes
+  them hurry aside on foot.
+- **Flush**: a person inside the flight-initiation distance (pigeon 1.2 m + 1.3 m per m/s of the person's pace toward
+  the bird: about 3 m for a walker, 8 m for a sprinter, who flushes them at once), a car passing within 3.5 m + 0.22 m
+  per m/s at 3 m/s or more, a gunshot within 70 m (gulls 90 m), an explosion within 150 m. Flockmates follow within
+  0.06-1 s, nearest first, so a flock goes up as a ripple, not in one frame. Event `fauna:flush` `{flock, species,
+  position, cause}`.
+- **Flee and circle**: climb away from the threat to cruise height (pigeons 4-9 m, gulls 8-18 m), always over the host's
+  `floor(x, z)` height field (roofs, containers, trees), then wheel over open ground (or over the roofs where it is
+  built up all round).
+- **Land**: once the area has been quiet for 4 s and they have been up 7-16 s (gulls 14-40 s, never longer than 40 / 80
+  s), each bird picks a spot away from people standing in the area, comes in on a 1-in-2.5 glide slope, flares with
+  braking beats and folds its wings. Event `fauna:land`.
+- **Gulls** perch (one bird per perch point), take turns soaring on a wide circle with long glides and slow beats, and
+  ignore a walker below a perch more than 2.5 m up.
+- `BIRD_BUDGETS` (live birds per tier): minimal 20, low 30, mid 44, high 60.
+
+`hit(id, { harm: false })` on the core is the harmless variant: no knock-down, no limp; the animal warns (bark, hiss) and
+bolts away from the blow, or cowers behind its owner when leashed. Event `fauna:hit` with `harm: false`.
+
+## Drawing birds and leashes (`extensions/fauna-view`)
+
+three.js is passed in (`{ THREE }`), so the extension has no three import of its own.
+
+- `buildBirdMesh(kind, { detail })`: a procedural low-poly pigeon (260 triangles near, 96 far) or herring-type gull, from
+  published proportions (rock dove span 0.66 m; gull 1.36 m). Per vertex: the spread pose, the folded pose, the pivot
+  (shoulder or neck) and the part. Original geometry, CC0 with the code.
+- `createBirdRenderer({ THREE, parent, capacity: { pigeon, gull }, castShadow })`: every bird of a species in one
+  instanced draw per level (near, far). The vertex shader beats and folds the wings, pitches the head (peck, head-bob)
+  and tucks the legs from one instanced vec4 per bird; one program for every species and level (and one depth program
+  for shadows). Frustum and distance culling per bird. Pigeons get a stable plumage morph each (blue-bar, checker, pale,
+  red, dark) through the instance colour.
+- `createLeashLines({ THREE, parent, capacity })`: every leash in one line draw; a slack leash sags to about its rope
+  length (`leashCurve`), a taut one runs straight.
+
+Tests: `webxr-demo/tests/fauna-flock.test.js` (flocks, the harmless hit, meshes, leashes, the renderer's packing).

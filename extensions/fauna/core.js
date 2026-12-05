@@ -409,11 +409,23 @@ export function createFaunaSystem({
     a.follow = null; send('fauna:follow', { id, following: false, reason: 'dismissed' }); return true;
   }
 
-  /** A hit (vehicle, bullet, melee): knocked down, a hurt cry, then a limping flight. Never removes the animal. */
-  function hit(id, { kind = 'car', direction = null, strength = 1 } = {}) {
+  /** A hit (vehicle, bullet, melee): knocked down, a hurt cry, then a limping flight. Never removes the animal.
+   * `harm: false` (a host that keeps animals unharmed, e.g. for shots) makes it a near miss instead: no knock-down and
+   * no limp; the animal warns and bolts away from the blow (a leashed one cowers behind its owner). */
+  function hit(id, { kind = 'car', direction = null, strength = 1, harm = true } = {}) {
     live();
     const a = agents.get(id); if (!a) throw new Error(`Unknown fauna id: ${id}`);
-    a.fear = 1; a.trust *= 0.5; a.follow = null; a.vocalCooldown = 0; say(a, 'hurt');
+    a.fear = 1; a.trust *= 0.5; a.follow = null; a.vocalCooldown = 0;
+    if (!harm) {
+      say(a, 'warn');
+      if (direction) { const n = Math.hypot(direction[0], direction[2]) || 1; a.threatFrom = [a.x - direction[0] / n * 3, a.z - direction[2] / n * 3]; }
+      if (a.leash) a.state = 'cower';
+      else { a.state = 'flee'; a.target = null; }
+      remember(a);
+      send('fauna:hit', { id, kind, species: a.species, position: [a.x, a.y, a.z], harm: false });
+      return;
+    }
+    say(a, 'hurt');
     if (a.spec.flies) { a.state = 'flee'; a.target = null; }
     else {
       a.state = 'hurt'; a.timer = 1.2 + 1.5 * clamp(strength, 0, 2) / 2; a.speed = 0; a.target = null;
