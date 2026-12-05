@@ -4,6 +4,8 @@
     ... -- --only corvid --views three-quarter,side --samples 48       (previews into export/weapons/previews)
     ... -- --only corvid --look-target docs/evidence                   (renders only, no export: visual gate step 1)
 
+Each design module defines SPEC (or SPECS, a list) and build(L) (or build_<id>(L)); optionally build_lod1(L) for an
+authored LOD1 instead of decimation. Meshes with obj["keep_uvs"] = True keep their UVs (textured imports).
 Each design module defines SPEC and build(L):
     SPEC = {"id": "kestrel", "name": "Kestrel Service", "kind": "firearm" | "melee" | "throwable" | "attachments",
             "budget": 12000, "hands": 2, "pistol": True, "magazine": True, "lod1_ratio": 0.32,
@@ -29,9 +31,11 @@ parser.add_argument("--no-render", action="store_true")
 parser.add_argument("--no-blend", action="store_true")
 parser.add_argument("--views", default="three-quarter,side")
 parser.add_argument("--samples", type=int, default=32)
+parser.add_argument("--resolution", default="1280x768", help="preview size, e.g. 960x576 for committed evidence")
 parser.add_argument("--look-target", default="", help="render only, into this directory (relative to the repo)")
 ARGS = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
 ONLY = {name for name in ARGS.only.split(",") if name}
+RES = tuple(int(v) for v in ARGS.resolution.lower().split("x"))
 
 
 def load(path):
@@ -62,7 +66,7 @@ for path in sorted((HERE / "designs").glob("*.py")):
             views = [v for v in ARGS.views.split(",") if v]
             if ARGS.look_target:
                 for view in views:
-                    L.render_preview(L.REPO / ARGS.look_target / f"{weapon_id}_{view}.png", view, ARGS.samples)
+                    L.render_preview(L.REPO / ARGS.look_target / f"{weapon_id}_{view}.png", view, ARGS.samples, RES)
                 print("WEAPON_LOOK_TARGET " + weapon_id, flush=True)
                 continue
             if spec["kind"] == "attachments":
@@ -88,11 +92,20 @@ for path in sorted((HERE / "designs").glob("*.py")):
                 problems += L.check_w1(report0, spec["kind"], spec.get("hands", 2), spec.get("pistol", False), spec.get("magazine", True))
             if not ARGS.no_render:
                 for view in views:
-                    L.render_preview(L.PREVIEWS / f"{weapon_id}_{view}.png", view, ARGS.samples)
+                    L.render_preview(L.PREVIEWS / f"{weapon_id}_{view}.png", view, ARGS.samples, RES)
             report = {"id": weapon_id, "name": spec["name"], "kind": spec["kind"], "source": f"scripts/bpy/weapons/designs/{path.name}",
                       "blend": None if ARGS.no_blend else f"src/weapons/{weapon_id}.blend", "lod0": report0}
             if spec["kind"] != "attachments":
-                L.make_lod1(spec.get("lod1_ratio", .32))
+                lod1_builder = getattr(module, "build_lod1_" + weapon_id, None) or getattr(module, "build_lod1", None)
+                if lod1_builder:
+                    # An authored low-detail model (for example BladeArena's *_low.glb) instead of decimation.
+                    L.prepare()
+                    L.begin(weapon_id, {"original_asset_name": spec["name"], "lod": 1})
+                    lod1_builder(L)
+                    L.consolidate()
+                    L.strip_uvs()
+                else:
+                    L.make_lod1(spec.get("lod1_ratio", .32))
                 lod1 = L.export_glb(L.EXPORT / spec.get("lod1", f"{weapon_id}_lod1.glb"))
                 report["lod1"] = L.inspect(lod1, None)
                 report["lod1"].pop("positions", None)
