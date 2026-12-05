@@ -18,7 +18,7 @@ const DEPS = {
   'character-cc': ['humanoid'], 'character-vrm': ['humanoid'], checkpoint: ['host', 'supply'], coatings: ['host'],
   electricity: ['host'], fauna: ['host'], 'fire-fx': [], flamethrower: [], flow: ['host'], furniture: ['host', 'mechanics', 'audio', 'backpack', 'grasp'], gore: ['host', 'humanoid'], grasp: [], hitreact: ['humanoid'], host: [], humanoid: [], materials: ['host'], mechanics: ['host'],
   melee: ['anim-graph', 'hitreact'], missions: ['host'], perception: ['ai', 'host'], 'police-response': [], social: [], barks: [], 'pool-interest': ['host', 'pools'], pools: ['host', 'thermal'], smashables: [], smoke: ['host'], sprinklers: ['host'], 'static-instances': [],
-  supply: ['host'], thermal: ['host'], tools: ['host'], transit: [], vehicle: ['host'], 'vehicle-dynamics': ['host', 'vehicle', 'vehicle-damage'], 'vehicle-damage': [], water: ['host', 'humanoid'], 'weapon-pose': ['anim-graph'], weapons: [], weather: ['host'], workshop: [],
+  supply: ['host'], thermal: ['host'], tools: ['host'], transit: [], vehicle: ['host'], 'vehicle-render': ['vehicle', 'vehicle-damage', 'vehicle-dynamics'], 'vehicle-dynamics': ['host', 'vehicle', 'vehicle-damage'], 'vehicle-damage': [], water: ['host', 'humanoid'], 'weapon-pose': ['anim-graph'], weapons: [], weather: ['host'], workshop: [],
 };
 /** Packages beyond three (three and three/addons/* are allowed everywhere except PURE). */
 const PACKAGES = { adapters: ['cannon-es'], 'character-vrm': ['@pixiv/three-vrm'] };
