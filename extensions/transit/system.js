@@ -297,7 +297,7 @@ export function createTransit(net, options = {}) {
         let victim = null;
         for (const other of list) {
           if (other.retired || other.level === 'schedule' || other.pinned || other.riders.size > 0 || other.driver === 'player') continue;
-          if (other.distance > run.distance + EVICT_MARGIN && (!victim || other.distance > victim.distance)) victim = other;
+          if (other.distance > run.distance + EVICT_MARGIN && other.distance > near * 0.5 && (!victim || other.distance > victim.distance)) victim = other;
         }
         if (!victim) break; // candidates are sorted: nothing farther down the list can do better
         demote(victim, states.get(victim.line));
