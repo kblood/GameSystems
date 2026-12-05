@@ -41,7 +41,7 @@ const FRAGMENT_BODY = `
   float wxPud = 0.0;
   if ( uWxPuddle * uWxMode.y > 0.001 && wxFlat > 0.01 && wxWet > 0.01 ) {
     float n = wxNoise( vWxWorld.xz * 0.21 ) * 0.55 + wxNoise( vWxWorld.xz * 0.67 + 7.3 ) * 0.45;
-    float thr = 0.78 - 0.3 * uWxPuddle;
+    float thr = 0.8 - 0.2 * uWxPuddle;
     wxPud = smoothstep( thr, thr + 0.05, n ) * wxFlat * wxWet;
   }
   float wxDark = mix( 0.34 * wxWet, 0.45 * max( wxWet, uWxPuddle * uWxMode.y ), wxPud );
@@ -62,7 +62,7 @@ const FRAGMENT_BODY = `
     if ( wxPud > 0.01 && uWxMode.w > 0.01 ) {
       float fres = pow( 1.0 - clamp( dot( normalize( vViewPosition ), normal ), 0.0, 1.0 ), 3.0 );
       float shine = wxPud * ( 1.0 - wxSnowMask ) * uWxMode.w;
-      totalEmissiveRadiance += uWxSky * ( 0.12 + 0.55 * fres ) * shine;
+      totalEmissiveRadiance += uWxSky * ( 0.04 + 0.3 * fres ) * shine;
       if ( uWxMode.z > 0.5 ) {
         vec2 q = vWxWorld.xz * 3.0;
         vec2 cell = floor( q );
@@ -70,13 +70,13 @@ const FRAGMENT_BODY = `
         float age = fract( uWxTime * 0.9 + h * 7.0 );
         float r = length( fract( q ) - 0.5 );
         float ring = step( 0.55, h ) * smoothstep( 0.05, 0.0, abs( r - age * 0.5 ) ) * ( 1.0 - age );
-        totalEmissiveRadiance += uWxSky * ring * 0.9 * shine;
+        totalEmissiveRadiance += uWxSky * ring * 0.5 * shine;
       }
     }
   #endif
 }`;
 
-const CACHE_TAG = '|weather-wet-3';
+const CACHE_TAG = '|weather-wet-4';
 
 export function createWetSurfaces({ THREE, weather = null } = {}) {
   if (!THREE?.Color || !THREE?.Vector4) throw new TypeError('Wet surfaces need THREE');
