@@ -1,0 +1,281 @@
+{
+  "schema": 3,
+  "asset": "p1_coupe",
+  "id": "p1_coupe",
+  "name": "P1 coupe (example)",
+  "class": "car",
+  "platform": "p1",
+  "dimensionsM": [
+    1.8,
+    1.35,
+    4.3
+  ],
+  "forward": [
+    0,
+    0,
+    1
+  ],
+  "up": [
+    0,
+    1,
+    0
+  ],
+  "wheels": [
+    {
+      "label": "FL",
+      "steerNode": "Steer_FL",
+      "wheelNode": "Wheel_FL",
+      "tireNode": "Tire_FL"
+    },
+    {
+      "label": "FR",
+      "steerNode": "Steer_FR",
+      "wheelNode": "Wheel_FR",
+      "tireNode": "Tire_FR"
+    },
+    {
+      "label": "RL",
+      "steerNode": "Steer_RL",
+      "wheelNode": "Wheel_RL",
+      "tireNode": "Tire_RL"
+    },
+    {
+      "label": "RR",
+      "steerNode": "Steer_RR",
+      "wheelNode": "Wheel_RR",
+      "tireNode": "Tire_RR"
+    }
+  ],
+  "parts": {
+    "door_fl": {
+      "node": "Door_FL",
+      "kind": "door",
+      "side": "left",
+      "pivot": [
+        -0.87,
+        0.6,
+        0.8
+      ],
+      "axis": [
+        0,
+        1,
+        0
+      ],
+      "openAngleRad": 1.18,
+      "openSeconds": 0.75,
+      "lockable": true,
+      "zone": "left",
+      "massKg": 18,
+      "attach": {
+        "breakImpulseNs": 4200,
+        "hingeBendNs": 2500
+      },
+      "repair": {
+        "cost": "mid",
+        "time": "short"
+      }
+    },
+    "door_fr": {
+      "node": "Door_FR",
+      "kind": "door",
+      "side": "right",
+      "pivot": [
+        0.87,
+        0.6,
+        0.8
+      ],
+      "axis": [
+        0,
+        1,
+        0
+      ],
+      "openAngleRad": -1.18,
+      "openSeconds": 0.75,
+      "lockable": true,
+      "zone": "right",
+      "massKg": 18
+    },
+    "hood": {
+      "node": "Hood",
+      "kind": "hood",
+      "side": "front",
+      "pivot": [
+        0,
+        0.78,
+        0.95
+      ],
+      "axis": [
+        1,
+        0,
+        0
+      ],
+      "openAngleRad": -1,
+      "openSeconds": 0.9,
+      "zone": "front",
+      "massKg": 12,
+      "deform": {
+        "stiffness": 0.8,
+        "maxCrushM": 0.35,
+        "foldLines": [
+          "hood_fold"
+        ]
+      }
+    },
+    "trunk": {
+      "node": "Trunk",
+      "kind": "trunk",
+      "side": "rear",
+      "pivot": [
+        0,
+        0.85,
+        -1.7
+      ],
+      "axis": [
+        1,
+        0,
+        0
+      ],
+      "openAngleRad": 1,
+      "openSeconds": 0.9,
+      "zone": "rear",
+      "massKg": 10
+    },
+    "bumper_front": {
+      "node": "Bumper_F",
+      "kind": "bumper",
+      "side": "front",
+      "slot": "front_bumper",
+      "zone": "front",
+      "massKg": 9,
+      "attach": {
+        "breakImpulseNs": 3000,
+        "crushDetachM": 0.5
+      },
+      "joint": {
+        "type": "fixed",
+        "latch": {
+          "strength": 3000
+        }
+      }
+    },
+    "bumper_rear": {
+      "node": "Bumper_R",
+      "kind": "bumper",
+      "side": "rear",
+      "slot": "rear_bumper",
+      "zone": "rear",
+      "massKg": 9
+    },
+    "windscreen": {
+      "node": "Glass_Windscreen",
+      "kind": "glass",
+      "side": "front",
+      "glass": "laminated",
+      "zone": "front",
+      "component": "glass"
+    },
+    "spoiler": {
+      "node": "Spoiler",
+      "kind": "spoiler",
+      "side": "rear",
+      "slot": "spoiler",
+      "zone": "rear",
+      "massKg": 4
+    }
+  },
+  "dynamics": {
+    "massKg": 1300,
+    "wheelbaseM": 2.6,
+    "trackM": 1.56,
+    "radiusM": 0.32,
+    "drag": 0.32,
+    "brakeN": 14000,
+    "maxSteerRad": 0.55
+  },
+  "slots": [
+    {
+      "id": "front_bumper",
+      "kind": "bumper",
+      "mount": "bumper_front",
+      "default": "stock",
+      "variants": [
+        {
+          "id": "stock",
+          "label": "Stock",
+          "node": "Bumper_F",
+          "massKg": 9,
+          "price": 0,
+          "visual": "stock"
+        },
+        {
+          "id": "sport",
+          "label": "Sport",
+          "node": "Bumper_F_Sport",
+          "massKg": 8,
+          "price": 450,
+          "visual": "sport"
+        }
+      ]
+    },
+    {
+      "id": "rear_bumper",
+      "kind": "bumper",
+      "mount": "bumper_rear",
+      "default": "stock",
+      "variants": [
+        {
+          "id": "stock",
+          "label": "Stock",
+          "node": "Bumper_R",
+          "massKg": 9,
+          "price": 0,
+          "visual": "stock"
+        }
+      ]
+    },
+    {
+      "id": "spoiler",
+      "kind": "spoiler",
+      "mount": "spoiler",
+      "default": "none",
+      "variants": [
+        {
+          "id": "none",
+          "label": "None",
+          "node": "Spoiler_None",
+          "massKg": 0,
+          "price": 0,
+          "visual": "none"
+        },
+        {
+          "id": "lip",
+          "label": "Lip",
+          "node": "Spoiler_Lip",
+          "massKg": 3,
+          "price": 200,
+          "visual": "lip"
+        }
+      ]
+    }
+  ],
+  "lamps": [
+    {
+      "id": "headlamp_l",
+      "node": "Lamp_Head_L",
+      "function": "head",
+      "side": "left"
+    },
+    {
+      "id": "taillamp_l",
+      "node": "Lamp_Tail_L",
+      "function": "tail",
+      "side": "left"
+    }
+  ],
+  "components": {
+    "disabled": [],
+    "extra": []
+  },
+  "seatsFile": "p1_coupe.seats.json",
+  "license": "CC0-1.0"
+}

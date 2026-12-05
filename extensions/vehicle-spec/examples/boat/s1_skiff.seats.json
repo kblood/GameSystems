@@ -1,0 +1,144 @@
+{
+  "schema": "gamesystems.vehicle-seats.v1",
+  "seats": [
+    {
+      "id": "helm",
+      "position": [
+        0.3,
+        0.2,
+        -0.6
+      ],
+      "quaternion": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "entry": [
+        1.1,
+        0.5,
+        -0.6
+      ],
+      "exit": [
+        1.1,
+        0.5,
+        -0.6
+      ],
+      "pose": "stand_helm",
+      "role": "driver",
+      "ik": {
+        "handL": {
+          "position": [
+            0.3,
+            0.9,
+            -0.3
+          ]
+        },
+        "handR": {
+          "position": [
+            0.5,
+            0.9,
+            -0.3
+          ]
+        },
+        "footL": {
+          "position": [
+            0.2,
+            0.2,
+            -0.6
+          ]
+        },
+        "footR": {
+          "position": [
+            0.4,
+            0.2,
+            -0.6
+          ]
+        }
+      }
+    },
+    {
+      "id": "bench-front-l",
+      "position": [
+        -0.5,
+        0.35,
+        0.9
+      ],
+      "quaternion": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "entry": [
+        -1.1,
+        0.5,
+        0.9
+      ],
+      "exit": [
+        -1.1,
+        0.5,
+        0.9
+      ],
+      "pose": "sit",
+      "role": "passenger",
+      "group": "bench_front",
+      "facing": "forward"
+    },
+    {
+      "id": "bench-front-r",
+      "position": [
+        0.5,
+        0.35,
+        0.9
+      ],
+      "quaternion": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "entry": [
+        1.1,
+        0.5,
+        0.9
+      ],
+      "exit": [
+        1.1,
+        0.5,
+        0.9
+      ],
+      "pose": "sit",
+      "role": "passenger",
+      "group": "bench_front",
+      "facing": "forward"
+    },
+    {
+      "id": "bench-rear",
+      "position": [
+        0,
+        0.35,
+        -1.6
+      ],
+      "quaternion": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "entry": [
+        1.1,
+        0.5,
+        -1.6
+      ],
+      "exit": [
+        1.1,
+        0.5,
+        -1.6
+      ],
+      "pose": "sit",
+      "role": "passenger",
+      "facing": "forward"
+    }
+  ]
+}

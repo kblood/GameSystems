@@ -1,0 +1,103 @@
+{
+  "schema": "gamesystems.vehicle-build.v1",
+  "class": "car",
+  "model": "p1_coupe",
+  "platform": "p1",
+  "label": "Daily driver",
+  "paint": {
+    "primary": {
+      "color": "#c0392b",
+      "finish": "metallic"
+    },
+    "secondary": null,
+    "wrap": null
+  },
+  "livery": [],
+  "parts": {
+    "front_bumper": "sport",
+    "spoiler": "lip"
+  },
+  "wheels": {
+    "rim": "five_spoke",
+    "diameterIn": 17,
+    "tyre": "sport",
+    "widthMm": 225,
+    "offsetM": 0.02
+  },
+  "upgrades": {
+    "engine": 1,
+    "exhaust": 1,
+    "gearing": "close_ratio",
+    "tyres": "sport",
+    "suspension": {
+      "heightM": -0.02,
+      "stiffness": 1.1
+    }
+  },
+  "condition": {
+    "damage": {
+      "engine": 0.4
+    },
+    "components": {
+      "engine": 0.4,
+      "tyre@FL": 0.3,
+      "tyre@RR": 0.05,
+      "alignment@FL": {
+        "damage": 0.2,
+        "bias": -0.6
+      },
+      "panel_dent@hood": 0.35,
+      "glass@windscreen": 0.3,
+      "lamp@headlamp_l": 0.5
+    },
+    "glass": {
+      "windscreen": {
+        "state": "cracked",
+        "holes": 1
+      }
+    },
+    "detached": [
+      "bumper_rear"
+    ],
+    "hanging": [],
+    "dents": [
+      {
+        "part": "hood",
+        "position": [
+          0.1,
+          0.8,
+          1.6
+        ],
+        "radiusM": 0.25,
+        "depthM": 0.06
+      }
+    ],
+    "scratches": [
+      {
+        "part": "door_fl",
+        "from": [
+          -0.87,
+          0.6,
+          0.4
+        ],
+        "to": [
+          -0.87,
+          0.6,
+          1.1
+        ],
+        "width": 0.02
+      }
+    ],
+    "wear": {
+      "dirt": 0.12,
+      "mud": 0.02,
+      "wet": 0,
+      "salt": 0
+    },
+    "odometerM": 18400,
+    "fuel": {
+      "amountL": 31.5,
+      "kind": "petrol"
+    }
+  }
+}

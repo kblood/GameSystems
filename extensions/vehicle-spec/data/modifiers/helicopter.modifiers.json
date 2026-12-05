@@ -1,0 +1,527 @@
+{
+  "schema": "gamesystems.vehicle-modifiers.v1",
+  "class": "helicopter",
+  "description": "Helicopter parameters.",
+  "params": {
+    "massKg": {
+      "scope": "vehicle",
+      "unit": "kg",
+      "min": 100,
+      "max": 20000,
+      "base": {
+        "source": "dynamics",
+        "key": "massKg"
+      }
+    },
+    "liftScale": {
+      "scope": "vehicle",
+      "unit": "x",
+      "min": 0,
+      "max": 1.5,
+      "base": {
+        "source": "virtual",
+        "default": 1
+      }
+    },
+    "rotorVibration": {
+      "scope": "vehicle",
+      "unit": "x",
+      "min": 0,
+      "max": 1,
+      "base": {
+        "source": "virtual",
+        "default": 0
+      }
+    },
+    "controlLagS": {
+      "scope": "vehicle",
+      "unit": "s",
+      "min": 0,
+      "max": 2,
+      "base": {
+        "source": "dynamics",
+        "key": "controlLagS"
+      }
+    },
+    "tailRotorMaxN": {
+      "scope": "vehicle",
+      "unit": "N",
+      "min": 0,
+      "max": 20000,
+      "base": {
+        "source": "dynamics",
+        "key": "tailRotorMaxN"
+      }
+    },
+    "engineMaxKw": {
+      "scope": "vehicle",
+      "unit": "kW",
+      "min": 0,
+      "max": 5000,
+      "base": {
+        "source": "dynamics",
+        "key": "engineMaxKw"
+      }
+    },
+    "cyclicAuthority": {
+      "scope": "vehicle",
+      "unit": "x",
+      "min": 0,
+      "max": 3,
+      "base": {
+        "source": "dynamics",
+        "key": "cyclicAuthority"
+      }
+    },
+    "pedalAuthority": {
+      "scope": "vehicle",
+      "unit": "x",
+      "min": 0,
+      "max": 3,
+      "base": {
+        "source": "dynamics",
+        "key": "pedalAuthority"
+      }
+    },
+    "misfireDuty": {
+      "scope": "vehicle",
+      "unit": "fraction",
+      "min": 0,
+      "max": 1,
+      "base": {
+        "source": "virtual",
+        "default": 0
+      }
+    },
+    "fuelLeakLps": {
+      "scope": "vehicle",
+      "unit": "L/s",
+      "min": 0,
+      "max": 1,
+      "base": {
+        "source": "virtual",
+        "default": 0
+      }
+    },
+    "electricsScale": {
+      "scope": "vehicle",
+      "unit": "x",
+      "min": 0,
+      "max": 1,
+      "base": {
+        "source": "virtual",
+        "default": 1
+      }
+    },
+    "dragCdA": {
+      "scope": "vehicle",
+      "unit": "m2",
+      "min": 0,
+      "max": 20,
+      "base": {
+        "source": "dynamics",
+        "key": "dragCdA"
+      }
+    },
+    "legCollapse": {
+      "scope": "gear",
+      "unit": "fraction",
+      "min": 0,
+      "max": 1,
+      "base": {
+        "source": "virtual",
+        "default": 0
+      }
+    },
+    "gearStrengthScale": {
+      "scope": "gear",
+      "unit": "x",
+      "min": 0,
+      "max": 1,
+      "base": {
+        "source": "virtual",
+        "default": 1
+      }
+    }
+  },
+  "damage": [
+    {
+      "id": "engine_power",
+      "component": "engine",
+      "param": "engineMaxKw",
+      "op": "mul",
+      "curve": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          0.15
+        ]
+      ],
+      "worse": "down"
+    },
+    {
+      "id": "engine_misfire",
+      "component": "engine",
+      "param": "misfireDuty",
+      "op": "add",
+      "curve": [
+        [
+          0,
+          0
+        ],
+        [
+          0.45,
+          0
+        ],
+        [
+          0.5,
+          0.069
+        ],
+        [
+          1,
+          0.241
+        ]
+      ],
+      "worse": "up"
+    },
+    {
+      "id": "electrics_scale",
+      "component": "electrics",
+      "param": "electricsScale",
+      "op": "mul",
+      "curve": [
+        [
+          0,
+          1
+        ],
+        [
+          0.4,
+          0.9
+        ],
+        [
+          0.85,
+          0.3
+        ],
+        [
+          1,
+          0
+        ]
+      ],
+      "worse": "down"
+    },
+    {
+      "id": "fuel_tank_leak",
+      "component": "fuel_tank",
+      "param": "fuelLeakLps",
+      "op": "add",
+      "curve": [
+        [
+          0,
+          0
+        ],
+        [
+          0.3,
+          0
+        ],
+        [
+          0.7,
+          0.02
+        ],
+        [
+          1,
+          0.08
+        ]
+      ],
+      "worse": "up"
+    },
+    {
+      "id": "fuel_line_leak",
+      "component": "fuel_line",
+      "param": "fuelLeakLps",
+      "op": "add",
+      "curve": [
+        [
+          0,
+          0
+        ],
+        [
+          0.5,
+          0
+        ],
+        [
+          1,
+          0.01
+        ]
+      ],
+      "worse": "up"
+    },
+    {
+      "id": "main_rotor_lift",
+      "component": "main_rotor",
+      "param": "liftScale",
+      "op": "mul",
+      "curve": [
+        [
+          0,
+          1
+        ],
+        [
+          0.4,
+          0.95
+        ],
+        [
+          1,
+          0.45
+        ]
+      ],
+      "worse": "down"
+    },
+    {
+      "id": "main_rotor_vibration",
+      "component": "main_rotor",
+      "param": "rotorVibration",
+      "op": "add",
+      "curve": [
+        [
+          0,
+          0
+        ],
+        [
+          0.2,
+          0
+        ],
+        [
+          1,
+          0.9
+        ]
+      ],
+      "worse": "up"
+    },
+    {
+      "id": "tail_rotor_authority",
+      "component": "tail_rotor",
+      "param": "tailRotorMaxN",
+      "op": "mul",
+      "curve": [
+        [
+          0,
+          1
+        ],
+        [
+          0.5,
+          0.7
+        ],
+        [
+          1,
+          0
+        ]
+      ],
+      "worse": "down",
+      "note": "At 0 the helicopter spins."
+    },
+    {
+      "id": "gearbox_power",
+      "component": "gearbox",
+      "param": "engineMaxKw",
+      "op": "mul",
+      "curve": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          0.5
+        ]
+      ],
+      "worse": "down"
+    },
+    {
+      "id": "controls_lag",
+      "component": "controls",
+      "param": "controlLagS",
+      "op": "add",
+      "curve": [
+        [
+          0,
+          0
+        ],
+        [
+          1,
+          0.5
+        ]
+      ],
+      "worse": "up"
+    },
+    {
+      "id": "controls_cyclic",
+      "component": "controls",
+      "param": "cyclicAuthority",
+      "op": "mul",
+      "curve": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          0.5
+        ]
+      ],
+      "worse": "down"
+    },
+    {
+      "id": "controls_pedal",
+      "component": "controls",
+      "param": "pedalAuthority",
+      "op": "mul",
+      "curve": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          0.5
+        ]
+      ],
+      "worse": "down"
+    },
+    {
+      "id": "gear_collapse",
+      "component": "landing_gear",
+      "param": "legCollapse",
+      "op": "set",
+      "curve": [
+        [
+          0,
+          0
+        ],
+        [
+          0.6,
+          0
+        ],
+        [
+          1,
+          1
+        ]
+      ],
+      "worse": "up"
+    },
+    {
+      "id": "body_drag",
+      "component": "body",
+      "param": "dragCdA",
+      "op": "mul",
+      "curve": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          1.1
+        ]
+      ],
+      "worse": "up"
+    },
+    {
+      "id": "body_mass",
+      "component": "body",
+      "param": "massKg",
+      "op": "add",
+      "curve": [
+        [
+          0,
+          0
+        ],
+        [
+          1,
+          -40
+        ]
+      ],
+      "worse": "down"
+    }
+  ],
+  "upgrades": {
+    "engine": {
+      "kind": "levels",
+      "levels": [
+        {
+          "id": "engine_1",
+          "price": 18000,
+          "massKg": 20,
+          "visual": "engine_stage1",
+          "modifiers": [
+            {
+              "param": "engineMaxKw",
+              "op": "mul",
+              "value": 1.06
+            }
+          ]
+        },
+        {
+          "id": "engine_2",
+          "price": 42000,
+          "massKg": 35,
+          "visual": "engine_stage2",
+          "modifiers": [
+            {
+              "param": "engineMaxKw",
+              "op": "mul",
+              "value": 1.12
+            }
+          ]
+        }
+      ]
+    },
+    "prop": {
+      "kind": "variants",
+      "variants": {
+        "composite_blades": {
+          "id": "composite_blades",
+          "price": 24000,
+          "massKg": -12,
+          "visual": "blades_composite",
+          "modifiers": [
+            {
+              "param": "liftScale",
+              "op": "mul",
+              "value": 1.04
+            },
+            {
+              "param": "rotorVibration",
+              "op": "add",
+              "value": 0
+            }
+          ]
+        }
+      }
+    }
+  },
+  "environment": [
+    {
+      "id": "air_density",
+      "input": "air_density",
+      "param": "liftScale",
+      "op": "mul",
+      "curve": [
+        [
+          0.6,
+          0.55
+        ],
+        [
+          1.2,
+          1
+        ],
+        [
+          1.4,
+          1.1
+        ]
+      ]
+    }
+  ]
+}

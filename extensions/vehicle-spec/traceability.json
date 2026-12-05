@@ -1,0 +1,2236 @@
+{
+  "schema": "gamesystems.vehicle-traceability.v1",
+  "source": "docs/VEHICLE_SYSTEM_DIRECTION_2026-12.md section 2 (plus the bus and rail scope addition)",
+  "how": "Each cell lists field references that carry the requirement for that class, or { na } with the reason. A reference is \"<doc>:<path>\"; tests/vehicle-spec.test.js resolves every one against the schemas, data and interface, so a renamed field breaks the gate.",
+  "refs": {
+    "platform": "platform schema (package.* resolves in the class package)",
+    "vehicle": "vehicle.v3 schema",
+    "seats": "seats.v1 schema",
+    "build": "build.v1 schema",
+    "modifiers": "modifiers schema",
+    "components": "components schema",
+    "component": "a component id of the class",
+    "param": "a modifier parameter of the class",
+    "dynamics": "a dynamics key of the class",
+    "class": "a path in data/classes.json for the class",
+    "iface": "a method of the class dynamics interface",
+    "pose": "a seat pose of the class"
+  },
+  "requirements": [
+    {
+      "id": "R2.1",
+      "area": "engineered",
+      "source": "§2.1",
+      "text": "Hard points and crash structure",
+      "classes": {
+        "car": [
+          "platform:hardPoints",
+          "platform:structure.safetyCell",
+          "platform:structure.crashRails",
+          "platform:structure.crumpleZones",
+          "platform:structure.foldLines",
+          "class:requiredHardPoints"
+        ],
+        "motorcycle": [
+          "platform:hardPoints",
+          "platform:structure.safetyCell",
+          "platform:structure.crashRails",
+          "platform:structure.crumpleZones",
+          "platform:structure.foldLines",
+          "class:requiredHardPoints"
+        ],
+        "bicycle": [
+          "platform:hardPoints",
+          "platform:structure.safetyCell",
+          "platform:structure.crashRails",
+          "platform:structure.crumpleZones",
+          "platform:structure.foldLines",
+          "class:requiredHardPoints"
+        ],
+        "boat": [
+          "platform:hardPoints",
+          "platform:structure.safetyCell",
+          "platform:structure.crashRails",
+          "platform:structure.crumpleZones",
+          "platform:structure.foldLines",
+          "class:requiredHardPoints"
+        ],
+        "helicopter": [
+          "platform:hardPoints",
+          "platform:structure.safetyCell",
+          "platform:structure.crashRails",
+          "platform:structure.crumpleZones",
+          "platform:structure.foldLines",
+          "class:requiredHardPoints"
+        ],
+        "plane": [
+          "platform:hardPoints",
+          "platform:structure.safetyCell",
+          "platform:structure.crashRails",
+          "platform:structure.crumpleZones",
+          "platform:structure.foldLines",
+          "class:requiredHardPoints"
+        ],
+        "bus": [
+          "platform:hardPoints",
+          "platform:structure.safetyCell",
+          "platform:structure.crashRails",
+          "platform:structure.crumpleZones",
+          "platform:structure.foldLines",
+          "class:requiredHardPoints"
+        ],
+        "rail": [
+          "platform:hardPoints",
+          "platform:structure.safetyCell",
+          "platform:structure.crashRails",
+          "platform:structure.crumpleZones",
+          "platform:structure.foldLines",
+          "class:requiredHardPoints"
+        ]
+      }
+    },
+    {
+      "id": "R2.2",
+      "area": "engineered",
+      "source": "§2.1",
+      "text": "Closures on real hinges (and slides)",
+      "classes": {
+        "car": [
+          "platform:structure.mounts",
+          "vehicle:parts.*.joint",
+          "vehicle:parts.*.pivot",
+          "vehicle:parts.*.axis",
+          "vehicle:parts.*.openAngleRad",
+          "vehicle:parts.*.slide"
+        ],
+        "motorcycle": [
+          "platform:structure.mounts",
+          "vehicle:parts.*.joint",
+          "vehicle:parts.*.pivot",
+          "vehicle:parts.*.axis",
+          "vehicle:parts.*.openAngleRad",
+          "vehicle:parts.*.slide"
+        ],
+        "bicycle": [
+          "platform:structure.mounts",
+          "vehicle:parts.*.joint",
+          "vehicle:parts.*.pivot",
+          "vehicle:parts.*.axis",
+          "vehicle:parts.*.openAngleRad",
+          "vehicle:parts.*.slide"
+        ],
+        "boat": [
+          "platform:structure.mounts",
+          "vehicle:parts.*.joint",
+          "vehicle:parts.*.pivot",
+          "vehicle:parts.*.axis",
+          "vehicle:parts.*.openAngleRad",
+          "vehicle:parts.*.slide"
+        ],
+        "helicopter": [
+          "platform:structure.mounts",
+          "vehicle:parts.*.joint",
+          "vehicle:parts.*.pivot",
+          "vehicle:parts.*.axis",
+          "vehicle:parts.*.openAngleRad",
+          "vehicle:parts.*.slide"
+        ],
+        "plane": [
+          "platform:structure.mounts",
+          "vehicle:parts.*.joint",
+          "vehicle:parts.*.pivot",
+          "vehicle:parts.*.axis",
+          "vehicle:parts.*.openAngleRad",
+          "vehicle:parts.*.slide"
+        ],
+        "bus": [
+          "platform:structure.mounts",
+          "vehicle:parts.*.joint",
+          "vehicle:parts.*.pivot",
+          "vehicle:parts.*.axis",
+          "vehicle:parts.*.openAngleRad",
+          "vehicle:parts.*.slide"
+        ],
+        "rail": [
+          "platform:structure.mounts",
+          "vehicle:parts.*.joint",
+          "vehicle:parts.*.pivot",
+          "vehicle:parts.*.axis",
+          "vehicle:parts.*.openAngleRad",
+          "vehicle:parts.*.slide"
+        ]
+      }
+    },
+    {
+      "id": "R2.3",
+      "area": "engineered",
+      "source": "§2.1",
+      "text": "An engine bay (the power unit and its mounts)",
+      "classes": {
+        "car": [
+          "platform:systems.engine",
+          "platform:systems.drive",
+          "component:engine"
+        ],
+        "motorcycle": [
+          "platform:systems.engine",
+          "platform:systems.drive",
+          "component:engine"
+        ],
+        "bicycle": [
+          "platform:systems.engine",
+          "platform:systems.drive",
+          "component:chain"
+        ],
+        "boat": [
+          "platform:systems.engine",
+          "platform:systems.drive",
+          "component:engine"
+        ],
+        "helicopter": [
+          "platform:systems.engine",
+          "platform:systems.drive",
+          "component:engine"
+        ],
+        "plane": [
+          "platform:systems.engine",
+          "platform:systems.drive",
+          "component:engine"
+        ],
+        "bus": [
+          "platform:systems.engine",
+          "platform:systems.drive",
+          "component:engine"
+        ],
+        "rail": [
+          "platform:systems.engine",
+          "platform:systems.drive",
+          "component:traction_motor"
+        ]
+      }
+    },
+    {
+      "id": "R2.4",
+      "area": "engineered",
+      "source": "§2.1",
+      "text": "Glass panes",
+      "classes": {
+        "car": [
+          "platform:glass",
+          "vehicle:parts.*.glass",
+          "component:glass",
+          "build:condition.glass"
+        ],
+        "motorcycle": [
+          "platform:glass",
+          "vehicle:parts.*.glass",
+          "component:glass",
+          "build:condition.glass"
+        ],
+        "bicycle": [
+          "platform:glass",
+          "vehicle:parts.*.glass",
+          "component:glass",
+          "build:condition.glass"
+        ],
+        "boat": [
+          "platform:glass",
+          "vehicle:parts.*.glass",
+          "component:glass",
+          "build:condition.glass"
+        ],
+        "helicopter": [
+          "platform:glass",
+          "vehicle:parts.*.glass",
+          "component:glass",
+          "build:condition.glass"
+        ],
+        "plane": [
+          "platform:glass",
+          "vehicle:parts.*.glass",
+          "component:glass",
+          "build:condition.glass"
+        ],
+        "bus": [
+          "platform:glass",
+          "vehicle:parts.*.glass",
+          "component:glass",
+          "build:condition.glass"
+        ],
+        "rail": [
+          "platform:glass",
+          "vehicle:parts.*.glass",
+          "component:glass",
+          "build:condition.glass"
+        ]
+      }
+    },
+    {
+      "id": "R2.5",
+      "area": "engineered",
+      "source": "§2.1",
+      "text": "An interior (seats, cab, standing room)",
+      "classes": {
+        "car": [
+          "platform:seats",
+          "seats:seats"
+        ],
+        "motorcycle": [
+          "platform:seats",
+          "seats:seats"
+        ],
+        "bicycle": [
+          "platform:seats",
+          "seats:seats"
+        ],
+        "boat": [
+          "platform:seats",
+          "seats:seats"
+        ],
+        "helicopter": [
+          "platform:seats",
+          "seats:seats"
+        ],
+        "plane": [
+          "platform:seats",
+          "seats:seats"
+        ],
+        "bus": [
+          "platform:seats",
+          "seats:seats",
+          "platform:standingZones"
+        ],
+        "rail": [
+          "platform:seats",
+          "seats:seats",
+          "platform:standingZones"
+        ]
+      }
+    },
+    {
+      "id": "R2.6",
+      "area": "engineered",
+      "source": "§2.1",
+      "text": "Lamp assemblies",
+      "classes": {
+        "car": [
+          "platform:lamps",
+          "vehicle:lamps",
+          "component:lamp",
+          "build:lights"
+        ],
+        "motorcycle": [
+          "platform:lamps",
+          "vehicle:lamps",
+          "component:lamp",
+          "build:lights"
+        ],
+        "bicycle": [
+          "platform:lamps",
+          "vehicle:lamps",
+          "component:lamp",
+          "build:lights"
+        ],
+        "boat": [
+          "platform:lamps",
+          "vehicle:lamps",
+          "component:lamp",
+          "build:lights"
+        ],
+        "helicopter": [
+          "platform:lamps",
+          "vehicle:lamps",
+          "component:lamp",
+          "build:lights"
+        ],
+        "plane": [
+          "platform:lamps",
+          "vehicle:lamps",
+          "component:lamp",
+          "build:lights"
+        ],
+        "bus": [
+          "platform:lamps",
+          "vehicle:lamps",
+          "component:lamp",
+          "build:lights"
+        ],
+        "rail": [
+          "platform:lamps",
+          "vehicle:lamps",
+          "component:lamp",
+          "build:lights"
+        ]
+      }
+    },
+    {
+      "id": "R2.7",
+      "area": "engineered",
+      "source": "§2.1",
+      "text": "Bumpers, wings, mirrors and other body parts",
+      "classes": {
+        "car": [
+          "vehicle:parts.*.kind",
+          "platform:slots",
+          "vehicle:slots",
+          "component:panel_attach"
+        ],
+        "motorcycle": [
+          "vehicle:parts.*.kind",
+          "platform:slots",
+          "vehicle:slots",
+          "component:panel_attach"
+        ],
+        "bicycle": [
+          "vehicle:parts.*.kind",
+          "platform:slots",
+          "vehicle:slots",
+          "component:panel_attach"
+        ],
+        "boat": [
+          "vehicle:parts.*.kind",
+          "platform:slots",
+          "vehicle:slots",
+          "component:panel_attach"
+        ],
+        "helicopter": [
+          "vehicle:parts.*.kind",
+          "platform:slots",
+          "vehicle:slots",
+          "component:panel_attach"
+        ],
+        "plane": [
+          "vehicle:parts.*.kind",
+          "platform:slots",
+          "vehicle:slots",
+          "component:panel_attach"
+        ],
+        "bus": [
+          "vehicle:parts.*.kind",
+          "platform:slots",
+          "vehicle:slots",
+          "component:panel_attach"
+        ],
+        "rail": [
+          "vehicle:parts.*.kind",
+          "platform:slots",
+          "vehicle:slots",
+          "component:panel_attach"
+        ]
+      }
+    },
+    {
+      "id": "R2.8",
+      "area": "engineered",
+      "source": "§2.1",
+      "text": "Wheels with brakes (or the class equivalent)",
+      "classes": {
+        "car": [
+          "platform:wheels",
+          "platform:systems.brakes",
+          "component:brake",
+          "param:brakeScale"
+        ],
+        "motorcycle": [
+          "platform:wheels",
+          "platform:systems.brakes",
+          "component:brake",
+          "param:brakeScale"
+        ],
+        "bicycle": [
+          "platform:wheels",
+          "platform:systems.brakes",
+          "component:brake",
+          "param:brakeScale"
+        ],
+        "boat": [
+          "platform:systems.brakes",
+          "component:propeller"
+        ],
+        "helicopter": [
+          "platform:systems.brakes",
+          "component:main_rotor"
+        ],
+        "plane": [
+          "platform:wheels",
+          "platform:systems.brakes",
+          "component:brake",
+          "param:brakeScale"
+        ],
+        "bus": [
+          "platform:wheels",
+          "platform:systems.brakes",
+          "component:brake",
+          "param:brakeScale"
+        ],
+        "rail": [
+          "platform:package.bogies",
+          "platform:systems.brakes",
+          "component:brake_system",
+          "param:brakeScale"
+        ]
+      }
+    },
+    {
+      "id": "R2.9",
+      "area": "engineered",
+      "source": "§2.1",
+      "text": "Every part can open, deform, detach, shatter, be repaired or swapped",
+      "classes": {
+        "car": [
+          "vehicle:parts.*.attach",
+          "vehicle:parts.*.deform",
+          "vehicle:parts.*.repair",
+          "vehicle:parts.*.slot",
+          "build:parts",
+          "build:condition.detached",
+          "component:panel_dent",
+          "component:panel_attach"
+        ],
+        "motorcycle": [
+          "vehicle:parts.*.attach",
+          "vehicle:parts.*.deform",
+          "vehicle:parts.*.repair",
+          "vehicle:parts.*.slot",
+          "build:parts",
+          "build:condition.detached",
+          "component:panel_dent",
+          "component:panel_attach"
+        ],
+        "bicycle": [
+          "vehicle:parts.*.attach",
+          "vehicle:parts.*.deform",
+          "vehicle:parts.*.repair",
+          "vehicle:parts.*.slot",
+          "build:parts",
+          "build:condition.detached",
+          "component:panel_dent",
+          "component:panel_attach"
+        ],
+        "boat": [
+          "vehicle:parts.*.attach",
+          "vehicle:parts.*.deform",
+          "vehicle:parts.*.repair",
+          "vehicle:parts.*.slot",
+          "build:parts",
+          "build:condition.detached",
+          "component:panel_dent",
+          "component:panel_attach"
+        ],
+        "helicopter": [
+          "vehicle:parts.*.attach",
+          "vehicle:parts.*.deform",
+          "vehicle:parts.*.repair",
+          "vehicle:parts.*.slot",
+          "build:parts",
+          "build:condition.detached",
+          "component:panel_dent",
+          "component:panel_attach"
+        ],
+        "plane": [
+          "vehicle:parts.*.attach",
+          "vehicle:parts.*.deform",
+          "vehicle:parts.*.repair",
+          "vehicle:parts.*.slot",
+          "build:parts",
+          "build:condition.detached",
+          "component:panel_dent",
+          "component:panel_attach"
+        ],
+        "bus": [
+          "vehicle:parts.*.attach",
+          "vehicle:parts.*.deform",
+          "vehicle:parts.*.repair",
+          "vehicle:parts.*.slot",
+          "build:parts",
+          "build:condition.detached",
+          "component:panel_dent",
+          "component:panel_attach"
+        ],
+        "rail": [
+          "vehicle:parts.*.attach",
+          "vehicle:parts.*.deform",
+          "vehicle:parts.*.repair",
+          "vehicle:parts.*.slot",
+          "build:parts",
+          "build:condition.detached",
+          "component:panel_dent",
+          "component:panel_attach"
+        ]
+      }
+    },
+    {
+      "id": "R2.10",
+      "area": "engineered",
+      "source": "§2.1",
+      "text": "Platforms are shared between models",
+      "classes": {
+        "car": [
+          "vehicle:platform",
+          "platform:id",
+          "platform:dynamics.base",
+          "platform:package"
+        ],
+        "motorcycle": [
+          "vehicle:platform",
+          "platform:id",
+          "platform:dynamics.base",
+          "platform:package"
+        ],
+        "bicycle": [
+          "vehicle:platform",
+          "platform:id",
+          "platform:dynamics.base",
+          "platform:package"
+        ],
+        "boat": [
+          "vehicle:platform",
+          "platform:id",
+          "platform:dynamics.base",
+          "platform:package"
+        ],
+        "helicopter": [
+          "vehicle:platform",
+          "platform:id",
+          "platform:dynamics.base",
+          "platform:package"
+        ],
+        "plane": [
+          "vehicle:platform",
+          "platform:id",
+          "platform:dynamics.base",
+          "platform:package"
+        ],
+        "bus": [
+          "vehicle:platform",
+          "platform:id",
+          "platform:dynamics.base",
+          "platform:package"
+        ],
+        "rail": [
+          "vehicle:platform",
+          "platform:id",
+          "platform:dynamics.base",
+          "platform:package"
+        ]
+      }
+    },
+    {
+      "id": "R3.1",
+      "area": "destruction",
+      "source": "§2.2",
+      "text": "Per-panel deformation and crumple zones",
+      "classes": {
+        "car": [
+          "platform:structure.crumpleZones",
+          "vehicle:parts.*.deform",
+          "component:panel_dent",
+          "build:condition.dents"
+        ],
+        "motorcycle": [
+          "platform:structure.crumpleZones",
+          "vehicle:parts.*.deform",
+          "component:panel_dent",
+          "build:condition.dents"
+        ],
+        "bicycle": [
+          "platform:structure.crumpleZones",
+          "vehicle:parts.*.deform",
+          "component:panel_dent",
+          "build:condition.dents"
+        ],
+        "boat": [
+          "platform:structure.crumpleZones",
+          "vehicle:parts.*.deform",
+          "component:panel_dent",
+          "build:condition.dents"
+        ],
+        "helicopter": [
+          "platform:structure.crumpleZones",
+          "vehicle:parts.*.deform",
+          "component:panel_dent",
+          "build:condition.dents"
+        ],
+        "plane": [
+          "platform:structure.crumpleZones",
+          "vehicle:parts.*.deform",
+          "component:panel_dent",
+          "build:condition.dents"
+        ],
+        "bus": [
+          "platform:structure.crumpleZones",
+          "vehicle:parts.*.deform",
+          "component:panel_dent",
+          "build:condition.dents"
+        ],
+        "rail": [
+          "platform:structure.crumpleZones",
+          "vehicle:parts.*.deform",
+          "component:panel_dent",
+          "build:condition.dents"
+        ]
+      }
+    },
+    {
+      "id": "R3.2",
+      "area": "destruction",
+      "source": "§2.2",
+      "text": "Parts detach (and hang)",
+      "classes": {
+        "car": [
+          "vehicle:parts.*.attach",
+          "component:panel_attach",
+          "component:body",
+          "build:condition.detached",
+          "build:condition.hanging"
+        ],
+        "motorcycle": [
+          "vehicle:parts.*.attach",
+          "component:panel_attach",
+          "component:body",
+          "build:condition.detached",
+          "build:condition.hanging"
+        ],
+        "bicycle": [
+          "vehicle:parts.*.attach",
+          "component:panel_attach",
+          "component:body",
+          "build:condition.detached",
+          "build:condition.hanging"
+        ],
+        "boat": [
+          "vehicle:parts.*.attach",
+          "component:panel_attach",
+          "component:body",
+          "build:condition.detached",
+          "build:condition.hanging"
+        ],
+        "helicopter": [
+          "vehicle:parts.*.attach",
+          "component:panel_attach",
+          "component:body",
+          "build:condition.detached",
+          "build:condition.hanging"
+        ],
+        "plane": [
+          "vehicle:parts.*.attach",
+          "component:panel_attach",
+          "component:body",
+          "build:condition.detached",
+          "build:condition.hanging"
+        ],
+        "bus": [
+          "vehicle:parts.*.attach",
+          "component:panel_attach",
+          "component:body",
+          "build:condition.detached",
+          "build:condition.hanging"
+        ],
+        "rail": [
+          "vehicle:parts.*.attach",
+          "component:panel_attach",
+          "component:body",
+          "build:condition.detached",
+          "build:condition.hanging"
+        ]
+      }
+    },
+    {
+      "id": "R3.3",
+      "area": "destruction",
+      "source": "§2.2",
+      "text": "Per-pane glass cracks and shatters",
+      "classes": {
+        "car": [
+          "component:glass",
+          "build:condition.glass",
+          "vehicle:parts.*.glass"
+        ],
+        "motorcycle": [
+          "component:glass",
+          "build:condition.glass",
+          "vehicle:parts.*.glass"
+        ],
+        "bicycle": [
+          "component:glass",
+          "build:condition.glass",
+          "vehicle:parts.*.glass"
+        ],
+        "boat": [
+          "component:glass",
+          "build:condition.glass",
+          "vehicle:parts.*.glass"
+        ],
+        "helicopter": [
+          "component:glass",
+          "build:condition.glass",
+          "vehicle:parts.*.glass"
+        ],
+        "plane": [
+          "component:glass",
+          "build:condition.glass",
+          "vehicle:parts.*.glass"
+        ],
+        "bus": [
+          "component:glass",
+          "build:condition.glass",
+          "vehicle:parts.*.glass"
+        ],
+        "rail": [
+          "component:glass",
+          "build:condition.glass",
+          "vehicle:parts.*.glass"
+        ]
+      }
+    },
+    {
+      "id": "R3.4",
+      "area": "destruction",
+      "source": "§2.2",
+      "text": "Tyres deflate and the vehicle runs on rims (class equivalent where there are no tyres)",
+      "classes": {
+        "car": [
+          "component:tyre",
+          "component:rim",
+          "param:gripScale",
+          "param:extraRollingN",
+          "param:radiusScale"
+        ],
+        "motorcycle": [
+          "component:tyre",
+          "component:rim",
+          "param:gripScale",
+          "param:extraRollingN",
+          "param:radiusScale"
+        ],
+        "bicycle": [
+          "component:tyre",
+          "component:rim",
+          "param:gripScale",
+          "param:extraRollingN",
+          "param:radiusScale"
+        ],
+        "boat": [
+          "component:hull_section",
+          "param:ingressLps"
+        ],
+        "helicopter": [
+          "component:landing_gear",
+          "param:legCollapse"
+        ],
+        "plane": [
+          "component:tyre",
+          "component:rim",
+          "param:gripScale",
+          "param:extraRollingN",
+          "param:radiusScale"
+        ],
+        "bus": [
+          "component:tyre",
+          "component:rim",
+          "param:gripScale",
+          "param:extraRollingN",
+          "param:radiusScale"
+        ],
+        "rail": [
+          "component:wheelset",
+          "param:derailThresholdScale"
+        ]
+      }
+    },
+    {
+      "id": "R3.5",
+      "area": "destruction",
+      "source": "§2.2",
+      "text": "Fuel-tank and engine damage affect the simulation",
+      "classes": {
+        "car": [
+          "component:fuel_tank",
+          "component:fuel_line",
+          "component:engine",
+          "param:torqueScale",
+          "param:fuelLeakLps"
+        ],
+        "motorcycle": [
+          "component:fuel_tank",
+          "component:fuel_line",
+          "component:engine",
+          "param:torqueScale",
+          "param:fuelLeakLps"
+        ],
+        "bicycle": [
+          "component:chain",
+          "param:driveScale"
+        ],
+        "boat": [
+          "component:fuel_tank",
+          "component:fuel_line",
+          "component:engine",
+          "param:thrustScale",
+          "param:fuelLeakLps"
+        ],
+        "helicopter": [
+          "component:fuel_tank",
+          "component:fuel_line",
+          "component:engine",
+          "param:engineMaxKw",
+          "param:fuelLeakLps"
+        ],
+        "plane": [
+          "component:fuel_tank",
+          "component:fuel_line",
+          "component:engine",
+          "param:thrustMaxN",
+          "param:fuelLeakLps"
+        ],
+        "bus": [
+          "component:fuel_tank",
+          "component:fuel_line",
+          "component:engine",
+          "param:torqueScale",
+          "param:fuelLeakLps"
+        ],
+        "rail": [
+          "component:traction_motor",
+          "param:tractionScale",
+          "param:fuelLeakLps"
+        ]
+      }
+    },
+    {
+      "id": "R3.6",
+      "area": "destruction",
+      "source": "§2.2",
+      "text": "Scratches, dirt and mud are material layers",
+      "classes": {
+        "car": [
+          "build:condition.scratches",
+          "build:condition.wear",
+          "vehicle:parts.*.material",
+          "build:paint"
+        ],
+        "motorcycle": [
+          "build:condition.scratches",
+          "build:condition.wear",
+          "vehicle:parts.*.material",
+          "build:paint"
+        ],
+        "bicycle": [
+          "build:condition.scratches",
+          "build:condition.wear",
+          "vehicle:parts.*.material",
+          "build:paint"
+        ],
+        "boat": [
+          "build:condition.scratches",
+          "build:condition.wear",
+          "vehicle:parts.*.material",
+          "build:paint"
+        ],
+        "helicopter": [
+          "build:condition.scratches",
+          "build:condition.wear",
+          "vehicle:parts.*.material",
+          "build:paint"
+        ],
+        "plane": [
+          "build:condition.scratches",
+          "build:condition.wear",
+          "vehicle:parts.*.material",
+          "build:paint"
+        ],
+        "bus": [
+          "build:condition.scratches",
+          "build:condition.wear",
+          "vehicle:parts.*.material",
+          "build:paint"
+        ],
+        "rail": [
+          "build:condition.scratches",
+          "build:condition.wear",
+          "vehicle:parts.*.material",
+          "build:paint"
+        ]
+      }
+    },
+    {
+      "id": "R4.1",
+      "area": "fidelity",
+      "source": "§2.3",
+      "text": "LODs, impostors, a fidelity ladder and quality tiers",
+      "classes": {
+        "car": [
+          "class:fidelity",
+          "class:lodTriangles",
+          "vehicle:lods",
+          "vehicle:lodStats",
+          "iface:setTier",
+          "iface:setQuality",
+          "platform:fidelity"
+        ],
+        "motorcycle": [
+          "class:fidelity",
+          "class:lodTriangles",
+          "vehicle:lods",
+          "vehicle:lodStats",
+          "iface:setTier",
+          "iface:setQuality",
+          "platform:fidelity"
+        ],
+        "bicycle": [
+          "class:fidelity",
+          "class:lodTriangles",
+          "vehicle:lods",
+          "vehicle:lodStats",
+          "iface:setTier",
+          "iface:setQuality",
+          "platform:fidelity"
+        ],
+        "boat": [
+          "class:fidelity",
+          "class:lodTriangles",
+          "vehicle:lods",
+          "vehicle:lodStats",
+          "iface:setTier",
+          "iface:setQuality",
+          "platform:fidelity"
+        ],
+        "helicopter": [
+          "class:fidelity",
+          "class:lodTriangles",
+          "vehicle:lods",
+          "vehicle:lodStats",
+          "iface:setTier",
+          "iface:setQuality",
+          "platform:fidelity"
+        ],
+        "plane": [
+          "class:fidelity",
+          "class:lodTriangles",
+          "vehicle:lods",
+          "vehicle:lodStats",
+          "iface:setTier",
+          "iface:setQuality",
+          "platform:fidelity"
+        ],
+        "bus": [
+          "class:fidelity",
+          "class:lodTriangles",
+          "vehicle:lods",
+          "vehicle:lodStats",
+          "iface:setTier",
+          "iface:setQuality",
+          "platform:fidelity"
+        ],
+        "rail": [
+          "class:fidelity",
+          "class:lodTriangles",
+          "vehicle:lods",
+          "vehicle:lodStats",
+          "iface:setTier",
+          "iface:setQuality",
+          "platform:fidelity"
+        ]
+      }
+    },
+    {
+      "id": "R5.1",
+      "area": "customisation",
+      "source": "§2.4",
+      "text": "Decals and liveries",
+      "classes": {
+        "car": [
+          "build:livery"
+        ],
+        "motorcycle": [
+          "build:livery"
+        ],
+        "bicycle": [
+          "build:livery"
+        ],
+        "boat": [
+          "build:livery"
+        ],
+        "helicopter": [
+          "build:livery"
+        ],
+        "plane": [
+          "build:livery"
+        ],
+        "bus": [
+          "build:livery"
+        ],
+        "rail": [
+          "build:livery"
+        ]
+      }
+    },
+    {
+      "id": "R5.2",
+      "area": "customisation",
+      "source": "§2.4",
+      "text": "Paint finishes (metallic, matte, pearl, chrome) and wraps",
+      "classes": {
+        "car": [
+          "build:paint"
+        ],
+        "motorcycle": [
+          "build:paint"
+        ],
+        "bicycle": [
+          "build:paint"
+        ],
+        "boat": [
+          "build:paint"
+        ],
+        "helicopter": [
+          "build:paint"
+        ],
+        "plane": [
+          "build:paint"
+        ],
+        "bus": [
+          "build:paint"
+        ],
+        "rail": [
+          "build:paint"
+        ]
+      }
+    },
+    {
+      "id": "R5.3",
+      "area": "customisation",
+      "source": "§2.4",
+      "text": "Body kits, wheels and tyres, tint, lights",
+      "classes": {
+        "car": [
+          "build:parts",
+          "build:glassTint",
+          "build:lights",
+          "build:accessories",
+          "vehicle:slots",
+          "build:wheels"
+        ],
+        "motorcycle": [
+          "build:parts",
+          "build:glassTint",
+          "build:lights",
+          "build:accessories",
+          "vehicle:slots",
+          "build:wheels"
+        ],
+        "bicycle": [
+          "build:parts",
+          "build:glassTint",
+          "build:lights",
+          "build:accessories",
+          "vehicle:slots",
+          "build:wheels"
+        ],
+        "boat": [
+          "build:parts",
+          "build:glassTint",
+          "build:lights",
+          "build:accessories",
+          "vehicle:slots"
+        ],
+        "helicopter": [
+          "build:parts",
+          "build:glassTint",
+          "build:lights",
+          "build:accessories",
+          "vehicle:slots"
+        ],
+        "plane": [
+          "build:parts",
+          "build:glassTint",
+          "build:lights",
+          "build:accessories",
+          "vehicle:slots",
+          "build:wheels"
+        ],
+        "bus": [
+          "build:parts",
+          "build:glassTint",
+          "build:lights",
+          "build:accessories",
+          "vehicle:slots",
+          "build:wheels"
+        ],
+        "rail": [
+          "build:parts",
+          "build:glassTint",
+          "build:lights",
+          "build:accessories",
+          "vehicle:slots",
+          "build:consist"
+        ]
+      }
+    },
+    {
+      "id": "R5.4",
+      "area": "customisation",
+      "source": "§2.4",
+      "text": "Performance tuning that changes the physics",
+      "classes": {
+        "car": [
+          "build:upgrades",
+          "modifiers:upgrades",
+          "modifiers:params"
+        ],
+        "motorcycle": [
+          "build:upgrades",
+          "modifiers:upgrades",
+          "modifiers:params"
+        ],
+        "bicycle": [
+          "build:upgrades",
+          "modifiers:upgrades",
+          "modifiers:params"
+        ],
+        "boat": [
+          "build:upgrades",
+          "modifiers:upgrades",
+          "modifiers:params"
+        ],
+        "helicopter": [
+          "build:upgrades",
+          "modifiers:upgrades",
+          "modifiers:params"
+        ],
+        "plane": [
+          "build:upgrades",
+          "modifiers:upgrades",
+          "modifiers:params"
+        ],
+        "bus": [
+          "build:upgrades",
+          "modifiers:upgrades",
+          "modifiers:params"
+        ],
+        "rail": [
+          "build:upgrades",
+          "modifiers:upgrades",
+          "modifiers:params"
+        ]
+      }
+    },
+    {
+      "id": "R5.5",
+      "area": "customisation",
+      "source": "§2.4",
+      "text": "A garage flow, with saves through the SaveService",
+      "classes": {
+        "car": [
+          "build:schema",
+          "class:ownable",
+          "class:garageSlotKinds",
+          "iface:capture",
+          "iface:restore"
+        ],
+        "motorcycle": [
+          "build:schema",
+          "class:ownable",
+          "class:garageSlotKinds",
+          "iface:capture",
+          "iface:restore"
+        ],
+        "bicycle": [
+          "build:schema",
+          "class:ownable",
+          "class:garageSlotKinds",
+          "iface:capture",
+          "iface:restore"
+        ],
+        "boat": [
+          "build:schema",
+          "class:ownable",
+          "class:garageSlotKinds",
+          "iface:capture",
+          "iface:restore"
+        ],
+        "helicopter": [
+          "build:schema",
+          "class:ownable",
+          "class:garageSlotKinds",
+          "iface:capture",
+          "iface:restore"
+        ],
+        "plane": [
+          "build:schema",
+          "class:ownable",
+          "class:garageSlotKinds",
+          "iface:capture",
+          "iface:restore"
+        ],
+        "bus": [
+          "build:schema",
+          "class:ownable",
+          "class:garageSlotKinds",
+          "iface:capture",
+          "iface:restore"
+        ],
+        "rail": [
+          "build:schema",
+          "class:ownable",
+          "class:garageSlotKinds",
+          "iface:capture",
+          "iface:restore"
+        ]
+      }
+    },
+    {
+      "id": "R6.1",
+      "area": "handling",
+      "source": "§2.5",
+      "text": "Engine damage lowers power and top speed, then misfire, hesitation, overheating, smoke and a stall",
+      "classes": {
+        "car": [
+          "component:engine",
+          "component:cooling",
+          "param:torqueScale",
+          "param:revLimitScale",
+          "param:throttleLagS",
+          "param:misfireDuty",
+          "param:coolantHeatScale",
+          "param:stallChancePerS"
+        ],
+        "motorcycle": [
+          "component:engine",
+          "component:cooling",
+          "param:torqueScale",
+          "param:revLimitScale",
+          "param:throttleLagS",
+          "param:misfireDuty",
+          "param:coolantHeatScale",
+          "param:stallChancePerS"
+        ],
+        "bicycle": {
+          "na": "Human powered: no engine. The chain and gears (param:driveScale, param:gearRangeScale) are the equivalent."
+        },
+        "boat": [
+          "component:engine",
+          "component:cooling",
+          "param:thrustScale",
+          "param:revLimitScale",
+          "param:throttleLagS",
+          "param:misfireDuty",
+          "param:coolantHeatScale",
+          "param:stallChancePerS"
+        ],
+        "helicopter": [
+          "component:engine",
+          "param:engineMaxKw",
+          "param:misfireDuty"
+        ],
+        "plane": [
+          "component:engine",
+          "param:thrustMaxN",
+          "param:misfireDuty"
+        ],
+        "bus": [
+          "component:engine",
+          "component:cooling",
+          "param:torqueScale",
+          "param:revLimitScale",
+          "param:throttleLagS",
+          "param:misfireDuty",
+          "param:coolantHeatScale",
+          "param:stallChancePerS"
+        ],
+        "rail": [
+          "component:traction_motor",
+          "param:tractionScale"
+        ]
+      }
+    },
+    {
+      "id": "R6.2",
+      "area": "handling",
+      "source": "§2.5",
+      "text": "Flat tyres pull and cut grip; rims give very low grip and sparks",
+      "classes": {
+        "car": [
+          "component:tyre",
+          "param:gripScale",
+          "param:longStiffnessScale",
+          "param:corneringStiffnessScale",
+          "param:extraRollingN"
+        ],
+        "motorcycle": [
+          "component:tyre",
+          "param:gripScale",
+          "param:longStiffnessScale",
+          "param:corneringStiffnessScale",
+          "param:extraRollingN"
+        ],
+        "bicycle": [
+          "component:tyre",
+          "param:gripScale",
+          "param:longStiffnessScale",
+          "param:corneringStiffnessScale",
+          "param:extraRollingN"
+        ],
+        "boat": {
+          "na": "No tyres. A breached hull section pulls and slows the boat (component:hull_section, param:ingressLps)."
+        },
+        "helicopter": {
+          "na": "No tyres. Skid or gear damage is covered by component:landing_gear."
+        },
+        "plane": [
+          "component:tyre",
+          "param:gripScale",
+          "param:longStiffnessScale",
+          "param:corneringStiffnessScale",
+          "param:extraRollingN"
+        ],
+        "bus": [
+          "component:tyre",
+          "param:gripScale",
+          "param:longStiffnessScale",
+          "param:corneringStiffnessScale",
+          "param:extraRollingN"
+        ],
+        "rail": [
+          "component:wheelset",
+          "param:derailThresholdScale",
+          "param:extraRollingN"
+        ]
+      }
+    },
+    {
+      "id": "R6.3",
+      "area": "handling",
+      "source": "§2.5",
+      "text": "Bent suspension changes alignment (pull, wobble); damaged steering is slow",
+      "classes": {
+        "car": [
+          "component:alignment",
+          "component:suspension",
+          "component:steering",
+          "param:toeRad",
+          "param:camberRad",
+          "param:steerRatioScale",
+          "param:steerLagS"
+        ],
+        "motorcycle": [
+          "component:fork",
+          "component:frame",
+          "param:wobbleGain",
+          "param:forkOffsetRad",
+          "param:steerLagS"
+        ],
+        "bicycle": [
+          "component:fork",
+          "component:frame",
+          "param:wobbleGain",
+          "param:forkOffsetRad",
+          "param:steerLagS"
+        ],
+        "boat": [
+          "component:rudder",
+          "param:rudderAuthority",
+          "param:steerLagS"
+        ],
+        "helicopter": [
+          "component:controls",
+          "param:controlLagS",
+          "param:cyclicAuthority",
+          "param:pedalAuthority"
+        ],
+        "plane": [
+          "component:aileron",
+          "component:elevator",
+          "component:rudder",
+          "param:authorityScale"
+        ],
+        "bus": [
+          "component:alignment",
+          "component:suspension",
+          "component:steering",
+          "param:toeRad",
+          "param:camberRad",
+          "param:steerRatioScale",
+          "param:steerLagS"
+        ],
+        "rail": [
+          "component:bogie_suspension",
+          "param:derailThresholdScale",
+          "component:cab_controls",
+          "param:controlLagS"
+        ]
+      }
+    },
+    {
+      "id": "R6.4",
+      "area": "handling",
+      "source": "§2.5",
+      "text": "Dragging parts add drag and noise",
+      "classes": {
+        "car": [
+          "build:condition.hanging",
+          "param:dragExtraN",
+          "component:body"
+        ],
+        "motorcycle": [
+          "build:condition.hanging",
+          "param:dragExtraN",
+          "component:body"
+        ],
+        "bicycle": [
+          "build:condition.hanging",
+          "param:dragExtraN",
+          "component:body"
+        ],
+        "boat": [
+          "build:condition.hanging",
+          "param:dragLinear",
+          "component:body"
+        ],
+        "helicopter": [
+          "build:condition.hanging",
+          "param:dragCdA",
+          "component:body"
+        ],
+        "plane": [
+          "build:condition.hanging",
+          "param:cd0",
+          "component:body"
+        ],
+        "bus": [
+          "build:condition.hanging",
+          "param:dragExtraN",
+          "component:body"
+        ],
+        "rail": [
+          "build:condition.hanging",
+          "param:davisC",
+          "component:body"
+        ]
+      }
+    },
+    {
+      "id": "R6.5",
+      "area": "handling",
+      "source": "§2.5",
+      "text": "All of it gradual: per-component health feeds one tunable mapping shared with tuning",
+      "classes": {
+        "car": [
+          "components:components.*.stages",
+          "modifiers:damage",
+          "modifiers:upgrades",
+          "modifiers:environment",
+          "build:condition.components"
+        ],
+        "motorcycle": [
+          "components:components.*.stages",
+          "modifiers:damage",
+          "modifiers:upgrades",
+          "modifiers:environment",
+          "build:condition.components"
+        ],
+        "bicycle": [
+          "components:components.*.stages",
+          "modifiers:damage",
+          "modifiers:upgrades",
+          "modifiers:environment",
+          "build:condition.components"
+        ],
+        "boat": [
+          "components:components.*.stages",
+          "modifiers:damage",
+          "modifiers:upgrades",
+          "modifiers:environment",
+          "build:condition.components"
+        ],
+        "helicopter": [
+          "components:components.*.stages",
+          "modifiers:damage",
+          "modifiers:upgrades",
+          "modifiers:environment",
+          "build:condition.components"
+        ],
+        "plane": [
+          "components:components.*.stages",
+          "modifiers:damage",
+          "modifiers:upgrades",
+          "modifiers:environment",
+          "build:condition.components"
+        ],
+        "bus": [
+          "components:components.*.stages",
+          "modifiers:damage",
+          "modifiers:upgrades",
+          "modifiers:environment",
+          "build:condition.components"
+        ],
+        "rail": [
+          "components:components.*.stages",
+          "modifiers:damage",
+          "modifiers:upgrades",
+          "modifiers:environment",
+          "build:condition.components"
+        ]
+      }
+    },
+    {
+      "id": "R6.6",
+      "area": "handling",
+      "source": "§2.5",
+      "text": "A test-drive gate per milestone",
+      "classes": {
+        "car": [
+          "class:testDrive.metrics",
+          "class:testDrive.damageCases"
+        ],
+        "motorcycle": [
+          "class:testDrive.metrics",
+          "class:testDrive.damageCases"
+        ],
+        "bicycle": [
+          "class:testDrive.metrics",
+          "class:testDrive.damageCases"
+        ],
+        "boat": [
+          "class:testDrive.metrics",
+          "class:testDrive.damageCases"
+        ],
+        "helicopter": [
+          "class:testDrive.metrics",
+          "class:testDrive.damageCases"
+        ],
+        "plane": [
+          "class:testDrive.metrics",
+          "class:testDrive.damageCases"
+        ],
+        "bus": [
+          "class:testDrive.metrics",
+          "class:testDrive.damageCases"
+        ],
+        "rail": [
+          "class:testDrive.metrics",
+          "class:testDrive.damageCases"
+        ]
+      }
+    },
+    {
+      "id": "R7.1",
+      "area": "classes",
+      "source": "§2.6",
+      "text": "Each class has its own dynamics",
+      "classes": {
+        "car": [
+          "class:dynamicsDef",
+          "class:dynamics.factory",
+          "class:controls",
+          "class:state",
+          "iface:setControls",
+          "iface:step",
+          "platform:dynamics.base"
+        ],
+        "motorcycle": [
+          "class:dynamicsDef",
+          "class:dynamics.factory",
+          "class:controls",
+          "class:state",
+          "iface:setControls",
+          "iface:step",
+          "platform:dynamics.base"
+        ],
+        "bicycle": [
+          "class:dynamicsDef",
+          "class:dynamics.factory",
+          "class:controls",
+          "class:state",
+          "iface:setControls",
+          "iface:step",
+          "platform:dynamics.base"
+        ],
+        "boat": [
+          "class:dynamicsDef",
+          "class:dynamics.factory",
+          "class:controls",
+          "class:state",
+          "iface:setControls",
+          "iface:step",
+          "platform:dynamics.base"
+        ],
+        "helicopter": [
+          "class:dynamicsDef",
+          "class:dynamics.factory",
+          "class:controls",
+          "class:state",
+          "iface:setControls",
+          "iface:step",
+          "platform:dynamics.base"
+        ],
+        "plane": [
+          "class:dynamicsDef",
+          "class:dynamics.factory",
+          "class:controls",
+          "class:state",
+          "iface:setControls",
+          "iface:step",
+          "platform:dynamics.base"
+        ],
+        "bus": [
+          "class:dynamicsDef",
+          "class:dynamics.factory",
+          "class:controls",
+          "class:state",
+          "iface:setControls",
+          "iface:step",
+          "platform:dynamics.base"
+        ],
+        "rail": [
+          "class:dynamicsDef",
+          "class:dynamics.factory",
+          "class:controls",
+          "class:state",
+          "iface:setControls",
+          "iface:step",
+          "platform:dynamics.base"
+        ]
+      }
+    },
+    {
+      "id": "R7.2",
+      "area": "classes",
+      "source": "§2.6",
+      "text": "Rider animation: mount and dismount, sitting, lean, pedalling, pilot pose",
+      "classes": {
+        "car": [
+          "seats:seats.*.pose",
+          "seats:seats.*.ik",
+          "seats:seats.*.entry",
+          "seats:seats.*.exit",
+          "iface:enter",
+          "iface:exit",
+          "class:seatPoses"
+        ],
+        "motorcycle": [
+          "seats:seats.*.pose",
+          "seats:seats.*.ik",
+          "seats:seats.*.entry",
+          "seats:seats.*.exit",
+          "iface:enter",
+          "iface:exit",
+          "class:seatPoses",
+          "dynamics:maxLeanRad",
+          "seats:seats.*.helmet"
+        ],
+        "bicycle": [
+          "seats:seats.*.pose",
+          "seats:seats.*.ik",
+          "seats:seats.*.entry",
+          "seats:seats.*.exit",
+          "iface:enter",
+          "iface:exit",
+          "class:seatPoses",
+          "dynamics:maxLeanRad",
+          "dynamics:crankLengthM",
+          "seats:seats.*.helmet"
+        ],
+        "boat": [
+          "seats:seats.*.pose",
+          "seats:seats.*.ik",
+          "seats:seats.*.entry",
+          "seats:seats.*.exit",
+          "iface:enter",
+          "iface:exit",
+          "class:seatPoses"
+        ],
+        "helicopter": [
+          "seats:seats.*.pose",
+          "seats:seats.*.ik",
+          "seats:seats.*.entry",
+          "seats:seats.*.exit",
+          "iface:enter",
+          "iface:exit",
+          "class:seatPoses"
+        ],
+        "plane": [
+          "seats:seats.*.pose",
+          "seats:seats.*.ik",
+          "seats:seats.*.entry",
+          "seats:seats.*.exit",
+          "iface:enter",
+          "iface:exit",
+          "class:seatPoses"
+        ],
+        "bus": [
+          "seats:seats.*.pose",
+          "seats:seats.*.ik",
+          "seats:seats.*.entry",
+          "seats:seats.*.exit",
+          "iface:enter",
+          "iface:exit",
+          "class:seatPoses"
+        ],
+        "rail": [
+          "seats:seats.*.pose",
+          "seats:seats.*.ik",
+          "seats:seats.*.entry",
+          "seats:seats.*.exit",
+          "iface:enter",
+          "iface:exit",
+          "class:seatPoses"
+        ]
+      }
+    },
+    {
+      "id": "R7.3",
+      "area": "classes",
+      "source": "§2.6",
+      "text": "Its own hero vehicle (a worked example platform, vehicle, seats and build)",
+      "classes": {
+        "car": [
+          "platform:status",
+          "class:lodTriangles",
+          "platform:package"
+        ],
+        "motorcycle": [
+          "platform:status",
+          "class:lodTriangles",
+          "platform:package"
+        ],
+        "bicycle": [
+          "platform:status",
+          "class:lodTriangles",
+          "platform:package"
+        ],
+        "boat": [
+          "platform:status",
+          "class:lodTriangles",
+          "platform:package"
+        ],
+        "helicopter": [
+          "platform:status",
+          "class:lodTriangles",
+          "platform:package"
+        ],
+        "plane": [
+          "platform:status",
+          "class:lodTriangles",
+          "platform:package"
+        ],
+        "bus": [
+          "platform:status",
+          "class:lodTriangles",
+          "platform:package"
+        ],
+        "rail": [
+          "platform:status",
+          "class:lodTriangles",
+          "platform:package"
+        ]
+      }
+    },
+    {
+      "id": "R7.4",
+      "area": "classes",
+      "source": "§2.6",
+      "text": "Boats build on the C15 water extension",
+      "classes": {
+        "car": {
+          "na": "Not a water vehicle."
+        },
+        "motorcycle": {
+          "na": "Not a water vehicle."
+        },
+        "bicycle": {
+          "na": "Not a water vehicle."
+        },
+        "boat": [
+          "class:dynamics.needs",
+          "platform:package.hullSections",
+          "dynamics:buoyancyPointsPerSection",
+          "component:hull_section",
+          "param:ingressLps"
+        ],
+        "helicopter": {
+          "na": "Not a water vehicle."
+        },
+        "plane": {
+          "na": "Not a water vehicle."
+        },
+        "bus": {
+          "na": "Not a water vehicle."
+        },
+        "rail": {
+          "na": "Not a water vehicle."
+        }
+      }
+    },
+    {
+      "id": "R8.1",
+      "area": "transit",
+      "source": "scope addition (T1)",
+      "text": "Bus: heavy road platform with optional articulation",
+      "classes": {
+        "car": {
+          "na": "Bus only."
+        },
+        "motorcycle": {
+          "na": "Bus only."
+        },
+        "bicycle": {
+          "na": "Bus only."
+        },
+        "boat": {
+          "na": "Bus only."
+        },
+        "helicopter": {
+          "na": "Bus only."
+        },
+        "plane": {
+          "na": "Bus only."
+        },
+        "bus": [
+          "platform:package.axles",
+          "platform:package.articulation",
+          "dynamics:articulation",
+          "component:articulation",
+          "param:articulationStiffnessScale",
+          "class:dynamics.wraps"
+        ],
+        "rail": {
+          "na": "Bus only."
+        }
+      }
+    },
+    {
+      "id": "R8.2",
+      "area": "transit",
+      "source": "scope addition (T1)",
+      "text": "Many seats, including standing room with handholds",
+      "classes": {
+        "car": {
+          "na": "Seated vehicle; platform.seats lists the seats and no standing room is modelled."
+        },
+        "motorcycle": {
+          "na": "Seated vehicle; platform.seats lists the seats and no standing room is modelled."
+        },
+        "bicycle": {
+          "na": "Seated vehicle; platform.seats lists the seats and no standing room is modelled."
+        },
+        "boat": {
+          "na": "Seated vehicle; platform.seats lists the seats and no standing room is modelled."
+        },
+        "helicopter": {
+          "na": "Seated vehicle; platform.seats lists the seats and no standing room is modelled."
+        },
+        "plane": {
+          "na": "Seated vehicle; platform.seats lists the seats and no standing room is modelled."
+        },
+        "bus": [
+          "platform:seats",
+          "platform:standingZones",
+          "seats:seats.*.standingHold",
+          "seats:seats.*.priority",
+          "pose:stand"
+        ],
+        "rail": [
+          "platform:seats",
+          "platform:standingZones",
+          "seats:seats.*.standingHold",
+          "seats:seats.*.priority",
+          "pose:stand"
+        ]
+      }
+    },
+    {
+      "id": "R8.3",
+      "area": "transit",
+      "source": "scope addition (T1)",
+      "text": "Door sets that open at stops",
+      "classes": {
+        "car": {
+          "na": "No passenger door sets (class closures are in platform.structure.mounts)."
+        },
+        "motorcycle": {
+          "na": "No passenger door sets (class closures are in platform.structure.mounts)."
+        },
+        "bicycle": {
+          "na": "No passenger door sets (class closures are in platform.structure.mounts)."
+        },
+        "boat": {
+          "na": "No passenger door sets (class closures are in platform.structure.mounts)."
+        },
+        "helicopter": {
+          "na": "No passenger door sets (class closures are in platform.structure.mounts)."
+        },
+        "plane": {
+          "na": "No passenger door sets (class closures are in platform.structure.mounts)."
+        },
+        "bus": [
+          "platform:package.doorSets",
+          "dynamics:doorCycleS",
+          "seats:seats.*.doorSet",
+          "iface:setDoors",
+          "iface:boardingState",
+          "component:door_mechanism",
+          "param:doorJam"
+        ],
+        "rail": [
+          "platform:package.doors",
+          "seats:seats.*.doorSet",
+          "iface:setDoors",
+          "iface:boardingState",
+          "component:door_mechanism",
+          "param:doorJam"
+        ]
+      }
+    },
+    {
+      "id": "R8.4",
+      "area": "transit",
+      "source": "scope addition (T1)",
+      "text": "Bus: rear engine and air brakes",
+      "classes": {
+        "car": {
+          "na": "Bus only."
+        },
+        "motorcycle": {
+          "na": "Bus only."
+        },
+        "bicycle": {
+          "na": "Bus only."
+        },
+        "boat": {
+          "na": "Bus only."
+        },
+        "helicopter": {
+          "na": "Bus only."
+        },
+        "plane": {
+          "na": "Bus only."
+        },
+        "bus": [
+          "platform:package.engineLocation",
+          "dynamics:airBrakes",
+          "component:air_system",
+          "param:airBrakeLagS",
+          "param:airPressureLossKpaPerS",
+          "dynamics:kneel"
+        ],
+        "rail": {
+          "na": "Bus only."
+        }
+      }
+    },
+    {
+      "id": "R8.5",
+      "area": "transit",
+      "source": "scope addition (T1)",
+      "text": "Rail: bogies on splines",
+      "classes": {
+        "car": {
+          "na": "Rail only."
+        },
+        "motorcycle": {
+          "na": "Rail only."
+        },
+        "bicycle": {
+          "na": "Rail only."
+        },
+        "boat": {
+          "na": "Rail only."
+        },
+        "helicopter": {
+          "na": "Rail only."
+        },
+        "plane": {
+          "na": "Rail only."
+        },
+        "bus": {
+          "na": "Rail only."
+        },
+        "rail": [
+          "platform:package.bogies",
+          "iface:setTrack",
+          "class:dynamics.needs",
+          "dynamics:tractionCurve",
+          "dynamics:serviceBrakeCurve",
+          "dynamics:emergencyBrakeCurve"
+        ]
+      }
+    },
+    {
+      "id": "R8.6",
+      "area": "transit",
+      "source": "scope addition (T1)",
+      "text": "Rail: couplings and consists",
+      "classes": {
+        "car": {
+          "na": "Rail only."
+        },
+        "motorcycle": {
+          "na": "Rail only."
+        },
+        "bicycle": {
+          "na": "Rail only."
+        },
+        "boat": {
+          "na": "Rail only."
+        },
+        "helicopter": {
+          "na": "Rail only."
+        },
+        "plane": {
+          "na": "Rail only."
+        },
+        "bus": {
+          "na": "Rail only."
+        },
+        "rail": [
+          "platform:package.couplers",
+          "platform:package.consist",
+          "build:consist",
+          "iface:couple",
+          "iface:uncouple",
+          "component:coupler",
+          "param:couplerBreakN",
+          "dynamics:couplerStiffnessNPerM"
+        ]
+      }
+    },
+    {
+      "id": "R8.7",
+      "area": "transit",
+      "source": "scope addition (T1)",
+      "text": "Rail: pantograph or third rail (cosmetic)",
+      "classes": {
+        "car": {
+          "na": "Rail only."
+        },
+        "motorcycle": {
+          "na": "Rail only."
+        },
+        "bicycle": {
+          "na": "Rail only."
+        },
+        "boat": {
+          "na": "Rail only."
+        },
+        "helicopter": {
+          "na": "Rail only."
+        },
+        "plane": {
+          "na": "Rail only."
+        },
+        "bus": {
+          "na": "Rail only."
+        },
+        "rail": [
+          "platform:package.currentCollection",
+          "component:current_collector"
+        ]
+      }
+    },
+    {
+      "id": "R8.8",
+      "area": "transit",
+      "source": "scope addition (T1)",
+      "text": "Rail: derailment thresholds",
+      "classes": {
+        "car": {
+          "na": "Rail only."
+        },
+        "motorcycle": {
+          "na": "Rail only."
+        },
+        "bicycle": {
+          "na": "Rail only."
+        },
+        "boat": {
+          "na": "Rail only."
+        },
+        "helicopter": {
+          "na": "Rail only."
+        },
+        "plane": {
+          "na": "Rail only."
+        },
+        "bus": {
+          "na": "Rail only."
+        },
+        "rail": [
+          "dynamics:derailLateralAccelMps2",
+          "dynamics:derailLoadTransferMax",
+          "param:derailThresholdScale",
+          "class:state"
+        ]
+      }
+    },
+    {
+      "id": "R8.9",
+      "area": "transit",
+      "source": "scope addition (T1)",
+      "text": "Collision between rail and road vehicles",
+      "classes": {
+        "car": {
+          "na": "Road-versus-rail contact is reported to the rail class (reportRoadCollision); this class needs no extra field."
+        },
+        "motorcycle": {
+          "na": "Road-versus-rail contact is reported to the rail class (reportRoadCollision); this class needs no extra field."
+        },
+        "bicycle": {
+          "na": "Road-versus-rail contact is reported to the rail class (reportRoadCollision); this class needs no extra field."
+        },
+        "boat": {
+          "na": "Road-versus-rail contact is reported to the rail class (reportRoadCollision); this class needs no extra field."
+        },
+        "helicopter": {
+          "na": "Road-versus-rail contact is reported to the rail class (reportRoadCollision); this class needs no extra field."
+        },
+        "plane": {
+          "na": "Road-versus-rail contact is reported to the rail class (reportRoadCollision); this class needs no extra field."
+        },
+        "bus": [
+          "iface:damageBody"
+        ],
+        "rail": [
+          "iface:occupancy",
+          "iface:reportRoadCollision",
+          "class:state"
+        ]
+      }
+    },
+    {
+      "id": "R8.10",
+      "area": "transit",
+      "source": "scope addition (T1)",
+      "text": "A driver cab",
+      "classes": {
+        "car": {
+          "na": "Controlling seat is an ordinary driver, pilot or rider seat (platform.seats.role)."
+        },
+        "motorcycle": {
+          "na": "Controlling seat is an ordinary driver, pilot or rider seat (platform.seats.role)."
+        },
+        "bicycle": {
+          "na": "Controlling seat is an ordinary driver, pilot or rider seat (platform.seats.role)."
+        },
+        "boat": {
+          "na": "Controlling seat is an ordinary driver, pilot or rider seat (platform.seats.role)."
+        },
+        "helicopter": {
+          "na": "Controlling seat is an ordinary driver, pilot or rider seat (platform.seats.role)."
+        },
+        "plane": {
+          "na": "Controlling seat is an ordinary driver, pilot or rider seat (platform.seats.role)."
+        },
+        "bus": [
+          "pose:cab_driver",
+          "platform:seats"
+        ],
+        "rail": [
+          "pose:cab_driver",
+          "platform:package.cab",
+          "component:cab_controls"
+        ]
+      }
+    }
+  ]
+}

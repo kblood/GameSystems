@@ -1,0 +1,342 @@
+{
+  "$id": "gamesystems:vehicle/classes.v1",
+  "title": "The class registry (data/classes.json)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "poses",
+    "classes"
+  ],
+  "properties": {
+    "schema": {
+      "const": "gamesystems.vehicle-classes.v1"
+    },
+    "description": {
+      "type": "string",
+      "minLength": 1
+    },
+    "poses": {
+      "type": "array",
+      "items": {
+        "$ref": "gamesystems:vehicle/common.v1#/$defs/poseName"
+      },
+      "uniqueItems": true
+    },
+    "classes": {
+      "type": "object",
+      "propertyNames": {
+        "$ref": "gamesystems:vehicle/common.v1#/$defs/class"
+      },
+      "minProperties": 8,
+      "additionalProperties": {
+        "$ref": "#/$defs/classEntry"
+      }
+    }
+  },
+  "$defs": {
+    "controlField": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "range": {
+          "$ref": "gamesystems:vehicle/common.v1#/$defs/vec2"
+        },
+        "type": {
+          "enum": [
+            "integer",
+            "boolean",
+            "vec2"
+          ]
+        }
+      }
+    },
+    "classEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "label": {
+          "type": "string",
+          "minLength": 1
+        },
+        "family": {
+          "enum": [
+            "road",
+            "two_wheel",
+            "water",
+            "air",
+            "rail"
+          ]
+        },
+        "dynamicsModel": {
+          "enum": [
+            "car",
+            "twowheel",
+            "marine",
+            "air",
+            "rail"
+          ]
+        },
+        "dynamicsDef": {
+          "enum": [
+            "car",
+            "twowheel",
+            "marine",
+            "helicopter",
+            "plane",
+            "rail",
+            "bus"
+          ]
+        },
+        "wheelLabels": {
+          "type": "array",
+          "items": {
+            "$ref": "gamesystems:vehicle/common.v1#/$defs/label"
+          },
+          "uniqueItems": true
+        },
+        "wheelLabelsFrom": {
+          "enum": [
+            "platform",
+            "none"
+          ]
+        },
+        "dynamics": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "module": {
+              "type": "string",
+              "minLength": 1
+            },
+            "factory": {
+              "type": "string",
+              "minLength": 1
+            },
+            "exists": {
+              "type": "boolean"
+            },
+            "adapterOf": {
+              "type": "string",
+              "minLength": 1
+            },
+            "alias": {
+              "type": "string",
+              "minLength": 1
+            },
+            "wraps": {
+              "type": "string",
+              "minLength": 1
+            },
+            "extensions": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "needs": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          },
+          "required": [
+            "module",
+            "factory",
+            "exists"
+          ]
+        },
+        "controls": {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": {
+            "$ref": "#/$defs/controlField"
+          }
+        },
+        "state": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "requiredNodes": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "minItems": 1
+        },
+        "requiredHardPoints": {
+          "type": "array",
+          "items": {
+            "$ref": "gamesystems:vehicle/common.v1#/$defs/slug"
+          },
+          "minItems": 1
+        },
+        "defaultZones": {
+          "type": "array",
+          "items": {
+            "$ref": "gamesystems:vehicle/common.v1#/$defs/slug"
+          },
+          "minItems": 1
+        },
+        "seatPoses": {
+          "type": "array",
+          "items": {
+            "$ref": "gamesystems:vehicle/common.v1#/$defs/poseName"
+          },
+          "minItems": 1
+        },
+        "componentSets": {
+          "type": "array",
+          "items": {
+            "$ref": "gamesystems:vehicle/common.v1#/$defs/slug"
+          },
+          "minItems": 1
+        },
+        "upgradeCategories": {
+          "type": "array",
+          "items": {
+            "$ref": "gamesystems:vehicle/common.v1#/$defs/ident"
+          },
+          "minItems": 1
+        },
+        "ownable": {
+          "type": "boolean"
+        },
+        "garageSlotKinds": {
+          "type": "array",
+          "items": {
+            "$ref": "gamesystems:vehicle/common.v1#/$defs/slug"
+          }
+        },
+        "assist": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "default": {
+              "$ref": "gamesystems:vehicle/common.v1#/$defs/unit"
+            },
+            "meaning": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "default",
+            "meaning"
+          ]
+        },
+        "fidelity": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "f1MaxM": {
+              "$ref": "gamesystems:vehicle/common.v1#/$defs/pos"
+            },
+            "f3MinM": {
+              "$ref": "gamesystems:vehicle/common.v1#/$defs/pos"
+            },
+            "f2": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "f1MaxM",
+            "f3MinM",
+            "f2"
+          ]
+        },
+        "lodTriangles": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "lod0": {
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "lod1": {
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "lod2": {
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "status": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "lod0",
+            "lod1",
+            "lod2",
+            "status"
+          ]
+        },
+        "testDrive": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "metrics": {
+              "type": "array",
+              "items": {
+                "$ref": "gamesystems:vehicle/common.v1#/$defs/slug"
+              },
+              "minItems": 1
+            },
+            "damageCases": {
+              "type": "array",
+              "items": {
+                "$ref": "gamesystems:vehicle/common.v1#/$defs/slug"
+              },
+              "minItems": 1
+            }
+          },
+          "required": [
+            "metrics",
+            "damageCases"
+          ]
+        }
+      },
+      "required": [
+        "label",
+        "family",
+        "dynamicsModel",
+        "dynamicsDef",
+        "wheelLabels",
+        "wheelLabelsFrom",
+        "dynamics",
+        "controls",
+        "state",
+        "requiredNodes",
+        "requiredHardPoints",
+        "defaultZones",
+        "seatPoses",
+        "componentSets",
+        "upgradeCategories",
+        "ownable",
+        "garageSlotKinds",
+        "assist",
+        "fidelity",
+        "lodTriangles",
+        "testDrive"
+      ]
+    }
+  }
+}

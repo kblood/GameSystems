@@ -1,0 +1,1084 @@
+{
+  "schema": "gamesystems.vehicle-classes.v1",
+  "description": "The class registry: the single source of truth for what each vehicle class is. Every other vehicle spec file takes its class names, wheel labels, control fields, seat poses and required nodes from here. Control and state field lists are the contract that dynamics modules (and the transit extension) code against.",
+  "poses": [
+    "sit",
+    "straddle",
+    "pedal",
+    "stand_helm",
+    "pilot_heli",
+    "pilot_plane",
+    "stand",
+    "cab_driver"
+  ],
+  "classes": {
+    "car": {
+      "label": "Car",
+      "family": "road",
+      "dynamicsModel": "car",
+      "dynamicsDef": "car",
+      "wheelLabels": [
+        "FL",
+        "FR",
+        "RL",
+        "RR"
+      ],
+      "wheelLabelsFrom": "platform",
+      "dynamics": {
+        "module": "vehicle-dynamics",
+        "factory": "createCarDynamics",
+        "exists": true,
+        "adapterOf": "createVehicleDynamicsSystem"
+      },
+      "controls": {
+        "throttle": {
+          "range": [
+            0,
+            1
+          ]
+        },
+        "brake": {
+          "range": [
+            0,
+            1
+          ]
+        },
+        "steer": {
+          "range": [
+            -1,
+            1
+          ]
+        },
+        "gear": {
+          "type": "integer"
+        },
+        "handbrake": {
+          "range": [
+            0,
+            1
+          ]
+        }
+      },
+      "state": [
+        "position",
+        "quaternion",
+        "linearVelocity",
+        "angularVelocity",
+        "speedMps",
+        "gear",
+        "rpm",
+        "wheels",
+        "tier",
+        "effective"
+      ],
+      "requiredNodes": [
+        "Body",
+        "Steer_{wheel}",
+        "Wheel_{wheel}",
+        "Tire_{wheel}"
+      ],
+      "seatPoses": [
+        "sit"
+      ],
+      "componentSets": [
+        "common",
+        "wheeled",
+        "car"
+      ],
+      "upgradeCategories": [
+        "engine",
+        "turbo",
+        "exhaust",
+        "gearing",
+        "suspension",
+        "brakes",
+        "tyres"
+      ],
+      "assist": {
+        "default": 0.25,
+        "meaning": "0 arcade ... 1 sim: traction and stability aids"
+      },
+      "fidelity": {
+        "f1MaxM": 60,
+        "f3MinM": 150,
+        "f2": "rail or route with a kinematic proxy"
+      },
+      "lodTriangles": {
+        "lod0": 160000,
+        "lod1": 45000,
+        "lod2": 8000,
+        "status": "from vehicle_model_spec v2"
+      },
+      "testDrive": {
+        "metrics": [
+          "accel_0_100",
+          "top_speed",
+          "braking_100_0",
+          "skidpad_g",
+          "slalom",
+          "lane_change_yaw_rate",
+          "straight_line_pull_per_100m",
+          "steering_yaw_gain",
+          "lap_time"
+        ],
+        "damageCases": [
+          "flat_tyre",
+          "rim",
+          "bent_corner",
+          "steering_50",
+          "dragging_bumper",
+          "engine_misfire",
+          "overheat",
+          "stall"
+        ]
+      },
+      "requiredHardPoints": [
+        "front_axle",
+        "rear_axle",
+        "cowl",
+        "roof_front",
+        "roof_rear",
+        "bumper_front",
+        "bumper_rear"
+      ],
+      "defaultZones": [
+        "front",
+        "rear",
+        "left",
+        "right"
+      ],
+      "ownable": true,
+      "garageSlotKinds": [
+        "car"
+      ]
+    },
+    "motorcycle": {
+      "label": "Motorcycle",
+      "family": "two_wheel",
+      "dynamicsModel": "twowheel",
+      "dynamicsDef": "twowheel",
+      "wheelLabels": [
+        "F",
+        "R"
+      ],
+      "wheelLabelsFrom": "platform",
+      "dynamics": {
+        "module": "vehicle-twowheel",
+        "factory": "createTwoWheelDynamics",
+        "exists": false,
+        "alias": "createMotorcycleDynamics"
+      },
+      "controls": {
+        "throttle": {
+          "range": [
+            0,
+            1
+          ]
+        },
+        "brakeFront": {
+          "range": [
+            0,
+            1
+          ]
+        },
+        "brakeRear": {
+          "range": [
+            0,
+            1
+          ]
+        },
+        "steer": {
+          "range": [
+            -1,
+            1
+          ]
+        },
+        "lean": {
+          "range": [
+            -1,
+            1
+          ]
+        },
+        "gear": {
+          "type": "integer"
+        }
+      },
+      "state": [
+        "position",
+        "quaternion",
+        "linearVelocity",
+        "angularVelocity",
+        "speedMps",
+        "gear",
+        "rpm",
+        "leanRad",
+        "wheels",
+        "riderState",
+        "tier",
+        "effective"
+      ],
+      "requiredNodes": [
+        "Body",
+        "Steer_{wheel}",
+        "Wheel_{wheel}",
+        "Tire_{wheel}",
+        "Fork",
+        "Swingarm",
+        "Handlebar"
+      ],
+      "seatPoses": [
+        "straddle"
+      ],
+      "componentSets": [
+        "common",
+        "wheeled",
+        "motorcycle"
+      ],
+      "upgradeCategories": [
+        "engine",
+        "exhaust",
+        "gearing",
+        "suspension",
+        "tyres"
+      ],
+      "assist": {
+        "default": 0.5,
+        "meaning": "0 arcade ... 1 sim: low-speed balance assist and lean limiting"
+      },
+      "fidelity": {
+        "f1MaxM": 60,
+        "f3MinM": 150,
+        "f2": "rail with a proxy and kinematic lean"
+      },
+      "lodTriangles": {
+        "lod0": 80000,
+        "lod1": 22000,
+        "lod2": 4000,
+        "status": "about half a car, set at K1"
+      },
+      "testDrive": {
+        "metrics": [
+          "lean_vs_atan_v2_gr",
+          "countersteer_sign_at_turn_in",
+          "low_speed_stability_with_assist",
+          "wheelie_stoppie_onset",
+          "slalom",
+          "braking",
+          "lap_time"
+        ],
+        "damageCases": [
+          "bent_fork",
+          "flat_front",
+          "engine",
+          "chain",
+          "lowside_threshold",
+          "highside_threshold"
+        ]
+      },
+      "requiredHardPoints": [
+        "front_axle",
+        "rear_axle",
+        "head_tube",
+        "swingarm_pivot",
+        "seat_rear",
+        "tank_top"
+      ],
+      "defaultZones": [
+        "front",
+        "rear",
+        "left",
+        "right"
+      ],
+      "ownable": true,
+      "garageSlotKinds": [
+        "car",
+        "bike"
+      ]
+    },
+    "bicycle": {
+      "label": "Bicycle",
+      "family": "two_wheel",
+      "dynamicsModel": "twowheel",
+      "dynamicsDef": "twowheel",
+      "wheelLabels": [
+        "F",
+        "R"
+      ],
+      "wheelLabelsFrom": "platform",
+      "dynamics": {
+        "module": "vehicle-twowheel",
+        "factory": "createTwoWheelDynamics",
+        "exists": false,
+        "alias": "createBicycleDynamics"
+      },
+      "controls": {
+        "pedal": {
+          "range": [
+            0,
+            1
+          ]
+        },
+        "brakeFront": {
+          "range": [
+            0,
+            1
+          ]
+        },
+        "brakeRear": {
+          "range": [
+            0,
+            1
+          ]
+        },
+        "steer": {
+          "range": [
+            -1,
+            1
+          ]
+        },
+        "lean": {
+          "range": [
+            -1,
+            1
+          ]
+        },
+        "gear": {
+          "type": "integer"
+        },
+        "hop": {
+          "type": "boolean"
+        }
+      },
+      "state": [
+        "position",
+        "quaternion",
+        "linearVelocity",
+        "angularVelocity",
+        "speedMps",
+        "gear",
+        "cadenceRpm",
+        "crankAngleRad",
+        "leanRad",
+        "wheels",
+        "riderState",
+        "tier",
+        "effective"
+      ],
+      "requiredNodes": [
+        "Body",
+        "Steer_{wheel}",
+        "Wheel_{wheel}",
+        "Tire_{wheel}",
+        "Fork",
+        "Handlebar",
+        "Crank"
+      ],
+      "seatPoses": [
+        "pedal"
+      ],
+      "componentSets": [
+        "common",
+        "wheeled",
+        "bicycle"
+      ],
+      "upgradeCategories": [
+        "gearing",
+        "tyres",
+        "weight"
+      ],
+      "assist": {
+        "default": 0.5,
+        "meaning": "0 arcade ... 1 sim: low-speed balance assist"
+      },
+      "fidelity": {
+        "f1MaxM": 60,
+        "f3MinM": 150,
+        "f2": "rail with a proxy and a scripted pedalling cadence"
+      },
+      "lodTriangles": {
+        "lod0": 50000,
+        "lod1": 15000,
+        "lod2": 3000,
+        "status": "set at K1"
+      },
+      "testDrive": {
+        "metrics": [
+          "cadence_x_gear_to_speed",
+          "lean",
+          "balance_at_walking_pace",
+          "bunny_hop_height_bmx",
+          "crank_angle_foot_ik_sync"
+        ],
+        "damageCases": [
+          "chain_off",
+          "bent_wheel",
+          "flat"
+        ]
+      },
+      "requiredHardPoints": [
+        "front_axle",
+        "rear_axle",
+        "head_tube",
+        "bottom_bracket",
+        "seat_post_top",
+        "handlebar"
+      ],
+      "defaultZones": [
+        "front",
+        "rear",
+        "left",
+        "right"
+      ],
+      "ownable": true,
+      "garageSlotKinds": [
+        "car",
+        "bike"
+      ]
+    },
+    "boat": {
+      "label": "Boat",
+      "family": "water",
+      "dynamicsModel": "marine",
+      "dynamicsDef": "marine",
+      "wheelLabels": [],
+      "wheelLabelsFrom": "none",
+      "dynamics": {
+        "module": "vehicle-marine",
+        "factory": "createMarineDynamics",
+        "exists": false,
+        "needs": [
+          "water"
+        ]
+      },
+      "controls": {
+        "throttle": {
+          "range": [
+            -1,
+            1
+          ]
+        },
+        "rudder": {
+          "range": [
+            -1,
+            1
+          ]
+        },
+        "trim": {
+          "range": [
+            -1,
+            1
+          ]
+        }
+      },
+      "state": [
+        "position",
+        "quaternion",
+        "linearVelocity",
+        "angularVelocity",
+        "speedMps",
+        "planing",
+        "draftM",
+        "trimRad",
+        "listRad",
+        "floodedFraction",
+        "sections",
+        "propInWater",
+        "tier",
+        "effective"
+      ],
+      "requiredNodes": [
+        "Body",
+        "Hull"
+      ],
+      "seatPoses": [
+        "sit",
+        "stand_helm"
+      ],
+      "componentSets": [
+        "common",
+        "boat"
+      ],
+      "upgradeCategories": [
+        "engine",
+        "propPitch",
+        "trimTabs"
+      ],
+      "assist": {
+        "default": 0.4,
+        "meaning": "0 arcade ... 1 sim: trim and heel assistance"
+      },
+      "fidelity": {
+        "f1MaxM": 60,
+        "f3MinM": 150,
+        "f2": "spline route at the water surface height"
+      },
+      "lodTriangles": {
+        "lod0": null,
+        "lod1": null,
+        "lod2": null,
+        "status": "set at K2"
+      },
+      "testDrive": {
+        "metrics": [
+          "static_draft_and_trim",
+          "time_to_plane",
+          "top_speed",
+          "turning_circle",
+          "stopping",
+          "pitch_heave_vs_wave_height",
+          "wake_visible"
+        ],
+        "damageCases": [
+          "hull_breach",
+          "prop_out_of_water",
+          "rudder_loss",
+          "grounding"
+        ]
+      },
+      "requiredHardPoints": [
+        "bow",
+        "stern",
+        "keel_mid",
+        "transom",
+        "helm"
+      ],
+      "defaultZones": [
+        "bow",
+        "stern",
+        "port",
+        "starboard",
+        "bottom"
+      ],
+      "ownable": true,
+      "garageSlotKinds": [
+        "berth"
+      ]
+    },
+    "helicopter": {
+      "label": "Helicopter",
+      "family": "air",
+      "dynamicsModel": "air",
+      "dynamicsDef": "helicopter",
+      "wheelLabels": [],
+      "wheelLabelsFrom": "none",
+      "dynamics": {
+        "module": "vehicle-air",
+        "factory": "createHelicopterDynamics",
+        "exists": false
+      },
+      "controls": {
+        "collective": {
+          "range": [
+            0,
+            1
+          ]
+        },
+        "cyclic": {
+          "type": "vec2",
+          "range": [
+            -1,
+            1
+          ]
+        },
+        "pedals": {
+          "range": [
+            -1,
+            1
+          ]
+        }
+      },
+      "state": [
+        "position",
+        "quaternion",
+        "linearVelocity",
+        "angularVelocity",
+        "speedMps",
+        "rotorRpm",
+        "engineRpm",
+        "altitudeM",
+        "autorotating",
+        "onGround",
+        "tier",
+        "effective"
+      ],
+      "requiredNodes": [
+        "Body",
+        "Rotor_Main",
+        "Rotor_Tail"
+      ],
+      "seatPoses": [
+        "pilot_heli",
+        "sit"
+      ],
+      "componentSets": [
+        "common",
+        "helicopter"
+      ],
+      "upgradeCategories": [
+        "engine",
+        "prop"
+      ],
+      "assist": {
+        "default": 0.2,
+        "meaning": "0 attitude/altitude hold and auto-trim ... 1 rate control with torque coupling"
+      },
+      "fidelity": {
+        "f1MaxM": 300,
+        "f3MinM": 600,
+        "f2": "spline or station-keeping (police-air.js)"
+      },
+      "lodTriangles": {
+        "lod0": null,
+        "lod1": null,
+        "lod2": null,
+        "status": "set at K3"
+      },
+      "testDrive": {
+        "metrics": [
+          "hover_drift_per_10s_assist0",
+          "hover_drift_per_10s_assist1",
+          "climb_rate",
+          "top_speed",
+          "turn"
+        ],
+        "damageCases": [
+          "tail_rotor_loss",
+          "engine_failure_autorotation",
+          "rotor_strike"
+        ]
+      },
+      "requiredHardPoints": [
+        "mast",
+        "rotor_hub",
+        "tail_rotor_hub",
+        "nose",
+        "tail_end"
+      ],
+      "defaultZones": [
+        "nose",
+        "cabin",
+        "tail",
+        "rotor"
+      ],
+      "ownable": true,
+      "garageSlotKinds": [
+        "pad",
+        "hangar"
+      ]
+    },
+    "plane": {
+      "label": "Plane",
+      "family": "air",
+      "dynamicsModel": "air",
+      "dynamicsDef": "plane",
+      "wheelLabels": [
+        "N",
+        "L",
+        "R"
+      ],
+      "wheelLabelsFrom": "platform",
+      "dynamics": {
+        "module": "vehicle-air",
+        "factory": "createPlaneDynamics",
+        "exists": false
+      },
+      "controls": {
+        "throttle": {
+          "range": [
+            0,
+            1
+          ]
+        },
+        "pitch": {
+          "range": [
+            -1,
+            1
+          ]
+        },
+        "roll": {
+          "range": [
+            -1,
+            1
+          ]
+        },
+        "yaw": {
+          "range": [
+            -1,
+            1
+          ]
+        },
+        "flaps": {
+          "range": [
+            0,
+            1
+          ]
+        },
+        "gear": {
+          "type": "boolean"
+        },
+        "brakes": {
+          "range": [
+            0,
+            1
+          ]
+        }
+      },
+      "state": [
+        "position",
+        "quaternion",
+        "linearVelocity",
+        "angularVelocity",
+        "speedMps",
+        "airspeedMps",
+        "altitudeM",
+        "alphaRad",
+        "stalled",
+        "gearDown",
+        "onGround",
+        "tier",
+        "effective"
+      ],
+      "requiredNodes": [
+        "Body",
+        "Wing_L",
+        "Wing_R",
+        "Elevator",
+        "Rudder"
+      ],
+      "seatPoses": [
+        "pilot_plane",
+        "sit"
+      ],
+      "componentSets": [
+        "common",
+        "wheeled",
+        "plane"
+      ],
+      "upgradeCategories": [
+        "engine",
+        "prop"
+      ],
+      "assist": {
+        "default": 0.3,
+        "meaning": "0 auto-coordination and stall protection ... 1 raw flight model"
+      },
+      "fidelity": {
+        "f1MaxM": 300,
+        "f3MinM": 600,
+        "f2": "spline or station-keeping"
+      },
+      "lodTriangles": {
+        "lod0": null,
+        "lod1": null,
+        "lod2": null,
+        "status": "set at K3"
+      },
+      "testDrive": {
+        "metrics": [
+          "takeoff_roll",
+          "rotation_speed",
+          "stall_speed_and_break",
+          "climb",
+          "turn_rate",
+          "engine_off_glide_ratio",
+          "landing_roll"
+        ],
+        "damageCases": [
+          "aileron_loss",
+          "wing_damage",
+          "gear_collapse"
+        ]
+      },
+      "requiredHardPoints": [
+        "nose",
+        "tail",
+        "wing_root_l",
+        "wing_root_r",
+        "wing_tip_l",
+        "wing_tip_r",
+        "prop_hub"
+      ],
+      "defaultZones": [
+        "nose",
+        "wing_l",
+        "wing_r",
+        "fuselage",
+        "tail"
+      ],
+      "ownable": true,
+      "garageSlotKinds": [
+        "hangar"
+      ]
+    },
+    "bus": {
+      "label": "Bus",
+      "family": "road",
+      "dynamicsModel": "car",
+      "dynamicsDef": "bus",
+      "wheelLabels": [
+        "FL",
+        "FR",
+        "RL",
+        "RR"
+      ],
+      "wheelLabelsFrom": "platform",
+      "dynamics": {
+        "module": "vehicle-dynamics",
+        "factory": "createBusDynamics",
+        "exists": false,
+        "wraps": "createCarDynamics",
+        "extensions": [
+          "air_brakes",
+          "articulation"
+        ]
+      },
+      "controls": {
+        "throttle": {
+          "range": [
+            0,
+            1
+          ]
+        },
+        "brake": {
+          "range": [
+            0,
+            1
+          ]
+        },
+        "steer": {
+          "range": [
+            -1,
+            1
+          ]
+        },
+        "gear": {
+          "type": "integer"
+        },
+        "handbrake": {
+          "range": [
+            0,
+            1
+          ]
+        },
+        "kneel": {
+          "type": "boolean"
+        }
+      },
+      "state": [
+        "position",
+        "quaternion",
+        "linearVelocity",
+        "angularVelocity",
+        "speedMps",
+        "gear",
+        "rpm",
+        "wheels",
+        "airPressureKpa",
+        "kneeling",
+        "articulationYawRad",
+        "occupants",
+        "tier",
+        "effective"
+      ],
+      "requiredNodes": [
+        "Body",
+        "Steer_{wheel}",
+        "Wheel_{wheel}",
+        "Tire_{wheel}"
+      ],
+      "seatPoses": [
+        "sit",
+        "stand",
+        "cab_driver"
+      ],
+      "componentSets": [
+        "common",
+        "wheeled",
+        "car",
+        "bus"
+      ],
+      "upgradeCategories": [
+        "engine",
+        "exhaust",
+        "gearing",
+        "suspension",
+        "brakes",
+        "tyres"
+      ],
+      "assist": {
+        "default": 0.25,
+        "meaning": "as car"
+      },
+      "fidelity": {
+        "f1MaxM": 60,
+        "f3MinM": 150,
+        "f2": "rail or route with a kinematic proxy (transit routes)"
+      },
+      "lodTriangles": {
+        "lod0": 220000,
+        "lod1": 60000,
+        "lod2": 12000,
+        "status": "provisional, set at the transit hero"
+      },
+      "testDrive": {
+        "metrics": [
+          "accel_0_50",
+          "top_speed",
+          "braking_50_0_air",
+          "kneel_time",
+          "swept_path_turn",
+          "articulation_yaw_response",
+          "stop_dwell_door_cycle"
+        ],
+        "damageCases": [
+          "flat_tyre",
+          "air_pressure_loss",
+          "door_jam",
+          "engine_misfire",
+          "articulation_joint_damage"
+        ]
+      },
+      "requiredHardPoints": [
+        "front_axle",
+        "rear_axle",
+        "cowl",
+        "roof_front",
+        "roof_rear",
+        "bumper_front",
+        "bumper_rear"
+      ],
+      "defaultZones": [
+        "front",
+        "rear",
+        "left",
+        "right"
+      ],
+      "ownable": true,
+      "garageSlotKinds": [
+        "depot"
+      ]
+    },
+    "rail": {
+      "label": "Rail vehicle",
+      "family": "rail",
+      "dynamicsModel": "rail",
+      "dynamicsDef": "rail",
+      "wheelLabels": [],
+      "wheelLabelsFrom": "none",
+      "dynamics": {
+        "module": "vehicle-rail",
+        "factory": "createRailDynamics",
+        "exists": false,
+        "needs": [
+          "track"
+        ]
+      },
+      "controls": {
+        "traction": {
+          "range": [
+            0,
+            1
+          ]
+        },
+        "brake": {
+          "range": [
+            0,
+            1
+          ]
+        },
+        "emergencyBrake": {
+          "type": "boolean"
+        },
+        "reverser": {
+          "type": "integer",
+          "range": [
+            -1,
+            1
+          ]
+        }
+      },
+      "state": [
+        "trackId",
+        "s",
+        "direction",
+        "speedMps",
+        "accelMps2",
+        "tractionN",
+        "brakeN",
+        "carStates",
+        "lateralAccelMps2",
+        "derailRisk",
+        "derailed",
+        "tier",
+        "effective"
+      ],
+      "requiredNodes": [
+        "Body",
+        "Bogie_{bogie}"
+      ],
+      "seatPoses": [
+        "sit",
+        "stand",
+        "cab_driver"
+      ],
+      "componentSets": [
+        "common",
+        "rail"
+      ],
+      "upgradeCategories": [
+        "traction",
+        "brakes"
+      ],
+      "assist": {
+        "default": 0,
+        "meaning": "0 driver aid on (speed-limit supervision) ... 1 raw traction and brake handles"
+      },
+      "fidelity": {
+        "f1MaxM": 120,
+        "f3MinM": 250,
+        "f2": "spline follower at the scheduled speed"
+      },
+      "lodTriangles": {
+        "lod0": 180000,
+        "lod1": 50000,
+        "lod2": 10000,
+        "status": "provisional, per car, set at the transit hero"
+      },
+      "testDrive": {
+        "metrics": [
+          "accel_0_60",
+          "service_braking_distance",
+          "emergency_braking_distance",
+          "gradient_hold",
+          "curve_speed_limit",
+          "consist_slack_response",
+          "stop_dwell_door_cycle"
+        ],
+        "damageCases": [
+          "traction_loss",
+          "brake_fade",
+          "door_jam",
+          "wheelset_flat",
+          "road_vehicle_collision",
+          "derailment_threshold"
+        ]
+      },
+      "requiredHardPoints": [
+        "coupler_front",
+        "coupler_rear",
+        "bogie_front",
+        "bogie_rear",
+        "roof_centre",
+        "floor_centre"
+      ],
+      "defaultZones": [
+        "front",
+        "rear",
+        "left",
+        "right"
+      ],
+      "ownable": false,
+      "garageSlotKinds": []
+    }
+  }
+}

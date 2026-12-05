@@ -1,0 +1,736 @@
+{
+  "schema": "gamesystems.vehicle-modifiers.v1",
+  "class": "boat",
+  "description": "Boat parameters. Hull-section parameters are per section id from platform.package.hullSections.",
+  "params": {
+    "massKg": {
+      "scope": "vehicle",
+      "unit": "kg",
+      "min": 50,
+      "max": 100000,
+      "base": {
+        "source": "dynamics",
+        "key": "massKg"
+      }
+    },
+    "thrustScale": {
+      "scope": "vehicle",
+      "unit": "x",
+      "min": 0,
+      "max": 2,
+      "base": {
+        "source": "virtual",
+        "default": 1
+      }
+    },
+    "thrustMaxN": {
+      "scope": "vehicle",
+      "unit": "N",
+      "min": 0,
+      "max": 200000,
+      "base": {
+        "source": "dynamics",
+        "key": "thrustMaxN"
+      }
+    },
+    "revLimitScale": {
+      "scope": "vehicle",
+      "unit": "x",
+      "min": 0.3,
+      "max": 1.5,
+      "base": {
+        "source": "virtual",
+        "default": 1
+      }
+    },
+    "throttleLagS": {
+      "scope": "vehicle",
+      "unit": "s",
+      "min": 0,
+      "max": 2,
+      "base": {
+        "source": "virtual",
+        "default": 0
+      }
+    },
+    "misfireDuty": {
+      "scope": "vehicle",
+      "unit": "fraction",
+      "min": 0,
+      "max": 1,
+      "base": {
+        "source": "virtual",
+        "default": 0
+      }
+    },
+    "stallChancePerS": {
+      "scope": "vehicle",
+      "unit": "1/s",
+      "min": 0,
+      "max": 1,
+      "base": {
+        "source": "virtual",
+        "default": 0
+      }
+    },
+    "coolantHeatScale": {
+      "scope": "vehicle",
+      "unit": "x",
+      "min": 0.2,
+      "max": 5,
+      "base": {
+        "source": "virtual",
+        "default": 1
+      }
+    },
+    "fuelLeakLps": {
+      "scope": "vehicle",
+      "unit": "L/s",
+      "min": 0,
+      "max": 1,
+      "base": {
+        "source": "virtual",
+        "default": 0
+      }
+    },
+    "electricsScale": {
+      "scope": "vehicle",
+      "unit": "x",
+      "min": 0,
+      "max": 1,
+      "base": {
+        "source": "virtual",
+        "default": 1
+      }
+    },
+    "rudderAuthority": {
+      "scope": "vehicle",
+      "unit": "x",
+      "min": 0,
+      "max": 1.5,
+      "base": {
+        "source": "virtual",
+        "default": 1
+      }
+    },
+    "steerLagS": {
+      "scope": "vehicle",
+      "unit": "s",
+      "min": 0,
+      "max": 1,
+      "base": {
+        "source": "virtual",
+        "default": 0
+      }
+    },
+    "cavitationSlip": {
+      "scope": "vehicle",
+      "unit": "fraction",
+      "min": 0.05,
+      "max": 1,
+      "base": {
+        "source": "dynamics",
+        "key": "cavitationSlip"
+      }
+    },
+    "dragLinear": {
+      "scope": "vehicle",
+      "unit": "N/(m/s)",
+      "min": 0,
+      "max": 50000,
+      "base": {
+        "source": "dynamics",
+        "key": "dragLinear"
+      }
+    },
+    "dragQuadratic": {
+      "scope": "vehicle",
+      "unit": "N/(m/s)^2",
+      "min": 0,
+      "max": 50000,
+      "base": {
+        "source": "dynamics",
+        "key": "dragQuadratic"
+      }
+    },
+    "bilgePumpLps": {
+      "scope": "vehicle",
+      "unit": "L/s",
+      "min": 0,
+      "max": 100,
+      "base": {
+        "source": "dynamics",
+        "key": "bilgePumpLps"
+      }
+    },
+    "planingLiftCoef": {
+      "scope": "vehicle",
+      "unit": "x",
+      "min": 0,
+      "max": 5,
+      "base": {
+        "source": "dynamics",
+        "key": "planingLiftCoef"
+      }
+    },
+    "ingressLps": {
+      "scope": "section",
+      "unit": "L/s",
+      "min": 0,
+      "max": 100,
+      "base": {
+        "source": "virtual",
+        "default": 0
+      },
+      "note": "Water ingress at one hull section; added mass at that section follows."
+    }
+  },
+  "damage": [
+    {
+      "id": "engine_thrust",
+      "component": "engine",
+      "param": "thrustScale",
+      "op": "mul",
+      "curve": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          0.15
+        ]
+      ],
+      "worse": "down",
+      "note": "1 - 0.85 x damage, the P6A rule."
+    },
+    {
+      "id": "engine_rev_limit",
+      "component": "engine",
+      "param": "revLimitScale",
+      "op": "mul",
+      "curve": [
+        [
+          0,
+          1
+        ],
+        [
+          0.38,
+          1
+        ],
+        [
+          0.7,
+          0.8
+        ],
+        [
+          1,
+          0.55
+        ]
+      ],
+      "worse": "down"
+    },
+    {
+      "id": "engine_throttle_lag",
+      "component": "engine",
+      "param": "throttleLagS",
+      "op": "add",
+      "curve": [
+        [
+          0,
+          0
+        ],
+        [
+          0.3,
+          0
+        ],
+        [
+          1,
+          0.45
+        ]
+      ],
+      "worse": "up"
+    },
+    {
+      "id": "engine_misfire",
+      "component": "engine",
+      "param": "misfireDuty",
+      "op": "add",
+      "curve": [
+        [
+          0,
+          0
+        ],
+        [
+          0.45,
+          0
+        ],
+        [
+          0.5,
+          0.069
+        ],
+        [
+          1,
+          0.241
+        ]
+      ],
+      "worse": "up",
+      "note": "Continuous version of engineMisfire(): 2/29 at 0.50, 7/29 at the cap."
+    },
+    {
+      "id": "overheat_thrust",
+      "state": "coolant_overheat",
+      "param": "thrustScale",
+      "op": "mul",
+      "curve": [
+        [
+          0,
+          1
+        ],
+        [
+          0.5,
+          0.9
+        ],
+        [
+          1,
+          0.55
+        ]
+      ],
+      "worse": "down",
+      "note": "coolant_overheat is the runtime thermal state in [0, 1]."
+    },
+    {
+      "id": "overheat_misfire",
+      "state": "coolant_overheat",
+      "param": "misfireDuty",
+      "op": "add",
+      "curve": [
+        [
+          0,
+          0
+        ],
+        [
+          0.5,
+          0
+        ],
+        [
+          1,
+          0.15
+        ]
+      ],
+      "worse": "up"
+    },
+    {
+      "id": "overheat_stall",
+      "state": "coolant_overheat",
+      "param": "stallChancePerS",
+      "op": "add",
+      "curve": [
+        [
+          0,
+          0
+        ],
+        [
+          0.85,
+          0
+        ],
+        [
+          1,
+          0.5
+        ]
+      ],
+      "worse": "up",
+      "note": "A restart chance follows from the same state."
+    },
+    {
+      "id": "electrics_scale",
+      "component": "electrics",
+      "param": "electricsScale",
+      "op": "mul",
+      "curve": [
+        [
+          0,
+          1
+        ],
+        [
+          0.4,
+          0.9
+        ],
+        [
+          0.85,
+          0.3
+        ],
+        [
+          1,
+          0
+        ]
+      ],
+      "worse": "down"
+    },
+    {
+      "id": "fuel_tank_leak",
+      "component": "fuel_tank",
+      "param": "fuelLeakLps",
+      "op": "add",
+      "curve": [
+        [
+          0,
+          0
+        ],
+        [
+          0.3,
+          0
+        ],
+        [
+          0.7,
+          0.02
+        ],
+        [
+          1,
+          0.08
+        ]
+      ],
+      "worse": "up"
+    },
+    {
+      "id": "fuel_line_leak",
+      "component": "fuel_line",
+      "param": "fuelLeakLps",
+      "op": "add",
+      "curve": [
+        [
+          0,
+          0
+        ],
+        [
+          0.5,
+          0
+        ],
+        [
+          1,
+          0.01
+        ]
+      ],
+      "worse": "up"
+    },
+    {
+      "id": "cooling_heat",
+      "component": "cooling",
+      "param": "coolantHeatScale",
+      "op": "mul",
+      "curve": [
+        [
+          0,
+          1
+        ],
+        [
+          0.4,
+          1.25
+        ],
+        [
+          0.7,
+          1.8
+        ],
+        [
+          1,
+          2.6
+        ]
+      ],
+      "worse": "up"
+    },
+    {
+      "id": "hull_ingress",
+      "component": "hull_section",
+      "param": "ingressLps",
+      "op": "add",
+      "curve": [
+        [
+          0,
+          0
+        ],
+        [
+          0.3,
+          0
+        ],
+        [
+          0.6,
+          4
+        ],
+        [
+          0.9,
+          18
+        ],
+        [
+          1,
+          30
+        ]
+      ],
+      "worse": "up"
+    },
+    {
+      "id": "hull_drag",
+      "component": "hull_section",
+      "param": "dragQuadratic",
+      "op": "mul",
+      "curve": [
+        [
+          0,
+          1
+        ],
+        [
+          0.6,
+          1.05
+        ],
+        [
+          1,
+          1.25
+        ]
+      ],
+      "worse": "up",
+      "input": {
+        "component": "hull_section",
+        "aggregate": "max"
+      }
+    },
+    {
+      "id": "propeller_thrust",
+      "component": "propeller",
+      "param": "thrustScale",
+      "op": "mul",
+      "curve": [
+        [
+          0,
+          1
+        ],
+        [
+          0.5,
+          0.75
+        ],
+        [
+          1,
+          0.2
+        ]
+      ],
+      "worse": "down"
+    },
+    {
+      "id": "propeller_cavitation",
+      "component": "propeller",
+      "param": "cavitationSlip",
+      "op": "mul",
+      "curve": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          0.5
+        ]
+      ],
+      "worse": "down"
+    },
+    {
+      "id": "rudder_authority",
+      "component": "rudder",
+      "param": "rudderAuthority",
+      "op": "mul",
+      "curve": [
+        [
+          0,
+          1
+        ],
+        [
+          0.5,
+          0.7
+        ],
+        [
+          1,
+          0.1
+        ]
+      ],
+      "worse": "down"
+    },
+    {
+      "id": "rudder_lag",
+      "component": "rudder",
+      "param": "steerLagS",
+      "op": "add",
+      "curve": [
+        [
+          0,
+          0
+        ],
+        [
+          1,
+          0.3
+        ]
+      ],
+      "worse": "up"
+    },
+    {
+      "id": "bilge_pump",
+      "component": "bilge_pump",
+      "param": "bilgePumpLps",
+      "op": "mul",
+      "curve": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          0
+        ]
+      ],
+      "worse": "down"
+    },
+    {
+      "id": "body_drag",
+      "component": "body",
+      "param": "dragLinear",
+      "op": "mul",
+      "curve": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          1.1
+        ]
+      ],
+      "worse": "up"
+    },
+    {
+      "id": "body_mass",
+      "component": "body",
+      "param": "massKg",
+      "op": "add",
+      "curve": [
+        [
+          0,
+          0
+        ],
+        [
+          1,
+          -30
+        ]
+      ],
+      "worse": "down"
+    }
+  ],
+  "upgrades": {
+    "engine": {
+      "kind": "levels",
+      "levels": [
+        {
+          "id": "engine_1",
+          "price": 2500,
+          "massKg": 15,
+          "visual": "outboard_stage1",
+          "modifiers": [
+            {
+              "param": "thrustScale",
+              "op": "mul",
+              "value": 1.08
+            }
+          ]
+        },
+        {
+          "id": "engine_2",
+          "price": 7000,
+          "massKg": 28,
+          "visual": "outboard_stage2",
+          "modifiers": [
+            {
+              "param": "thrustScale",
+              "op": "mul",
+              "value": 1.16
+            }
+          ]
+        }
+      ]
+    },
+    "propPitch": {
+      "kind": "variants",
+      "variants": {
+        "low_pitch": {
+          "id": "low_pitch",
+          "price": 350,
+          "massKg": 0,
+          "visual": "prop_low",
+          "modifiers": [
+            {
+              "param": "thrustScale",
+              "op": "mul",
+              "value": 1.06
+            },
+            {
+              "param": "revLimitScale",
+              "op": "mul",
+              "value": 0.96
+            }
+          ]
+        },
+        "high_pitch": {
+          "id": "high_pitch",
+          "price": 350,
+          "massKg": 0,
+          "visual": "prop_high",
+          "modifiers": [
+            {
+              "param": "thrustScale",
+              "op": "mul",
+              "value": 0.96
+            },
+            {
+              "param": "revLimitScale",
+              "op": "mul",
+              "value": 1.06
+            }
+          ]
+        }
+      }
+    },
+    "trimTabs": {
+      "kind": "levels",
+      "levels": [
+        {
+          "id": "trim_tabs_1",
+          "price": 900,
+          "massKg": 4,
+          "visual": "trim_tabs",
+          "modifiers": [
+            {
+              "param": "planingLiftCoef",
+              "op": "mul",
+              "value": 1.08
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "environment": [
+    {
+      "id": "water_density",
+      "input": "water_density",
+      "param": "dragQuadratic",
+      "op": "mul",
+      "curve": [
+        [
+          997,
+          0.98
+        ],
+        [
+          1025,
+          1
+        ],
+        [
+          1030,
+          1.01
+        ]
+      ]
+    }
+  ]
+}

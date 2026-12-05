@@ -1,0 +1,232 @@
+{
+  "schema": "gamesystems.vehicle-components.v1",
+  "set": "wheeled",
+  "description": "Wheeled classes: car, motorcycle, bicycle, plane, bus.",
+  "health": {
+    "scale": "damage",
+    "range": [
+      0,
+      1
+    ],
+    "monotone": true,
+    "repair": "reset",
+    "instances": "A per-instance component is addressed as \"<id>@<instance>\" (tyre@FL, glass@glass_door_fl, panel_dent@hood). Instance ids are wheel labels, part ids, pane ids, section ids or bogie ids from the platform.",
+    "signed": "A component marked signed also stores a bias in [-1, 1] (the side it pulls toward); the build record keeps it as { damage, bias }.",
+    "rollup": "Damage values only grow (impacts, bullets, wear, fire) and repair resets them to 0. health = 1 - damage. The platform zone value is the weighted maximum of the components behind that zone; zone damage and engine stage keep the existing captureDamage format."
+  },
+  "components": [
+    {
+      "id": "tyre",
+      "label": "Tyre",
+      "scope": "per_wheel",
+      "arrivals": [
+        "impact",
+        "bullet",
+        "wear"
+      ],
+      "stages": [
+        {
+          "name": "intact",
+          "from": 0
+        },
+        {
+          "name": "punctured",
+          "from": 0.25
+        },
+        {
+          "name": "flat",
+          "from": 0.6
+        },
+        {
+          "name": "rim",
+          "from": 0.9
+        }
+      ],
+      "handling": true,
+      "effect": "parameters",
+      "repair": {
+        "cost": "low",
+        "time": "quick"
+      },
+      "note": "Existing tyre stages: punctured at 0.25, rim at 0.9 (TIRE_DAMAGE punctureAmount, rimAmount)."
+    },
+    {
+      "id": "rim",
+      "label": "Rim",
+      "scope": "per_wheel",
+      "arrivals": [
+        "impact",
+        "wear"
+      ],
+      "stages": [
+        {
+          "name": "intact",
+          "from": 0
+        },
+        {
+          "name": "worn",
+          "from": 0.3
+        },
+        {
+          "name": "damaged",
+          "from": 0.6
+        },
+        {
+          "name": "failed",
+          "from": 0.9
+        }
+      ],
+      "handling": true,
+      "effect": "parameters",
+      "repair": {
+        "cost": "mid",
+        "time": "short"
+      },
+      "note": "A bent rim adds radial runout that wobbles with wheel angle."
+    },
+    {
+      "id": "suspension",
+      "label": "Suspension or fork",
+      "scope": "per_wheel",
+      "arrivals": [
+        "impact",
+        "overload"
+      ],
+      "stages": [
+        {
+          "name": "intact",
+          "from": 0
+        },
+        {
+          "name": "worn",
+          "from": 0.3
+        },
+        {
+          "name": "damaged",
+          "from": 0.6
+        },
+        {
+          "name": "failed",
+          "from": 0.9
+        }
+      ],
+      "handling": true,
+      "effect": "parameters",
+      "repair": {
+        "cost": "mid",
+        "time": "short"
+      }
+    },
+    {
+      "id": "alignment",
+      "label": "Alignment",
+      "scope": "per_wheel",
+      "arrivals": [
+        "impact"
+      ],
+      "stages": [
+        {
+          "name": "intact",
+          "from": 0
+        },
+        {
+          "name": "worn",
+          "from": 0.3
+        },
+        {
+          "name": "damaged",
+          "from": 0.6
+        },
+        {
+          "name": "failed",
+          "from": 0.9
+        }
+      ],
+      "handling": true,
+      "effect": "parameters",
+      "repair": {
+        "cost": "mid",
+        "time": "short"
+      },
+      "signed": true,
+      "excludeClasses": [
+        "motorcycle",
+        "bicycle",
+        "plane"
+      ],
+      "note": "Signed toe and camber."
+    },
+    {
+      "id": "steering",
+      "label": "Steering",
+      "scope": "vehicle",
+      "arrivals": [
+        "impact",
+        "wear"
+      ],
+      "stages": [
+        {
+          "name": "intact",
+          "from": 0
+        },
+        {
+          "name": "worn",
+          "from": 0.3
+        },
+        {
+          "name": "damaged",
+          "from": 0.6
+        },
+        {
+          "name": "failed",
+          "from": 0.9
+        }
+      ],
+      "handling": true,
+      "effect": "parameters",
+      "repair": {
+        "cost": "mid",
+        "time": "short"
+      },
+      "excludeClasses": [
+        "motorcycle",
+        "bicycle",
+        "plane"
+      ]
+    },
+    {
+      "id": "brake",
+      "label": "Wheel brake",
+      "scope": "per_wheel",
+      "arrivals": [
+        "wear",
+        "fire",
+        "impact"
+      ],
+      "stages": [
+        {
+          "name": "intact",
+          "from": 0
+        },
+        {
+          "name": "worn",
+          "from": 0.3
+        },
+        {
+          "name": "damaged",
+          "from": 0.6
+        },
+        {
+          "name": "failed",
+          "from": 0.9
+        }
+      ],
+      "handling": true,
+      "effect": "parameters",
+      "repair": {
+        "cost": "mid",
+        "time": "short"
+      }
+    }
+  ]
+}

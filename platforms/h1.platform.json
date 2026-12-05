@@ -1,0 +1,393 @@
+{
+  "schema": "gamesystems.vehicle-platform.v1",
+  "id": "h1",
+  "class": "helicopter",
+  "name": "H1 light utility helicopter platform",
+  "status": "example",
+  "licence": {
+    "spdx": "CC0-1.0",
+    "origin": "GameSystems example data written for the vehicle spec; no third-party content."
+  },
+  "radio": false,
+  "description": "A four-seat light helicopter with a conventional tail rotor and skids.",
+  "hardPoints": {
+    "mast": [
+      0,
+      1.9,
+      0.4
+    ],
+    "rotor_hub": [
+      0,
+      2.6,
+      0.4
+    ],
+    "tail_rotor_hub": [
+      0.2,
+      2.2,
+      -4.2
+    ],
+    "nose": [
+      0,
+      1.2,
+      2.2
+    ],
+    "tail_end": [
+      0,
+      2.1,
+      -4.6
+    ]
+  },
+  "structure": {
+    "crumpleZones": [
+      {
+        "id": "nose_crush",
+        "zone": "nose",
+        "side": "front",
+        "region": {
+          "min": [
+            -0.8,
+            0.5,
+            1.4
+          ],
+          "max": [
+            0.8,
+            1.8,
+            2.2
+          ]
+        },
+        "maxCrushM": 0.35,
+        "stiffness": 1
+      }
+    ],
+    "mounts": {
+      "door_l": {
+        "kind": "closure",
+        "position": [
+          -1,
+          1.1,
+          0.9
+        ],
+        "hingeRange": {
+          "pivot": {
+            "min": [
+              -1.03,
+              1.07,
+              0.87
+            ],
+            "max": [
+              -0.97,
+              1.1300000000000001,
+              0.93
+            ]
+          },
+          "axes": [
+            [
+              0,
+              1,
+              0
+            ]
+          ],
+          "angleRad": {
+            "min": 0,
+            "max": 1.4
+          }
+        }
+      },
+      "door_r": {
+        "kind": "closure",
+        "position": [
+          1,
+          1.1,
+          0.9
+        ],
+        "hingeRange": {
+          "pivot": {
+            "min": [
+              0.97,
+              1.07,
+              0.87
+            ],
+            "max": [
+              1.03,
+              1.1300000000000001,
+              0.93
+            ]
+          },
+          "axes": [
+            [
+              0,
+              1,
+              0
+            ]
+          ],
+          "angleRad": {
+            "min": -1.4,
+            "max": 0
+          }
+        }
+      },
+      "searchlight": {
+        "kind": "slot",
+        "position": [
+          0,
+          0.7,
+          1.6
+        ]
+      }
+    }
+  },
+  "zones": [
+    "nose",
+    "cabin",
+    "tail",
+    "rotor"
+  ],
+  "systems": {
+    "engine": {
+      "kind": "turbine",
+      "position": [
+        0,
+        1.8,
+        -0.4
+      ],
+      "powerKw": 250,
+      "cooling": "air"
+    },
+    "fuelTank": {
+      "kind": "jet_a",
+      "capacityL": 190,
+      "position": [
+        0,
+        0.8,
+        -0.6
+      ]
+    },
+    "electrics": {
+      "kind": "24v"
+    },
+    "drive": {
+      "layout": "rotor"
+    },
+    "brakes": {
+      "kind": "rotor_brake"
+    }
+  },
+  "glass": {
+    "defaultKind": "acrylic",
+    "panes": [
+      {
+        "id": "windscreen",
+        "kind": "acrylic"
+      },
+      {
+        "id": "chin",
+        "kind": "acrylic"
+      },
+      {
+        "id": "door_glass_l",
+        "kind": "acrylic"
+      },
+      {
+        "id": "door_glass_r",
+        "kind": "acrylic"
+      }
+    ]
+  },
+  "seats": [
+    {
+      "id": "pilot",
+      "pose": "pilot_heli",
+      "hPoint": [
+        0.4,
+        1,
+        1.1
+      ],
+      "role": "pilot",
+      "door": "door_r",
+      "helmet": "recommended"
+    },
+    {
+      "id": "copilot",
+      "pose": "pilot_heli",
+      "hPoint": [
+        -0.4,
+        1,
+        1.1
+      ],
+      "role": "copilot",
+      "door": "door_l"
+    },
+    {
+      "id": "rear-left",
+      "pose": "sit",
+      "hPoint": [
+        -0.4,
+        1,
+        0.1
+      ],
+      "role": "passenger",
+      "door": "door_l"
+    },
+    {
+      "id": "rear-right",
+      "pose": "sit",
+      "hPoint": [
+        0.4,
+        1,
+        0.1
+      ],
+      "role": "passenger",
+      "door": "door_r"
+    }
+  ],
+  "slots": [
+    {
+      "id": "searchlight",
+      "kind": "searchlight",
+      "mount": "searchlight"
+    }
+  ],
+  "lamps": [
+    {
+      "id": "nav_l",
+      "function": "nav",
+      "side": "left",
+      "position": [
+        -1,
+        1,
+        0.4
+      ]
+    },
+    {
+      "id": "nav_r",
+      "function": "nav",
+      "side": "right",
+      "position": [
+        1,
+        1,
+        0.4
+      ]
+    },
+    {
+      "id": "beacon",
+      "function": "beacon",
+      "side": "centre",
+      "position": [
+        0,
+        2.3,
+        -4.2
+      ]
+    },
+    {
+      "id": "strobe",
+      "function": "strobe",
+      "side": "rear",
+      "position": [
+        0,
+        2.1,
+        -4.6
+      ]
+    }
+  ],
+  "dynamics": {
+    "model": "helicopter",
+    "base": {
+      "massKg": 1150,
+      "rotorRadiusM": 5,
+      "rotorBladeCount": 3,
+      "rotorRpmNominal": 400,
+      "maxThrustN": 22000,
+      "tailRotorArmM": 4.6,
+      "tailRotorMaxN": 2200,
+      "engineMaxKw": 250,
+      "cyclicAuthority": 1,
+      "pedalAuthority": 1,
+      "dragCdA": 0.9,
+      "maxSpeedMps": 65,
+      "controlLagS": 0.12,
+      "collectiveCurve": [
+        [
+          0,
+          0
+        ],
+        [
+          0.5,
+          0.5
+        ],
+        [
+          1,
+          1
+        ]
+      ]
+    }
+  },
+  "package": {
+    "mast": [
+      0,
+      1.9,
+      0.4
+    ],
+    "rotor": {
+      "diameterM": 10,
+      "bladeCount": 3,
+      "rpmNominal": 400,
+      "direction": "ccw"
+    },
+    "tailBoom": {
+      "lengthM": 4.2,
+      "attach": [
+        0,
+        1.6,
+        -0.6
+      ]
+    },
+    "tailRotor": {
+      "kind": "conventional",
+      "position": [
+        0.2,
+        2.2,
+        -4.2
+      ],
+      "diameterM": 1.2
+    },
+    "landing": {
+      "kind": "skids",
+      "points": [
+        [
+          -0.8,
+          0,
+          1
+        ],
+        [
+          -0.8,
+          0,
+          -0.6
+        ],
+        [
+          0.8,
+          0,
+          1
+        ],
+        [
+          0.8,
+          0,
+          -0.6
+        ]
+      ]
+    },
+    "cabin": {
+      "box": {
+        "min": [
+          -1,
+          0.6,
+          -0.8
+        ],
+        "max": [
+          1,
+          1.9,
+          1.8
+        ]
+      }
+    }
+  }
+}

@@ -1,0 +1,59 @@
+{
+  "schema": "gamesystems.vehicle-build.v1",
+  "class": "motorcycle",
+  "model": "m1_roadster",
+  "platform": "m1",
+  "label": "Weekend bike",
+  "paint": {
+    "primary": {
+      "color": "#1f6f8b",
+      "finish": "metallic"
+    },
+    "secondary": null,
+    "wrap": null
+  },
+  "livery": [],
+  "parts": {
+    "fairing": "half"
+  },
+  "wheels": {
+    "rim": "cast",
+    "diameterIn": 17,
+    "tyre": "sport",
+    "widthMm": 180
+  },
+  "upgrades": {
+    "engine": 1,
+    "gearing": "short",
+    "tyres": "sport"
+  },
+  "condition": {
+    "damage": {
+      "engine": 0.1
+    },
+    "components": {
+      "engine": 0.1,
+      "tyre@F": 0.65,
+      "fork": 0.3,
+      "chain": 0.2
+    },
+    "glass": {},
+    "detached": [],
+    "hanging": [
+      "fairing"
+    ],
+    "dents": [],
+    "scratches": [],
+    "wear": {
+      "dirt": 0.12,
+      "mud": 0.02,
+      "wet": 0,
+      "salt": 0
+    },
+    "odometerM": 18400,
+    "fuel": {
+      "amountL": 9,
+      "kind": "petrol"
+    }
+  }
+}

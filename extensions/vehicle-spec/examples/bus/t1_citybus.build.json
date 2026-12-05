@@ -1,0 +1,56 @@
+{
+  "schema": "gamesystems.vehicle-build.v1",
+  "class": "bus",
+  "model": "t1_citybus",
+  "platform": "t1",
+  "label": "Line 7",
+  "paint": {
+    "primary": {
+      "color": "#ffb300",
+      "finish": "metallic"
+    },
+    "secondary": null,
+    "wrap": null
+  },
+  "livery": [],
+  "parts": {
+    "destination": "led"
+  },
+  "wheels": {
+    "rim": "steel",
+    "diameterIn": 22.5,
+    "tyre": "eco",
+    "widthMm": 295
+  },
+  "upgrades": {
+    "tyres": "eco",
+    "brakes": 1
+  },
+  "condition": {
+    "damage": {
+      "engine": 0.15
+    },
+    "components": {
+      "engine": 0.15,
+      "tyre@RL": 0.1,
+      "air_system": 0.2,
+      "door_mechanism@door_mid": 0.3
+    },
+    "glass": {},
+    "detached": [],
+    "hanging": [],
+    "dents": [],
+    "scratches": [],
+    "wear": {
+      "dirt": 0.12,
+      "mud": 0.02,
+      "wet": 0,
+      "salt": 0
+    },
+    "odometerM": 310000000,
+    "fuel": {
+      "amountL": 190,
+      "kind": "diesel"
+    }
+  }
+}

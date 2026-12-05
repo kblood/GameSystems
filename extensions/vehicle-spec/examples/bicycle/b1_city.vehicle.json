@@ -1,0 +1,139 @@
+{
+  "schema": 3,
+  "asset": "b1_city",
+  "id": "b1_city",
+  "name": "B1 city bicycle (example)",
+  "class": "bicycle",
+  "platform": "b1",
+  "dimensionsM": [
+    0.6,
+    1.1,
+    1.75
+  ],
+  "forward": [
+    0,
+    0,
+    1
+  ],
+  "up": [
+    0,
+    1,
+    0
+  ],
+  "wheels": [
+    {
+      "label": "F",
+      "steerNode": "Steer_F",
+      "wheelNode": "Wheel_F",
+      "tireNode": "Tire_F"
+    },
+    {
+      "label": "R",
+      "steerNode": "Steer_R",
+      "wheelNode": "Wheel_R",
+      "tireNode": "Tire_R"
+    }
+  ],
+  "parts": {
+    "fork": {
+      "node": "Fork",
+      "kind": "fork",
+      "side": "front",
+      "pivot": [
+        0,
+        0.9,
+        0.38
+      ],
+      "axis": [
+        0,
+        1,
+        0
+      ],
+      "zone": "front",
+      "component": "fork",
+      "massKg": 1.6
+    },
+    "handlebar": {
+      "node": "Handlebar",
+      "kind": "handlebar",
+      "side": "front",
+      "zone": "front",
+      "massKg": 0.6
+    },
+    "chain": {
+      "node": "Chain",
+      "kind": "chain",
+      "side": "right",
+      "zone": "right",
+      "component": "chain",
+      "massKg": 0.3
+    },
+    "kickstand": {
+      "node": "Kickstand",
+      "kind": "kickstand",
+      "side": "left",
+      "pivot": [
+        -0.1,
+        0.3,
+        -0.4
+      ],
+      "axis": [
+        0,
+        0,
+        1
+      ],
+      "openAngleRad": 1.4,
+      "openSeconds": 0.3,
+      "zone": "left"
+    },
+    "rack": {
+      "node": "Rack",
+      "kind": "panel",
+      "side": "rear",
+      "slot": "rack",
+      "zone": "rear",
+      "massKg": 0.8
+    }
+  },
+  "dynamics": {
+    "massKg": 15,
+    "wheelbaseM": 1.05,
+    "wheelRadiusFM": 0.34,
+    "wheelRadiusRM": 0.34,
+    "maxLeanRad": 0.6,
+    "drag": 0.5,
+    "pedalPowerW": 180
+  },
+  "slots": [
+    {
+      "id": "rack",
+      "kind": "carrier",
+      "mount": "rack",
+      "default": "rack",
+      "variants": [
+        {
+          "id": "none",
+          "label": "None",
+          "node": "Rack_None",
+          "massKg": 0,
+          "price": 0,
+          "visual": "none"
+        },
+        {
+          "id": "rack",
+          "label": "Rear rack",
+          "node": "Rack",
+          "massKg": 0.8,
+          "price": 40,
+          "visual": "rack"
+        }
+      ]
+    }
+  ],
+  "components": {
+    "disabled": [],
+    "extra": []
+  },
+  "seatsFile": "b1_city.seats.json",
+  "license": "CC0-1.0"
+}

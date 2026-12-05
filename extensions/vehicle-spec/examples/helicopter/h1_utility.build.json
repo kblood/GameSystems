@@ -1,0 +1,49 @@
+{
+  "schema": "gamesystems.vehicle-build.v1",
+  "class": "helicopter",
+  "model": "h1_utility",
+  "platform": "h1",
+  "label": "Rescue 1",
+  "paint": {
+    "primary": {
+      "color": "#d32f2f",
+      "finish": "metallic"
+    },
+    "secondary": null,
+    "wrap": null
+  },
+  "livery": [],
+  "parts": {
+    "searchlight": "led"
+  },
+  "upgrades": {
+    "engine": 1
+  },
+  "condition": {
+    "damage": {
+      "engine": 0.05
+    },
+    "components": {
+      "engine": 0.05,
+      "main_rotor": 0.15,
+      "tail_rotor": 0,
+      "landing_gear@skids": 0.1
+    },
+    "glass": {},
+    "detached": [],
+    "hanging": [],
+    "dents": [],
+    "scratches": [],
+    "wear": {
+      "dirt": 0.12,
+      "mud": 0.02,
+      "wet": 0,
+      "salt": 0
+    },
+    "odometerM": 820000,
+    "fuel": {
+      "amountL": 140,
+      "kind": "jet_a"
+    }
+  }
+}
