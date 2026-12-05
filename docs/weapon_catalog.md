@@ -29,3 +29,11 @@ adapter to reject the profile later. Test the source package with:
 The generated game copy is tested through the consuming game's weapon-catalog
 suite. Synchronize it with `python godot/tools/sync_addons.py <game> gs_weapon_catalog`;
 do not patch the generated copy directly.
+
+## Generated from the shared library (W2)
+
+`godot/addons/gs_weapon_catalog/weapons.catalog.json` is written by
+`node extensions/weapons/tools/godot-catalog.mjs` from `extensions/weapons/catalog.json`, the single source of truth
+for every game; `--check` exits 1 when the committed copy is stale. Edit the shared catalog, never the generated file.
+The generator applies the parser limits above, so a catalog that validates here also loads in Godot. Attachments,
+finishes and throwables are not part of the Godot format yet. See `docs/weapons_system.md`.
