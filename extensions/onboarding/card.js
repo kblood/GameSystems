@@ -36,7 +36,8 @@ export function createHintCard({ document, parent, footer = [] } = {}) {
       count.className = 'onboarding-step';
       count.textContent = total ? `Tip ${index + 1} of ${total}` : 'Tip';
       const text = document.createElement('span');
-      text.append(...(step.keys?.length ? [keyCaps(document, step.keys), ' '] : []), step.text);
+      // A step's keys are separate keys (W A S D) unless it says otherwise (joiner: ' + ' for a chord).
+      text.append(...(step.keys?.length ? [keyCaps(document, step.keys, step.joiner ?? ' '), ' '] : []), step.text);
       card.replaceChildren(count, text, ...(footer.length ? [line(footer)] : []));
     },
     setFooter(items) { footer = items; shown = null; },

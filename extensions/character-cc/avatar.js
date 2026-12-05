@@ -282,7 +282,11 @@ function setupMaterials(root, quality) {
         material.alphaToCoverage = true; material.transparent = false; material.depthWrite = true; material.side = THREE.DoubleSide;
         if (role !== 'hair') mesh.castShadow = false;
       }
-      if (material?.name === 'Cornea') { material.envMapIntensity = 0.7; mesh.castShadow = mesh.receiveShadow = false; mesh.renderOrder = 2; }
+      if (material?.name === 'Cornea') {
+        material.envMapIntensity = 0.7; mesh.castShadow = mesh.receiveShadow = false; mesh.renderOrder = 2;
+        // A thin clear shell: three's two-pass draw for double-sided transparents re-picks the shader program on every draw.
+        material.forceSinglePass = true;
+      }
       if (['Eye', 'Iris'].includes(material?.name)) mesh.castShadow = false;
     }
   });
