@@ -44,11 +44,17 @@ void main() {
   #include <fog_fragment>
 }
 `;
+// A raw shader: its program key carries no light, shadow, fog, tone-mapping or render-target state, so the program
+// prewarm() compiles is the one every later draw uses, whatever the game changed in between (A7g). The tint is written
+// as given.
 const OVERLAY_VERTEX = /* glsl */`
+precision mediump float;
+attribute vec3 position;
 varying vec2 vUv;
 void main() { vUv = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.0, 1.0); }
 `;
 const OVERLAY_FRAGMENT = /* glsl */`
+precision mediump float;
 uniform vec3 uTint;
 uniform float uStrength;
 uniform float uTime;
@@ -133,7 +139,7 @@ export function createSplashes({ THREE, world, max = 512, life = 1.3, color = '#
 export function createUnderwaterOverlay({ THREE } = {}) {
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
-  const material = new THREE.ShaderMaterial({
+  const material = new THREE.RawShaderMaterial({
     name: 'WaterUnderwater', vertexShader: OVERLAY_VERTEX, fragmentShader: OVERLAY_FRAGMENT,
     uniforms: { uTint: { value: new THREE.Color('#0d4a4f') }, uStrength: { value: 0 }, uTime: { value: 0 } },
     transparent: true, depthTest: false, depthWrite: false,

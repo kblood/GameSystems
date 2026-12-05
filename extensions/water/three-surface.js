@@ -4,7 +4,9 @@
 // modulation (aMod, from world.modulation: exposure x shelter x shoreline) computed on the CPU from the same functions the
 // physics queries use, and the vertex shader runs the same Gerstner sum (waves.js WAVES_GLSL) with the phases the core
 // reduced in double precision. So at every vertex the drawn surface IS world.getSurfaceHeight; between vertices it is the
-// linear interpolation of it (finer tiles near the camera; finer on higher tiers).
+// linear interpolation of it (finer tiles near the camera; finer on higher tiers). Far out, where the vertices or the
+// pixels are too sparse for the shortest waves, those waves fade from the drawing (waves.js waveWeight) instead of
+// aliasing into moire; the physics keeps them.
 //
 // Tier features are uniforms, never defines: detail normals, foam, rain ripples, screen-space refraction (a framebuffer
 // copy, mid and high), sun sparkle. Switching tier or weather never compiles a program (A7g). prewarm() compiles it.
@@ -25,14 +27,27 @@ varying float vMod;
 varying float vLevel;
 varying float vCrest;
 uniform float uAmpSum;
+uniform vec4 uFilter;      // x near vertex spacing (m), y z LOD distances (m), w pixel angle (rad)
+uniform vec3 uLodFactor;
 #include <common>
 #include <fog_pars_vertex>
 #include <logdepthbuf_pars_vertex>
 ${WAVES_GLSL}
 void main() {
   vec2 p0 = position.xz;
+  // Wave filter inputs. Tiles take their LOD from their nearest point, so the spacing a tile this far out can have is at
+  // most this ramp (continuous across tiles, so neighbours filter alike). The pixel footprint stretches along the view by
+  // 1 / sin(grazing angle).
+  vec2 toV = p0 - cameraPosition.xz;
+  float dh = length(toV);
+  vec2 viewH = dh > 1e-3 ? toV / dh : vec2(1.0, 0.0);
+  float spacing = uFilter.x * mix(mix(uLodFactor.x, uLodFactor.y, smoothstep(uFilter.y, uFilter.y + 12.0, dh)),
+    uLodFactor.z, smoothstep(uFilter.z, uFilter.z + 12.0, dh));
+  float dist = length(vec3(toV.x, position.y - cameraPosition.y, toV.y));
+  float across = uFilter.w * dist;
+  float along = across / max(abs(cameraPosition.y - position.y) / max(dist, 1e-3), 0.01);
   vec3 n;
-  vec3 d = waterDisplace(p0, aMod, n);
+  vec3 d = waterDisplaceFiltered(p0, aMod, spacing, viewH, along, across, n);
   vec3 world = vec3(p0.x + d.x, position.y + d.y - aSkirt, p0.y + d.z);
   vWorld = world;
   vNormalW = n;
@@ -98,24 +113,31 @@ vec3 outColor(vec3 linear) {
 void main() {
   #include <logdepthbuf_fragment>
   vec2 p = vWorld.xz;
+  // Screen-space footprint of the surface: every pattern finer than a few pixels fades to its mean (no moire far out).
+  vec2 dpx = dFdx(p), dpy = dFdy(p);
+  float fw = max(length(dpx), length(dpy));
   vec3 N = normalize(vNormalW);
   float calm = clamp(vMod * 4.0, 0.15, 1.0);
-  // Detail: short analytic waves round the wind (visual only, never in the physics surface).
+  // Detail: short analytic waves round the wind (visual only, never in the physics surface), each faded by the footprint
+  // along its own direction.
   float detail = 0.0;
   for (int i = 0; i < 3; i++) {
     if (float(i) >= uTier.x) break;
     float fi = float(i);
     float ang = atan(uWindDir.y, uWindDir.x) + (fi - 1.0) * 0.9;
     vec2 dir = vec2(cos(ang), sin(ang));
-    float k = 6.2831853 / (0.55 + fi * 0.85);
+    float wavelength = 0.55 + fi * 0.85;
+    float k = 6.2831853 / wavelength;
     float w = sqrt(9.81 * k);
-    float a = (0.006 + 0.0045 * uWind) / (1.0 + fi) * calm;
+    float along = length(vec2(dot(dpx, dir), dot(dpy, dir)));
+    float a = (0.006 + 0.0045 * uWind) / (1.0 + fi) * calm * (1.0 - smoothstep(0.18 * wavelength, 0.42 * wavelength, along));
     float th = k * dot(dir, p) - w * uTime + fi * 1.7;
     N.xz -= dir * (k * a * cos(th));
     detail += a * sin(th);
   }
-  // Rain ripples: one expanding ring per cell, random phase.
-  if (uTier.z > 0.5 && uRain > 0.02) {
+  // Rain ripples: one expanding ring per cell, random phase (rings 0.11 m apart: only near the camera).
+  float rippleFade = 1.0 - smoothstep(0.025, 0.06, fw);
+  if (uTier.z > 0.5 && uRain > 0.02 && rippleFade > 0.0) {
     vec2 cell = floor(p / 0.7);
     vec2 local = p - (cell + 0.5) * 0.7;
     float h = hash12(cell);
@@ -123,7 +145,7 @@ void main() {
     float age = fract(uTime * (0.7 + 0.6 * h) + h);
     float r = length(local - c);
     float ring = sin((r - age * 0.38) * 55.0) * exp(-abs(r - age * 0.38) * 32.0) * (1.0 - age) * step(h, uRain * 1.1);
-    N.xz += normalize(local - c + 1e-4) * ring * 0.35;
+    N.xz += normalize(local - c + 1e-4) * ring * 0.35 * rippleFade;
   }
   // Disturbance rings (wakes, splashes): foam and a little normal kick.
   float ringFoam = 0.0;
@@ -164,7 +186,7 @@ void main() {
   R.y = abs(R.y);
   vec3 sky = mix(uHorizon, uSky, smoothstep(0.0, 0.55, R.y));
   float sun = pow(max(dot(R, uSunDir), 0.0), 900.0) * 9.0 + pow(max(dot(R, uSunDir), 0.0), 90.0) * 0.18;
-  if (uTier2.x > 0.5) sun += step(0.9965, max(dot(R, uSunDir), 0.0)) * vnoise(p * 9.0 + uTime * 3.0) * 4.0;
+  if (uTier2.x > 0.5) sun += step(0.9965, max(dot(R, uSunDir), 0.0)) * mix(vnoise(p * 9.0 + uTime * 3.0), 0.5, smoothstep(0.03, 0.08, fw)) * 4.0;
   vec3 reflection = sky + uSunColor * sun;
   // Absorption along the view ray down to the bed; scattering colour from the depth (turquoise shallows, dark deep).
   float path = column / max(0.14, V.y) * (1.0 + uTier2.z * 2.5);
@@ -176,8 +198,8 @@ void main() {
   if (uTier.y > 0.5) {
     float shore = 1.0 - smoothstep(0.0, 0.55 + 0.4 * calm, column);
     float swash = 0.55 + 0.45 * sin(dot(p, uWindDir) * 0.9 - uTime * 1.3 + vnoise(p * 0.3) * 4.0);
-    float n1 = vnoise(p * 1.7 + vec2(uTime * 0.35, -uTime * 0.2));
-    float n2 = vnoise(p * 4.3 - vec2(uTime * 0.25, uTime * 0.4));
+    float n1 = mix(vnoise(p * 1.7 + vec2(uTime * 0.35, -uTime * 0.2)), 0.5, smoothstep(0.15, 0.35, fw));
+    float n2 = mix(vnoise(p * 4.3 - vec2(uTime * 0.25, uTime * 0.4)), 0.5, smoothstep(0.06, 0.14, fw));
     float lace = smoothstep(0.42, 0.75, n1 * 0.65 + n2 * 0.35);
     foam += shore * (0.35 + 0.65 * swash) * mix(0.55, 1.0, lace) * step(0.001, depthStill + 0.4);
     foam += smoothstep(0.55, 1.05, vCrest) * smoothstep(5.0, 10.0, uWind) * lace * uTier2.w;
@@ -250,6 +272,10 @@ export function createWaterSurface({
     uSunDir: { value: new THREE.Vector3(0.3, 0.8, 0.2).normalize() }, uSunColor: { value: color(THREE, '#fff4e0') },
     uFoam: { value: color(THREE, '#f4f7f6') },
     uTier: { value: new THREE.Vector4() }, uScene: { value: blank }, uViewport: { value: new THREE.Vector2(1, 1) },
+    // Wave filter: near vertex spacing, LOD distances, pixel angle (set from the camera each frame; 60 degrees over 800 px
+    // until the first draw).
+    uFilter: { value: new THREE.Vector4(1, lodDistance[0], lodDistance[1], 0.00144) },
+    uLodFactor: { value: new THREE.Vector3(lodFactor[0], lodFactor[1], lodFactor[2]) },
     uRingA: { value: ringA }, uRingB: { value: ringB }, uRingCount: { value: 0 },
   };
   const materials = new Map();
@@ -340,21 +366,27 @@ export function createWaterSurface({
     }
   }
   if (tiles.length) {
-    // The first tile drawn in a frame copies the frame behind the water for refraction (mid / high).
-    let copiedFrame = -1, frameId = 0;
+    // The first tile drawn in a frame reads the viewport and the camera's pixel angle (wave filter) and, on mid / high,
+    // copies the frame behind the water for refraction.
+    let copiedFrame = -1, viewFrame = -1, frameId = 0;
     const size = new THREE.Vector2();
     for (const t of tiles) {
-      t.mesh.onBeforeRender = (renderer) => {
+      t.mesh.onBeforeRender = (renderer, _scene, cam) => {
+        if (viewFrame !== frameId) {
+          viewFrame = frameId;
+          renderer.getDrawingBufferSize(size);
+          shared.uViewport.value.set(size.x, size.y);
+          const fy = cam?.isPerspectiveCamera ? cam.projectionMatrix.elements[5] : 0;
+          if (fy > 0 && size.y > 0) shared.uFilter.value.w = 2 / (fy * size.y);
+        }
         if (shared.uTier.value.w < 0.5 || copiedFrame === frameId) return;
         copiedFrame = frameId;
-        renderer.getDrawingBufferSize(size);
         if (sceneTexture.image.width !== size.x || sceneTexture.image.height !== size.y) {
           sceneTexture.image.width = size.x; sceneTexture.image.height = size.y;
           sceneTexture.dispose();
         }
         renderer.copyFramebufferToTexture(sceneTexture);
         shared.uScene.value = sceneTexture;
-        shared.uViewport.value.set(size.x, size.y);
       };
     }
     group.userData.nextFrame = () => { frameId++; };
@@ -371,6 +403,7 @@ export function createWaterSurface({
   function applyTier() {
     const b = budgets();
     shared.uTier.value.set(b.detailNormals, b.foam, b.ripples, b.refraction);
+    shared.uFilter.value.x = coarse();
     for (const m of materials.values()) m.uniforms.uTier2.value.x = b.sparkle;
   }
   applyTier();

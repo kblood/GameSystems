@@ -82,6 +82,15 @@ sees a large time. The vertex shader runs the same sum (`WAVES_GLSL`) with each 
 by the same function. A query at world (x, z) inverts the horizontal displacement with three Newton steps (error below
 1e-6 m in the tests). The drawn surface equals the query at every vertex and is the linear interpolation between them.
 
+**Far water is filtered, the physics is not.** A wave the mesh or the pixels cannot carry aliases into moiré, so the
+surface shader weights each wave (`waveWeight` in `waves.js`, the same edges in `waterDisplaceFiltered`): the
+displacement fades a wave once the vertex spacing passes 0.3 of its wavelength (gone at 0.5), and the normal also fades
+it once the pixel footprint along the wave passes 0.18 of it (gone at 0.42). The spacing is the most a tile at that
+distance can have (tiles take their LOD from their nearest point), so neighbouring tiles filter alike. On low, mid and
+high every weight near the camera is exactly 1, so there the drawing is the query; minimal's 2 m mesh draws the
+shortest (6 m) wave at about 0.8. The fragment shader fades its detail waves, rain ripples, foam lace and sun glitter by
+the screen-space footprint (`dFdx`/`dFdy` of the world position) the same way.
+
 **Tiers.** Every tier uses all 12 waves; tiers change mesh spacing (0.8 m on high to 2 m on minimal near the camera), detail
 normals, foam, rain ripples, refraction, caustics and particle budgets (`WATER_BUDGETS`). A boat floats the same on every
 tier; the `setQuality(tier)` the boats lane asked for exists and changes render detail only.
@@ -163,7 +172,8 @@ The surface:
 The effects:
 - **Splashes.** Pooled instanced droplets with ballistic motion on the GPU, spawned from `splash` and strong `wake`
   disturbances. The budget is 0 on minimal and 256 on high.
-- **Underwater.** A full-screen tint and vignette while the camera is under the surface. The surface seen from below
+- **Underwater.** A full-screen tint and vignette while the camera is under the surface (a raw shader, so the program
+  prewarm compiles serves every light, shadow and tone-mapping state). The surface seen from below
   shows Snell's window, and `applyFog` swaps in the water's fog. `water:camera { underwater, depth, body }` is the
   muffled-audio hook.
 

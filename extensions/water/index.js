@@ -17,7 +17,7 @@ import { SYSTEM_TIERS } from '../host/system.js';
 import { createWaterWorld } from './core.js';
 
 export { createWaterWorld, WATER_SCHEMA, WATER_KINDS, WATER_DENSITY, WATER_BUDGETS } from './core.js';
-export { createWaveSet, seaStateTargets, wavePhases, displaceAt, normalAt, invertAt, WAVES_GLSL, MAX_WAVES } from './waves.js';
+export { createWaveSet, seaStateTargets, wavePhases, displaceAt, normalAt, invertAt, waveWeight, WAVES_GLSL, MAX_WAVES } from './waves.js';
 export { createShape, createBed, bakeGrid, gridHeight } from './bathymetry.js';
 export { createBuoyancy, createFlooding, boxPoints, capsulePoints } from './buoyancy.js';
 export { createSwimmer, SWIM_MODES, SOAK_REGIONS } from './swim.js';

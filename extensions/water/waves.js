@@ -156,7 +156,25 @@ export function invertAt(waves, amp, side, phase, x, z, modulation, out) {
 }
 
 /**
- * GLSL for the renderer: the same expressions as displaceAt / normalAt. Uniforms:
+ * Render-side wave filter (the physics never uses it). A wave is drawn at full strength while the vertex spacing stays
+ * under FILTER_SPACING[0] of its wavelength and the pixel footprint along its direction under FILTER_PIXEL[0], and it fades
+ * out before either reaches the second value, so far water never shows the moire of waves the mesh or the pixels cannot
+ * carry. The displacement uses the spacing weight only (silhouettes stay); the normal uses the smaller of the two. With
+ * every tier's near spacing under 0.3 x the shortest wavelength the weights there are exactly 1: near the camera the drawn
+ * surface is the queried one.
+ */
+export const FILTER_SPACING = Object.freeze([0.3, 0.5]);
+export const FILTER_PIXEL = Object.freeze([0.18, 0.42]);
+const smoothstep = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+/** Weights of one wave: { displacement, normal } for a vertex spacing and a pixel footprint along the wave (m). */
+export function waveWeight(wavelength, spacing, footprint = 0) {
+  const displacement = 1 - smoothstep(FILTER_SPACING[0] * wavelength, FILTER_SPACING[1] * wavelength, spacing);
+  return { displacement, normal: Math.min(displacement, 1 - smoothstep(FILTER_PIXEL[0] * wavelength, FILTER_PIXEL[1] * wavelength, footprint)) };
+}
+
+/**
+ * GLSL for the renderer: the same expressions as displaceAt / normalAt (waterDisplace), and the filtered form the water
+ * surface draws (waterDisplaceFiltered, weights as waveWeight). Uniforms:
  *   uniform vec4 uWaveA[WATER_WAVES];   // dir.x, dir.z, k, phase (phase reduced mod 2 pi on the CPU)
  *   uniform vec4 uWaveB[WATER_WAVES];   // amplitude, horizontal amplitude, 0, 0
  * Define WATER_WAVES before including.
@@ -179,6 +197,36 @@ vec3 waterDisplace(vec2 p0, float m, out vec3 normal) {
     n.x -= A.x * ka * c;
     n.z -= A.y * ka * c;
     n.y -= A.z * B.y * m * s;
+  }
+  normal = normalize(n);
+  return d * m;
+}
+// Render filter (waveWeight below): the displacement keeps the waves the vertices can carry, the normal also drops the
+// ones the pixels cannot. viewH: horizontal unit direction from the camera; along / across: pixel footprint (m).
+float waterWaveWeight(float wavelength, float edge0, float edge1, float size) {
+  return 1.0 - smoothstep(edge0 * wavelength, edge1 * wavelength, size);
+}
+vec3 waterDisplaceFiltered(vec2 p0, float m, float spacing, vec2 viewH, float along, float across, out vec3 normal) {
+  vec3 d = vec3(0.0);
+  vec3 n = vec3(0.0, 1.0, 0.0);
+  for (int i = 0; i < WATER_WAVES; i++) {
+    vec4 A = uWaveA[i];
+    vec4 B = uWaveB[i];
+    float wavelength = 6.2831853 / max(A.z, 1e-4);
+    float c2 = dot(A.xy, viewH);
+    c2 *= c2;
+    float footprint = sqrt(c2 * along * along + (1.0 - c2) * across * across);
+    float wd = waterWaveWeight(wavelength, ${FILTER_SPACING[0].toFixed(3)}, ${FILTER_SPACING[1].toFixed(3)}, spacing);
+    float wn = min(wd, waterWaveWeight(wavelength, ${FILTER_PIXEL[0].toFixed(3)}, ${FILTER_PIXEL[1].toFixed(3)}, footprint));
+    float th = A.z * dot(A.xy, p0) - A.w;
+    float c = cos(th), s = sin(th);
+    d.x += wd * B.y * A.x * c;
+    d.z += wd * B.y * A.y * c;
+    d.y += wd * B.x * s;
+    float ka = wn * A.z * B.x * m;
+    n.x -= A.x * ka * c;
+    n.z -= A.y * ka * c;
+    n.y -= wn * A.z * B.y * m * s;
   }
   normal = normalize(n);
   return d * m;

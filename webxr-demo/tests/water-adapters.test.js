@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { createWaterWorld } from '../../extensions/water/core.js';
 import { createWaterVisuals } from '../../extensions/water/three-layer.js';
 import { createWaterSurface } from '../../extensions/water/three-surface.js';
+import { waveWeight, WAVES_GLSL, FILTER_PIXEL, FILTER_SPACING } from '../../extensions/water/waves.js';
 
 const bodies = () => [
   { id: 'sea', kind: 'sea', level: -2, shape: { type: 'rect', min: [0, -100], max: [300, 100] },
@@ -92,7 +93,13 @@ test('visuals: splashes, rings, underwater camera event, fog and bed material ho
 test('shaders: no ShaderMaterial re-includes the chunks three prepends; toneMapping() is guarded for render targets', () => {
   const world = createWaterWorld({ seed: 2, bodies: bodies() });
   const visuals = createWaterVisuals({ THREE, world, scene: new THREE.Scene() });
-  const materials = [...visuals.surface.materials.values(), visuals.splashes.mesh.material, visuals.overlay.mesh.material];
+  // The underwater overlay is raw: its program key holds no light, shadow, fog or tone-mapping state, so the program
+  // prewarm compiled is the one it draws with after the game changed any of those (it linked in play on minimal and low).
+  const overlay = visuals.overlay.mesh.material;
+  assert.ok(overlay.isRawShaderMaterial, 'raw underwater overlay');
+  assert.match(overlay.vertexShader, /attribute vec3 position;/);
+  assert.match(overlay.fragmentShader, /precision mediump float;/);
+  const materials = [...visuals.surface.materials.values(), visuals.splashes.mesh.material];
   for (const material of materials) {
     assert.ok(material.isShaderMaterial && !material.isRawShaderMaterial, material.name);
     // three adds tonemapping_pars_fragment and colorspace_pars_fragment to every ShaderMaterial's fragment prefix:
@@ -106,4 +113,34 @@ test('shaders: no ShaderMaterial re-includes the chunks three prepends; toneMapp
     }
   }
   visuals.dispose();
+});
+
+test('surface: far water fades the waves its vertices or pixels cannot carry; near the camera the drawing is the query', () => {
+  const world = createWaterWorld({ seed: 2, wind: [7, 1], bodies: bodies() });
+  const surface = createWaterSurface({ THREE, world, tile: 96 });
+  // The default wave set's shortest wave is 6 m (+-6 %): on low, mid and high the near mesh and a near pixel keep every wave whole.
+  const shortest = 6 * 0.94;
+  for (const spacing of [0.8, 1, 1.5]) {
+    for (const wavelength of [shortest, 8, 20, 120]) assert.deepEqual(waveWeight(wavelength, spacing, 0.5), { displacement: 1, normal: 1 });
+  }
+  // Minimal's 2 m mesh draws the shortest wave at about 0.8 and every longer one whole.
+  const minimal = waveWeight(shortest, 2, 0.5);
+  assert.ok(minimal.displacement > 0.75 && minimal.displacement < 1, `minimal shortest ${minimal.displacement}`);
+  assert.equal(waveWeight(8, 2, 0.5).displacement, 1);
+  // Far out (6.4 m LOD, 10 m pixel footprint) the short waves are gone, the long swell stays in the geometry.
+  assert.deepEqual(waveWeight(shortest, 6.4, 10), { displacement: 0, normal: 0 });
+  assert.equal(waveWeight(120, 6.4, 10).displacement, 1);
+  assert.equal(waveWeight(120, 6.4, 60).normal, 0, 'a wave the pixels cannot carry leaves the normal');
+  // The shader uses the same edges.
+  assert.ok(WAVES_GLSL.includes(`${FILTER_SPACING[0].toFixed(3)}, ${FILTER_SPACING[1].toFixed(3)}, spacing`));
+  assert.ok(WAVES_GLSL.includes(`${FILTER_PIXEL[0].toFixed(3)}, ${FILTER_PIXEL[1].toFixed(3)}, footprint`));
+  // The filter's spacing follows the tier; the LOD distances and factors are the surface's own.
+  const filter = surface.uniforms.uFilter.value;
+  assert.equal(filter.x, 0.8);
+  world.setQuality('minimal');
+  surface.setQuality('minimal');
+  assert.equal(filter.x, 2);
+  assert.deepEqual([filter.y, filter.z], [56, 150]);
+  assert.deepEqual(surface.uniforms.uLodFactor.value.toArray(), [1, 2.5, 8]);
+  surface.dispose();
 });
