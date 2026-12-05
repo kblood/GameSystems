@@ -53,9 +53,15 @@ Every weapon GLB is built by `scripts/bpy/weapons/*.py` and checked into `export
   x = -0.025), `sight_rear`, `sight_front`, `muzzle` (bore exit), `stock` (butt plate centre, long guns),
   `magazine_well`, `magazine_insert`, `mechanism`, `holster`, and for melee `contact_base`, `contact_edge`,
   `contact_tip` (plus `grip_reverse` on knives). Identity rotation means "class default hand frame".
-- W2 mounting sockets: `attach_optic` (rail top, at the centre of the mounting length), `attach_under`, `attach_side`
-  (right side) and `attach_stock_mount`. Muzzle devices thread on at `attach_muzzle`. Each attachment's origin is its
-  mounting point, so it needs no offset.
+- W2 mounting sockets. Each attachment's origin is its mounting point and it is modelled in the weapon's axes, so it
+  needs no offset:
+  - `attach_optic`: on the top surface of the rail (or slide cut), at the centre of the mounting length. Optics extend +Y.
+  - `attach_under`: on the bottom surface of the handguard rail. Grips extend -Y.
+  - `attach_side`: on the outer surface of the right-hand rail. Lights and lasers extend along their local +X with the
+    beam along -Z. Under a pistol's dust cover the socket is rotated -90 degrees about Z, so the same part hangs down.
+  - `attach_stock_mount`: centre of the receiver's rear face. Stocks extend +Z.
+  - Muzzle devices thread on at `attach_muzzle` (the bore exit) and extend -Z.
+  - Rails are `wlib.rail()`: 21 mm wide, slot bars 10 mm apart; the top surface is the spine centre + 7.5 mm.
 - A mounted part carries sockets with the weapon's own names when it changes them: a suppressor or brake has its own
   `attach_muzzle`, an optic `attach_sight_rear` and `attach_sight_front`, a vertical grip `attach_grip_support`, a stock
   `attach_stock`, and a light or laser `attach_emit`. `instance.socket(name)` returns the mounted one.

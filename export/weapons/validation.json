@@ -9,8 +9,8 @@
       "blend": "src/weapons/morrow.blend",
       "triangles": 9304,
       "lod1Triangles": 2882,
-      "bytes": 181048,
-      "sha256": "4e36522bb9e7b11857ad9681d121e62b5deca6e48ac1aeef9339a5fb8300183b",
+      "bytes": 181104,
+      "sha256": "07c806c44303f2591ff4517121c1558cc5a29d8457392394a19314162f4df055",
       "materials": [
         "Ceramic_oxide",
         "Polymer_graphite",
@@ -84,7 +84,7 @@
         ],
         "attach_side": [
           0,
-          -0.019,
+          -0.0185,
           -0.129
         ],
         "attach_sight_front": [
@@ -103,7 +103,14 @@
           -0.004
         ]
       },
-      "rotations": {},
+      "rotations": {
+        "attach_side": [
+          0,
+          0,
+          -0.707107,
+          0.707107
+        ]
+      },
       "parts": [
         "part_magazine",
         "part_mechanism",

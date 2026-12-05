@@ -6,8 +6,8 @@
   "blend": "src/weapons/morrow.blend",
   "lod0": {
     "file": "morrow.glb",
-    "bytes": 181048,
-    "sha256": "4e36522bb9e7b11857ad9681d121e62b5deca6e48ac1aeef9339a5fb8300183b",
+    "bytes": 181104,
+    "sha256": "07c806c44303f2591ff4517121c1558cc5a29d8457392394a19314162f4df055",
     "triangles": 9304,
     "budget": 12000,
     "nodes": 25,
@@ -87,7 +87,7 @@
       ],
       "attach_side": [
         0.0,
-        -0.019,
+        -0.0185,
         -0.129
       ],
       "attach_sight_front": [
@@ -106,7 +106,14 @@
         -0.004
       ]
     },
-    "rotations": {},
+    "rotations": {
+      "attach_side": [
+        -0.0,
+        -0.0,
+        -0.707107,
+        0.707107
+      ]
+    },
     "parts": [
       "part_magazine",
       "part_mechanism",
@@ -115,8 +122,8 @@
   },
   "lod1": {
     "file": "morrow_lod1.glb",
-    "bytes": 66972,
-    "sha256": "df24f938fa47d8a54d514560036cdd0d891d93715c34abfc244d1668ae80bb56",
+    "bytes": 67028,
+    "sha256": "76cd6886b729651f62d1b59bd8038b516ddce3283a1cdb41fb52ddb01b60d1b6",
     "triangles": 2882,
     "budget": null,
     "nodes": 25,
@@ -158,7 +165,14 @@
       "attach_sight_front",
       "attach_sight_rear"
     ],
-    "rotations": {},
+    "rotations": {
+      "attach_side": [
+        -0.0,
+        -0.0,
+        -0.707107,
+        0.707107
+      ]
+    },
     "parts": [
       "part_magazine",
       "part_mechanism",

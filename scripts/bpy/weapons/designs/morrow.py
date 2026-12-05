@@ -6,6 +6,8 @@ with part_mechanism) and the threaded-muzzle mount at attach_muzzle.
 This file is also the reference for new designs: the helpers in wlib.py, the socket names and the SPEC fields.
 """
 
+import math
+
 SPEC = {"id": "morrow", "name": "Morrow Heavy", "kind": "firearm", "budget": 12000, "hands": 2, "pistol": True,
         "magazine": True, "lod1_ratio": .3}
 
@@ -54,7 +56,9 @@ def build(L):
         "grip_primary": (0, -.055, .017), "grip_support": (-.025, -.054, .014),
         "muzzle": (0, .050, -.221), "magazine_well": (0, -.103, .021), "magazine_insert": (0, -.041, .014),
         "mechanism": (0, .055, .015), "holster": (0, -.028, .015),
-        "side": (0, -.019, -.129),
+        # Side parts are modelled extending along their local +X (a long gun's right-hand rail). Under a pistol's dust
+        # cover the socket turns -90 degrees about Z, so the part hangs down (local +X -> -Y), beam still along -Z.
+        "side": ((0, -.0185, -.129), (0, 0, -math.pi / 2)),
     })
     # The optic plate sits in the slide roof behind the ejection port and moves with the slide.
     L.empty("attach_optic", (0, .072, -.004), mechanism, "optic_mount")
