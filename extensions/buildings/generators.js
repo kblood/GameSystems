@@ -369,7 +369,7 @@ export function lockupGarage(id, { random, name, units = 2, slotsPerUnit = 2, pr
     const slots = [];
     for (let k = 0; k < slotsPerUnit; k++) {
       const sx = cx + (k - (slotsPerUnit - 1) / 2) * (unitW - 0.6) / slotsPerUnit;
-      slots.push({ id: `bay-${k + 1}`, kind: 'car', at: [sx, 0, zb + depth / 2 + 0.3], yaw: PI });
+      slots.push({ id: `bay-${k + 1}`, kind: 'car', at: [sx, 0, zb + depth / 2 + 0.3], yaw: 0 }); // nose to the door: get in, drive out
     }
     d.garages.push({ id: unit, kind: 'lockup', label: `${name}, unit ${u + 1}`, slots, tiers: [{ slots: slotsPerUnit, price }],
       door: `${unit}-door`, entry: [cx, 0, zf + 2], cell: unit });
@@ -453,8 +453,9 @@ export function safehouseGarage(id, { random, name, label = name }) {
   s.detail([x0 + 0.45, 1, -3.5], [0.5, 2, 4], '#6b6f72', { solid: true, tag: 'shelving' });
   s.lit([x0 + 3.3, storey - 0.06, 0], [2.4, 0.05, 0.3], '#f3f7ff', L.garage);
   s.cell(`${id}:garage`, [x0 + 3.3, storey / 2, 0], [6.5, storey, 12.6], [`${id}:garage-door`]);
+  // Stored cars stand nose to the door (yaw 0 faces the street), so a retrieved car drives straight out.
   d.garages.push({ id, kind: 'safehouse', label, slots: [
-    { id: 'bay-1', kind: 'car', at: [x0 + 1.85, 0, 1.6], yaw: PI }, { id: 'bay-2', kind: 'car', at: [x0 + 4.9, 0, 1.6], yaw: PI }],
+    { id: 'bay-1', kind: 'car', at: [x0 + 1.85, 0, 1.6], yaw: 0 }, { id: 'bay-2', kind: 'car', at: [x0 + 4.9, 0, 1.6], yaw: 0 }],
   tiers: [{ slots: 2, price: 0 }], owned: true, door: `${id}:garage-door`, entry: [x0 + 3.4, 0, zf + 3], cell: `${id}:garage` });
   return d;
 }

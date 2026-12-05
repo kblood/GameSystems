@@ -1,0 +1,48 @@
+{
+  "$id": "gamesystems:vehicle/common.v1",
+  "title": "Shared definitions for the vehicle specs",
+  "$defs": {
+    "class": { "enum": ["car", "motorcycle", "bicycle", "boat", "helicopter", "plane", "bus", "rail"] },
+    "ident": { "type": "string", "pattern": "^[a-z][A-Za-z0-9_]*$", "description": "camelCase identifier: dynamics keys, modifier parameter names, upgrade categories." },
+    "slug": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$", "description": "Lowercase id used for ids of parts, slots, components, seats and platforms." },
+    "modelId": { "type": "string", "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]*$", "description": "Vehicle model id; the same rule as the v2 loader." },
+    "nodeName": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_]*$", "description": "A glTF node name. Assemblies hang under a pivot as <Part>_<Piece>." },
+    "label": { "type": "string", "pattern": "^[A-Za-z0-9]+$", "description": "A wheel or bogie label such as FL, F, N or A1." },
+    "text": { "type": "string", "minLength": 1, "maxLength": 400 },
+    "num": { "type": "number" },
+    "nonneg": { "type": "number", "minimum": 0 },
+    "pos": { "type": "number", "exclusiveMinimum": 0 },
+    "unit": { "type": "number", "minimum": 0, "maximum": 1 },
+    "signedUnit": { "type": "number", "minimum": -1, "maximum": 1 },
+    "int": { "type": "integer" },
+    "nonnegInt": { "type": "integer", "minimum": 0 },
+    "vec2": { "type": "array", "items": { "type": "number" }, "minItems": 2, "maxItems": 2 },
+    "vec3": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 },
+    "quat": { "type": "array", "items": { "type": "number" }, "minItems": 4, "maxItems": 4, "description": "[x, y, z, w]; unit length is checked by the semantic validator." },
+    "box": {
+      "type": "object", "required": ["min", "max"], "additionalProperties": false,
+      "properties": { "min": { "$ref": "#/$defs/vec3" }, "max": { "$ref": "#/$defs/vec3" } }
+    },
+    "range": {
+      "type": "object", "required": ["min", "max"], "additionalProperties": false,
+      "properties": { "min": { "type": "number" }, "max": { "type": "number" } },
+      "description": "An inclusive range; the semantic validator checks min <= max."
+    },
+    "curve": {
+      "type": "array", "minItems": 2, "items": { "$ref": "#/$defs/vec2" },
+      "description": "Piecewise-linear [x, y] points with strictly increasing x. Monotonic and identity checks are done by the semantic validator."
+    },
+    "idList": { "type": "array", "items": { "$ref": "#/$defs/slug" }, "uniqueItems": true },
+    "jointType": { "enum": ["hinge", "slide", "spin", "fixed", "bolted"] },
+    "poseName": { "enum": ["sit", "straddle", "pedal", "stand_helm", "pilot_heli", "pilot_plane", "stand", "cab_driver"] },
+    "fidelity": { "enum": ["F0", "F1", "F2", "F3"] },
+    "licence": {
+      "type": "object", "required": ["spdx", "origin"], "additionalProperties": false,
+      "properties": {
+        "spdx": { "type": "string", "minLength": 2, "description": "An SPDX id such as CC0-1.0, MIT or CC-BY-4.0. NC and editorial licences are not allowed." },
+        "origin": { "$ref": "#/$defs/text" },
+        "attribution": { "$ref": "#/$defs/text" }
+      }
+    }
+  }
+}

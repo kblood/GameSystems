@@ -1,0 +1,168 @@
+{
+  "schema": 3,
+  "asset": "m1_roadster",
+  "id": "m1_roadster",
+  "name": "M1 roadster (example)",
+  "class": "motorcycle",
+  "platform": "m1",
+  "dimensionsM": [
+    0.8,
+    1.15,
+    2.1
+  ],
+  "forward": [
+    0,
+    0,
+    1
+  ],
+  "up": [
+    0,
+    1,
+    0
+  ],
+  "wheels": [
+    {
+      "label": "F",
+      "steerNode": "Steer_F",
+      "wheelNode": "Wheel_F",
+      "tireNode": "Tire_F"
+    },
+    {
+      "label": "R",
+      "steerNode": "Steer_R",
+      "wheelNode": "Wheel_R",
+      "tireNode": "Tire_R"
+    }
+  ],
+  "parts": {
+    "fork": {
+      "node": "Fork",
+      "kind": "fork",
+      "side": "front",
+      "pivot": [
+        0,
+        0.85,
+        0.55
+      ],
+      "axis": [
+        0,
+        1,
+        0
+      ],
+      "zone": "front",
+      "component": "fork",
+      "massKg": 11,
+      "joint": {
+        "type": "hinge",
+        "axis": [
+          0,
+          1,
+          0
+        ],
+        "limits": [
+          -0.6,
+          0.6
+        ]
+      }
+    },
+    "swingarm": {
+      "node": "Swingarm",
+      "kind": "swingarm",
+      "side": "rear",
+      "pivot": [
+        0,
+        0.45,
+        -0.35
+      ],
+      "axis": [
+        1,
+        0,
+        0
+      ],
+      "zone": "rear",
+      "massKg": 8
+    },
+    "handlebar": {
+      "node": "Handlebar",
+      "kind": "handlebar",
+      "side": "front",
+      "zone": "front",
+      "massKg": 2,
+      "attach": {
+        "breakImpulseNs": 1800
+      }
+    },
+    "kickstand": {
+      "node": "Kickstand",
+      "kind": "kickstand",
+      "side": "left",
+      "pivot": [
+        -0.2,
+        0.3,
+        -0.1
+      ],
+      "axis": [
+        0,
+        0,
+        1
+      ],
+      "openAngleRad": 1.4,
+      "openSeconds": 0.4,
+      "zone": "left"
+    },
+    "fairing": {
+      "node": "Fairing",
+      "kind": "fairing",
+      "side": "front",
+      "slot": "fairing",
+      "zone": "front",
+      "massKg": 3,
+      "attach": {
+        "breakImpulseNs": 1500,
+        "crushDetachM": 0.2
+      }
+    }
+  },
+  "dynamics": {
+    "massKg": 195,
+    "wheelbaseM": 1.4,
+    "wheelRadiusFM": 0.31,
+    "wheelRadiusRM": 0.31,
+    "rakeRad": 0.44,
+    "trailM": 0.1,
+    "maxLeanRad": 0.9,
+    "drag": 0.34
+  },
+  "slots": [
+    {
+      "id": "fairing",
+      "kind": "fairing",
+      "mount": "fairing",
+      "default": "none",
+      "variants": [
+        {
+          "id": "none",
+          "label": "None",
+          "node": "Fairing_None",
+          "massKg": 0,
+          "price": 0,
+          "visual": "none"
+        },
+        {
+          "id": "half",
+          "label": "Half fairing",
+          "node": "Fairing_Half",
+          "massKg": 3,
+          "price": 350,
+          "visual": "half"
+        }
+      ]
+    }
+  ],
+  "components": {
+    "disabled": [],
+    "extra": []
+  },
+  "seatsFile": "m1_roadster.seats.json",
+  "license": "CC0-1.0"
+}

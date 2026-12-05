@@ -1,0 +1,89 @@
+{
+  "schema": "gamesystems.vehicle-seats.v1",
+  "seats": [
+    {
+      "id": "pilot",
+      "door": "door_l",
+      "position": [
+        -0.4,
+        1,
+        0.8
+      ],
+      "quaternion": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "entry": [
+        -1.4,
+        0,
+        0.8
+      ],
+      "exit": [
+        -1.4,
+        0,
+        0.8
+      ],
+      "pose": "pilot_plane",
+      "role": "pilot",
+      "ik": {
+        "handL": {
+          "position": [
+            -0.2,
+            1.4,
+            1.3
+          ]
+        },
+        "handR": {
+          "position": [
+            -0.6,
+            1.4,
+            1.3
+          ]
+        },
+        "footL": {
+          "position": [
+            -0.3,
+            0.45,
+            1.5
+          ]
+        },
+        "footR": {
+          "position": [
+            -0.5,
+            0.45,
+            1.5
+          ]
+        }
+      }
+    },
+    {
+      "id": "copilot",
+      "door": "door_r",
+      "position": [
+        0.4,
+        1,
+        0.8
+      ],
+      "quaternion": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "entry": [
+        1.4,
+        0,
+        0.8
+      ],
+      "exit": [
+        1.4,
+        0,
+        0.8
+      ],
+      "pose": "pilot_plane",
+      "role": "copilot"
+    }
+  ]
+}

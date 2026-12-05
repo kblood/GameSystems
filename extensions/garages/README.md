@@ -45,7 +45,7 @@ Only the first `capacity(id)` slots take vehicles.
 | call | what it does |
 | --- | --- |
 | `destroyed(id)` | Marks the vehicle destroyed |
-| `claim(id, { fee, delay })` | Insured vehicles only. Restores the build without its damage and delivers the vehicle to a garage after `delay` |
+| `claim(id, { fee, delay })` | Insured vehicles only. Repairs the build with the `resetCondition(build, record)` option and delivers the vehicle to a garage after `delay`. Pass the vehicle lane's repair (vehicle-spec `resetCondition`). Without one, the build is kept as it is |
 | `impound(id, { fee, lot })` | Moves the vehicle to an impound lot |
 | `recover(id)` | Returns the fee and the lot |
 | `deliver(id, { position, yaw, delay, fee })` | The "call your car" valet: a stored vehicle arrives at `position` after `delay` |

@@ -36,6 +36,10 @@ test('namer never emits denied words and keeps names unique', () => {
   assert.equal(names.size, 60);
   for (const name of names) for (const word of DENIED) assert.ok(!name.toLowerCase().includes(word), `${name} contains ${word}`);
   assert.equal(isAllowed('Quick Shell Fuel'), false);
+  // The first dozen names in a city use a dozen different place words.
+  const fresh = createNamer(seeded(11));
+  const places = Array.from({ length: 12 }, (_, i) => fresh.name(BUSINESS_TYPES[i]).split(' ')[0]);
+  assert.equal(new Set(places).size, 12);
 });
 
 test('walls split around openings into piers, sills and lintels', () => {
@@ -188,6 +192,8 @@ test('cells raise enter/leave with hysteresis; spawns follow the tier', () => {
   const { runtime, events } = world();
   const station = buildSite({ archetype: 'gas-station', id: 'gs', lot: { x: 0, y: 0, z: 0, yaw: Math.PI / 2 } });
   runtime.add(station);
+  // Every placed door and sign carries a world yaw (the lot's turn plus its local one), so a host can orient its leaf.
+  assert.ok(station.doors.every(d => Math.abs(d.yaw - Math.PI / 2) < 1e-3 || Math.abs(Math.abs(d.yaw) - Math.PI / 2) < 1e-3), 'door yaw follows the lot');
   const cell = station.cells[0];
   runtime.frame({ hour: 12, viewer: cell.center });
   runtime.step(0.016);

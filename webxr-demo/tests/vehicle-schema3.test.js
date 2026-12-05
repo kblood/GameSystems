@@ -111,3 +111,22 @@ test('the class and part kind lists the planning docs name are all accepted by t
   for (const kind of ['canopy', 'fork', 'swingarm', 'chain', 'handlebar', 'hull_section', 'propeller', 'rudder', 'rotor_main',
     'rotor_tail', 'aileron', 'elevator', 'flap', 'gear', 'kickstand']) assert.ok(CLASS_PART_KINDS.includes(kind), kind);
 });
+
+test('every vehicle-spec example loads through the schema 3 loader with the vehicle-spec validator injected', async () => {
+  const { readdirSync } = await import('node:fs');
+  const { validateVehicleDefinition } = await import('../../extensions/vehicle-spec/index.js');
+  const base = new URL('../../extensions/vehicle-spec/examples/', import.meta.url);
+  const loaded = [];
+  for (const cls of readdirSync(base)) {
+    if (cls === 'builds') continue;
+    const dir = new URL(`${cls}/`, base);
+    for (const file of readdirSync(dir).filter(name => name.endsWith('.vehicle.json'))) {
+      const raw = JSON.parse(readFileSync(new URL(file, dir), 'utf8'));
+      const seats = JSON.parse(readFileSync(new URL(file.replace('.vehicle.', '.seats.'), dir), 'utf8'));
+      const definition = loadVehicleDefinition(raw, seats, { validateSchema3: validateVehicleDefinition });
+      assert.equal(definition.class, cls, `${cls}/${file}`);
+      loaded.push(`${cls}/${file}`);
+    }
+  }
+  assert.ok(loaded.length >= 8, `loaded ${loaded.join(', ')}`);
+});

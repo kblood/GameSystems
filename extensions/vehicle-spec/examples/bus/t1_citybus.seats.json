@@ -1,0 +1,559 @@
+{
+  "schema": "gamesystems.vehicle-seats.v1",
+  "seats": [
+    {
+      "id": "driver",
+      "door": "cab_door",
+      "position": [
+        -0.55,
+        1.25,
+        5
+      ],
+      "quaternion": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "entry": [
+        -1.8,
+        0,
+        5
+      ],
+      "exit": [
+        -1.8,
+        0,
+        5
+      ],
+      "pose": "cab_driver",
+      "role": "driver",
+      "mountSide": "left",
+      "ik": {
+        "handL": {
+          "position": [
+            -0.45,
+            1.65,
+            5.4
+          ]
+        },
+        "handR": {
+          "position": [
+            -0.65,
+            1.65,
+            5.4
+          ]
+        },
+        "footL": {
+          "position": [
+            -0.45,
+            0.45,
+            5.6
+          ]
+        },
+        "footR": {
+          "position": [
+            -0.65,
+            0.45,
+            5.6
+          ]
+        }
+      }
+    },
+    {
+      "id": "seat-l1",
+      "position": [
+        -0.95,
+        0.95,
+        3
+      ],
+      "quaternion": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "entry": [
+        1.6,
+        0,
+        3
+      ],
+      "exit": [
+        1.6,
+        0,
+        3
+      ],
+      "pose": "sit",
+      "role": "passenger",
+      "priority": "accessible",
+      "doorSet": "front",
+      "facing": "forward"
+    },
+    {
+      "id": "seat-r1",
+      "position": [
+        0.95,
+        0.95,
+        3
+      ],
+      "quaternion": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "entry": [
+        1.6,
+        0,
+        3
+      ],
+      "exit": [
+        1.6,
+        0,
+        3
+      ],
+      "pose": "sit",
+      "role": "passenger",
+      "priority": "accessible",
+      "doorSet": "front",
+      "facing": "forward"
+    },
+    {
+      "id": "seat-l2",
+      "position": [
+        -0.95,
+        0.95,
+        2.1
+      ],
+      "quaternion": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "entry": [
+        1.6,
+        0,
+        2.1
+      ],
+      "exit": [
+        1.6,
+        0,
+        2.1
+      ],
+      "pose": "sit",
+      "role": "passenger",
+      "priority": "general",
+      "doorSet": "front",
+      "facing": "forward"
+    },
+    {
+      "id": "seat-r2",
+      "position": [
+        0.95,
+        0.95,
+        2.1
+      ],
+      "quaternion": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "entry": [
+        1.6,
+        0,
+        2.1
+      ],
+      "exit": [
+        1.6,
+        0,
+        2.1
+      ],
+      "pose": "sit",
+      "role": "passenger",
+      "priority": "general",
+      "doorSet": "front",
+      "facing": "forward"
+    },
+    {
+      "id": "seat-l3",
+      "position": [
+        -0.95,
+        0.95,
+        1.2
+      ],
+      "quaternion": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "entry": [
+        1.6,
+        0,
+        1.2
+      ],
+      "exit": [
+        1.6,
+        0,
+        1.2
+      ],
+      "pose": "sit",
+      "role": "passenger",
+      "priority": "general",
+      "doorSet": "front",
+      "facing": "forward"
+    },
+    {
+      "id": "seat-r3",
+      "position": [
+        0.95,
+        0.95,
+        1.2
+      ],
+      "quaternion": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "entry": [
+        1.6,
+        0,
+        1.2
+      ],
+      "exit": [
+        1.6,
+        0,
+        1.2
+      ],
+      "pose": "sit",
+      "role": "passenger",
+      "priority": "general",
+      "doorSet": "front",
+      "facing": "forward"
+    },
+    {
+      "id": "seat-l4",
+      "position": [
+        -0.95,
+        0.95,
+        0.2999999999999998
+      ],
+      "quaternion": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "entry": [
+        1.6,
+        0,
+        0.2999999999999998
+      ],
+      "exit": [
+        1.6,
+        0,
+        0.2999999999999998
+      ],
+      "pose": "sit",
+      "role": "passenger",
+      "priority": "general",
+      "doorSet": "front",
+      "facing": "forward"
+    },
+    {
+      "id": "seat-r4",
+      "position": [
+        0.95,
+        0.95,
+        0.2999999999999998
+      ],
+      "quaternion": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "entry": [
+        1.6,
+        0,
+        0.2999999999999998
+      ],
+      "exit": [
+        1.6,
+        0,
+        0.2999999999999998
+      ],
+      "pose": "sit",
+      "role": "passenger",
+      "priority": "general",
+      "doorSet": "front",
+      "facing": "forward"
+    },
+    {
+      "id": "seat-l5",
+      "position": [
+        -0.95,
+        0.95,
+        -0.6000000000000001
+      ],
+      "quaternion": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "entry": [
+        1.6,
+        0,
+        -0.6000000000000001
+      ],
+      "exit": [
+        1.6,
+        0,
+        -0.6000000000000001
+      ],
+      "pose": "sit",
+      "role": "passenger",
+      "priority": "general",
+      "doorSet": "mid",
+      "facing": "forward"
+    },
+    {
+      "id": "seat-r5",
+      "position": [
+        0.95,
+        0.95,
+        -0.6000000000000001
+      ],
+      "quaternion": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "entry": [
+        1.6,
+        0,
+        -0.6000000000000001
+      ],
+      "exit": [
+        1.6,
+        0,
+        -0.6000000000000001
+      ],
+      "pose": "sit",
+      "role": "passenger",
+      "priority": "general",
+      "doorSet": "mid",
+      "facing": "forward"
+    },
+    {
+      "id": "seat-l6",
+      "position": [
+        -0.95,
+        0.95,
+        -1.5
+      ],
+      "quaternion": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "entry": [
+        1.6,
+        0,
+        -1.5
+      ],
+      "exit": [
+        1.6,
+        0,
+        -1.5
+      ],
+      "pose": "sit",
+      "role": "passenger",
+      "priority": "general",
+      "doorSet": "mid",
+      "facing": "forward"
+    },
+    {
+      "id": "seat-r6",
+      "position": [
+        0.95,
+        0.95,
+        -1.5
+      ],
+      "quaternion": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "entry": [
+        1.6,
+        0,
+        -1.5
+      ],
+      "exit": [
+        1.6,
+        0,
+        -1.5
+      ],
+      "pose": "sit",
+      "role": "passenger",
+      "priority": "general",
+      "doorSet": "mid",
+      "facing": "forward"
+    },
+    {
+      "id": "seat-l7",
+      "position": [
+        -0.95,
+        0.95,
+        -2.4000000000000004
+      ],
+      "quaternion": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "entry": [
+        1.6,
+        0,
+        -2.4000000000000004
+      ],
+      "exit": [
+        1.6,
+        0,
+        -2.4000000000000004
+      ],
+      "pose": "sit",
+      "role": "passenger",
+      "priority": "general",
+      "doorSet": "mid",
+      "facing": "forward"
+    },
+    {
+      "id": "seat-r7",
+      "position": [
+        0.95,
+        0.95,
+        -2.4000000000000004
+      ],
+      "quaternion": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "entry": [
+        1.6,
+        0,
+        -2.4000000000000004
+      ],
+      "exit": [
+        1.6,
+        0,
+        -2.4000000000000004
+      ],
+      "pose": "sit",
+      "role": "passenger",
+      "priority": "general",
+      "doorSet": "mid",
+      "facing": "forward"
+    },
+    {
+      "id": "seat-l8",
+      "position": [
+        -0.95,
+        0.95,
+        -3.3
+      ],
+      "quaternion": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "entry": [
+        1.6,
+        0,
+        -3.3
+      ],
+      "exit": [
+        1.6,
+        0,
+        -3.3
+      ],
+      "pose": "sit",
+      "role": "passenger",
+      "priority": "general",
+      "doorSet": "mid",
+      "facing": "forward"
+    },
+    {
+      "id": "seat-r8",
+      "position": [
+        0.95,
+        0.95,
+        -3.3
+      ],
+      "quaternion": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "entry": [
+        1.6,
+        0,
+        -3.3
+      ],
+      "exit": [
+        1.6,
+        0,
+        -3.3
+      ],
+      "pose": "sit",
+      "role": "passenger",
+      "priority": "general",
+      "doorSet": "mid",
+      "facing": "forward"
+    },
+    {
+      "id": "stand-aisle",
+      "position": [
+        0,
+        0.4,
+        0
+      ],
+      "quaternion": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "entry": [
+        1.6,
+        0,
+        0.5
+      ],
+      "exit": [
+        1.6,
+        0,
+        0.5
+      ],
+      "pose": "stand",
+      "role": "passenger",
+      "standingHold": [
+        0.6,
+        2,
+        0
+      ],
+      "doorSet": "mid"
+    }
+  ]
+}

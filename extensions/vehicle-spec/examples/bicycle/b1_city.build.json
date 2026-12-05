@@ -1,0 +1,51 @@
+{
+  "schema": "gamesystems.vehicle-build.v1",
+  "class": "bicycle",
+  "model": "b1_city",
+  "platform": "b1",
+  "label": "Commuter",
+  "paint": {
+    "primary": {
+      "color": "#2e7d32",
+      "finish": "metallic"
+    },
+    "secondary": null,
+    "wrap": null
+  },
+  "livery": [],
+  "parts": {
+    "rack": "rack"
+  },
+  "wheels": {
+    "rim": "steel",
+    "diameterIn": 28,
+    "tyre": "slick",
+    "widthMm": 38
+  },
+  "upgrades": {
+    "gearing": "wide_range",
+    "tyres": "slick"
+  },
+  "condition": {
+    "damage": {
+      "engine": 0
+    },
+    "components": {
+      "tyre@R": 0.3,
+      "chain": 0.4,
+      "rim@F": 0.2
+    },
+    "glass": {},
+    "detached": [],
+    "hanging": [],
+    "dents": [],
+    "scratches": [],
+    "wear": {
+      "dirt": 0.12,
+      "mud": 0.02,
+      "wet": 0,
+      "salt": 0
+    },
+    "odometerM": 5200
+  }
+}

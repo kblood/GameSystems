@@ -106,7 +106,7 @@ export function createShell(descriptor) {
     /** Low parapet or railing along an edge. */
     rail(x0, z0, x1, z1, y, height, color, thickness = 0.12) { shell.wall(x0, z0, x1, z1, y, height, thickness, color); },
     door(id, options) {
-      const door = { id, kind: 'hinge', lock: 'never', auto: true, radius: 2.4, openAngle: 1.75, ...options };
+      const door = { id, kind: 'hinge', lock: 'never', auto: true, radius: 2.4, openAngle: 1.75, yaw: 0, ...options };
       door.at = r3(door.at); door.size = r3(door.size);
       d.doors.push(door);
       return door;

@@ -1,0 +1,50 @@
+{
+  "schema": "gamesystems.vehicle-build.v1",
+  "class": "boat",
+  "model": "s1_skiff",
+  "platform": "s1",
+  "label": "Harbour skiff",
+  "paint": {
+    "primary": {
+      "color": "#f5f5f5",
+      "finish": "metallic"
+    },
+    "secondary": null,
+    "wrap": null
+  },
+  "livery": [],
+  "parts": {
+    "motor": "outboard_90"
+  },
+  "upgrades": {
+    "engine": 1,
+    "propPitch": "high_pitch"
+  },
+  "condition": {
+    "damage": {
+      "engine": 0
+    },
+    "components": {
+      "hull_section@bow": 0.65,
+      "hull_section@mid": 0.05,
+      "propeller": 0.2,
+      "bilge_pump": 0.1
+    },
+    "glass": {},
+    "detached": [],
+    "hanging": [],
+    "dents": [],
+    "scratches": [],
+    "wear": {
+      "dirt": 0.12,
+      "mud": 0.02,
+      "wet": 0,
+      "salt": 0
+    },
+    "odometerM": 41000,
+    "fuel": {
+      "amountL": 55,
+      "kind": "petrol"
+    }
+  }
+}

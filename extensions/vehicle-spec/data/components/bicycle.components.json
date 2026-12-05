@@ -1,0 +1,151 @@
+{
+  "schema": "gamesystems.vehicle-components.v1",
+  "set": "bicycle",
+  "description": "Bicycle frame and drivetrain.",
+  "health": {
+    "scale": "damage",
+    "range": [
+      0,
+      1
+    ],
+    "monotone": true,
+    "repair": "reset",
+    "instances": "A per-instance component is addressed as \"<id>@<instance>\" (tyre@FL, glass@glass_door_fl, panel_dent@hood). Instance ids are wheel labels, part ids, pane ids, section ids or bogie ids from the platform.",
+    "signed": "A component marked signed also stores a bias in [-1, 1] (the side it pulls toward); the build record keeps it as { damage, bias }.",
+    "rollup": "Damage values only grow (impacts, bullets, wear, fire) and repair resets them to 0. health = 1 - damage. The platform zone value is the weighted maximum of the components behind that zone; zone damage and engine stage keep the existing captureDamage format."
+  },
+  "components": [
+    {
+      "id": "fork",
+      "label": "Fork",
+      "scope": "vehicle",
+      "arrivals": [
+        "impact"
+      ],
+      "stages": [
+        {
+          "name": "intact",
+          "from": 0
+        },
+        {
+          "name": "worn",
+          "from": 0.3
+        },
+        {
+          "name": "damaged",
+          "from": 0.6
+        },
+        {
+          "name": "failed",
+          "from": 0.9
+        }
+      ],
+      "handling": true,
+      "effect": "parameters",
+      "repair": {
+        "cost": "mid",
+        "time": "short"
+      },
+      "signed": true
+    },
+    {
+      "id": "frame",
+      "label": "Frame",
+      "scope": "vehicle",
+      "arrivals": [
+        "impact"
+      ],
+      "stages": [
+        {
+          "name": "intact",
+          "from": 0
+        },
+        {
+          "name": "worn",
+          "from": 0.3
+        },
+        {
+          "name": "damaged",
+          "from": 0.6
+        },
+        {
+          "name": "failed",
+          "from": 0.9
+        }
+      ],
+      "handling": true,
+      "effect": "parameters",
+      "repair": {
+        "cost": "high",
+        "time": "long"
+      }
+    },
+    {
+      "id": "chain",
+      "label": "Chain",
+      "scope": "vehicle",
+      "arrivals": [
+        "wear",
+        "impact"
+      ],
+      "stages": [
+        {
+          "name": "intact",
+          "from": 0
+        },
+        {
+          "name": "worn",
+          "from": 0.3
+        },
+        {
+          "name": "damaged",
+          "from": 0.6
+        },
+        {
+          "name": "failed",
+          "from": 0.9
+        }
+      ],
+      "handling": true,
+      "effect": "parameters",
+      "repair": {
+        "cost": "low",
+        "time": "quick"
+      },
+      "note": "Past 0.9 the chain is off and the pedals drive nothing."
+    },
+    {
+      "id": "gears",
+      "label": "Gears",
+      "scope": "vehicle",
+      "arrivals": [
+        "wear",
+        "impact"
+      ],
+      "stages": [
+        {
+          "name": "intact",
+          "from": 0
+        },
+        {
+          "name": "worn",
+          "from": 0.3
+        },
+        {
+          "name": "damaged",
+          "from": 0.6
+        },
+        {
+          "name": "failed",
+          "from": 0.9
+        }
+      ],
+      "handling": true,
+      "effect": "parameters",
+      "repair": {
+        "cost": "low",
+        "time": "short"
+      }
+    }
+  ]
+}

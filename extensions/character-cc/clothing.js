@@ -126,6 +126,10 @@ export function createClothing({ loader, body, parts, lifetime, owner, getSex, o
       await setOutfit(initial);
     },
     setOutfit, setColor, worn: () => [...worn],
+    /** The colours of an item ({ primary, secondary }), worn or not. */
+    colorOf: id => (colors[id] ? { ...colors[id] } : null),
+    /** Loads items hidden (cached), so wearing them later costs no load. */
+    preload: ids => Promise.all((ids ?? []).filter(id => id && id !== 'none').map(load)),
     get catalog() { return catalog; },
     dispose() { token++; cache.clear(); },
   };

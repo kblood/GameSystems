@@ -105,6 +105,8 @@ export function createWeaponPose(rig, opts = {}) {
     u: 0,                    // draw progress 0..1 (1 = in hand, ready)
     next: undefined,         // weapon waiting for the holster to finish (null = holster only)
     reload: { on: false, u: 0, dur: 1, empty: false, keys: null },
+    swing: { on: false, kind: null, u: 0, dur: 1, rows: null, contact: 0, contactEnd: 0 },
+    block: follower(),
     aim: follower(), ads: follower(), run: follower(), trigger: follower(), support: follower(1),
     recoil: createRecoil({}, opts.seed ?? 1),
     stance: opts.stance === 'weaver' ? 'weaver' : 'isosceles',
@@ -118,6 +120,7 @@ export function createWeaponPose(rig, opts = {}) {
     eye: new Float64Array(3),
     magazine: { state: 'none', position: new Float64Array(3), quaternion: new Float64Array([0, 0, 0, 1]) },
     ready: false, busy: false, reloading: false, drawing: false, holstering: false, reloadProgress: 0,
+    swing: { kind: null, u: 0, active: false, contact: false, block: 0 },
     weights: { aim: 0, ads: 0, run: 0 },
     events: [],
     stats: { eyeGap: 0, stockGap: 0, palmGap: new Float64Array(2), aimError: 0, handTurn: 0 },
@@ -141,6 +144,7 @@ export function createWeaponPose(rig, opts = {}) {
     state.C = desc ? classTable(desc.cls) : null;
     state.recoil = createRecoil(desc?.recoil ?? {}, (opts.seed ?? 1) + (desc ? hash(desc.id) : 0));
     state.reload.on = false;
+    state.swing.on = false;
     out.weapon.id = desc ? desc.id : null;
     out.weapon.cls = state.cls;
   }
@@ -159,6 +163,7 @@ export function createWeaponPose(rig, opts = {}) {
     state.next = desc;
     if (state.draw !== 'holstering') state.draw = 'holstering';
     state.reload.on = false;
+    state.swing.on = false;
     return api;
   }
   function fire(scale = 1) {
@@ -174,6 +179,87 @@ export function createWeaponPose(rig, opts = {}) {
     r.ins = null; for (const key of r.keys) if (key.ev === 'magIn') r.ins = key;
     return true;
   }
+  /**
+   * Melee attack: one keyed swing of the class (classes.js `swings`; kind defaults to the class' `swing`). Needs the weapon
+   * in the hand; a swing in progress is not restarted. Heavier weapons than the class reference swing slower
+   * (sqrt of the mass ratio, 0.85..1.25). Returns { kind, duration, contact: [start, end] seconds } or null.
+   */
+  function swing(kind) {
+    const desc = state.weapon, C = state.C;
+    if (!desc || !desc.melee || state.draw !== 'ready' || !C.swings || state.swing.on) return null;
+    const name = kind && C.swings[kind] ? kind : C.swing;
+    const def = C.swings[name];
+    if (!def) return null;
+    const sw = state.swing;
+    sw.rows = swingRows(C, name);
+    sw.on = true; sw.kind = name; sw.u = 0;
+    sw.dur = def.dur * clamp(Math.sqrt((desc.massKg || C.massKg || 1) / (C.massKg || 1)), 0.85, 1.25);
+    sw.contact = 1; sw.contactEnd = 1;
+    for (const key of def.keys) { if (key.ev === 'contact') sw.contact = key.u; else if (key.ev === 'contactEnd') sw.contactEnd = key.u; }
+    if (sw.contactEnd < sw.contact) sw.contactEnd = sw.contact;
+    return { kind: name, duration: sw.dur, contact: [sw.contact * sw.dur, sw.contactEnd * sw.dur] };
+  }
+  // keyed swing: per key [u, at x, y, z, pitch, yaw, roll, twist, lean, hips, tangent x 9], guard at both ends (the last
+  // with endYaw added: a bat that comes back over the head), fields a key leaves out held from the key before
+  const SW_FIELDS = 9, SW_ROW = 1 + 2 * SW_FIELDS;
+  const swingCache = new Map();
+  function swingRows(C, name) {
+    const id = C.swings[name];
+    let rows = swingCache.get(id);
+    if (rows) return rows;
+    const g = C.guard, keys = [{ u: 0 }, ...id.keys, { u: 1, end: true }];
+    rows = keys.map(() => new Float64Array(SW_ROW));
+    let prev = [g.at[0], g.at[1], g.at[2], g.pitch ?? 0, g.yaw ?? 0, g.roll ?? 0, g.twist ?? 0, g.lean ?? 0, 0];
+    keys.forEach((key, i) => {
+      const r = rows[i];
+      let v;
+      if (i === 0) v = prev.slice();
+      else if (key.end) v = [g.at[0], g.at[1], g.at[2], g.pitch ?? 0, (g.yaw ?? 0) + (id.endYaw ?? 0), g.roll ?? 0, g.twist ?? 0, g.lean ?? 0, 0];
+      else v = [key.at?.[0] ?? prev[0], key.at?.[1] ?? prev[1], key.at?.[2] ?? prev[2], key.pitch ?? prev[3], key.yaw ?? prev[4],
+        key.roll ?? prev[5], key.twist ?? prev[6], key.lean ?? prev[7], key.hips ?? prev[8]];
+      r[0] = key.u;
+      for (let f = 0; f < SW_FIELDS; f++) r[1 + f] = v[f];
+      prev = v;
+    });
+    // Catmull-Rom tangents (per unit u) on the uneven key spacing; zero at the guard ends (start from and settle into rest)
+    for (let i = 1; i < rows.length - 1; i++) {
+      const du = rows[i + 1][0] - rows[i - 1][0];
+      for (let f = 1; f <= SW_FIELDS; f++) rows[i][SW_FIELDS + f] = (rows[i + 1][f] - rows[i - 1][f]) / du;
+    }
+    swingCache.set(id, rows);
+    return rows;
+  }
+  /** Interpolated swing spec at u into o (the guard spec's other fields are kept). */
+  function swingSpec(o, rows, u) {
+    let i = 0; while (i < rows.length - 2 && rows[i + 1][0] <= u) i++;
+    const r0 = rows[i], r1 = rows[i + 1], h = Math.max(1e-4, r1[0] - r0[0]), s = clamp((u - r0[0]) / h, 0, 1);
+    const s2 = s * s, s3 = s2 * s, h00 = 2 * s3 - 3 * s2 + 1, h10 = s3 - 2 * s2 + s, h01 = -2 * s3 + 3 * s2, h11 = s3 - s2;
+    const v = swingVals;
+    for (let f = 1; f <= SW_FIELDS; f++) v[f - 1] = h00 * r0[f] + h10 * h * r0[SW_FIELDS + f] + h01 * r1[f] + h11 * h * r1[SW_FIELDS + f];
+    o.at[0] = v[0]; o.at[1] = v[1]; o.at[2] = v[2];
+    o.pitch = v[3]; o.yaw = v[4]; o.roll = v[5]; o.twist = v[6]; o.lean = v[7]; o.hips = v[8];
+    return o;
+  }
+  const swingVals = new Float64Array(SW_FIELDS);
+  const swSpec = { place: 'grip', at: [0, 0, 0], pitch: 0, yaw: 0, roll: 0, twist: 0, lean: 0, hips: 0, yawShare: 0, pitchShare: 0, head: null, shrug: 0, protract: 0, look: 1 };
+  /** Melee stance spec for this frame: the guard, a block blended over it, or the swing. */
+  function meleeSpec(C, wBlock) {
+    const g = C.guard, o = swSpec;
+    o.yawShare = g.yawShare ?? 0; o.pitchShare = g.pitchShare ?? 0; o.head = g.head ?? null; o.shrug = g.shrug ?? 0;
+    o.protract = g.protract ?? 0; o.look = g.look ?? 1;
+    const sw = state.swing;
+    if (sw.on) return swingSpec(o, sw.rows, sw.u);
+    const bl = C.block;
+    o.at[0] = g.at[0]; o.at[1] = g.at[1]; o.at[2] = g.at[2];
+    o.pitch = g.pitch ?? 0; o.yaw = g.yaw ?? 0; o.roll = g.roll ?? 0; o.twist = g.twist ?? 0; o.lean = g.lean ?? 0; o.hips = 0;
+    if (bl && wBlock > 0) {
+      for (let i = 0; i < 3; i++) o.at[i] = lerp(o.at[i], bl.at[i], wBlock);
+      o.pitch = lerp(o.pitch, bl.pitch ?? o.pitch, wBlock); o.yaw = lerp(o.yaw, bl.yaw ?? o.yaw, wBlock);
+      o.roll = lerp(o.roll, bl.roll ?? o.roll, wBlock); o.twist = lerp(o.twist, bl.twist ?? o.twist, wBlock);
+      o.lean = lerp(o.lean, bl.lean ?? o.lean, wBlock);
+    }
+    return o;
+  }
 
   // ---------------------------------------------------------------- pose helpers
   /** World pre-rotation r of joint j about its own head: W'_j = r W_j (children follow). */
@@ -183,6 +269,25 @@ export function createWeaponPose(rig, opts = {}) {
     if (p >= 0) qmulConjA(pose.q, j * 4, W, p * 4, R6, 0); else qcopy(pose.q, j * 4, R6, 0);
     fkFrom(skel, pose, W, P, j);
   }
+  /**
+   * Weight through the hips: turn the pelvis about the vertical by `angle` (+ = to the left) with both feet kept where and
+   * how they were (leg IK; the knees turn half as far), so a swing pivots on planted feet instead of the whole body.
+   */
+  function leadHips(angle) {
+    if (!(Math.abs(angle) > 1e-4)) return;
+    const LF = skel.limbs.leftFoot, RF = skel.limbs.rightFoot;
+    cp3(footL, P, LF.end * 3); cp3(footR, P, RF.end * 3);
+    qcopy(footQL, 0, W, LF.end * 4); qcopy(footQR, 0, W, RF.end * 4);
+    set3(kneeL, P[LF.lower * 3] - P[LF.upper * 3], P[LF.lower * 3 + 1] - P[LF.upper * 3 + 1], P[LF.lower * 3 + 2] - P[LF.upper * 3 + 2]);
+    set3(kneeR, P[RF.lower * 3] - P[RF.upper * 3], P[RF.lower * 3 + 1] - P[RF.upper * 3 + 1], P[RF.lower * 3 + 2] - P[RF.upper * 3 + 2]);
+    qaxis(R4, 0, 0, 1, 0, angle * 0.5);
+    qrot(kneeL, 0, R4, 0, kneeL, 0); qrot(kneeR, 0, R4, 0, kneeR, 0);
+    qaxis(R4, 0, 0, 1, 0, angle);
+    preRotate(HIPS, R4);
+    solveLimb(skel, pose, fkS, 'leftFoot', footL, 0, 1, kneeL, 0, footQL, 0, 1, null);
+    solveLimb(skel, pose, fkS, 'rightFoot', footR, 0, 1, kneeR, 0, footQR, 0, 1, null);
+  }
+  const footL = v3(), footR = v3(), kneeL = v3(), kneeR = v3(), footQL = new Float64Array(4), footQR = new Float64Array(4);
   function eye(o) { qrot(o, 0, W, HEAD * 4, eyeOff, 0); o[0] += P[HEAD * 3]; o[1] += P[HEAD * 3 + 1]; o[2] += P[HEAD * 3 + 2]; return o; }
   /** Torso-frame offset (neutral body, scaled) -> character-frame point. */
   function torsoPoint(o, off) { set3(a, off[0] * k, off[1] * k, off[2] * k); qrot(o, 0, W, UCHEST * 4, a, 0); o[0] += P[UCHEST * 3]; o[1] += P[UCHEST * 3 + 1]; o[2] += P[UCHEST * 3 + 2]; return o; }
@@ -428,8 +533,11 @@ export function createWeaponPose(rig, opts = {}) {
 
     // --- mode weights
     const modeIn = MODES.includes(input.mode) ? input.mode : input.aim && input.mode === undefined ? 'hip' : input.mode === 'guard' ? 'hip' : 'carry';
-    const aimTarget = modeIn === 'carry' ? 0 : 1;
-    const wAim = clamp(follow(state.aim, aimTarget, input.aimRate ?? 20, dt), 0, 1);
+    const sw = state.swing;
+    // a melee swing or block raises the guard whatever the mode (quickly, so a swing from the carry still winds up)
+    const wBlock = melee && C.block ? clamp(follow(state.block, sw.on ? 0 : clamp(Number(input.block) || 0, 0, 1), 18, dt), 0, 1) : 0;
+    const aimTarget = modeIn === 'carry' && !(melee && (sw.on || wBlock > 0.02)) ? 0 : 1;
+    const wAim = clamp(follow(state.aim, aimTarget, sw.on ? 32 : input.aimRate ?? 20, dt), 0, 1);
     const wAds = clamp(follow(state.ads, modeIn === 'ads' && !melee ? 1 : 0, input.adsRate ?? 15, dt), 0, 1);
     const runTarget = input.running && aimTarget === 0 ? 1 : 0;
     const wRun = clamp(follow(state.run, runTarget, 9, dt), 0, 1);
@@ -447,6 +555,12 @@ export function createWeaponPose(rig, opts = {}) {
       if (rl.u >= 1) { rl.on = false; out.events.push('reloaded'); }
       wSpace = smooth01(rl.u / 0.12) * (1 - smooth01((rl.u - 0.86) / 0.14));
     }
+    if (sw.on) {
+      const u0 = sw.u;
+      sw.u = Math.min(1, sw.u + dt / sw.dur);
+      for (const key of C.swings[sw.kind].keys) if (key.ev && key.u > u0 && key.u <= sw.u) out.events.push(key.ev);
+      if (sw.u >= 1) { sw.on = false; out.events.push('swingEnd'); }
+    }
 
     // --- target (character frame)
     const ai = input.aim;
@@ -458,10 +572,17 @@ export function createWeaponPose(rig, opts = {}) {
     const aimYaw = Math.atan2(a[0], a[2]), aimPitch = Math.atan2(a[1], Math.hypot(a[0], a[2]));
     // the pelvis' own yaw: aim yaw relative to it
     qrot(b, 0, W, HIPS * 4, ZC, 0);
-    const relYaw = wrapPi(aimYaw - Math.atan2(b[0], b[2]));
+    let relYaw = wrapPi(aimYaw - Math.atan2(b[0], b[2]));
 
     // --- stance blend (carry/run <-> hip <-> ads)
-    const sCarry = C.carry, sRun = C.run ?? C.carry, sHip = C.hip ?? C.guard, sAds = (state.stance === 'weaver' && C.weaver) || C.ads || sHip;
+    const sCarry = C.carry, sRun = C.run ?? C.carry, sHip = melee && C.guard ? meleeSpec(C, wBlock) : C.hip ?? C.guard;
+    const sAds = (state.stance === 'weaver' && C.weaver) || C.ads || sHip;
+    // the swing's weight: the hips turn first on planted feet, the torso's own twist follows
+    if (melee && tier.hipsLead && sHip.hips) {
+      leadHips(sHip.hips * wAim);
+      qrot(b, 0, W, HIPS * 4, ZC, 0);
+      relYaw = wrapPi(aimYaw - Math.atan2(b[0], b[2]));
+    }
     const P_ = name => {
       const low = lerp(sCarry[name] ?? 0, sRun[name] ?? 0, wRun);
       const hi = lerp(sHip[name] ?? 0, sAds[name] ?? 0, wAds);
@@ -547,13 +668,17 @@ export function createWeaponPose(rig, opts = {}) {
     }
 
     // --- right hand onto the grip
+    // limit-aware arms for firearms (an aim can point anywhere). Melee stances and swing keys are authored inside the
+    // reach, and a clamped wrist in a fast arc would turn the weapon away from the stroke; switching the limits on and off
+    // at the ends of a swing would flip the elbow, so melee arms never use them.
+    const armLim = tier.limitIK && !melee ? limIK : null;
     const frP = weapon.frames.primary;
     const aimHold = !melee && wAim > 0.5 && !rl.on && state.draw === 'ready';
     wristFor(wrist, tW, weapon.grip, frP, 'right');
     handRotation(Hd, 0, frames, 'right', Fc, 0, Dc, 0);
     poleFor(poleR, 0, wrist);
     if (wHand > 0.999) reachAssist(RCLAV, RARM, wrist, reachR);
-    solveLimb(skel, pose, fkS, 'rightHand', wrist, 0, wHand, poleR, 0, Hd, 0, wHand, tier.limitIK ? limIK : null);
+    solveLimb(skel, pose, fkS, 'rightHand', wrist, 0, wHand, poleR, 0, Hd, 0, wHand, armLim);
     // the weapon follows the hand that got there (never floating): R' = Ha conj(Hd) R, grip on the actual palm point
     if (inHand) {
       qmulConjB(R4, 0, W, RHAND * 4, Hd, 0);
@@ -592,14 +717,14 @@ export function createWeaponPose(rig, opts = {}) {
         out.magazine.state = k0.mag === 'weapon' && k1.mag === 'hand' ? 'hand' : k0.mag;
         poleFor(poleL, 1, wrist);
         reachAssist(LCLAV, LARM, wrist, reachL);
-        solveLimb(skel, pose, fkS, 'leftHand', wrist, 0, 1, poleL, 0, Hl, 0, 1, tier.limitIK ? limIK : null);
+        solveLimb(skel, pose, fkS, 'leftHand', wrist, 0, 1, poleL, 0, Hl, 0, 1, armLim);
       } else if (wL > 0) {
         const frS = weapon.frames.support;
         wristFor(wrist, tW, weapon.support, frS, 'left');
         handRotation(Hl, 0, frames, 'left', Fc, 0, Dc, 0);
         poleFor(poleL, 1, wrist);
         if (wL > 0.999) reachAssist(LCLAV, LARM, wrist, reachL);
-        solveLimb(skel, pose, fkS, 'leftHand', wrist, 0, wL, poleL, 0, Hl, 0, wL, tier.limitIK ? limIK : null);
+        solveLimb(skel, pose, fkS, 'leftHand', wrist, 0, wL, poleL, 0, Hl, 0, wL, armLim);
       }
       // measured only while the hand is meant to be there (a released support hand has no gap)
       out.stats.palmGap[1] = rl.on || wL > 0.5 ? Math.hypot(P[LHAND * 3] - wrist[0], P[LHAND * 3 + 1] - wrist[1], P[LHAND * 3 + 2] - wrist[2]) : 0;
@@ -612,7 +737,7 @@ export function createWeaponPose(rig, opts = {}) {
       wristFromPalm(wrist, g, OFF_GUARD_FRAME, 'left');
       handRotation(Hl, 0, frames, 'left', Fc, 0, Dc, 0);
       poleFor(poleL, 1, wrist);
-      solveLimb(skel, pose, fkS, 'leftHand', wrist, 0, wL, poleL, 0, Hl, 0, wL, tier.limitIK ? limIK : null);
+      solveLimb(skel, pose, fkS, 'leftHand', wrist, 0, wL, poleL, 0, Hl, 0, wL, armLim);
       out.stats.palmGap[1] = 0;
     } else out.stats.palmGap[1] = 0;
 
@@ -645,7 +770,10 @@ export function createWeaponPose(rig, opts = {}) {
     sub(a, T, out.muzzle.position); nrm(a);
     out.stats.aimError = Math.acos(clamp(dot(a, out.muzzle.direction), -1, 1));
 
-    out.ready = state.draw === 'ready' && !rl.on;
+    const os = out.swing;
+    os.kind = sw.on ? sw.kind : null; os.u = sw.on ? sw.u : 0; os.active = sw.on;
+    os.contact = sw.on && sw.u >= sw.contact && sw.u <= sw.contactEnd; os.block = wBlock;
+    out.ready = state.draw === 'ready' && !rl.on && !sw.on;
     out.drawing = state.draw === 'drawing'; out.holstering = state.draw === 'holstering';
     out.reloading = rl.on; out.reloadProgress = rl.on ? rl.u : 0;
     out.busy = !out.ready;
@@ -658,6 +786,7 @@ export function createWeaponPose(rig, opts = {}) {
     if (input.look && tier.look) lookAt(skel, pose, fkS, input.look, 0, 0.7, 1.0);
     out.weapon.state = 'none'; out.weapon.id = null; out.weapon.cls = null;
     out.magazine.state = 'none';
+    out.swing.kind = null; out.swing.u = 0; out.swing.active = out.swing.contact = false; out.swing.block = 0;
     out.ready = false; out.busy = state.draw !== 'none'; out.reloading = false; out.drawing = false; out.holstering = false;
     out.stats.eyeGap = out.stats.stockGap = out.stats.aimError = 0;
     toCanonical(pose, canon);
@@ -706,7 +835,7 @@ export function createWeaponPose(rig, opts = {}) {
   }
 
   const api = {
-    skel, state, out, update, equip, select, fire, reload,
+    skel, state, out, update, equip, select, fire, reload, swing,
     setTier(t) { tier = weaponTier(t); return api; },
     setStance(s) { state.stance = s === 'weaver' ? 'weaver' : 'isosceles'; return api; },
     get tier() { return tier; },

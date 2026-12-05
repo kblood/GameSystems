@@ -1,0 +1,201 @@
+{
+  "$id": "gamesystems:vehicle/components.v1",
+  "title": "A component set: the simulated components of a class and how their damage values are staged (data/components/<set>.components.json)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "set",
+    "components"
+  ],
+  "properties": {
+    "schema": {
+      "const": "gamesystems.vehicle-components.v1"
+    },
+    "set": {
+      "$ref": "gamesystems:vehicle/common.v1#/$defs/slug"
+    },
+    "description": {
+      "type": "string",
+      "minLength": 1
+    },
+    "health": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "scale": {
+          "const": "damage"
+        },
+        "range": {
+          "const": [
+            0,
+            1
+          ]
+        },
+        "monotone": {
+          "const": true
+        },
+        "repair": {
+          "const": "reset"
+        },
+        "instances": {
+          "type": "string",
+          "minLength": 1
+        },
+        "signed": {
+          "type": "string",
+          "minLength": 1
+        },
+        "rollup": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "scale",
+        "range",
+        "monotone",
+        "repair",
+        "instances",
+        "rollup"
+      ]
+    },
+    "components": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "$ref": "gamesystems:vehicle/common.v1#/$defs/slug"
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1
+          },
+          "scope": {
+            "enum": [
+              "vehicle",
+              "per_wheel",
+              "per_panel",
+              "per_pane",
+              "per_lamp",
+              "per_section",
+              "per_surface",
+              "per_bogie",
+              "per_door",
+              "per_coupler",
+              "per_gear"
+            ]
+          },
+          "arrivals": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "impact",
+                "bullet",
+                "wear",
+                "fire",
+                "water",
+                "overload",
+                "derived"
+              ]
+            },
+            "minItems": 1,
+            "uniqueItems": true
+          },
+          "stages": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "name": {
+                  "$ref": "gamesystems:vehicle/common.v1#/$defs/slug"
+                },
+                "from": {
+                  "$ref": "gamesystems:vehicle/common.v1#/$defs/unit"
+                }
+              },
+              "required": [
+                "name",
+                "from"
+              ]
+            },
+            "minItems": 1
+          },
+          "handling": {
+            "type": "boolean"
+          },
+          "effect": {
+            "enum": [
+              "parameters",
+              "visual",
+              "structural"
+            ]
+          },
+          "signed": {
+            "type": "boolean"
+          },
+          "derived": {
+            "type": "boolean"
+          },
+          "excludeClasses": {
+            "type": "array",
+            "items": {
+              "$ref": "gamesystems:vehicle/common.v1#/$defs/class"
+            },
+            "uniqueItems": true
+          },
+          "requires": {
+            "$ref": "gamesystems:vehicle/common.v1#/$defs/ident"
+          },
+          "failure": {
+            "type": "string",
+            "minLength": 1
+          },
+          "note": {
+            "type": "string",
+            "minLength": 1
+          },
+          "repair": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "cost": {
+                "enum": [
+                  "low",
+                  "mid",
+                  "high",
+                  "major"
+                ]
+              },
+              "time": {
+                "enum": [
+                  "quick",
+                  "short",
+                  "long"
+                ]
+              }
+            },
+            "required": [
+              "cost",
+              "time"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "scope",
+          "arrivals",
+          "stages",
+          "handling",
+          "effect",
+          "repair"
+        ]
+      },
+      "minItems": 1
+    }
+  }
+}

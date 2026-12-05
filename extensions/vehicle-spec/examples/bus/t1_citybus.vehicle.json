@@ -1,0 +1,207 @@
+{
+  "schema": 3,
+  "asset": "t1_citybus",
+  "id": "t1_citybus",
+  "name": "T1 city bus (example)",
+  "class": "bus",
+  "platform": "t1",
+  "dimensionsM": [
+    2.55,
+    3.2,
+    12
+  ],
+  "forward": [
+    0,
+    0,
+    1
+  ],
+  "up": [
+    0,
+    1,
+    0
+  ],
+  "wheels": [
+    {
+      "label": "FL",
+      "steerNode": "Steer_FL",
+      "wheelNode": "Wheel_FL",
+      "tireNode": "Tire_FL"
+    },
+    {
+      "label": "FR",
+      "steerNode": "Steer_FR",
+      "wheelNode": "Wheel_FR",
+      "tireNode": "Tire_FR"
+    },
+    {
+      "label": "RL",
+      "steerNode": "Steer_RL",
+      "wheelNode": "Wheel_RL",
+      "tireNode": "Tire_RL"
+    },
+    {
+      "label": "RR",
+      "steerNode": "Steer_RR",
+      "wheelNode": "Wheel_RR",
+      "tireNode": "Tire_RR"
+    }
+  ],
+  "parts": {
+    "door_front": {
+      "node": "Door_Front",
+      "kind": "door",
+      "side": "right",
+      "pivot": [
+        1.25,
+        0.8,
+        4.6
+      ],
+      "axis": [
+        0,
+        1,
+        0
+      ],
+      "openAngleRad": -1.5,
+      "openSeconds": 1.2,
+      "zone": "right",
+      "massKg": 60,
+      "component": "door_mechanism",
+      "group": "door_front",
+      "lockable": true
+    },
+    "door_mid": {
+      "node": "Door_Mid",
+      "kind": "door",
+      "side": "right",
+      "pivot": [
+        1.25,
+        0.8,
+        0.5
+      ],
+      "axis": [
+        0,
+        1,
+        0
+      ],
+      "openAngleRad": -1.5,
+      "openSeconds": 1.2,
+      "zone": "right",
+      "massKg": 70,
+      "component": "door_mechanism",
+      "group": "door_mid"
+    },
+    "cab_door": {
+      "node": "Door_Cab",
+      "kind": "cab_door",
+      "side": "left",
+      "pivot": [
+        -1.25,
+        1.1,
+        5
+      ],
+      "axis": [
+        0,
+        1,
+        0
+      ],
+      "openAngleRad": 1.2,
+      "openSeconds": 0.8,
+      "zone": "left",
+      "massKg": 25,
+      "lockable": true
+    },
+    "windscreen": {
+      "node": "Glass_Windscreen",
+      "kind": "glass",
+      "side": "front",
+      "glass": "laminated",
+      "zone": "front",
+      "component": "glass"
+    },
+    "ramp": {
+      "node": "Ramp",
+      "kind": "ramp",
+      "side": "right",
+      "pivot": [
+        1.25,
+        0.4,
+        0.5
+      ],
+      "axis": [
+        0,
+        0,
+        1
+      ],
+      "openAngleRad": 1.5,
+      "openSeconds": 6,
+      "zone": "right",
+      "massKg": 40
+    },
+    "destination": {
+      "node": "Destination",
+      "kind": "panel",
+      "side": "front",
+      "slot": "destination",
+      "zone": "front",
+      "massKg": 4
+    }
+  },
+  "dynamics": {
+    "massKg": 11500,
+    "wheelbaseM": 7.6,
+    "trackM": 2.4,
+    "radiusM": 0.5,
+    "drag": 0.65,
+    "brakeN": 90000,
+    "maxSteerRad": 0.6,
+    "airBrakes": {
+      "pressureMaxKpa": 830,
+      "minOperatingKpa": 450,
+      "springBrakeKpa": 300
+    },
+    "kneel": {
+      "dropM": 0.08,
+      "seconds": 2.5
+    }
+  },
+  "slots": [
+    {
+      "id": "destination",
+      "kind": "destination",
+      "mount": "destination",
+      "default": "led",
+      "variants": [
+        {
+          "id": "led",
+          "label": "LED display",
+          "node": "Destination_LED",
+          "massKg": 4,
+          "price": 0,
+          "visual": "led"
+        },
+        {
+          "id": "roll",
+          "label": "Roller blind",
+          "node": "Destination_Roll",
+          "massKg": 6,
+          "price": 0,
+          "visual": "roll"
+        }
+      ]
+    }
+  ],
+  "lamps": [
+    {
+      "id": "headlamp_l",
+      "node": "Lamp_Head_L",
+      "function": "head",
+      "side": "left"
+    }
+  ],
+  "components": {
+    "disabled": [],
+    "extra": []
+  },
+  "seatsFile": "t1_citybus.seats.json",
+  "license": "CC0-1.0"
+}

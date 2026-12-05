@@ -274,3 +274,35 @@ test('data: an out-and-back line may name its own return stops (the other side o
   assert.deepEqual(line.legs[1].stops.map(s => s.id), ['b2', 'a2']);
   assert.deepEqual(net.stops.get('b2').lines, ['R']);
 });
+
+test('system: release() drops an external run to the timetable without detach; configure() re-tunes the near radius', () => {
+  const data = { schema: 'gamesystems.transit.v1', stops: [{ id: 'a', at: [0, 0] }, { id: 'b', at: [300, 0] }], lines: [{ id: 'B', mode: 'bus', service: { day: 90 }, stops: ['a', 'b'], path: [[0, 0], [300, 0]] }] };
+  let detached = 0;
+  const transit = createTransit(compile(data), { seed: 1, near: 400, hooks: { attach: () => true, detach: () => { detached++; } } });
+  transit.update(0.1, { hour: 13, observers: [{ x: 150, z: 0 }] });
+  const run = transit.runs.find(item => item.level === 'external');
+  assert.ok(run);
+  transit.release(run);
+  assert.equal(run.level, 'schedule');
+  assert.equal(detached, 0);
+  transit.configure({ near: 30, maxNear: 2 });
+  assert.equal(transit.near, 30);
+  assert.equal(transit.maxNear, 2);
+});
+
+test('system: an external run that changes leg finds itself on the new leg', () => {
+  const data = { schema: 'gamesystems.transit.v1', stops: [{ id: 'a', at: [0, 0] }, { id: 'b', at: [200, 0] }, { id: 'a2', at: [0, 6] }, { id: 'b2', at: [200, 6] }],
+    lines: [{ id: 'B', mode: 'bus', service: { day: 90 }, stops: ['a', 'b'], return: ['b2', 'a2'], path: [[0, 0], [200, 0]], track: 0 }] };
+  const transit = createTransit(compile(data), { seed: 1, hooks: { attach: () => true, detach: () => {} } });
+  transit.update(0.1, { hour: 13, observers: [{ x: 100, z: 0 }] });
+  const run = transit.runs.find(item => item.level === 'external');
+  assert.ok(run);
+  run.leg = 0; run.phase = 'dwell'; run.cur = transit.line('B').profile.stops[1]; run.next = 2; run.dwellLeft = 0;
+  run.pose.x = 200; run.pose.z = 0;
+  let legs = 0;
+  transit.on('leg', () => legs++);
+  transit.update(0.5, { hour: 13, observers: [{ x: 100, z: 0 }] });
+  assert.equal(run.leg, 1);
+  assert.ok(legs >= 1);
+  assert.ok(run.s < 30, `s on the return leg is near its start (${run.s})`);
+});

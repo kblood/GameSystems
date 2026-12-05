@@ -36,13 +36,16 @@ export const isAllowed = name => !DENIED.some(word => name.toLowerCase().include
 /** A seeded namer. `random` is a () => [0, 1) source; names never repeat within one namer while lists last. */
 export function createNamer(random) {
   if (typeof random !== 'function') throw new TypeError('createNamer needs a random() source');
-  const used = new Set();
+  const used = new Set(), places = new Set();
   return {
     name(type) {
       const suffixes = SUFFIX[type] ?? ['Company'];
       for (let attempt = 0; attempt < 64; attempt++) {
-        const name = `${PLACE[Math.floor(random() * PLACE.length)]} ${suffixes[Math.floor(random() * suffixes.length)]}`;
-        if (!used.has(name) && isAllowed(name)) { used.add(name); return name; }
+        // A place word is reused only once the draws keep landing on used ones, so a city reads varied.
+        const place = PLACE[Math.floor(random() * PLACE.length)];
+        if (attempt < 48 && places.has(place)) continue;
+        const name = `${place} ${suffixes[Math.floor(random() * suffixes.length)]}`;
+        if (!used.has(name) && isAllowed(name)) { used.add(name); places.add(place); return name; }
       }
       for (const place of PLACE) for (const suffix of suffixes) {
         const name = `${place} ${suffix}`;

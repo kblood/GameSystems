@@ -1,0 +1,185 @@
+{
+  "schema": "gamesystems.vehicle-components.v1",
+  "set": "motorcycle",
+  "description": "Motorcycle frame and drivetrain.",
+  "health": {
+    "scale": "damage",
+    "range": [
+      0,
+      1
+    ],
+    "monotone": true,
+    "repair": "reset",
+    "instances": "A per-instance component is addressed as \"<id>@<instance>\" (tyre@FL, glass@glass_door_fl, panel_dent@hood). Instance ids are wheel labels, part ids, pane ids, section ids or bogie ids from the platform.",
+    "signed": "A component marked signed also stores a bias in [-1, 1] (the side it pulls toward); the build record keeps it as { damage, bias }.",
+    "rollup": "Damage values only grow (impacts, bullets, wear, fire) and repair resets them to 0. health = 1 - damage. The platform zone value is the weighted maximum of the components behind that zone; zone damage and engine stage keep the existing captureDamage format."
+  },
+  "components": [
+    {
+      "id": "fork",
+      "label": "Fork",
+      "scope": "vehicle",
+      "arrivals": [
+        "impact"
+      ],
+      "stages": [
+        {
+          "name": "intact",
+          "from": 0
+        },
+        {
+          "name": "worn",
+          "from": 0.3
+        },
+        {
+          "name": "damaged",
+          "from": 0.6
+        },
+        {
+          "name": "failed",
+          "from": 0.9
+        }
+      ],
+      "handling": true,
+      "effect": "parameters",
+      "repair": {
+        "cost": "mid",
+        "time": "short"
+      },
+      "signed": true,
+      "note": "A bent fork offsets tracking to one side (bias) and adds high-speed wobble."
+    },
+    {
+      "id": "frame",
+      "label": "Frame",
+      "scope": "vehicle",
+      "arrivals": [
+        "impact"
+      ],
+      "stages": [
+        {
+          "name": "intact",
+          "from": 0
+        },
+        {
+          "name": "worn",
+          "from": 0.3
+        },
+        {
+          "name": "damaged",
+          "from": 0.6
+        },
+        {
+          "name": "failed",
+          "from": 0.9
+        }
+      ],
+      "handling": true,
+      "effect": "parameters",
+      "repair": {
+        "cost": "major",
+        "time": "long"
+      }
+    },
+    {
+      "id": "chain",
+      "label": "Chain",
+      "scope": "vehicle",
+      "arrivals": [
+        "wear",
+        "impact"
+      ],
+      "stages": [
+        {
+          "name": "intact",
+          "from": 0
+        },
+        {
+          "name": "worn",
+          "from": 0.3
+        },
+        {
+          "name": "damaged",
+          "from": 0.6
+        },
+        {
+          "name": "failed",
+          "from": 0.9
+        }
+      ],
+      "handling": true,
+      "effect": "parameters",
+      "repair": {
+        "cost": "low",
+        "time": "quick"
+      }
+    },
+    {
+      "id": "clutch",
+      "label": "Clutch",
+      "scope": "vehicle",
+      "arrivals": [
+        "wear"
+      ],
+      "stages": [
+        {
+          "name": "intact",
+          "from": 0
+        },
+        {
+          "name": "worn",
+          "from": 0.3
+        },
+        {
+          "name": "damaged",
+          "from": 0.6
+        },
+        {
+          "name": "failed",
+          "from": 0.9
+        }
+      ],
+      "handling": true,
+      "effect": "parameters",
+      "repair": {
+        "cost": "mid",
+        "time": "short"
+      }
+    },
+    {
+      "id": "cooling",
+      "label": "Cooling",
+      "scope": "vehicle",
+      "arrivals": [
+        "impact",
+        "bullet",
+        "wear"
+      ],
+      "stages": [
+        {
+          "name": "cool",
+          "from": 0
+        },
+        {
+          "name": "warm",
+          "from": 0.4
+        },
+        {
+          "name": "overheating",
+          "from": 0.7
+        },
+        {
+          "name": "boiling",
+          "from": 0.9
+        }
+      ],
+      "handling": true,
+      "effect": "parameters",
+      "repair": {
+        "cost": "mid",
+        "time": "short"
+      },
+      "failure": "vehicle:stall"
+    }
+  ]
+}

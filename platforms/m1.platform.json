@@ -1,0 +1,358 @@
+{
+  "schema": "gamesystems.vehicle-platform.v1",
+  "id": "m1",
+  "class": "motorcycle",
+  "name": "M1 naked roadster platform",
+  "status": "example",
+  "licence": {
+    "spdx": "CC0-1.0",
+    "origin": "GameSystems example data written for the vehicle spec; no third-party content."
+  },
+  "radio": false,
+  "description": "A 600 cc class naked roadster: rider and pillion straddle seats, chain drive, hydraulic disc brakes.",
+  "hardPoints": {
+    "front_axle": [
+      0,
+      0.31,
+      0.7
+    ],
+    "rear_axle": [
+      0,
+      0.31,
+      -0.7
+    ],
+    "head_tube": [
+      0,
+      0.85,
+      0.55
+    ],
+    "swingarm_pivot": [
+      0,
+      0.45,
+      -0.35
+    ],
+    "seat_rear": [
+      0,
+      0.8,
+      -0.3
+    ],
+    "tank_top": [
+      0,
+      0.95,
+      0.15
+    ]
+  },
+  "structure": {
+    "crumpleZones": [
+      {
+        "id": "front_fork_crush",
+        "zone": "front",
+        "side": "front",
+        "region": {
+          "min": [
+            -0.2,
+            0.3,
+            0.5
+          ],
+          "max": [
+            0.2,
+            1,
+            1
+          ]
+        },
+        "maxCrushM": 0.15,
+        "stiffness": 2
+      }
+    ],
+    "mounts": {
+      "fairing": {
+        "kind": "slot",
+        "position": [
+          0,
+          0.8,
+          0.8
+        ]
+      },
+      "kickstand": {
+        "kind": "closure",
+        "position": [
+          -0.2,
+          0.3,
+          -0.1
+        ],
+        "hingeRange": {
+          "pivot": {
+            "min": [
+              -0.23,
+              0.27,
+              -0.13
+            ],
+            "max": [
+              -0.17,
+              0.32999999999999996,
+              -0.07
+            ]
+          },
+          "axes": [
+            [
+              0,
+              0,
+              1
+            ]
+          ],
+          "angleRad": {
+            "min": 0,
+            "max": 1.5
+          }
+        }
+      },
+      "exhaust": {
+        "kind": "slot",
+        "position": [
+          0.2,
+          0.3,
+          -0.6
+        ]
+      }
+    }
+  },
+  "zones": [
+    "front",
+    "rear",
+    "left",
+    "right"
+  ],
+  "systems": {
+    "engine": {
+      "kind": "ice",
+      "position": [
+        0,
+        0.45,
+        0.1
+      ],
+      "powerKw": 70,
+      "cooling": "liquid"
+    },
+    "fuelTank": {
+      "kind": "petrol",
+      "capacityL": 17,
+      "position": [
+        0,
+        0.9,
+        0.15
+      ]
+    },
+    "electrics": {
+      "kind": "12v"
+    },
+    "exhaust": {
+      "position": [
+        0.2,
+        0.3,
+        -0.6
+      ],
+      "kind": "single"
+    },
+    "drive": {
+      "layout": "chain",
+      "drivenWheels": [
+        "R"
+      ]
+    },
+    "brakes": {
+      "kind": "hydraulic_disc"
+    }
+  },
+  "wheels": [
+    {
+      "label": "F",
+      "position": [
+        0,
+        0.31,
+        0.7
+      ],
+      "steered": true,
+      "driven": false,
+      "braked": true
+    },
+    {
+      "label": "R",
+      "position": [
+        0,
+        0.31,
+        -0.7
+      ],
+      "steered": false,
+      "driven": true,
+      "braked": true
+    }
+  ],
+  "glass": {
+    "defaultKind": "acrylic",
+    "panes": []
+  },
+  "seats": [
+    {
+      "id": "rider",
+      "pose": "straddle",
+      "hPoint": [
+        0,
+        0.8,
+        -0.05
+      ],
+      "role": "rider",
+      "helmet": "recommended"
+    },
+    {
+      "id": "pillion",
+      "pose": "straddle",
+      "hPoint": [
+        0,
+        0.82,
+        -0.5
+      ],
+      "role": "pillion",
+      "helmet": "recommended"
+    }
+  ],
+  "slots": [
+    {
+      "id": "fairing",
+      "kind": "fairing",
+      "mount": "fairing"
+    },
+    {
+      "id": "exhaust",
+      "kind": "exhaust",
+      "mount": "exhaust"
+    }
+  ],
+  "lamps": [
+    {
+      "id": "headlamp",
+      "function": "head",
+      "side": "front",
+      "position": [
+        0,
+        0.95,
+        0.85
+      ]
+    },
+    {
+      "id": "taillamp",
+      "function": "tail",
+      "side": "rear",
+      "position": [
+        0,
+        0.85,
+        -0.9
+      ]
+    },
+    {
+      "id": "brake",
+      "function": "brake",
+      "side": "rear",
+      "position": [
+        0,
+        0.82,
+        -0.9
+      ]
+    }
+  ],
+  "dynamics": {
+    "model": "twowheel",
+    "base": {
+      "massKg": 195,
+      "wheelbaseM": 1.4,
+      "wheelRadiusFM": 0.31,
+      "wheelRadiusRM": 0.31,
+      "rakeRad": 0.44,
+      "trailM": 0.1,
+      "riderMassKg": 80,
+      "maxLeanRad": 0.9,
+      "brakeFrontN": 5200,
+      "brakeRearN": 2400,
+      "drag": 0.34,
+      "torqueCurve": [
+        [
+          1500,
+          45
+        ],
+        [
+          6500,
+          62
+        ],
+        [
+          10000,
+          55
+        ]
+      ],
+      "ratios": [
+        2.6,
+        1.9,
+        1.5,
+        1.25,
+        1.1,
+        1
+      ],
+      "finalDrive": 2.9
+    }
+  },
+  "package": {
+    "wheelbaseM": {
+      "min": 1.38,
+      "max": 1.46
+    },
+    "rakeDeg": {
+      "min": 23,
+      "max": 26
+    },
+    "trailMm": {
+      "min": 95,
+      "max": 110
+    },
+    "swingarmPivot": [
+      0,
+      0.45,
+      -0.35
+    ],
+    "seatHeightM": 0.8,
+    "pegPoints": {
+      "left": [
+        -0.2,
+        0.35,
+        -0.1
+      ],
+      "right": [
+        0.2,
+        0.35,
+        -0.1
+      ]
+    },
+    "gripPoints": {
+      "left": [
+        -0.35,
+        0.95,
+        0.4
+      ],
+      "right": [
+        0.35,
+        0.95,
+        0.4
+      ]
+    },
+    "centreOfMass": [
+      0,
+      0.55,
+      0
+    ],
+    "frame": {
+      "kind": "trellis",
+      "massKg": 14
+    },
+    "wheelSizesIn": {
+      "front": 17,
+      "rear": 17
+    }
+  }
+}

@@ -35,6 +35,13 @@ const out = wp.update(basePose, { mode: 'ads', aim: targetInCharacterFrame, runn
 wp.fire();                      // recoil impulse (returns false for melee)
 wp.reload({ empty: true });     // empty reload adds the slide or charging-handle rack
 wp.setStance('weaver');         // pistol: isosceles (default) or weaver
+
+// melee
+const sw = wp.swing('cut');     // { kind, duration, contact: [start, end] s } or null (not melee, not drawn, already swinging)
+wp.update(basePose, { mode: 'guard', aim, block: 0..1 }, dt);
+// out.swing: { kind, u, active, contact, block }; contact is true inside the hit window, so test hits only then
+// out.events: 'windup', 'contact', 'contactEnd', 'follow', 'swingEnd'
+// out.muzzle.position is the blade or bat tip (attach_contact_tip) for melee
 ```
 
 `mode` is one of `carry` (low ready), `hip`, `ads` or `guard` (melee). With `running` set in carry, the stance blends to
@@ -51,12 +58,17 @@ the run carry. The blends are critically damped followers, so a mode can flip on
 | Recoil | A damped spring (ζ 0.7) on muzzle rise, sideways jitter and rearward kick, plus a slow climb that recovers over `recover` s. Rifles pass some of it into the chest and right shoulder. Seeded per character. |
 | Reload | Keyed support-hand paths per mechanism: pistol (mag out, pouch, insert, slide rack when empty) and rifle (strip, pouch, insert, charging handle). The keys live in the support, weapon, magwell, mechanism or hip space, so they follow the weapon. The weapon tilts into a reload workspace and the head looks at the magwell. |
 | Draw / holster | From `MOUNTS` (`hip-right`, `thigh-right`, `back` sling, `belt-left`), driven by the class `draw`/`stow` times. The weapon leaves the mount only as the hand pulls it. |
-| Melee | Knife and sword: hammer grip with the free hand up as a guard (`offGuard`). Bat: two hands, tip up and back over the right shoulder in guard, resting on the shoulder in carry. Swings stay in the melee extension. |
+| Melee | Knife and sword: hammer grip with the free hand up as a guard (`offGuard`). Bat: two hands, tip up and back over the right shoulder in guard, resting on the shoulder in carry. |
+| Swings | Keyed per class in `swings` (knife slash and thrust, sword cut and thrust, bat swing): hand point, blade pitch / yaw / roll, torso twist and lean, and a pelvis turn, interpolated by a Catmull-Rom Hermite between keys, from the guard and back to it. The pelvis turns first on planted feet (leg IK re-plants both feet and turns the knees half as far), the chest follows, so the wind-up coils the shoulders against the hips and the contact releases them. A weapon heavier than the class reference (`massKg`) swings slower by the square root of the mass ratio, clamped to 0.85–1.25. Melee arms solve without joint limits: the keys are authored inside the reach. |
+| Block | `input.block` (0..1) blends the guard into the class `block` stance: knife forearm up, sword blade across above the head, bat held across the face with the barrel to the right. A swing cancels it. |
 
 ## Data
 
 - `CLASSES` (`classes.js`): one table per pose class (pistol, rifle, knife, sword, bat), with stances `carry`, `run`,
-  `hip`, `ads`, `weaver`, `guard` and `reloadSpace`, plus poles, holster mount, draw/stow times and the recoil profile.
+  `hip`, `ads`, `weaver`, `guard`, `block` and `reloadSpace`, plus poles, holster mount, draw/stow times and the recoil
+  profile. Melee classes add `swings` (`{ dur, endYaw?, keys: [{ u, ev?, at, pitch, yaw, roll, twist, lean, hips }] }`,
+  fields left out are held from the key before; torso-frame angles, + yaw to the left, + pitch down) and the default
+  `swing`.
   `opts.tune` merges per-class overrides without editing the tables.
 - `CLASS_ALIASES` map catalog classes onto pose classes: smg, shotgun, carbine and all rifles → rifle; revolver →
   pistol; machete and crowbar → sword; club and pipe → bat; a held throwable → knife grip.
@@ -67,12 +79,12 @@ the run carry. The blends are critically damped followers, so a mode can flip on
 
 ## Quality tiers
 
-| Tier | Limit IK | Fingers | Cheek weld | Look-at | Body recoil | µs per update (rifle ADS, Node 24, 40 NPCs) |
-| --- | --- | --- | --- | --- | --- | --- |
-| HIGH | yes | yes | yes | yes | yes | ~110–125 |
-| MEDIUM | no | yes | yes | yes | yes | ~100 |
-| LOW | no | no | yes | yes | no | ~55–70 |
-| MINIMAL | no | no | no | no | no | ~40–60 |
+| Tier | Limit IK | Fingers | Cheek weld | Look-at | Body recoil | Hips lead (melee) | µs per update (rifle ADS, Node 24, 40 NPCs) |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| HIGH | yes | yes | yes | yes | yes | yes | ~110–125 |
+| MEDIUM | no | yes | yes | yes | yes | yes | ~100 |
+| LOW | no | no | yes | yes | no | yes | ~55–70 |
+| MINIMAL | no | no | no | no | no | no | ~40–60 |
 
 Arm IK always runs while a weapon is held, because it keeps the hands on the weapon. Far NPCs should also update at a
 lower rate. The pose holds between updates.
@@ -93,5 +105,11 @@ body joints in `tests/fixtures`. It covers:
 - reload event order and magazine travel;
 - draw, switch and holster without jumps;
 - melee guards;
+- melee swings on every tier: wind-up before contact, events in order, the tip at contact in front of the body and
+  toward the target, the hand on the grip within 2 cm, both feet within 2 cm of where they stood, the hips turning
+  (except on MINIMAL);
+- melee weight: bat slower than sword slower than knife, a heavier bat slower than the reference, no swing for
+  firearms or while drawing;
+- blocks for knife, sword and bat with both hands on the weapon, cancelled by a swing;
 - every W2 catalog entry;
 - finite poses on every tier.

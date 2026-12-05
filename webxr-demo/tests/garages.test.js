@@ -2,10 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createVehicleRegistry, SLOT_FITS, capabilities } from '../../extensions/garages/index.js';
 
-function setup() {
+function setup(options = {}) {
   let time = 0;
   const events = [];
-  const registry = createVehicleRegistry({ now: () => time, emit: (name, detail) => events.push([name, detail]) });
+  const registry = createVehicleRegistry({ now: () => time, emit: (name, detail) => events.push([name, detail]), ...options });
   registry.addGarage({ id: 'home', kind: 'safehouse', owned: true, slots: [{ id: 'a' }, { id: 'b', kind: 'bike' }] });
   registry.addGarage({ id: 'unit', kind: 'warehouse', slots: ['1', '2', '3', '4'].map(id => ({ id, position: [Number(id), 0, 0] })),
     tiers: [{ slots: 2, price: 9000 }, { slots: 4, price: 6000 }] });
@@ -76,13 +76,15 @@ test('a bike slot refuses a car and a full garage refuses parking', () => {
 });
 
 test('insurance claim, impound and valet run on the injected clock', () => {
-  const { registry, events, advance } = setup();
+  // The host passes the vehicle lane's repair; here it wipes the wear and keeps the rest.
+  const repair = build => ({ ...build, condition: { wear: { dirt: 0 } } });
+  const { registry, events, advance } = setup({ resetCondition: repair });
   const insured = registry.register({ class: 'car', model: 'sedan', insured: true, worldId: 'w1',
     build: { schema: 'gamesystems.vehicle-build.v1', condition: { wear: { dirt: 0.8 } }, paint: {} } }).id;
   assert.equal(registry.destroyed(insured).insured, true);
   assert.equal(registry.byWorld('w1'), null);
   assert.equal(registry.claim(insured, { fee: 250, delay: 60 }).readyAt, 60);
-  assert.equal(registry.vehicle(insured).build.condition, undefined, 'the claim resets the condition');
+  assert.deepEqual(registry.vehicle(insured).build.condition, { wear: { dirt: 0 } }, 'the claim repairs through the host');
   advance(30); assert.deepEqual(registry.step(), []);
   advance(31); assert.deepEqual(registry.step(), [insured]);
   assert.equal(registry.vehicle(insured).status, 'stored');
@@ -124,4 +126,14 @@ test('checkpoint round-trip restores ownership, tiers and records; bad saves thr
   assert.throws(() => fresh.prepareRestore({ schema: 'gamesystems.garages.v0' }), /Unsupported/);
   fresh.restore(null);
   assert.equal(fresh.vehicles().length, 0);
+});
+
+test('without a host repair a claim keeps the build (a schema may require its condition)', () => {
+  const { registry, advance } = setup();
+  const build = { schema: 'gamesystems.vehicle-build.v1', condition: { wear: { dirt: 0.8 } } };
+  const id = registry.register({ class: 'car', model: 'sedan', insured: true, build }).id;
+  registry.destroyed(id);
+  registry.claim(id, { delay: 1 });
+  advance(2); registry.step();
+  assert.deepEqual(registry.vehicle(id).build, build);
 });

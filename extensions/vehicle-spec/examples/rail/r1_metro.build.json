@@ -1,0 +1,59 @@
+{
+  "schema": "gamesystems.vehicle-build.v1",
+  "class": "rail",
+  "model": "r1_metro",
+  "platform": "r1",
+  "label": "Blue line set 12",
+  "paint": {
+    "primary": {
+      "color": "#1565c0",
+      "finish": "metallic"
+    },
+    "secondary": null,
+    "wrap": null
+  },
+  "livery": [],
+  "parts": {
+    "destination": "led"
+  },
+  "upgrades": {
+    "traction": 1
+  },
+  "consist": [
+    {
+      "model": "r1_metro",
+      "platform": "r1"
+    },
+    {
+      "model": "r1_metro",
+      "platform": "r1"
+    },
+    {
+      "model": "r1_metro",
+      "platform": "r1"
+    }
+  ],
+  "condition": {
+    "damage": {
+      "engine": 0
+    },
+    "components": {
+      "traction_motor@front": 0.1,
+      "wheelset@rear": 0.25,
+      "coupler@front": 0.05,
+      "door_mechanism@door_l2": 0.4
+    },
+    "glass": {},
+    "detached": [],
+    "hanging": [],
+    "dents": [],
+    "scratches": [],
+    "wear": {
+      "dirt": 0.12,
+      "mud": 0.02,
+      "wet": 0,
+      "salt": 0
+    },
+    "odometerM": 940000000
+  }
+}

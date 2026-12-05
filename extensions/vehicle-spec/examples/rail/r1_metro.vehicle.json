@@ -1,0 +1,155 @@
+{
+  "schema": 3,
+  "asset": "r1_metro",
+  "id": "r1_metro",
+  "name": "R1 metro car (example)",
+  "class": "rail",
+  "platform": "r1",
+  "dimensionsM": [
+    2.8,
+    3.8,
+    18
+  ],
+  "forward": [
+    0,
+    0,
+    1
+  ],
+  "up": [
+    0,
+    1,
+    0
+  ],
+  "parts": {
+    "cab_door": {
+      "node": "Door_Cab",
+      "kind": "cab_door",
+      "side": "left",
+      "pivot": [
+        -1.4,
+        1.2,
+        8
+      ],
+      "axis": [
+        0,
+        1,
+        0
+      ],
+      "openAngleRad": 1.2,
+      "openSeconds": 0.8,
+      "zone": "left",
+      "massKg": 40,
+      "lockable": true
+    },
+    "door_l1": {
+      "node": "Door_L1",
+      "kind": "door",
+      "side": "left",
+      "slide": [
+        0,
+        0,
+        0.65
+      ],
+      "zone": "left",
+      "component": "door_mechanism",
+      "group": "doors_left",
+      "massKg": 55
+    },
+    "door_r1": {
+      "node": "Door_R1",
+      "kind": "door",
+      "side": "right",
+      "slide": [
+        0,
+        0,
+        0.65
+      ],
+      "zone": "right",
+      "component": "door_mechanism",
+      "group": "doors_right",
+      "massKg": 55
+    },
+    "bogie_front": {
+      "node": "Bogie_front",
+      "kind": "bogie",
+      "side": "centre",
+      "zone": "front",
+      "component": "bogie_suspension",
+      "massKg": 4800
+    },
+    "bogie_rear": {
+      "node": "Bogie_rear",
+      "kind": "bogie",
+      "side": "centre",
+      "zone": "rear",
+      "component": "bogie_suspension",
+      "massKg": 4800
+    },
+    "coupler_front": {
+      "node": "Coupler_F",
+      "kind": "coupler",
+      "side": "front",
+      "zone": "front",
+      "component": "coupler",
+      "massKg": 300
+    },
+    "coupler_rear": {
+      "node": "Coupler_R",
+      "kind": "coupler",
+      "side": "rear",
+      "zone": "rear",
+      "component": "coupler",
+      "massKg": 300
+    },
+    "shoe": {
+      "node": "Third_Rail_Shoe",
+      "kind": "current_collector",
+      "side": "right",
+      "zone": "right",
+      "component": "current_collector",
+      "massKg": 30
+    },
+    "windscreen": {
+      "node": "Glass_Windscreen",
+      "kind": "glass",
+      "side": "front",
+      "glass": "laminated",
+      "zone": "front",
+      "component": "glass"
+    }
+  },
+  "dynamics": {
+    "carMassKg": 32000,
+    "maxSpeedMps": 22,
+    "regenBrakeShare": 0.5,
+    "davisA": 1500,
+    "davisB": 60,
+    "davisC": 6.5,
+    "derailLateralAccelMps2": 5,
+    "couplerBreakN": 900000
+  },
+  "slots": [
+    {
+      "id": "destination",
+      "kind": "destination",
+      "mount": "destination",
+      "default": "led",
+      "variants": [
+        {
+          "id": "led",
+          "label": "LED display",
+          "node": "Destination_LED",
+          "massKg": 6,
+          "price": 0,
+          "visual": "led"
+        }
+      ]
+    }
+  ],
+  "components": {
+    "disabled": [],
+    "extra": []
+  },
+  "seatsFile": "r1_metro.seats.json",
+  "license": "CC0-1.0"
+}

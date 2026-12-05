@@ -15,9 +15,10 @@ const MARGIN = 6;
 
 export function createTransit(net, options = {}) {
   const {
-    near = 240, hysteresis = 1.35, maxNear = 14, seed = 1, hooks = {}, fares: fareOptions, capacity,
+    hysteresis = 1.35, seed = 1, hooks = {}, fares: fareOptions, capacity,
     decay = 0.03, stopTolerance = 4.5,
   } = options;
+  let near = options.near ?? 240, maxNear = options.maxNear ?? 14;
   const random = createRandom(seed);
   const queues = createQueues({ random, capacity });
   const fares = createFares(fareOptions);
@@ -188,6 +189,8 @@ export function createTransit(net, options = {}) {
         return;
       }
       run.leg = nextEvent.leg;
+      // the game's vehicle is where it is: find it on the new leg's path
+      if (run.level === 'external' && run.pose) run.s = line.legs[run.leg].path.project(run.pose.x, run.pose.z).s;
       emit('leg', { run, leg: run.leg });
     }
     run.phase = 'move';
@@ -263,8 +266,8 @@ export function createTransit(net, options = {}) {
     return true;
   }
 
-  function demote(run, state) {
-    if (run.level === 'external') hooks.detach?.(run);
+  function demote(run, state, silent = false) {
+    if (run.level === 'external' && !silent) hooks.detach?.(run);
     const eq = equivalentElapsed(run, state.line);
     run.delay = (time - run.dep) - eq;
     run.level = 'schedule';
@@ -443,6 +446,18 @@ export function createTransit(net, options = {}) {
     ensureNear(run) {
       if (run.level === 'schedule') promote(run, states.get(run.line));
       return run.level !== 'schedule';
+    },
+
+    /** Re-tune the near radius and the cap on fully simulated vehicles (quality tiers). */
+    configure(next = {}) {
+      if (Number.isFinite(next.near)) near = next.near;
+      if (Number.isFinite(next.maxNear)) maxNear = next.maxNear;
+    },
+    get near() { return near; },
+    get maxNear() { return maxNear; },
+    /** The game's vehicle for an external run vanished: fall back to the timetable without calling hooks.detach. */
+    release(run) {
+      if (run.level === 'external' && !run.retired) demote(run, states.get(run.line), true);
     },
 
     /** The game took over / refused the attachment after the fact. */
