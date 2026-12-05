@@ -5,7 +5,6 @@ import { VEHICLE_REVERSE_LIMIT_MPS } from './dynamics-tuning.js';
 import { copyCargoItem, createCargo, restoreCargo } from './cargo.js';
 export { createVehiclePhysicsAdapter, VEHICLE_COLLISION_BOUNDS } from './physics.js';
 export { ASTER_VEHICLE_DEFINITION, loadVehicleDefinition, vehicleDefinition, VEHICLE_PARTS } from './definition.js';
-export { CLASS_PART_KINDS, JOINT_TYPES, PART_META_KEYS, SEAT_META_KEYS, VEHICLE_CLASSES, validateSchema3Structure } from './schema3.js';
 export { VEHICLE_REVERSE_LIMIT_MPS } from './dynamics-tuning.js';
 
 // Engine-independent, finite-resource vehicle gameplay. Distance m, time s, fuel L, energy Wh.

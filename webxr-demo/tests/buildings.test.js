@@ -1,0 +1,284 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  ARCHETYPES, BUSINESS_TYPES, BUSINESS_SLOT_SCHEMA, DENIED, buildSite, createNamer, createShell, createBuildingRuntime,
+  createPropertyLedger, emptyDescriptor, generate, insideFootprint, isAllowed, layoutAtlas, lightLevel, openAt, paintAtlas,
+  placeDescriptor, seeded, lotTransform,
+} from '../../extensions/buildings/index.js';
+
+const LOT = { x: -168, y: 0.16, z: -72, yaw: Math.PI / 2 };
+const allPoints = value => {
+  const out = [];
+  const walk = v => { if (Array.isArray(v) && v.length === 3 && v.every(n => typeof n === 'number')) out.push(v); else if (Array.isArray(v)) v.forEach(walk); else if (v && typeof v === 'object') Object.values(v).forEach(walk); };
+  walk(value);
+  return out;
+};
+
+test('every archetype generates deterministically with finite geometry and original names', () => {
+  for (const archetype of Object.keys(ARCHETYPES)) {
+    const a = buildSite({ archetype, id: `t-${archetype}`, lot: LOT, seed: 7 });
+    const b = buildSite({ archetype, id: `t-${archetype}`, lot: LOT, seed: 7 });
+    assert.deepEqual(a, b, `${archetype} is deterministic`);
+    assert.ok(a.boxes.length > 5, `${archetype} has a shell`);
+    for (const p of allPoints(a)) assert.ok(p.every(Number.isFinite), `${archetype} finite`);
+    for (const box of [...a.boxes, ...a.details, ...a.glass, ...a.lit]) assert.ok(box.size.every(v => v > 0), `${archetype} positive sizes`);
+    assert.ok(isAllowed(a.name), `${a.name} passes the deny-list`);
+    for (const sign of a.signs) assert.ok(isAllowed(sign.text), `sign ${sign.text}`);
+    const c = buildSite({ archetype, id: `t-${archetype}`, lot: LOT, seed: 8 });
+    assert.ok(c.name !== a.name || JSON.stringify(c.boxes) !== JSON.stringify(a.boxes), `${archetype} varies with the seed`);
+  }
+});
+
+test('namer never emits denied words and keeps names unique', () => {
+  const namer = createNamer(seeded(3));
+  const names = new Set();
+  for (let i = 0; i < 60; i++) names.add(namer.name(BUSINESS_TYPES[i % BUSINESS_TYPES.length]));
+  assert.equal(names.size, 60);
+  for (const name of names) for (const word of DENIED) assert.ok(!name.toLowerCase().includes(word), `${name} contains ${word}`);
+  assert.equal(isAllowed('Quick Shell Fuel'), false);
+});
+
+test('walls split around openings into piers, sills and lintels', () => {
+  const d = emptyDescriptor('w', 'test');
+  const s = createShell(d);
+  s.wall(0, 0, 10, 0, 0, 3, 0.2, '#fff', [{ from: 2, to: 4, bottom: 1, top: 2 }, { from: 6, to: 8, bottom: 0, top: 2.5 }]);
+  // pier 0–2, sill and lintel 2–4, pier 4–6, lintel 6–8 (door: no sill), pier 8–10.
+  assert.equal(d.boxes.length, 6);
+  const area = d.boxes.reduce((sum, b) => sum + b.size[0] * b.size[1], 0);
+  assert.ok(Math.abs(area - (30 - 2 - 5)) < 1e-6, 'wall area minus the openings');
+  for (const b of d.boxes) assert.equal(b.size[2], 0.2);
+});
+
+test('slabs leave holes and ramps meet both ends', () => {
+  const d = emptyDescriptor('s', 'test');
+  const s = createShell(d);
+  s.slab(-10, 10, -10, 10, 3, 0.3, '#ccc', [{ x0: 4, x1: 8, z0: -5, z1: 5 }]);
+  const area = d.boxes.reduce((sum, b) => sum + b.size[0] * b.size[2], 0);
+  assert.ok(Math.abs(area - (400 - 40)) < 1e-6);
+  for (const b of d.boxes) {
+    const covers = b.at[0] > 4 && b.at[0] < 8 && Math.abs(b.at[2]) < 5 - b.size[2] / 2 + 1e-6;
+    assert.ok(!covers, 'nothing over the hole');
+  }
+  const ramp = s.ramp(6, 4, 9, 0, -7, 3, 0.3, '#aaa');
+  // Top surface endpoints: centre + normal·t/2 ± along·length/2.
+  const pitch = ramp.pitch, along = [0, Math.sin(-pitch), Math.cos(-pitch)], normal = [0, Math.cos(pitch), Math.sin(pitch)];
+  const top = ramp.at.map((v, i) => v + normal[i] * 0.15);
+  const ends = [-1, 1].map(k => top.map((v, i) => v + along[i] * k * ramp.size[2] / 2));
+  ends.sort((p, q) => p[2] - q[2]);
+  assert.ok(Math.abs(ends[0][2] + 7) < 0.01 && Math.abs(ends[0][1] - 3) < 0.01, `low-z end at y 3: ${ends[0]}`);
+  assert.ok(Math.abs(ends[1][2] - 9) < 0.01 && Math.abs(ends[1][1]) < 0.01, `high-z end at y 0: ${ends[1]}`);
+});
+
+test('placement rotates points and yaws and keeps sizes', () => {
+  const d = generate('safehouse-garage', 'home', { random: seeded(1), name: 'Wren Garage' });
+  const placed = placeDescriptor(d, { x: 100, y: 0.16, z: 50, yaw: Math.PI / 2 });
+  const t = lotTransform({ x: 100, y: 0.16, z: 50, yaw: Math.PI / 2 });
+  assert.deepEqual(t.point([0, 0, 1]).map(v => Math.round(v * 1000) / 1000), [101, 0.16, 50], 'lot +z faces +x');
+  assert.deepEqual(placed.boxes[0].size, d.boxes[0].size);
+  assert.equal(placed.garages[0].slots[0].yaw, Math.round((d.garages[0].slots[0].yaw + Math.PI / 2) * 1000) / 1000);
+  assert.ok(insideFootprint(placed, 100, 50) && !insideFootprint(placed, 120, 50));
+  assert.throws(() => placeDescriptor(placed, { x: 0, z: 0 }), /already placed/);
+  assert.equal(d.lot, undefined, 'lot-space descriptor untouched');
+});
+
+test('business slots follow the contract', () => {
+  const required = ['schema', 'id', 'building', 'type', 'name', 'entrances', 'counters', 'service', 'queue', 'staff', 'customers', 'stock', 'seats', 'robbery', 'hours', 'lights'];
+  let total = 0;
+  for (const archetype of Object.keys(ARCHETYPES)) {
+    const placed = buildSite({ archetype, id: `b-${archetype}`, lot: LOT });
+    for (const slot of placed.businesses) {
+      total++;
+      for (const key of required) assert.ok(key in slot, `${slot.id} has ${key}`);
+      assert.equal(slot.schema, BUSINESS_SLOT_SCHEMA);
+      assert.ok(BUSINESS_TYPES.includes(slot.type), slot.type);
+      assert.ok(ARCHETYPES[archetype].businesses.includes(slot.type));
+      for (const light of slot.lights) assert.ok(placed.lights.some(l => l.id === light), `${slot.id} light ${light}`);
+      for (const e of slot.entrances) if (e.door) assert.ok(placed.doors.some(d => d.id === e.door), `${slot.id} door ${e.door}`);
+      if (slot.interior) assert.ok(slot.counters.length + slot.service.length > 0 && slot.staff.length > 0, `${slot.id} is staffed`);
+    }
+  }
+  assert.ok(total >= 4);
+  const fuel = buildSite({ archetype: 'gas-station', id: 'g', lot: LOT }).businesses.find(b => b.type === 'fuel');
+  assert.equal(fuel.service.length, 4);
+  assert.ok(fuel.service.every(s => s.vehicle && s.kind === 'pump'));
+});
+
+test('hours cross midnight and light levels follow darkness and trading', () => {
+  assert.equal(openAt({ always: true }, 3), true);
+  assert.equal(openAt({ open: 16, close: 2 }, 1), true);
+  assert.equal(openAt({ open: 16, close: 2 }, 2.5), false);
+  assert.equal(openAt({ open: 16, close: 2 }, 15.9), false);
+  assert.equal(openAt({ open: 11, close: 24 }, 23.5), true);
+  assert.equal(openAt({ open: 9, close: 17 }, 17), false);
+  assert.equal(lightLevel('sign', 0, true), 0);
+  assert.equal(lightLevel('sign', 1, true), 1);
+  assert.ok(lightLevel('sign', 1, false) > 0 && lightLevel('sign', 1, false) < 0.2, 'faint glow when shut');
+  assert.equal(lightLevel('interior', 1, false), 0);
+  assert.equal(lightLevel('canopy', 1, false), 1, 'canopy ignores trading');
+});
+
+function world({ owned = new Set() } = {}) {
+  const events = [], doorStates = new Map(), lights = new Map();
+  const runtime = createBuildingRuntime({
+    emit: (type, detail) => events.push([type, detail]), owns: id => owned.has(id),
+    onDoor: (door, openness, passable) => doorStates.set(door.id, { openness, passable }), onLight: (id, level) => lights.set(id, level),
+  });
+  return { runtime, events, doorStates, lights, owned };
+}
+
+test('doors open on approach, respect locks and hold a blocker until passable', () => {
+  const { runtime, events, doorStates } = world();
+  const station = buildSite({ archetype: 'gas-station', id: 'gs', lot: { x: 0, y: 0, z: 0, yaw: 0 } });
+  runtime.add(station);
+  const door = station.doors.find(d => d.id === 'gs:store-door');
+  runtime.frame({ hour: 14, dark: 0, viewer: [door.at[0], 0.9, door.at[2] + 1] });
+  for (let i = 0; i < 30; i++) runtime.step(1 / 30);
+  assert.equal(runtime.doors.state(door.id).openness, 1);
+  assert.equal(doorStates.get(door.id).passable, true);
+  assert.ok(events.some(([t, d]) => t === 'door:opened' && d.door === door.id));
+  runtime.frame({ viewer: [door.at[0], 0.9, door.at[2] + 12] });
+  for (let i = 0; i < 30; i++) runtime.step(1 / 30);
+  assert.equal(runtime.doors.state(door.id).openness, 0);
+  assert.equal(doorStates.get(door.id).passable, false);
+  // A locked door refuses the approach, once per approach.
+  runtime.doors.lock(door.id, true);
+  runtime.frame({ viewer: [door.at[0], 0.9, door.at[2] + 1] });
+  for (let i = 0; i < 10; i++) runtime.step(1 / 30);
+  assert.equal(runtime.doors.state(door.id).openness, 0);
+  assert.equal(events.filter(([t, d]) => t === 'door:locked' && d.door === door.id).length, 1);
+  runtime.doors.lock(door.id, null);
+  // The staff door is always locked and never automatic: only a forced open moves it.
+  const staff = station.doors.find(d => d.lock === 'always');
+  runtime.frame({ viewer: [staff.at[0], 0.9, staff.at[2] - 1] });
+  for (let i = 0; i < 10; i++) runtime.step(1 / 30);
+  assert.equal(runtime.doors.state(staff.id).openness, 0);
+  assert.equal(runtime.doors.open(staff.id), false);
+  assert.equal(runtime.doors.open(staff.id, { force: true }), true);
+});
+
+test('owner doors open only for the owner; hours doors lock when the business shuts', () => {
+  const owned = new Set();
+  const { runtime, events } = world({ owned });
+  const lockups = buildSite({ archetype: 'lockup-garage', id: 'lu', lot: { x: 0, y: 0, z: 0, yaw: 0 } });
+  runtime.add(lockups);
+  const door = lockups.doors[0];
+  runtime.frame({ hour: 12, viewer: [door.at[0], 0.9, door.at[2] + 3], vehicle: true });
+  for (let i = 0; i < 10; i++) runtime.step(0.1);
+  assert.equal(runtime.doors.state(door.id).openness, 0);
+  assert.ok(events.some(([t]) => t === 'door:locked'));
+  owned.add(door.property);
+  runtime.refresh();
+  for (let i = 0; i < 30; i++) runtime.step(0.1);
+  assert.equal(runtime.doors.state(door.id).openness, 1, 'roller opens for the owner in a car');
+
+  const motel = buildSite({ archetype: 'motel', id: 'mo', lot: { x: 100, y: 0, z: 0, yaw: 0 } });
+  runtime.add(motel);
+  const office = 'mo:office';
+  runtime.setHours(office, { open: 7, close: 22 });
+  runtime.frame({ hour: 23, viewer: [0, 0, 500] });
+  runtime.step(0.1);
+  assert.equal(runtime.isOpen(office), false);
+  assert.ok(events.some(([t, d]) => t === 'business:closed' && d.business === office));
+  assert.equal(runtime.doors.state('mo:office-door').locked, true);
+  runtime.setOpen(office, true);
+  assert.equal(runtime.doors.state('mo:office-door').locked, false);
+});
+
+test('cells raise enter/leave with hysteresis; spawns follow the tier', () => {
+  const { runtime, events } = world();
+  const station = buildSite({ archetype: 'gas-station', id: 'gs', lot: { x: 0, y: 0, z: 0, yaw: Math.PI / 2 } });
+  runtime.add(station);
+  const cell = station.cells[0];
+  runtime.frame({ hour: 12, viewer: cell.center });
+  runtime.step(0.016);
+  assert.deepEqual(runtime.inside(), { building: 'gs', cell: cell.id });
+  runtime.frame({ viewer: [cell.center[0], cell.center[1], cell.center[2]] });
+  runtime.step(0.016);
+  assert.equal(events.filter(([t]) => t === 'building:entered').length, 1);
+  runtime.frame({ viewer: [cell.center[0] + 60, cell.center[1], cell.center[2]] });
+  runtime.step(0.016);
+  assert.equal(runtime.inside(), null);
+  assert.equal(events.filter(([t]) => t === 'building:left').length, 1);
+  runtime.setQuality('high');
+  const high = runtime.spawns('gs');
+  runtime.setQuality('minimal');
+  const minimal = runtime.spawns('gs');
+  assert.ok(high.length > minimal.length && minimal.length >= 1);
+  assert.ok(minimal.every(s => s.role === 'staff'));
+  runtime.setQuality('medium');
+  assert.equal(runtime.quality, 'mid');
+});
+
+test('lights report only on change', () => {
+  const { runtime, lights } = world();
+  runtime.add(buildSite({ archetype: 'parking-garage', id: 'pg', lot: { x: 0, y: 0, z: 0, yaw: 0 } }));
+  runtime.frame({ hour: 12, dark: 0 }); runtime.step(0.016);
+  assert.equal(lights.get('pg:sign'), 0);
+  let calls = 0;
+  const counting = createBuildingRuntime({ onLight: () => calls++ });
+  counting.add(buildSite({ archetype: 'parking-garage', id: 'pg', lot: { x: 0, y: 0, z: 0, yaw: 0 } }));
+  const base = calls;
+  for (let i = 0; i < 20; i++) { counting.frame({ dark: 1 }); counting.step(0.016); }
+  assert.equal(calls - base, 2, 'two groups changed once each');
+  runtime.frame({ dark: 1 }); runtime.step(0.016);
+  assert.equal(lights.get('pg:sign'), 1);
+});
+
+test('property ledger: buy, rent lapses, safehouse, checkpoint round-trip and rollback', () => {
+  let day = 0;
+  const events = [];
+  const ledger = createPropertyLedger({ today: () => day, emit: (t, d) => events.push([t, d]) });
+  ledger.add({ id: 'room', kind: 'rent', rentPerDay: 120, safehouse: true });
+  ledger.add({ id: 'unit', kind: 'buy', price: 12000 });
+  ledger.add({ id: 'home', kind: 'free', safehouse: true });
+  assert.equal(ledger.owns('home'), true);
+  assert.deepEqual(ledger.quote('unit'), { action: 'buy', price: 12000 });
+  assert.equal(ledger.quote('room', { days: 3 }).price, 360);
+  ledger.buy('unit');
+  ledger.rent('room', { days: 2 });
+  assert.equal(ledger.setSafehouse('room'), true);
+  assert.equal(ledger.setSafehouse('unit'), false, 'no bed');
+  const saved = ledger.capture();
+  day = 2.5; ledger.step();
+  assert.equal(ledger.owns('room'), false);
+  assert.equal(ledger.safehouse(), null);
+  assert.ok(events.some(([t]) => t === 'property:lapsed'));
+  day = 1;
+  ledger.restore(saved);
+  assert.equal(ledger.owns('room'), true);
+  assert.equal(ledger.safehouse(), 'room');
+  assert.throws(() => ledger.prepareRestore({ schema: 'gamesystems.property.v1', properties: [{ id: 'x', owned: 'yes', paidUntil: 0 }] }));
+  assert.equal(ledger.owns('unit'), true, 'a bad save leaves state alone');
+  ledger.restore(null);
+  assert.equal(ledger.owns('unit'), false);
+  assert.equal(ledger.owns('home'), true, 'free property survives a reset');
+});
+
+test('sign atlas packs unique faces and paints through an injected context', () => {
+  const signs = ['gas-station', 'motel', 'parking-garage'].flatMap(a => buildSite({ archetype: a, id: a, lot: LOT }).signs);
+  const atlas = layoutAtlas([...signs, ...signs]);
+  assert.equal(atlas.overflow.length, 0);
+  assert.ok(atlas.entries.size <= signs.length);
+  assert.ok((atlas.height & (atlas.height - 1)) === 0, 'power-of-two height');
+  const rects = [...atlas.entries.values()];
+  for (const a of rects) {
+    assert.ok(a.uv[0] >= 0 && a.uv[2] <= 1 && a.uv[1] >= 0 && a.uv[3] <= 1);
+    for (const b of rects) if (a !== b) assert.ok(a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y, 'no overlap');
+  }
+  const calls = [];
+  const ctx = new Proxy({}, { get: (_, key) => key === 'measureText' ? text => ({ width: text.length * 10 }) : (...args) => calls.push([key, ...args]), set: () => true });
+  paintAtlas(ctx, atlas);
+  assert.equal(calls.filter(([k]) => k === 'fillText').length, atlas.entries.size);
+});
+
+test('the business extension binds every kit business slot', async () => {
+  const { createBusinessSystem } = await import('../../extensions/business/system.js');
+  const system = createBusinessSystem({ random: () => 0.5 });
+  for (const archetype of Object.keys(ARCHETYPES)) {
+    for (const slot of buildSite({ archetype, id: `k-${archetype}`, lot: LOT }).businesses) assert.ok(system.register(slot), slot.id);
+  }
+  const fuel = system.get('k-gas-station:fuel');
+  assert.ok(fuel);
+  assert.ok(system.nearestService(fuel.slot.service[0].position, 'pump'), 'pumps are service points');
+  for (let i = 0; i < 20; i++) system.update(0.5);
+});
