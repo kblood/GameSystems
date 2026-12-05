@@ -13,12 +13,13 @@ export const STROKE_KINDS = Object.freeze({ scrape: 0, scuff: 1, gash: 2 });
 const KIND_COUNT = 3;
 
 // Per-tier budgets. `size` is the mask edge in texels, `masks` the most masks alive at once (the pool evicts the least recently
-// seen car's mask beyond it), `strokes` the strokes one car keeps.
+// seen car's mask beyond it), `strokes` the strokes one car keeps, `detail` 0 for the simpler shader path (one direction bin, no
+// groove normals, one haze scale).
 export const SCRATCH_TIERS = Object.freeze({
-  HIGH: Object.freeze({ size: 512, masks: 10, strokes: 192, mips: false }),
-  MEDIUM: Object.freeze({ size: 384, masks: 8, strokes: 160, mips: false }),
-  LOW: Object.freeze({ size: 256, masks: 6, strokes: 128, mips: false }),
-  MINIMAL: Object.freeze({ size: 128, masks: 4, strokes: 64, mips: false }),
+  HIGH: Object.freeze({ size: 512, masks: 10, strokes: 192, mips: false, detail: 1 }),
+  MEDIUM: Object.freeze({ size: 384, masks: 8, strokes: 160, mips: false, detail: 1 }),
+  LOW: Object.freeze({ size: 256, masks: 6, strokes: 128, mips: false, detail: 0 }),
+  MINIMAL: Object.freeze({ size: 128, masks: 4, strokes: 64, mips: false, detail: 0 }),
 });
 export const scratchTier = quality => SCRATCH_TIERS[quality] ?? SCRATCH_TIERS.MEDIUM;
 export const MAX_STROKES = SCRATCH_TIERS.HIGH.strokes;
@@ -172,6 +173,41 @@ export const SCRAPE_MIN_SPEED = 1.2;      // m/s of tangential sliding that mark
 export const SCRAPE_MAX_LENGTH = 6;       // a merged scrape stroke is closed beyond this length
 const SCRAPE_JOIN_DISTANCE = 0.55;        // a sample this close to the previous stroke's end continues it
 
+// A scrape starts as worn clear coat (faster: more of it) and wears through, toward primer and metal, the longer it rubs.
+export const scrapeStrength = speed => clamp(0.3 + speed / 40, 0.3, 0.75);
+const SCRAPE_WEAR_STEP = 0.01;            // strength each contact sample of an ongoing scrape adds (about 0.6 per second at 60 Hz)
+const wear = (current, strength) => round2(Math.min(1, Math.max(current, strength) + SCRAPE_WEAR_STEP));
+const REPEAT_WEAR = 0.15;                 // strength a new scrape over an older one's line adds to it
+
+// A new scrape stroke that runs over an older one in `list` (same face, same line, overlapping span) deepens that one instead of
+// stacking a copy: the paint wears through where a car scrapes the same place twice. Returns the older stroke, grown to cover both,
+// or null.
+export function reinforce(list, stroke) {
+  if (stroke.k !== STROKE_KINDS.scrape) return null;
+  for (let i = list.length - 1; i >= 0; i--) {
+    const old = list[i];
+    if (old === stroke || old.k !== STROKE_KINDS.scrape || dot(old.n, stroke.n) < 0.85) continue;
+    const course = unit([old.b[0] - old.a[0], old.b[1] - old.a[1], old.b[2] - old.a[2]]);
+    if (!course) continue;
+    const place = point => {
+      const d = [point[0] - old.a[0], point[1] - old.a[1], point[2] - old.a[2]], t = dot(d, course);
+      return { t, lateral: Math.hypot(d[0] - course[0] * t, d[1] - course[1] * t, d[2] - course[2] * t) };
+    };
+    const p = place(stroke.a), q = place(stroke.b);
+    const length = Math.hypot(old.b[0] - old.a[0], old.b[1] - old.a[1], old.b[2] - old.a[2]);
+    if (p.lateral > 0.1 || q.lateral > 0.1 || Math.max(p.t, q.t) < 0 || Math.min(p.t, q.t) > length) continue;
+    const from = Math.min(0, p.t, q.t), to = Math.max(length, p.t, q.t);
+    if (to - from > SCRAPE_MAX_LENGTH) continue;
+    const a = [...old.a];
+    old.a = [0, 1, 2].map(k => round2(a[k] + course[k] * from));
+    old.b = [0, 1, 2].map(k => round2(a[k] + course[k] * to));
+    old.s = round2(Math.min(1, Math.max(old.s, stroke.s) + REPEAT_WEAR));
+    old.w = Math.max(old.w, stroke.w);
+    return old;
+  }
+  return null;
+}
+
 // One scrape sample: the car's contact point `point` slid `slide` (unit, model frame, the direction the car moves relative to what
 // it rubs) at `speed` m/s over the `dt` seconds since the last sample. The older end of the mark is where the contact was `dt`
 // ago, ahead of the point along the slide. The sample extends the previous stroke when it carries on the same line, else starts
@@ -191,12 +227,12 @@ export function scrapeSample(trail, { point, normal, slide, speed, dt, serial })
     if (course && dot(course, direction) < -0.9 && lateral < 0.14 && Math.abs(ahead) < SCRAPE_JOIN_DISTANCE + reach && length < SCRAPE_MAX_LENGTH) {
       // The car keeps sliding the same way along the same line: the stroke grows at its newer end (and never shrinks).
       if (ahead > 0) last.b = [point[0], point[1], point[2]].map(round2);
-      last.s = round2(Math.max(last.s, clamp(0.55 + speed / 14, 0.55, 1)));
+      last.s = wear(last.s, scrapeStrength(speed));
       return { stroke: last, added: false };
     }
   }
   const width = clamp(0.03 + speed * 0.0025, 0.03, 0.06);
-  const stroke = makeStroke(STROKE_KINDS.scrape, older, point, normal, width, clamp(0.55 + speed / 14, 0.55, 1), hash32(serial, point[0], point[2]));
+  const stroke = makeStroke(STROKE_KINDS.scrape, older, point, normal, width, scrapeStrength(speed), hash32(serial, point[0], point[2]));
   trail.stroke = stroke;
   return { stroke, added: true };
 }
@@ -205,7 +241,7 @@ export function scrapeSample(trail, { point, normal, slide, speed, dt, serial })
 // the flank), so the mark covers that span at once and the car's sliding only repeats it; it grows when more of the side touches.
 export function scrapeSpan(trail, { front, rear, normal, speed, serial }) {
   if (!(speed >= SCRAPE_MIN_SPEED)) return null;
-  const strength = clamp(0.55 + speed / 14, 0.55, 1);
+  const strength = scrapeStrength(speed);
   const last = trail.stroke;
   if (last && last.k === STROKE_KINDS.scrape && dot(last.n, normal) > 0.85) {
     const course = unit([last.b[0] - last.a[0], last.b[1] - last.a[1], last.b[2] - last.a[2]]);
@@ -217,7 +253,7 @@ export function scrapeSpan(trail, { front, rear, normal, speed, serial }) {
       const from = Math.min(0, f.t, r.t), to = Math.max(length, f.t, r.t);
       last.a = [0, 1, 2].map(i => round2(last.a[i] + course[i] * from));
       last.b = [0, 1, 2].map(i => round2(last.a[i] + course[i] * (to - from)));
-      last.s = round2(Math.max(last.s, strength));
+      last.s = wear(last.s, strength);
       return { stroke: last, added: false };
     }
   }
@@ -228,20 +264,25 @@ export function scrapeSpan(trail, { front, rear, normal, speed, serial }) {
 }
 
 // A light bump: a scuff patch with a few short silver scratches, sized by the closing speed.
-export function bumpStroke({ point, normal, speed, serial }) {
-  return makeStroke(STROKE_KINDS.scuff, point, point, normal, clamp(0.1 + speed * 0.022, 0.12, 0.34), clamp(0.4 + speed * 0.06, 0.4, 1),
-    hash32(serial, point[0], point[1], point[2]));
+// An impact's second end: `slide` (model frame, unit, along the surface) is the way the bodies slid as they hit, and the painter runs
+// the impact's gouges along a→b. Without a slide b is a, and the gouges point every way.
+const slideEnd = (point, slide) => slide ? point.map((value, i) => value + slide[i] * IMPACT_SLIDE_M) : point;
+export const IMPACT_SLIDE_M = 0.05;
+
+export function bumpStroke({ point, normal, speed, serial, slide = null }) {
+  return makeStroke(STROKE_KINDS.scuff, point, slideEnd(point, slide), normal, clamp(0.08 + speed * 0.018, 0.1, 0.26),
+    clamp(0.4 + speed * 0.06, 0.4, 1), hash32(serial, point[0], point[1], point[2]));
 }
 
-// A hard hit: gashes, short deep scratches with chipped edges, around the dent. `stage` 0 is the first sign (delta-v 3 m/s), 1 a
-// heavier hit (7 m/s): each adds its own, larger set.
-export function gashStrokes({ point, normal, deltaV, serial, stage = 0 }) {
-  const radius = clamp(0.2 + deltaV * 0.045, 0.26, 0.75) * (stage ? 1.25 : 1);
-  const count = stage ? 3 : 2;
+// A hard hit: gashes, short deep scratches with chipped edges, at the struck spot (a corner hit marks where the bodies met, not the
+// whole panel). `stage` 0 is the first sign (delta-v 3 m/s), 1 a heavier hit (7 m/s): each adds its own, larger set.
+export function gashStrokes({ point, normal, deltaV, serial, stage = 0, slide = null }) {
+  const radius = clamp(0.08 + deltaV * 0.02, 0.12, 0.3) * (stage ? 1.2 : 1);
+  const count = stage ? 2 : 1;
   const strokes = [];
   for (let i = 0; i < count; i++) {
-    strokes.push(makeStroke(STROKE_KINDS.gash, point, point, normal, radius * (1 - i * 0.18), clamp(0.55 + deltaV * 0.05, 0.55, 1),
-      hash32(serial, stage, i, point[0], point[2])));
+    strokes.push(makeStroke(STROKE_KINDS.gash, point, slideEnd(point, slide), normal, radius * (1 - i * 0.2),
+      clamp(0.55 + deltaV * 0.05, 0.55, 1), hash32(serial, stage, i, point[0], point[2])));
   }
   return strokes;
 }

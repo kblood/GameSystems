@@ -303,7 +303,8 @@ export function createVehicleDynamicsSystem({
         const previous = car.crashes.get(other);
         const continuing = previous && tick - previous.last <= 1;
         if (contact.continuation && !continuing) continue;
-        const crash = continuing ? previous : { id: ++crashSerial, start: tick, deltaV: 0, damage: 0, crumpled: 0, maxDeltaV: contact.maxDeltaV ?? Infinity };
+        const crash = continuing ? previous : { id: ++crashSerial, start: tick, deltaV: 0, damage: 0, crumpled: 0, maxDeltaV: contact.maxDeltaV ?? Infinity,
+          relative: [...slideOf(car, other, contact).relative] };
         crash.last = tick;
         car.crashes.set(other, crash);
         if (scrapeEvents && Math.abs(contact.normal[1]) < .48 && other != null && !isPedestrian(other) && (continuing && tick % 6 === 0 || !car.scrapeHold)) {
@@ -385,7 +386,8 @@ export function createVehicleDynamicsSystem({
       if (contact.speed >= BUMP_MIN_SPEED && tick >= (car.scuffAfter ?? 0)) {
         car.scuffAfter = tick + 30;
         const localNormal = contact.localNormal ?? rotate(inverse(car.motion.quaternion), contact.normal);
-        events.push(...impactMarks(car, contact, { id: ++crashSerial, deltaV: 0 }, true, contactModelPoint(car, contact, physics), localNormal));
+        events.push(...impactMarks(car, contact, { id: ++crashSerial, deltaV: 0, relative: [...slideOf(car, other, contact).relative] }, true,
+          contactModelPoint(car, contact, physics), localNormal));
       }
       if (!car.scrapeHold && other != null && slideOf(car, other, contact).tangentSpeed > 2.4) holdScrape(car, contact);
     }
