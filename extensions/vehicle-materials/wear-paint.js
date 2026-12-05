@@ -97,9 +97,9 @@ function query(index, lo, hi, out) {
   if (!index.count) return out;
   const { min, dims, cell, start, items, stamp } = index;
   const serial = ++index.serial;
-  const c0 = [0, 1, 2].map(i => Math.min(dims[i] - 1, Math.max(0, Math.floor((lo[i] - min[i]) / cell))));
-  const c1 = [0, 1, 2].map(i => Math.min(dims[i] - 1, Math.max(0, Math.floor((hi[i] - min[i]) / cell))));
-  for (let z = c0[2]; z <= c1[2]; z++) for (let y = c0[1]; y <= c1[1]; y++) for (let x = c0[0]; x <= c1[0]; x++) {
+  const at = (v, i) => Math.min(dims[i] - 1, Math.max(0, Math.floor((v - min[i]) / cell)));
+  const x0 = at(lo[0], 0), y0 = at(lo[1], 1), z0 = at(lo[2], 2), x1 = at(hi[0], 0), y1 = at(hi[1], 1), z1 = at(hi[2], 2);
+  for (let z = z0; z <= z1; z++) for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
     const c = (z * dims[1] + y) * dims[0] + x;
     for (let k = start[c]; k < start[c + 1]; k++) {
       const tri = items[k];
@@ -264,30 +264,44 @@ export const strokeReach = stroke => stroke.k === STROKE_KINDS.scrape ? 0.015 + 
 const FACING_MIN = 0.2;
 const BIN_M = 0.25;          // the contact plane is found per quarter metre along a stroke
 const SLAB_M = 0.35;         // how far in front of and behind the stroke's own point the surface may lie
-const found = [];
 const sample = { scuff: 0, gouge: 0, angle: 0, coherence: 0 };
 
-// Clip a convex polygon of [x, y, h, l0, l1, l2] vertices to x >= lo (sign 1) or x <= lo (sign -1) on coordinate `axis`.
-function clip(poly, axis, lo, sign) {
-  const out = [];
-  for (let i = 0; i < poly.length; i++) {
-    const p = poly[i], q = poly[(i + 1) % poly.length];
-    const dp = (p[axis] - lo) * sign, dq = (q[axis] - lo) * sign;
-    if (dp >= 0) out.push(p);
+// Polygons are flat runs of [x, y, h, l0, l1, l2] vertices in reused Float64Arrays, so painting a stroke makes no garbage beyond
+// its brush (a crash paints several strokes inside one frame). A triangle clipped by the 4 sides of a rectangle has at most 7
+// vertices; MAX_VERTS leaves room.
+const VERT = 6, MAX_VERTS = 16;
+const triangles = [];                                   // query output
+const polyIn = new Float64Array(MAX_VERTS * VERT);      // the triangle in the stroke frame
+const pingA = new Float64Array(MAX_VERTS * VERT), pingB = new Float64Array(MAX_VERTS * VERT);
+const binA = new Float64Array(MAX_VERTS * VERT), binB = new Float64Array(MAX_VERTS * VERT);
+let topBins = new Float64Array(64);
+// Footprint polygons kept for the raster pass: `found` holds (triangle, start, count) and `kept` their vertices.
+const found = [];
+let kept = new Float64Array(1024 * VERT);
+
+// Clip the convex polygon src[0..n) to x >= lo (sign 1) or x <= lo (sign -1) on coordinate `axis`, into dst. Returns the count.
+function clip(src, n, axis, lo, sign, dst) {
+  let m = 0;
+  for (let i = 0; i < n; i++) {
+    const p = i * VERT, q = ((i + 1) % n) * VERT;
+    const dp = (src[p + axis] - lo) * sign, dq = (src[q + axis] - lo) * sign;
+    if (dp >= 0) { for (let k = 0; k < VERT; k++) dst[m * VERT + k] = src[p + k]; m++; }
     if ((dp >= 0) !== (dq >= 0)) {
       const f = dp / (dp - dq);
-      out.push(p.map((value, k) => value + (q[k] - value) * f));
+      for (let k = 0; k < VERT; k++) dst[m * VERT + k] = src[p + k] + (src[q + k] - src[p + k]) * f;
+      m++;
     }
   }
-  return out;
+  return m;
 }
-const clipRect = (poly, x0, x1, y0, y1) => {
-  let out = clip(poly, 0, x0, 1);
-  if (out.length) out = clip(out, 0, x1, -1);
-  if (out.length) out = clip(out, 1, y0, 1);
-  if (out.length) out = clip(out, 1, y1, -1);
-  return out;
-};
+// Clip src[0..n) to the rectangle, ping-ponging a and b; the result is in `a` (returns the count).
+function clipRect(src, n, x0, x1, y0, y1, a, b) {
+  n = clip(src, n, 0, x0, 1, b);
+  if (n) n = clip(b, n, 0, x1, -1, a);
+  if (n) n = clip(a, n, 1, y0, 1, b);
+  if (n) n = clip(b, n, 1, y1, -1, a);
+  return n;
+}
 
 // Paint one stroke into `field` against the model's `index`. Returns the number of texels written.
 export function paintStroke(field, index, stroke) {
@@ -312,27 +326,41 @@ export function paintStroke(field, index, stroke) {
   // Facing triangles clipped to the footprint (projected along n), and the contact plane per bin along the stroke: the outermost
   // surface there. A wall rubbing along a flank marks the wheel-arch lip and the door's crease, not the hollow between them.
   const bins = Math.max(1, Math.ceil((fx1 - fx0) / BIN_M));
-  const top = new Float64Array(bins).fill(-Infinity);
+  if (topBins.length < bins) topBins = new Float64Array(Math.max(bins, topBins.length * 2));
+  const top = topBins;
+  top.fill(-Infinity, 0, bins);
   found.length = 0;
-  for (const tri of query(index, lo, hi, [])) {
+  let used = 0;
+  for (const tri of query(index, lo, hi, triangles)) {
     if (N[tri * 3] * n[0] + N[tri * 3 + 1] * n[1] + N[tri * 3 + 2] * n[2] < FACING_MIN) continue;
-    const poly = [];
     for (let c = 0; c < 3; c++) {
-      const o = tri * 9 + c * 3;
+      const o = tri * 9 + c * 3, v = c * VERT;
       const rx = P[o] - a[0], ry = P[o + 1] - a[1], rz = P[o + 2] - a[2];
-      poly.push([rx * d[0] + ry * d[1] + rz * d[2], rx * t[0] + ry * t[1] + rz * t[2], rx * n[0] + ry * n[1] + rz * n[2],
-        c === 0 ? 1 : 0, c === 1 ? 1 : 0, c === 2 ? 1 : 0]);
+      polyIn[v] = rx * d[0] + ry * d[1] + rz * d[2];
+      polyIn[v + 1] = rx * t[0] + ry * t[1] + rz * t[2];
+      polyIn[v + 2] = rx * n[0] + ry * n[1] + rz * n[2];
+      polyIn[v + 3] = c === 0 ? 1 : 0;
+      polyIn[v + 4] = c === 1 ? 1 : 0;
+      polyIn[v + 5] = c === 2 ? 1 : 0;
     }
-    const inside = clipRect(poly, fx0, fx1, -fy, fy);
-    if (inside.length < 3) continue;
+    const count = clipRect(polyIn, 3, fx0, fx1, -fy, fy, pingA, pingB);
+    if (count < 3) continue;
     let minX = Infinity, maxX = -Infinity;
-    for (const p of inside) { if (p[0] < minX) minX = p[0]; if (p[0] > maxX) maxX = p[0]; }
+    for (let i = 0; i < count; i++) { const x = pingA[i * VERT]; if (x < minX) minX = x; if (x > maxX) maxX = x; }
     const b0 = Math.max(0, Math.floor((minX - fx0) / BIN_M)), b1 = Math.min(bins - 1, Math.floor((maxX - fx0) / BIN_M));
     for (let b = b0; b <= b1; b++) {
-      const part = b0 === b1 ? inside : clipRect(inside, fx0 + b * BIN_M, fx0 + (b + 1) * BIN_M, -fy, fy);
-      for (const p of part) if (p[2] > top[b]) top[b] = p[2];
+      const partCount = b0 === b1 ? count : clipRect(pingA, count, fx0 + b * BIN_M, fx0 + (b + 1) * BIN_M, -fy, fy, binA, binB);
+      const part = b0 === b1 ? pingA : binA;
+      for (let i = 0; i < partCount; i++) if (part[i * VERT + 2] > top[b]) top[b] = part[i * VERT + 2];
     }
-    found.push(tri, inside);
+    if ((used + count) * VERT > kept.length) {
+      const grown = new Float64Array(Math.max(kept.length * 2, (used + count) * VERT));
+      grown.set(kept.subarray(0, used * VERT));
+      kept = grown;
+    }
+    kept.set(pingA.subarray(0, count * VERT), used * VERT);
+    found.push(tri, used, count);
+    used += count;
   }
   if (!found.length) return 0;
   // The contact height at x along the stroke, linear between bin centres.
@@ -345,10 +373,10 @@ export function paintStroke(field, index, stroke) {
   };
   const size = field.size;
   let written = 0;
-  for (let k = 0; k < found.length; k += 2) {
-    const tri = found[k], inside = found[k + 1];
+  for (let k = 0; k < found.length; k += 3) {
+    const tri = found[k], first = found[k + 1], count = found[k + 2];
     let highest = -Infinity;
-    for (const p of inside) highest = Math.max(highest, p[2] - topAt(p[0]));
+    for (let i = first; i < first + count; i++) highest = Math.max(highest, kept[i * VERT + 2] - topAt(kept[i * VERT]));
     if (highest < -reach) continue;
     const o = tri * 9, q = tri * 6;
     // UV direction of a surface direction on this triangle: dir = alpha e1 + beta e2 -> uv = alpha f1 + beta f2.
@@ -356,12 +384,15 @@ export function paintStroke(field, index, stroke) {
     const f1 = [U[q + 2] - U[q], U[q + 3] - U[q + 1]], f2 = [U[q + 4] - U[q], U[q + 5] - U[q + 1]];
     const g11 = dot3(e1, e1), g12 = dot3(e1, e2), g22 = dot3(e2, e2), det3 = g11 * g22 - g12 * g12;
     if (!(Math.abs(det3) > 1e-14)) continue;
-    const toUV = dir => {
-      const b1 = dot3(dir, e1), b2 = dot3(dir, e2);
+    // UV direction (du, dv) of the surface direction x d + y t.
+    const toUV = (x, y) => {
+      const dir0 = d[0] * x + t[0] * y, dir1 = d[1] * x + t[1] * y, dir2 = d[2] * x + t[2] * y;
+      const b1 = dir0 * e1[0] + dir1 * e1[1] + dir2 * e1[2], b2 = dir0 * e2[0] + dir1 * e2[1] + dir2 * e2[2];
       const alpha = (b1 * g22 - b2 * g12) / det3, beta = (b2 * g11 - b1 * g12) / det3;
       const u = alpha * f1[0] + beta * f2[0], v = alpha * f1[1] + beta * f2[1];
       const l = Math.hypot(u, v) || 1;
-      return [u / l, v / l];
+      du = u / l;
+      dv = v / l;
     };
     // Rasterise the part of the triangle inside the footprint, in field texels, one texel wider all round so bilinear lookups at
     // chart edges see paint.
@@ -370,8 +401,9 @@ export function paintStroke(field, index, stroke) {
     const det = (X1 - X0) * (Y2 - Y0) - (X2 - X0) * (Y1 - Y0);
     if (Math.abs(det) < 1e-9) continue;
     let minU = Infinity, maxU = -Infinity, minV = Infinity, maxV = -Infinity;
-    for (const p of inside) {
-      const u = X0 * p[3] + X1 * p[4] + X2 * p[5], v = Y0 * p[3] + Y1 * p[4] + Y2 * p[5];
+    for (let i = first; i < first + count; i++) {
+      const w0 = kept[i * VERT + 3], w1 = kept[i * VERT + 4], w2 = kept[i * VERT + 5];
+      const u = X0 * w0 + X1 * w1 + X2 * w2, v = Y0 * w0 + Y1 * w1 + Y2 * w2;
       if (u < minU) minU = u; if (u > maxU) maxU = u; if (v < minV) minV = v; if (v > maxV) maxV = v;
     }
     const x0 = Math.max(0, Math.floor(minU) - 1), x1 = Math.min(size - 1, Math.ceil(maxU) + 1);
@@ -398,8 +430,7 @@ export function paintStroke(field, index, stroke) {
       const proud = smooth(reach, reach * 0.4, below);
       if (sample.angle !== cachedAngle) {
         cachedAngle = sample.angle;
-        const c = Math.cos(sample.angle), s = Math.sin(sample.angle);
-        [du, dv] = toUV([d[0] * c + t[0] * s, d[1] * c + t[1] * s, d[2] * c + t[2] * s]);
+        toUV(Math.cos(sample.angle), Math.sin(sample.angle));
       }
       put(field, x, y, sample.scuff * proud, sample.gouge * proud, du, dv, sample.coherence);
       written++;
