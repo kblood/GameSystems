@@ -18,10 +18,12 @@ stock +Z, in the socket's frame):
   socket gap   rays from just outside the socket back along -n onto the weapon: how far the weapon's seat surface is
                from the socket (+ = socket floats above the surface, - = socket buried in the weapon).
   seat gap     rays from behind the socket along +n onto the part: how far the part's mount face is from the socket.
-  intersect    part vertices on the part side of the mount plane that lie inside the weapon (and weapon vertices inside
-               the part), deeper than 1.5 mm. Clamp jaws that wrap the rail lie behind the mount plane and are not counted.
-A part is flagged when |socket gap| or |seat gap| is over 1 mm or when more than 2 vertices intersect deeper than 2 mm.
-`--sheet` renders the attachment library by group instead (no weapon).
+  intersect    surface samples of the part in front of its own mount plane that lie inside the weapon (and weapon samples
+               in front of the socket plane inside the part), deeper than 1.5 mm. Clamp jaws that wrap the rail lie
+               behind the mount plane and are not counted.
+A part is flagged when |socket gap| or |seat gap| is over 1 mm or when more than 4 samples intersect deeper than 1.5 mm.
+`--sheet` renders the attachment library by group instead (no weapon). `--nudge 6 --no-render` is a self-test: every part
+pushed 6 mm into the weapon must be flagged.
 """
 import argparse
 import json
@@ -48,6 +50,8 @@ parser.add_argument("--resolution", default="960x576")
 parser.add_argument("--no-render", action="store_true")
 parser.add_argument("--no-before", action="store_true")
 parser.add_argument("--sheet", action="store_true", help="render the attachment library by group (no weapon)")
+parser.add_argument("--nudge", type=float, default=0.0,
+                    help="self-test: push every mounted part this many mm into the weapon (the checks must then fail)")
 ARGS = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
 RES = tuple(int(v) for v in ARGS.resolution.lower().split("x"))
 OUT = L.REPO / ARGS.out
@@ -88,14 +92,23 @@ def meshes(objects):
 
 
 def bvh(objects):
-    verts, polys = [], []
+    """World-space BVH of the meshes plus surface samples (corners, edge midpoints and interior points of every
+    triangle, so a part pushed between sparse vertices still shows up)."""
+    verts, polys, samples = [], [], []
+    weights = [(1, 0, 0), (0, 1, 0), (0, 0, 1), (.5, .5, 0), (0, .5, .5), (.5, 0, .5), (1 / 3, 1 / 3, 1 / 3),
+               (2 / 3, 1 / 6, 1 / 6), (1 / 6, 2 / 3, 1 / 6), (1 / 6, 1 / 6, 2 / 3)]
     for ob in objects:
         mesh = ob.evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh()
         offset = len(verts)
-        verts += [ob.matrix_world @ v.co for v in mesh.vertices]
+        world = [ob.matrix_world @ v.co for v in mesh.vertices]
+        verts += world
         polys += [[offset + i for i in p.vertices] for p in mesh.polygons]
+        mesh.calc_loop_triangles()
+        for tri in mesh.loop_triangles:
+            a, b, c = (world[i] for i in tri.vertices)
+            samples += [a * u + b * v + c * w for u, v, w in weights]
         ob.to_mesh_clear()
-    return (BVHTree.FromPolygons(verts, polys) if polys else None), verts
+    return (BVHTree.FromPolygons(verts, polys) if polys else None), samples
 
 
 def frame(socket, direction):
@@ -196,6 +209,8 @@ def check_build(weapon_id, build):
         m = socket.matrix_world.copy()
         loc, rot, _ = m.decompose()
         root.matrix_world = Matrix.LocRotScale(loc, rot, Vector((1, 1, 1)))
+        if ARGS.nudge:
+            root.matrix_world.translation -= frame(socket, MOUNT_DIR[slot])[0] * ARGS.nudge / 1000
         entry["socket"] = SLOT_SOCKETS[slot]
         entry["socket_rotated"] = abs(rot.w) < .99999
         for name in HIDDEN_BY.get(slot, []):
@@ -209,7 +224,7 @@ def check_build(weapon_id, build):
             remove_tree(root)
     bpy.context.view_layer.update()
     weapon_meshes = meshes([o for o in objects if o.name in bpy.data.objects])
-    weapon_tree, weapon_verts = bvh(weapon_meshes)
+    weapon_tree, weapon_samples = bvh(weapon_meshes)
     for entry in results:
         if "socket" not in entry:
             continue
@@ -217,7 +232,7 @@ def check_build(weapon_id, build):
         root = roots[att]
         socket = sockets[SLOT_SOCKETS[slot]]
         part_meshes = meshes(descendants(root))
-        part_tree, part_verts = bvh(part_meshes)
+        part_tree, part_samples = bvh(part_meshes)
         origin = socket.matrix_world.translation.copy()
         n, a, b = frame(socket, MOUNT_DIR[slot])
         if slot == "muzzle":
@@ -226,14 +241,18 @@ def check_build(weapon_id, build):
             offsets = [a * u + b * v for u in (-.003, 0, .003) for v in (-.006, -.003, 0, .003, .006)]
         socket_gap = ray_gap(weapon_tree, origin + n * .004, -n, offsets, .004)
         seat_gap = ray_gap(part_tree, origin - n * .012, n, offsets, .012)
-        part_in, part_depth = inside_count(weapon_tree, part_verts, origin, n)
-        weapon_in, weapon_depth = inside_count(part_tree, weapon_verts, origin, n)
+        # The part's own clamp hardware lies behind its origin plane; the weapon's rail lies behind the socket plane.
+        part_in, part_depth = inside_count(weapon_tree, part_samples, root.matrix_world.translation, n)
+        lower = Vector([min(p[i] for p in part_samples) - .01 for i in range(3)])
+        upper = Vector([max(p[i] for p in part_samples) + .01 for i in range(3)])
+        near = [p for p in weapon_samples if all(lower[i] <= p[i] <= upper[i] for i in range(3))]
+        weapon_in, weapon_depth = inside_count(part_tree, near, origin, n)
         mounted_sockets = sorted(base(o.name) for o in descendants(root) if base(o.name).startswith("attach_"))
         entry.update({
             "socket_gap_mm": None if socket_gap is None else round(socket_gap * 1000, 2),
             "seat_gap_mm": None if seat_gap is None else round(seat_gap * 1000, 2),
-            "part_vertices_inside_weapon": part_in, "part_inside_depth_mm": round(part_depth * 1000, 2),
-            "weapon_vertices_inside_part": weapon_in, "weapon_inside_depth_mm": round(weapon_depth * 1000, 2),
+            "part_samples_inside_weapon": part_in, "part_inside_depth_mm": round(part_depth * 1000, 2),
+            "weapon_samples_inside_part": weapon_in, "weapon_inside_depth_mm": round(weapon_depth * 1000, 2),
             "part_sockets": mounted_sockets,
         })
         if socket_gap is None:
@@ -245,8 +264,8 @@ def check_build(weapon_id, build):
         elif abs(seat_gap) > .001:
             entry["problems"].append(f"part mount face is {seat_gap * 1000:.1f} mm off the socket")
         for label, count, depth in (("part", part_in, part_depth), ("weapon", weapon_in, weapon_depth)):
-            if count > 2 and depth > .002:
-                entry["problems"].append(f"{count} {label} vertices intersect up to {depth * 1000:.1f} mm")
+            if count > 4:
+                entry["problems"].append(f"{count} {label} surface samples intersect up to {depth * 1000:.1f} mm")
         if slot == "optic":
             rear = next((o for o in descendants(root) if base(o.name) == "attach_sight_rear"), None)
             muzzle = sockets.get("muzzle")
@@ -275,8 +294,9 @@ def run_weapon():
         for entry in results:
             status = "PROBLEM " + "; ".join(entry["problems"]) if entry["problems"] else "ok"
             print(f"FITCHECK {ARGS.weapon} {entry['attachment']:16s} socket {entry.get('socket_gap_mm')} mm, seat "
-                  f"{entry.get('seat_gap_mm')} mm, inside {entry.get('part_vertices_inside_weapon')}/"
-                  f"{entry.get('weapon_vertices_inside_part')}: {status}", flush=True)
+                  f"{entry.get('seat_gap_mm')} mm, inside {entry.get('part_samples_inside_weapon')}/"
+                  f"{entry.get('weapon_samples_inside_part')} (max {entry.get('part_inside_depth_mm')}/"
+                  f"{entry.get('weapon_inside_depth_mm')} mm): {status}", flush=True)
             failed |= bool(entry["problems"])
     OUT.mkdir(parents=True, exist_ok=True)
     report_path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")

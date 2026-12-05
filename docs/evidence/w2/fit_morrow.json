@@ -20,9 +20,9 @@
           "socket_rotated": false,
           "socket_gap_mm": 0.0,
           "seat_gap_mm": 0.0,
-          "part_vertices_inside_weapon": 0,
+          "part_samples_inside_weapon": 0,
           "part_inside_depth_mm": 0.0,
-          "weapon_vertices_inside_part": 0,
+          "weapon_samples_inside_part": 0,
           "weapon_inside_depth_mm": 0.0,
           "part_sockets": [
             "attach_sight_front",
@@ -38,9 +38,9 @@
           "socket_rotated": false,
           "socket_gap_mm": 1.0,
           "seat_gap_mm": -0.0,
-          "part_vertices_inside_weapon": 0,
+          "part_samples_inside_weapon": 0,
           "part_inside_depth_mm": 0.0,
-          "weapon_vertices_inside_part": 0,
+          "weapon_samples_inside_part": 0,
           "weapon_inside_depth_mm": 0.0,
           "part_sockets": [
             "attach_muzzle"
@@ -54,9 +54,9 @@
           "socket_rotated": true,
           "socket_gap_mm": 0.53,
           "seat_gap_mm": -0.0,
-          "part_vertices_inside_weapon": 0,
+          "part_samples_inside_weapon": 0,
           "part_inside_depth_mm": 0.0,
-          "weapon_vertices_inside_part": 0,
+          "weapon_samples_inside_part": 0,
           "weapon_inside_depth_mm": 0.0,
           "part_sockets": [
             "attach_emit"
@@ -82,9 +82,9 @@
           "socket_rotated": false,
           "socket_gap_mm": 1.0,
           "seat_gap_mm": -0.0,
-          "part_vertices_inside_weapon": 0,
+          "part_samples_inside_weapon": 0,
           "part_inside_depth_mm": 0.0,
-          "weapon_vertices_inside_part": 0,
+          "weapon_samples_inside_part": 0,
           "weapon_inside_depth_mm": 0.0,
           "part_sockets": [
             "attach_muzzle"
@@ -98,9 +98,9 @@
           "socket_rotated": true,
           "socket_gap_mm": 0.53,
           "seat_gap_mm": 0.0,
-          "part_vertices_inside_weapon": 0,
+          "part_samples_inside_weapon": 0,
           "part_inside_depth_mm": 0.0,
-          "weapon_vertices_inside_part": 0,
+          "weapon_samples_inside_part": 0,
           "weapon_inside_depth_mm": 0.0,
           "part_sockets": [
             "attach_emit"
@@ -125,9 +125,9 @@
           "socket_rotated": true,
           "socket_gap_mm": 0.53,
           "seat_gap_mm": 0.0,
-          "part_vertices_inside_weapon": 0,
+          "part_samples_inside_weapon": 0,
           "part_inside_depth_mm": 0.0,
-          "weapon_vertices_inside_part": 0,
+          "weapon_samples_inside_part": 0,
           "weapon_inside_depth_mm": 0.0,
           "part_sockets": [
             "attach_emit",
