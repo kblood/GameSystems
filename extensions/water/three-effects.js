@@ -145,6 +145,16 @@ export function createSplashes({ THREE, world, max = 512, life = 1.3, color = '#
 // Under water nothing should show the sky: rays that pass every mesh (the far end of a channel, the gap between the bed
 // and the surface at the horizon) would hit the clear colour. This fog-coloured full-screen triangle is drawn before
 // everything else, only while the camera is under water.
+// three applies fog after tone mapping and encoding, with the fog colour in the target's output colour space, so a fully
+// fogged pixel is the fog colour encoded for that target. The backdrop is raw (its program key holds no colour-space
+// state), so it is encoded here, for the target about to be drawn into; written linear it showed as a dark band at the
+// horizon, between the fogged surface and the fogged bed.
+export function unlitColorSpace(THREE, renderer) {
+  const target = renderer?.getRenderTarget?.() ?? null;
+  if (!target) return renderer?.outputColorSpace ?? THREE.ColorManagement.workingColorSpace;
+  return target.isXRRenderTarget ? target.texture.colorSpace : THREE.ColorManagement.workingColorSpace;
+}
+
 export function createUnderwaterBackdrop({ THREE } = {}) {
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
@@ -158,11 +168,13 @@ export function createUnderwaterBackdrop({ THREE } = {}) {
   mesh.frustumCulled = false;
   mesh.renderOrder = -1e9;
   mesh.visible = false;
+  const color = new THREE.Color('#0d4a4f');
+  mesh.onBeforeRender = (renderer) => { color.getRGB(material.uniforms.uColor.value, unlitColorSpace(THREE, renderer)); };
   return {
-    mesh, material,
-    set(on, color = null) {
+    mesh, material, color,
+    set(on, value = null) {
       mesh.visible = on;
-      if (color) material.uniforms.uColor.value.copy(color);
+      if (value) color.copy(value);
     },
     dispose() { geometry.dispose(); material.dispose(); },
   };

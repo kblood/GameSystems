@@ -190,7 +190,8 @@ The effects:
   disturbances. The budget is 0 on minimal and 256 on high.
 - **Underwater.** A full-screen tint and vignette while the camera is under the surface (a raw shader, so the program
   prewarm compiles serves every light, shadow and tone-mapping state), and a fog-coloured backdrop drawn first so no
-  ray that misses every mesh shows the sky colour. The surface seen from below
+  ray that misses every mesh shows the sky colour (encoded for the target it draws into, like three's fog, so it
+  matches fully fogged geometry with no band at the horizon). The surface seen from below
   shows Snell's window, and `applyFog` swaps in the water's fog. `water:camera { underwater, depth, body }` is the
   muffled-audio hook.
 - **Waterline.** `keepCameraClear(camera, band = 0.3, prefer = 0)` keeps the camera out of the band around the moving
