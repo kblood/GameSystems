@@ -12,7 +12,7 @@ It now includes standalone [fire alarms](docs/alarm_system.md) and a [timed fire
 with saved progress, difficulty and a protected room.
 
 Reusable gameplay extensions now live in `extensions/`: bottles/liquid, grasp, avatar/characters, mechanics, electricity,
-material reactions, thermal/fire, alarms, missions, supply/flow/pools, coatings, vehicles, cameras,
+material reactions, thermal/fire, alarms, missions, supply/flow/pools, coatings, vehicles, cameras, [onboarding](docs/onboarding_system.md) (controls sheet, first-run tips, key prompts),
 tools/assembly and room acoustics. The existing `host` manages lifecycle, events and quality.
 See [new system ideas](docs/game_system_ideas.md) and [implementation/API/validation](docs/game_systems_implementation.md).
 Run `webxr-demo` and open `/systems.html` for the maintenance workshop, or `/index.html` for the bottle demo.
