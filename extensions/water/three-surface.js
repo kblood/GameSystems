@@ -118,9 +118,11 @@ void main() {
   float fw = max(length(dpx), length(dpy));
   vec3 N = normalize(vNormalW);
   float calm = clamp(vMod * 4.0, 0.15, 1.0);
-  // Detail: short analytic waves round the wind (visual only, never in the physics surface), each faded by the footprint
-  // along its own direction.
-  float detail = 0.0;
+  // Detail: short analytic waves round the wind (visual only, never in the physics surface). Each is set by its slope,
+  // which grows with the wind and is capped (a storm once tilted them past 45 degrees into bright parallel bands), scaled by
+  // the body's exposure (a sheltered harbour or canal is choppier than a pool, calmer than the sea), broken into wave
+  // groups by a slow noise envelope, and faded by the pixel footprint along its own direction.
+  float chop = min(0.04 + 0.006 * uWind, 0.15) * clamp(0.25 + 0.75 * vMod, 0.2, 1.0);
   for (int i = 0; i < 3; i++) {
     if (float(i) >= uTier.x) break;
     float fi = float(i);
@@ -130,10 +132,10 @@ void main() {
     float k = 6.2831853 / wavelength;
     float w = sqrt(9.81 * k);
     float along = length(vec2(dot(dpx, dir), dot(dpy, dir)));
-    float a = (0.006 + 0.0045 * uWind) / (1.0 + fi) * calm * (1.0 - smoothstep(0.18 * wavelength, 0.42 * wavelength, along));
+    float group = 0.2 + 0.8 * vnoise(p * (0.45 / wavelength) + vec2(fi * 7.3, -fi * 3.1) - dir * (uTime * 0.6));
+    float slope = chop / (1.0 + 0.5 * fi) * group * (1.0 - smoothstep(0.18 * wavelength, 0.42 * wavelength, along));
     float th = k * dot(dir, p) - w * uTime + fi * 1.7;
-    N.xz -= dir * (k * a * cos(th));
-    detail += a * sin(th);
+    N.xz -= dir * (slope * cos(th));
   }
   // Rain ripples: one expanding ring per cell, random phase (rings 0.11 m apart: only near the camera).
   float rippleFade = 1.0 - smoothstep(0.025, 0.06, fw);
