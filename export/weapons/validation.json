@@ -1186,10 +1186,10 @@
       "lod1": "morrow_lod1.glb",
       "source": "scripts/bpy/weapons/designs/morrow.py",
       "blend": "src/weapons/morrow.blend",
-      "triangles": 9304,
-      "lod1Triangles": 2882,
-      "bytes": 181104,
-      "sha256": "07c806c44303f2591ff4517121c1558cc5a29d8457392394a19314162f4df055",
+      "triangles": 10702,
+      "lod1Triangles": 3366,
+      "bytes": 216332,
+      "sha256": "d6b79567d86301ee98a725678ecf3e0861cb703058e2d4edaca6593adb850c7a",
       "materials": [
         "Ceramic_oxide",
         "Polymer_graphite",
@@ -1199,18 +1199,18 @@
       ],
       "bounds": {
         "min": [
-          -0.024,
-          -0.125,
+          -0.0179,
+          -0.073,
           -0.22
         ],
         "max": [
-          0.022,
-          0.084,
-          0.05661
+          0.0179,
+          0.087,
+          0.04458
         ],
-        "length": 0.2766,
-        "height": 0.209,
-        "width": 0.046
+        "length": 0.2646,
+        "height": 0.16,
+        "width": 0.0358
       },
       "markers": [
         "attach_grip_primary",
@@ -1228,28 +1228,28 @@
       "positions": {
         "attach_grip_primary": [
           0,
-          -0.055,
-          0.017
+          -0.019,
+          -0.0007
         ],
         "attach_grip_support": [
           -0.025,
-          -0.054,
-          0.014
+          -0.02,
+          -0.0014
         ],
         "attach_holster": [
           0,
-          -0.028,
-          0.015
+          -0.006,
+          -0.0034
         ],
         "attach_magazine_insert": [
           0,
-          -0.041,
-          0.014
+          0.014,
+          -0.0077
         ],
         "attach_magazine_well": [
           0,
-          -0.103,
-          0.021
+          -0.069,
+          0.01
         ],
         "attach_mechanism": [
           0,

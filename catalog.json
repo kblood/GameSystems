@@ -1930,7 +1930,7 @@
       "file": "export/weapons/morrow.glb",
       "lod1": "export/weapons/morrow_lod1.glb",
       "blend": "src/weapons/morrow.blend",
-      "length_m": 0.2766,
+      "length_m": 0.2646,
       "license": "MIT",
       "catalog": "extensions/weapons/catalog.json"
     },

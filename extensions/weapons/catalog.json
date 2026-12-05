@@ -339,8 +339,8 @@
         ],
         "magazine_insertion_axis_local": [
           0,
-          1,
-          0
+          0.978,
+          -0.209
         ],
         "modes": [
           "semi"
@@ -401,8 +401,8 @@
       "finishes": "firearm",
       "provenance": {
         "origin": "original",
-        "author": "Nightfall Contracts (owner)",
-        "source": "scripts/bpy/weapons/nightfall_pack.py#morrow",
+        "author": "Nightfall Contracts (owner), re-authored for the GameSystems library",
+        "source": "scripts/bpy/weapons/designs/morrow.py",
         "derivedFrom": "NightfallContractsGodot tools/build_weapon_assets.py (MIT)",
         "blend": "src/weapons/morrow.blend"
       },
