@@ -1,0 +1,140 @@
+{
+  "id": "shear",
+  "name": "Shear Field Knife",
+  "kind": "melee",
+  "source": "scripts/bpy/weapons/designs/shear.py",
+  "blend": "src/weapons/shear.blend",
+  "lod0": {
+    "file": "shear.glb",
+    "bytes": 64896,
+    "sha256": "595fb4134f7771ca316ec5aa0e12b749557acfe6b7818569a07b73d496ea67a9",
+    "triangles": 3172,
+    "budget": 6000,
+    "nodes": 8,
+    "meshes": 1,
+    "materials": [
+      "Ceramic_oxide",
+      "Polymer_graphite",
+      "Rubber_grip",
+      "Steel_bead_blast",
+      "Steel_machined"
+    ],
+    "images": 0,
+    "problems": [],
+    "bounds": {
+      "min": [
+        -0.0145,
+        -0.032,
+        -0.217
+      ],
+      "max": [
+        0.0145,
+        0.02298,
+        0.05986
+      ],
+      "length": 0.2769,
+      "height": 0.055,
+      "width": 0.029
+    },
+    "markers": [
+      "attach_contact_base",
+      "attach_contact_edge",
+      "attach_contact_tip",
+      "attach_grip_primary",
+      "attach_grip_reverse",
+      "attach_holster"
+    ],
+    "positions": {
+      "attach_contact_base": [
+        0.0,
+        0.0,
+        -0.068
+      ],
+      "attach_contact_edge": [
+        0.0,
+        -0.016,
+        -0.142
+      ],
+      "attach_contact_tip": [
+        0.0,
+        0.001,
+        -0.217
+      ],
+      "attach_grip_primary": [
+        0.0,
+        0.001,
+        0.0
+      ],
+      "attach_grip_reverse": [
+        0.0,
+        0.001,
+        0.0
+      ],
+      "attach_holster": [
+        0.0,
+        0.002,
+        -0.058
+      ]
+    },
+    "rotations": {
+      "attach_grip_reverse": [
+        1.0,
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "parts": []
+  },
+  "lod1": {
+    "file": "shear_lod1.glb",
+    "bytes": 30616,
+    "sha256": "380ceb2e09bc96ff9771c769cfa75565531e09b55cf918a1c4eec46f4e2dd2ff",
+    "triangles": 1268,
+    "budget": null,
+    "nodes": 8,
+    "meshes": 1,
+    "materials": [
+      "Ceramic_oxide",
+      "Polymer_graphite",
+      "Rubber_grip",
+      "Steel_bead_blast",
+      "Steel_machined"
+    ],
+    "images": 0,
+    "problems": [],
+    "bounds": {
+      "min": [
+        -0.0145,
+        -0.032,
+        -0.217
+      ],
+      "max": [
+        0.01451,
+        0.02298,
+        0.05986
+      ],
+      "length": 0.2769,
+      "height": 0.055,
+      "width": 0.029
+    },
+    "markers": [
+      "attach_contact_base",
+      "attach_contact_edge",
+      "attach_contact_tip",
+      "attach_grip_primary",
+      "attach_grip_reverse",
+      "attach_holster"
+    ],
+    "rotations": {
+      "attach_grip_reverse": [
+        1.0,
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "parts": []
+  },
+  "problems": []
+}
