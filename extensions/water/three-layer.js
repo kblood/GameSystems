@@ -3,7 +3,7 @@
 //   const visuals = createWaterVisuals({ THREE, scene, camera, renderer, world });
 //   await visuals.prewarm();                     // during loading: compiles every water program
 //   visuals.beds.apply(sandMaterial, { level }); // before the first render of each bed / shore material
-//   each frame (after world.step):  visuals.keepCameraClear()   // after the camera rig: never straddle the surface
+//   each frame (after world.step):  visuals.keepCameraClear(camera, 0.3, diving ? -1 : 0)   // after the camera rig
 //                                   visuals.update(dt)
 //                                   visuals.applyFog(scene.fog)   // after the game's own fog: underwater fog
 //   visuals.setLighting({ sunDirection, sunColor, sky, horizon })  // after the game's time-of-day lighting
@@ -40,11 +40,12 @@ export function createWaterVisuals({ THREE, scene = null, camera, renderer = nul
   /**
    * Keeps the camera out of the waterline band. A camera a few centimetres under (or over) the moving surface has the
    * surface cut by its near plane: half the view shows the sky, half the underwater fog, with a seam between them.
-   * Within `band` metres of the surface the camera moves to the side it was on (hysteresis, so it never flickers); it
-   * crosses once the rig takes it past the band on the other side. Only y changes. The rig's own position is
-   * remembered, so a rig that does not rewrite the camera every frame never inherits the offset. Returns the shift.
+   * Within `band` metres of the surface the camera moves to the side `prefer` names (-1 under, for a diver; +1 over,
+   * for a swimmer at the surface) or, with 0, to the side it was on (hysteresis, so it never flickers) until the rig
+   * takes it past the band. Only y changes. The rig's own position is remembered, so a rig that does not rewrite the
+   * camera every frame never inherits the offset. Returns the shift.
    */
-  function keepCameraClear(cam = camera, band = 0.3) {
+  function keepCameraClear(cam = camera, band = 0.3, prefer = 0) {
     if (!cam) return 0;
     const p = cam.position;
     if (!(clearApplied && p.equals(applied))) intended.copy(p);
@@ -54,7 +55,8 @@ export function createWaterVisuals({ THREE, scene = null, camera, renderer = nul
     else if (depth > band) clearSide = -1;
     else if (depth < -band) clearSide = 1;
     else {
-      if (!clearSide) clearSide = depth > 0 ? -1 : 1;
+      if (prefer) clearSide = Math.sign(prefer);
+      else if (!clearSide) clearSide = depth > 0 ? -1 : 1;
       y = intended.y + (clearSide < 0 ? depth - band : depth + band);
     }
     if (p.y !== y) { p.y = y; cam.updateMatrixWorld(); }

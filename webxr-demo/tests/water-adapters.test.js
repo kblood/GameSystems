@@ -102,6 +102,15 @@ test('visuals: splashes, rings, underwater camera event, fog and bed material ho
   cam.position.y = 5;
   assert.equal(visuals.keepCameraClear(cam), 0);
   assert.equal(cam.position.y, 5, 'the rig moved it clear: no offset left');
+  // A diver's camera goes under even from above; a surface swimmer's stays over even from below.
+  cam.position.y = surfaceY() + 0.1;
+  visuals.keepCameraClear(cam, 0.3, -1);
+  assert.ok(Math.abs(cam.position.y - (surfaceY() - 0.3)) < 1e-9, 'prefer under');
+  cam.position.y = surfaceY() - 0.1;
+  visuals.keepCameraClear(cam, 0.3, 1);
+  assert.ok(Math.abs(cam.position.y - (surfaceY() + 0.3)) < 1e-9, 'prefer over');
+  cam.position.y = 5;
+  assert.equal(visuals.keepCameraClear(cam, 0.3, -1), 0, 'a preference never pulls a camera that is clear');
   // Bed hook: patches a standard material's shader once and shares one program key.
   const a = visuals.beds.apply(new THREE.MeshStandardMaterial(), { level: -2 });
   const b = visuals.beds.apply(new THREE.MeshStandardMaterial({ color: '#c2b280' }), { level: 0.1 });
