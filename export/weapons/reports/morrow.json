@@ -6,9 +6,9 @@
   "blend": "src/weapons/morrow.blend",
   "lod0": {
     "file": "morrow.glb",
-    "bytes": 181104,
-    "sha256": "07c806c44303f2591ff4517121c1558cc5a29d8457392394a19314162f4df055",
-    "triangles": 9304,
+    "bytes": 216332,
+    "sha256": "d6b79567d86301ee98a725678ecf3e0861cb703058e2d4edaca6593adb850c7a",
+    "triangles": 10702,
     "budget": 12000,
     "nodes": 25,
     "meshes": 6,
@@ -23,18 +23,18 @@
     "problems": [],
     "bounds": {
       "min": [
-        -0.024,
-        -0.125,
+        -0.0179,
+        -0.073,
         -0.22
       ],
       "max": [
-        0.022,
-        0.084,
-        0.05661
+        0.0179,
+        0.087,
+        0.04458
       ],
-      "length": 0.2766,
-      "height": 0.209,
-      "width": 0.046
+      "length": 0.2646,
+      "height": 0.16,
+      "width": 0.0358
     },
     "markers": [
       "attach_grip_primary",
@@ -52,28 +52,28 @@
     "positions": {
       "attach_grip_primary": [
         0.0,
-        -0.055,
-        0.017
+        -0.019,
+        -0.0007
       ],
       "attach_grip_support": [
         -0.025,
-        -0.054,
-        0.014
+        -0.02,
+        -0.0014
       ],
       "attach_holster": [
         0.0,
-        -0.028,
-        0.015
+        -0.006,
+        -0.0034
       ],
       "attach_magazine_insert": [
         0.0,
-        -0.041,
-        0.014
+        0.014,
+        -0.0077
       ],
       "attach_magazine_well": [
         0.0,
-        -0.103,
-        0.021
+        -0.069,
+        0.01
       ],
       "attach_mechanism": [
         0.0,
@@ -122,9 +122,9 @@
   },
   "lod1": {
     "file": "morrow_lod1.glb",
-    "bytes": 67028,
-    "sha256": "76cd6886b729651f62d1b59bd8038b516ddce3283a1cdb41fb52ddb01b60d1b6",
-    "triangles": 2882,
+    "bytes": 84232,
+    "sha256": "43b9811db5b4bec4e4bb58d453c918f16515684561dafe3086d174ce39b26aa4",
+    "triangles": 3366,
     "budget": null,
     "nodes": 25,
     "meshes": 6,
@@ -139,18 +139,18 @@
     "problems": [],
     "bounds": {
       "min": [
-        -0.02387,
-        -0.12468,
+        -0.0179,
+        -0.07385,
         -0.22
       ],
       "max": [
-        0.02195,
-        0.08389,
-        0.05661
+        0.0179,
+        0.08693,
+        0.04457
       ],
-      "length": 0.2766,
-      "height": 0.2086,
-      "width": 0.0458
+      "length": 0.2646,
+      "height": 0.1608,
+      "width": 0.0358
     },
     "markers": [
       "attach_grip_primary",
