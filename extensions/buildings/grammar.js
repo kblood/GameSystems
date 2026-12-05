@@ -11,6 +11,19 @@ export function emptyDescriptor(id, archetype) {
 const round = v => Math.round(v * 1000) / 1000;
 const r3 = v => v.map(round);
 
+const luminance = hex => {
+  const v = parseInt(hex.slice(1), 16);
+  const lin = c => { c /= 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
+  return 0.2126 * lin(v >> 16 & 255) + 0.7152 * lin(v >> 8 & 255) + 0.0722 * lin(v & 255);
+};
+/** Lettering for a panel colour: navy or cream, whichever has the higher contrast ratio against it. */
+export function ink(background) {
+  if (!/^#[0-9a-f]{6}$/i.test(background ?? '')) return '#f6efdc';
+  const l = luminance(background);
+  const onDark = (luminance('#f6efdc') + 0.05) / (l + 0.05), onLight = (l + 0.05) / (luminance('#1d2a36') + 0.05);
+  return onLight > onDark ? '#1d2a36' : '#f6efdc';
+}
+
 /**
  * The builder. Every method returns the pushed item so a generator can keep ids. `y` is the bottom of a part unless the
  * name says otherwise (`at` arguments are centres).
@@ -41,7 +54,11 @@ export function createShell(descriptor) {
     pool: (at, radius, color, light, extra) => part(d.pools, at, [radius * 2, 0.02, radius * 2], color, { light, level: 1, ...extra }),
     /** A glass pane. Panes are smashable by default; `light` makes it glow with an interior. */
     pane: (id, at, size, extra) => part(d.glass, at, size, '#6f8f9b', { id, smashable: true, light: null, ...extra }),
-    sign(id, text, at, size, { style = 'box', color = '#f2e6c8', background = '#24343c', light = null, facing = 0 } = {}) {
+    /** Collider only: a solid box the host never draws (a stair side behind an open screen). */
+    collider: (at, size) => part(d.boxes, at, size, '#000000', { solid: true, hidden: true }),
+    /** A sign panel. Without `color` the lettering takes whichever of navy and cream reads better on `background`. */
+    sign(id, text, at, size, { style = 'box', color = null, background = '#24343c', light = null, facing = 0 } = {}) {
+      color ??= ink(background);
       const sign = { id, text, at: r3(at), size: r3(size), style, color, background, light, yaw: facing };
       d.signs.push(sign);
       return sign;

@@ -37,13 +37,19 @@ export function layoutAtlas(signs, { width = 1024, maxHeight = 1024, pixelsPerMe
   return { width, height, entries, overflow };
 }
 
-/** Paints a laid-out atlas. `font` is a CSS family list; styles: 'box' (panel and border), 'neon' (glow), 'glyph'. */
-export function paintAtlas(ctx, atlas, { font = '"Trebuchet MS", "Segoe UI", Arial, sans-serif' } = {}) {
+/**
+ * Paints a laid-out atlas. `font` is a CSS family list; styles: 'box' (panel and border), 'neon' (glow), 'glyph'.
+ * The panel is painted at `panelAlpha` and the lettering opaque, so a host can use the alpha as a glow mask: a lit sign
+ * then glows mostly in its lettering and keeps its contrast at night. Hosts that ignore alpha see the same colours.
+ */
+export function paintAtlas(ctx, atlas, { font = '"Trebuchet MS", "Segoe UI", Arial, sans-serif', panelAlpha = 0.5 } = {}) {
   ctx.clearRect(0, 0, atlas.width, atlas.height);
   for (const { x, y, w, h, sign } of atlas.entries.values()) {
     ctx.save();
+    ctx.globalAlpha = panelAlpha;
     ctx.fillStyle = sign.background;
     ctx.fillRect(x, y, w, h);
+    ctx.globalAlpha = 1;
     if (sign.style === 'box') {
       ctx.strokeStyle = 'rgba(255,255,255,0.35)';
       ctx.lineWidth = Math.max(1, h * 0.05);

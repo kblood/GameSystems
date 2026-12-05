@@ -240,7 +240,7 @@ test('lights report only on change', () => {
   counting.add(buildSite({ archetype: 'parking-garage', id: 'pg', lot: { x: 0, y: 0, z: 0, yaw: 0 } }));
   const base = calls;
   for (let i = 0; i < 20; i++) { counting.frame({ dark: 1 }); counting.step(0.016); }
-  assert.equal(calls - base, 2, 'two groups changed once each');
+  assert.equal(calls - base, 3, 'three groups (decks, sign, stair) changed once each');
   runtime.frame({ dark: 1 }); runtime.step(0.016);
   assert.equal(lights.get('pg:sign'), 1);
 });
