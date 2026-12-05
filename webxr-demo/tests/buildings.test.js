@@ -188,6 +188,8 @@ test('cells raise enter/leave with hysteresis; spawns follow the tier', () => {
   const { runtime, events } = world();
   const station = buildSite({ archetype: 'gas-station', id: 'gs', lot: { x: 0, y: 0, z: 0, yaw: Math.PI / 2 } });
   runtime.add(station);
+  // Every placed door and sign carries a world yaw (the lot's turn plus its local one), so a host can orient its leaf.
+  assert.ok(station.doors.every(d => Math.abs(d.yaw - Math.PI / 2) < 1e-3 || Math.abs(Math.abs(d.yaw) - Math.PI / 2) < 1e-3), 'door yaw follows the lot');
   const cell = station.cells[0];
   runtime.frame({ hour: 12, viewer: cell.center });
   runtime.step(0.016);
