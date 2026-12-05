@@ -1,0 +1,171 @@
+{
+  "id": "vesper",
+  "name": "Vesper Six",
+  "kind": "firearm",
+  "source": "scripts/bpy/weapons/designs/vesper.py",
+  "blend": "src/weapons/vesper.blend",
+  "lod0": {
+    "file": "vesper.glb",
+    "bytes": 156532,
+    "sha256": "c090a99d949b2ac0d3fd0f4a118b47ceaba5d5343b912fe756fef5555efc8ecd",
+    "triangles": 7938,
+    "budget": 12000,
+    "nodes": 19,
+    "meshes": 5,
+    "materials": [
+      "Ceramic_oxide",
+      "Polymer_graphite",
+      "Rubber_grip",
+      "Steel_bead_blast",
+      "Steel_machined"
+    ],
+    "images": 0,
+    "problems": [],
+    "bounds": {
+      "min": [
+        -0.0201,
+        -0.081,
+        -0.1465
+      ],
+      "max": [
+        0.0201,
+        0.0695,
+        0.09146
+      ],
+      "length": 0.238,
+      "height": 0.1505,
+      "width": 0.0402
+    },
+    "markers": [
+      "attach_grip_primary",
+      "attach_grip_support",
+      "attach_holster",
+      "attach_mechanism",
+      "attach_muzzle",
+      "attach_optic",
+      "attach_side",
+      "attach_sight_front",
+      "attach_sight_rear"
+    ],
+    "positions": {
+      "attach_grip_primary": [
+        0.0,
+        -0.04,
+        0.049
+      ],
+      "attach_grip_support": [
+        -0.025,
+        -0.039,
+        0.047
+      ],
+      "attach_holster": [
+        0.0,
+        -0.01,
+        0.04
+      ],
+      "attach_mechanism": [
+        -0.019,
+        0.0335,
+        -0.021
+      ],
+      "attach_muzzle": [
+        0.0,
+        0.046,
+        -0.1465
+      ],
+      "attach_optic": [
+        0.0,
+        0.0609,
+        -0.022
+      ],
+      "attach_side": [
+        0.0,
+        0.015,
+        -0.11925
+      ],
+      "attach_sight_front": [
+        0.0,
+        0.0665,
+        -0.134
+      ],
+      "attach_sight_rear": [
+        0.0,
+        0.0665,
+        0.006
+      ]
+    },
+    "rotations": {
+      "attach_side": [
+        -0.0,
+        -0.0,
+        -0.707107,
+        0.707107
+      ]
+    },
+    "parts": [
+      "part_cylinder",
+      "part_hammer",
+      "part_mechanism",
+      "part_trigger"
+    ]
+  },
+  "lod1": {
+    "file": "vesper_lod1.glb",
+    "bytes": 58020,
+    "sha256": "225fd142367f705f961c56220cd052b14f8901dbede1b2288b1fd82bf7495359",
+    "triangles": 2464,
+    "budget": null,
+    "nodes": 19,
+    "meshes": 5,
+    "materials": [
+      "Ceramic_oxide",
+      "Polymer_graphite",
+      "Rubber_grip",
+      "Steel_bead_blast",
+      "Steel_machined"
+    ],
+    "images": 0,
+    "problems": [],
+    "bounds": {
+      "min": [
+        -0.0201,
+        -0.08094,
+        -0.1465
+      ],
+      "max": [
+        0.0201,
+        0.06938,
+        0.09141
+      ],
+      "length": 0.2379,
+      "height": 0.1503,
+      "width": 0.0402
+    },
+    "markers": [
+      "attach_grip_primary",
+      "attach_grip_support",
+      "attach_holster",
+      "attach_mechanism",
+      "attach_muzzle",
+      "attach_optic",
+      "attach_side",
+      "attach_sight_front",
+      "attach_sight_rear"
+    ],
+    "rotations": {
+      "attach_side": [
+        -0.0,
+        -0.0,
+        -0.707107,
+        0.707107
+      ]
+    },
+    "parts": [
+      "part_cylinder",
+      "part_hammer",
+      "part_mechanism",
+      "part_trigger"
+    ]
+  },
+  "problems": []
+}
