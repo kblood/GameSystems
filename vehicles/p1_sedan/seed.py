@@ -101,7 +101,7 @@ SEED = {
             'bow_rear': [.035, .80, 2.28, 1.85],
             'flares': [[YF, .330, .385, .008, .06], [YR, .330, .385, .010, .07]],
             'flare_top': .86,
-            'swages': [[-1.02, .455, 1.00, .545, .010, .008, .28]],
+            'swages': [],   # a body-side swage (y0, z0, y1, z1, depth, width, ramp) read as a dent at .010; left out
         },
     },
 }
