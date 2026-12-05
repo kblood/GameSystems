@@ -5,13 +5,14 @@ import * as THREE from 'three';
 import {
   FINISHES, FINISH_NAMES, FINISH_PROGRAMS, MATERIAL_TIERS, TIER_NAMES, createFrameBudget, materialTier, programsFor, resolveFinish,
   resolvePaint, validatePaint, analyseUV1, generateBoxUV1, createSurfaceIndex, createField, paintStroke, isWearMaterial,
-  startStroke, relayoutGeometry, installGlass, crackGlass, clearGlass, glassKind, GLASS_KINDS, createVehicleMaterials, paintLivery,
-  syncFollowers, markCarMaterial, isBodyPaint, isBodyPaintName,
+  startStroke, relayoutGeometry, installGlass, crackGlass, clearGlass, glassKind, GLASS_KINDS, createVehicleMaterials, paintLivery, createGlassBursts,
+  syncFollowers, markCarMaterial, isBodyPaint, isBodyPaintName, takesLivery,
   createLiveryTexture, installPaint, paintUniformsOf, isPaintPatched, createPaintShared, applyFinish, applyTint,
 } from '../../extensions/vehicle-materials/index.js';
 import { patchPaintShader } from '../../extensions/vehicle-materials/paint-material.js';
 import { patchGlassShader } from '../../extensions/vehicle-materials/glass.js';
 import { modelPositions } from '../../extensions/vehicle-materials/uv1.js';
+import { PHASE_UNIT_M, fieldPeriod, strokeFrame } from '../../extensions/vehicle-materials/wear-paint.js';
 import { readGLB } from '../../extensions/vehicle-materials/tools/glb-parts.mjs';
 import { makeStroke, STROKE_KINDS } from '../../extensions/vehicle-damage/scratch-model.js';
 import { createDamageVisual } from '../../extensions/vehicle-damage/visuals.js';
@@ -32,7 +33,12 @@ test('every finish resolves to one of three programs, and a build record validat
   assert.equal(fallback.errors.length, 2);
   assert.ok(validatePaint({ primary: { color: '#ffffff', finish: 'pearl' }, secondary: { color: '#000', finish: 'matte', mask: 'roof' } }).ok);
   assert.equal(resolvePaint({ primary: { color: '#fff' }, secondary: { color: '#000', mask: 'lower' } }).mask, 2);
-  assert.equal(validatePaint({ secondary: { color: '#000', mask: 'sideways' } }).ok, false);
+  assert.equal(validatePaint({ secondary: { color: '#000', mask: 'sideways' } }).ok, false);  // The flop: a metallic darkens edge-on, a pearl turns warm by its pearl amount, solid paint has none.
+  assert.ok(metallic.flop[3] > 0 && metallic.flop[2] < 1, 'metallic flop');
+  assert.deepEqual(resolveFinish({ finish: 'solid' }).flop, [1, 1, 1, 0]);
+  const pearl = resolveFinish({ finish: 'pearl' }), flatPearl = resolveFinish({ finish: 'pearl', pearl: 0 });
+  assert.ok(pearl.flop[3] > 0 && pearl.flop[0] > pearl.flop[2], 'a pearl flops warm');
+  assert.equal(flatPearl.flop[3], 0, 'pearl 0 turns the flop off');
 });
 
 test('tiers only scale budgets and sizes, and the frame budget always lets one job through', () => {
@@ -84,6 +90,41 @@ function slab() {
   const laid = { positions: geometry.attributes.position.array, index: geometry.index.array, matrix: null, uv1: generated.parts[0].uv1 };
   return { geometry, generated, index: createSurfaceIndex([{ positions: modelPositions(laid), index: laid.index, uv1: laid.uv1, normals: geometry.attributes.normal.array }]) };
 }
+
+// The wear field's BA is the stroke's across coordinate as a phase: over every triangle of the flank (several charts' worth of
+// texels) the decoded phase is 2 pi (p . t) / period, so its lines run straight, and two strokes with one slide share them.
+test('a scrape writes its across coordinate as a phase: one straight set of lines over every triangle', () => {
+  const { index, generated } = slab();
+  const size = 256;
+  const field = createField(size);
+  field.period = fieldPeriod(generated.metresPerUV, size);
+  assert.ok(Math.abs(field.period / PHASE_UNIT_M - Math.round(field.period / PHASE_UNIT_M)) < 1e-9, 'a whole number of line cells');
+  const scrape = makeStroke(STROKE_KINDS.scrape, [0.9, 0.6, -1.2], [0.9, 0.62, 1.1], [1, 0, 0], 0.05, 0.7, 77);
+  paintStroke(field, index, scrape);
+  const { t } = strokeFrame(scrape);
+  const { P, U, N, count } = index;
+  let sx = 0, sy = 0, n = 0, confident = 0;
+  for (let k = 0; k < count; k++) {
+    if (N[k * 3] < 0.99) continue;
+    const X = [0, 1, 2].map(c => U[k * 6 + c * 2] * size - 0.5), Y = [0, 1, 2].map(c => U[k * 6 + c * 2 + 1] * size - 0.5);
+    const det = (X[1] - X[0]) * (Y[2] - Y[0]) - (X[2] - X[0]) * (Y[1] - Y[0]);
+    for (let y = Math.ceil(Math.min(...Y)); y <= Math.floor(Math.max(...Y)); y++) for (let x = Math.ceil(Math.min(...X)); x <= Math.floor(Math.max(...X)); x++) {
+      const l1 = ((x - X[0]) * (Y[2] - Y[0]) - (X[2] - X[0]) * (y - Y[0])) / det, l2 = ((X[1] - X[0]) * (y - Y[0]) - (x - X[0]) * (Y[1] - Y[0])) / det;
+      if (l1 < 0 || l2 < 0 || l1 + l2 > 1) continue;
+      const at = (y * size + x) * 4;
+      if (field.data[at] < 20) continue;
+      const c = field.data[at + 2] / 127.5 - 1, s = field.data[at + 3] / 127.5 - 1;
+      if (Math.hypot(c, s) > 0.9) confident++;
+      const p = [0, 1, 2].map(i => P[k * 9 + i] * (1 - l1 - l2) + P[k * 9 + 3 + i] * l1 + P[k * 9 + 6 + i] * l2);
+      const residual = Math.atan2(s, c) - 2 * Math.PI * (p[0] * t[0] + p[1] * t[1] + p[2] * t[2]) / field.period;
+      sx += Math.cos(residual); sy += Math.sin(residual); n++;
+    }
+  }
+  assert.ok(n > 100, `marked texels on the flank ${n}`);
+  assert.ok(confident / n > 0.95, `a flat flank is all confident (${confident}/${n}, period ${field.period})`);
+  assert.ok(Math.hypot(sx, sy) / n > 0.995, `the phase follows p . t (resultant ${(Math.hypot(sx, sy) / n).toFixed(4)})`);
+  assert.ok(Math.abs(Math.atan2(sy, sx)) < 0.05, `no per-stroke offset (${Math.atan2(sy, sx).toFixed(3)})`);
+});
 
 test('relayoutGeometry keeps every attribute aligned with the new vertex order and adds uv1', () => {
   const { geometry } = slab();
@@ -193,9 +234,10 @@ test('the paint and glass patches find every hook in three r170 and chain with a
   // (ocLoops). Written out per call, the patch took 3-5 s per paint program to compile (stock physical paint: 0.1 s) and held
   // OpenCity's cold-start warm-up past a minute. A new call site of these is a compile-time regression; loop it instead.
   const calls = name => paint.fragmentShader.split(new RegExp(`\\b${name}\\(`)).length - 1 - 1;   // minus the definition
-  assert.deepEqual({ ocLines: calls('ocLines'), ocStreaks: calls('ocStreaks'), ocBin: calls('ocBin'), ocNoise: calls('ocNoise'),
-    ocNoiseGrad: calls('ocNoiseGrad') }, { ocLines: 1, ocStreaks: 1, ocBin: 1, ocNoise: 3, ocNoiseGrad: 1 });
-  assert.equal(paint.fragmentShader.match(/ocLoops\(/g).length - 1, 6, 'the loops run through ocLoops (trip counts FXC cannot unroll)');
+  assert.deepEqual({ ocLines: calls('ocLines'), ocStreaks: calls('ocStreaks'), ocLineFamilies: calls('ocLineFamilies'),
+    ocNoise: calls('ocNoise'), ocNoiseGrad: calls('ocNoiseGrad'), ocCubic: calls('ocCubic') },
+  { ocLines: 1, ocStreaks: 1, ocLineFamilies: 1, ocNoise: 4, ocNoiseGrad: 1, ocCubic: 2 });
+  assert.equal(paint.fragmentShader.match(/ocLoops\(/g).length - 1, 5, 'the loops run through ocLoops (trip counts FXC cannot unroll)');
   const material = new THREE.MeshPhysicalMaterial({ name: 'Paint' });
   const shared = createPaintShared(THREE);
   installPaint(material, { THREE, shared });
@@ -287,6 +329,45 @@ test('glass kinds: a windscreen is laminated, lamp covers acrylic, the rest temp
   assert.ok(Math.abs(installGlass(door.material, { THREE }).uOcGlass.value.z - 0.9) < 1e-6, 'tempered glass crazes all over');
   clearGlass(screen.material);
   assert.equal(uniforms.uOcGlass.value.y, 0);
+});
+
+test('a crack keeps the face normal it hit, and a tempered pane draws its spokes from the first hit only', () => {
+  const screen = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.8), new THREE.MeshPhysicalMaterial({ name: 'Glass' }));
+  const uniforms = installGlass(screen.material, { THREE });
+  crackGlass(screen.material, { point: [0.2, 0.1, 0], normal: [0, 0, 1], severity: 0.6, seed: 5, kind: GLASS_KINDS.laminated });
+  assert.deepEqual(uniforms.uOcCrackN.value[0].toArray(), [0, 0, 1, 0]);
+  const door = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.5), new THREE.MeshPhysicalMaterial({ name: 'Glass' }));
+  const pane = installGlass(door.material, { THREE });
+  crackGlass(door.material, { point: [0.1, 0.2, 0.3], normal: [1, 0, 0], severity: 0.4, seed: 9, kind: GLASS_KINDS.tempered });
+  assert.deepEqual(pane.uOcCrack.value[0].toArray().map(v => Math.round(v * 100) / 100), [0.1, 0.2, 0.3, 0.9]);
+  assert.deepEqual(pane.uOcCrackN.value[0].toArray(), [1, 0, 0, 0]);
+  assert.equal(pane.uOcGlass.value.y, 1);
+  crackGlass(door.material, { point: [-0.3, 0, 0], normal: [1, 0, 0], severity: 0.9, seed: 3, kind: GLASS_KINDS.tempered });
+  assert.ok(Math.abs(pane.uOcCrack.value[0].x - 0.1) < 1e-6, 'the second hit keeps the first spokes');
+  assert.ok(pane.uOcGlass.value.z > 0.99, 'and crazes harder');
+});
+
+test('a burst pane leaves cubes on its sill, in the pane frame, sharing the burst program; dispose takes them away', () => {
+  const parent = new THREE.Group(), door = new THREE.Group();
+  const pane = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.5), new THREE.MeshPhysicalMaterial({ name: 'Glass' }));
+  pane.position.set(0.9, 1.2, 0.3);
+  pane.rotation.y = Math.PI / 2;
+  pane.updateMatrix();
+  door.add(pane);
+  const bursts = createGlassBursts({ THREE, parent, capacity: 32 });
+  const cubes = bursts.sill(pane, 12);
+  assert.ok(cubes?.isInstancedMesh && cubes.count === 12);
+  assert.equal(cubes.parent, door, 'the cubes ride with the door');
+  assert.equal(cubes.material, bursts.mesh.material, 'one program for bursts and sills');
+  assert.ok(cubes.matrix.equals(pane.matrix));
+  const m = new THREE.Matrix4(), p = new THREE.Vector3();
+  for (let k = 0; k < 12; k++) {
+    cubes.getMatrixAt(k, m);
+    p.setFromMatrixPosition(m);
+    assert.ok(p.y < -0.24 && p.y > -0.26, `cube ${k} on the lowest edge (${p.y.toFixed(3)})`);
+  }
+  bursts.dispose();
+  assert.equal(cubes.parent, null);
 });
 
 // ---- the whole system on a toy car ---------------------------------------------------------------------------------------------
@@ -423,6 +504,12 @@ test('the grime bake waits on MINIMAL, prewarms its programs off the frame when 
   materials.dispose();
 });
 
+test('a livery prints on the body paint and a box skin; plastic, trim, a steel bumper and a caliper keep their look', () => {
+  const takes = name => takesLivery({ name });
+  for (const name of ['Paint', 'Paint_DeepPetrol_MetallicClearcoat', 'Box_Skin', 'Panel_Side']) assert.ok(takes(name), name);
+  for (const name of ['Plastic_Textured', 'Trim_GlossBlack', 'Bumper_Steel', 'Paint_Caliper', 'Chrome', 'Glass']) assert.ok(!takes(name), name);
+});
+
 test('a livery paints a roof colour above the beltline and stripes along the top, in UV1', () => {
   const { index, generated } = slab();
   const target = createLiveryTexture(THREE, 128);
@@ -438,6 +525,46 @@ test('a livery paints a roof colour above the beltline and stripes along the top
   }
   assert.ok(red > 100, `roof texels ${red}`);
   assert.ok(green > 20, `stripe texels ${green}`);
+});
+
+// A bevel strip that box projection lays almost edge-on: 1 m long, a quarter texel thick in UV1. Its texels must still take its own
+// colour (a fade along z), or the base paint shows through as a seam line along every crease.
+test('a livery paints the texels under a sliver triangle (a bevel strip under a texel thick in UV1)', () => {
+  const size = 128;
+  const positions = new Float32Array([0, 0, -0.5, 0, 0.002, -0.5, 0, 0.002, 0.5, 0, 0, 0.5]);
+  const uv1 = new Float32Array([0.1, 0.5, 0.1, 0.5 + 0.25 / size, 0.9, 0.5 + 0.25 / size, 0.9, 0.5]);
+  const index = createSurfaceIndex([{ positions, index: new Uint32Array([0, 1, 2, 0, 2, 3]), uv1, normals: new Float32Array([1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0]) }]);
+  const target = createLiveryTexture(THREE, size);
+  const job = paintLivery(target, index, { fade: { from: '#ff0000', to: '#0000ff', axis: 'z', start: 0, end: 1 } }, { metresPerUV: 1 });
+  while (!job.done) job.step();
+  // Bilinear samples along the strip's centre line, as the shader reads them: opaque, and red at one end, blue at the other.
+  const at = (x, y, c) => target.data[(y * size + x) * 4 + c];
+  const sample = (u, c) => {
+    const x = u * size - 0.5, y = (0.5 + 0.125 / size) * size - 0.5, x0 = Math.floor(x), y0 = Math.floor(y), fx = x - x0, fy = y - y0;
+    return (at(x0, y0, c) * (1 - fx) + at(x0 + 1, y0, c) * fx) * (1 - fy) + (at(x0, y0 + 1, c) * (1 - fx) + at(x0 + 1, y0 + 1, c) * fx) * fy;
+  };
+  for (const u of [0.15, 0.3, 0.5, 0.7, 0.85]) assert.ok(sample(u, 3) > 250, `opaque at u ${u}: ${sample(u, 3)}`);
+  assert.ok(sample(0.15, 0) > 200 && sample(0.15, 2) < 60, 'red at the near end');
+  assert.ok(sample(0.85, 2) > 200 && sample(0.85, 0) < 60, `blue at the far end: ${[0, 1, 2].map(c => Math.round(sample(0.85, c)))} near ${[0, 1, 2].map(c => Math.round(sample(0.15, c)))}`);
+});
+
+test('a decal paints a two-sided panel wound inwards (a box skin), and skips a one-sided face pointing away', () => {
+  const size = 64;
+  const positions = new Float32Array([0.9, 0, -0.5, 0.9, 1, -0.5, 0.9, 1, 0.5, 0.9, 0, 0.5]);
+  const uv1 = new Float32Array([0.1, 0.1, 0.1, 0.9, 0.9, 0.9, 0.9, 0.1]);
+  const inward = new Float32Array([-1, 0, 0, -1, 0, 0, -1, 0, 0, -1, 0, 0]);
+  const image = { width: 4, height: 4, data: new Uint8Array(64).fill(255) };
+  const painted = twoSided => {
+    const index = createSurfaceIndex([{ positions, index: new Uint32Array([0, 1, 2, 0, 2, 3]), uv1, normals: inward, twoSided }]);
+    const target = createLiveryTexture(THREE, size);
+    const job = paintLivery(target, index, { decals: [{ image, point: [0.9, 0.5, 0], normal: [1, 0, 0], size: [0.6, 0.6] }] }, { metresPerUV: 1.25 });
+    while (!job.done) job.step();
+    let solid = 0;
+    for (let i = 3; i < target.data.length; i += 4) if (target.data[i] > 245) solid++;
+    return solid;
+  };
+  assert.ok(painted(true) > 100, `two-sided ${painted(true)}`);
+  assert.equal(painted(false), 0);
 });
 
 test('a decal is filtered over each livery texel, so its hard edge paints partial coverage rather than texel-sized steps', () => {

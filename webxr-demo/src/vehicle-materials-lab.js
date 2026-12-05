@@ -207,10 +207,18 @@ const CAMERAS = {
   // The game's chase camera: about 5.5 m behind and 2.2 m over the road, looking a little ahead of the car.
   chase: (c, s) => ({ eye: [c.x, c.y - s.y / 2 + 2.2, c.z - s.z / 2 - 5.5], target: [c.x, c.y - s.y / 2 + 0.9, c.z + s.z * 0.6] }),
 };
+// The glass camera frames the windscreen itself where the car has one (a box van's cab sits low in front of a tall box).
+function windscreenView(centre, size) {
+  const pane = root && findMesh(node => named(node, /windshield|windscreen/i));
+  if (!pane) return null;
+  const at = new THREE.Box3().setFromObject(pane).getCenter(new THREE.Vector3());
+  const ahead = Math.sign(at.z - centre.z) || 1;
+  return { eye: [at.x + size.x * 0.4, at.y + 0.5, at.z + ahead * 1.5], target: [at.x, at.y - 0.05, at.z] };
+}
 function setCamera(name = byId('camera').value) {
   byId('camera').value = name;
   const centre = box.getCenter(new THREE.Vector3()), size = box.getSize(new THREE.Vector3());
-  const { eye, target } = CAMERAS[name](centre, size);
+  const { eye, target } = (name === 'glass' && windscreenView(centre, size)) || CAMERAS[name](centre, size);
   camera.position.fromArray(eye);
   camera.lookAt(...target);
 }
@@ -324,8 +332,15 @@ const LIVERIES = {
   none: null,
   twotone: () => ({ secondary: { color: '#ece8de', mask: 'roof' } }),
   stripes: () => ({ stripes: [{ color: '#f3f3f0', width: 0.2, offset: 0, gap: 0.07 }] }),
-  decal: () => ({ decals: [{ image: decalImage(), point: [box.max.x, side(0.45), (box.min.z + box.max.z) / 2], normal: [1, 0, 0],
-    size: [0.55, 0.55], mirror: true }] }),
+  // On the flank at mid-length, where a ray meets the body (a mirror arm or a step can stand wider than the panel).
+  decal: () => {
+    const middle = (box.min.z + box.max.z) / 2;
+    const hit = bodyHit(y => [[box.max.x + 1, y, middle], [-1, 0, 0]], [0.45, 0.5, 0.4, 0.55, 0.35]);
+    return { decals: [{ image: decalImage(), point: hit?.point ?? [box.max.x, side(0.45), middle], normal: [1, 0, 0],
+      size: [0.55, 0.55], mirror: true }] };
+  },
+  // A printed wrap: a colour run nose to tail with a twin stripe over it (the wrap finish's look shot).
+  fade: () => ({ fade: { from: '#f2b01e', to: '#c2185b', axis: 'z' }, stripes: [{ color: '#1a1c1e', width: 0.12, offset: 0, gap: 0.05 }] }),
 };
 function setLivery(name) {
   const skin = damage?.scratch;
@@ -416,10 +431,19 @@ window.__lab = {
       body: materialsOf(item.object).some(isBody), normal: item.face.normal.clone().transformDirection(item.object.matrixWorld).toArray().map(v => +v.toFixed(2)) }));
   },
   box: () => ({ min: box.min.toArray(), max: box.max.toArray() }),
+  // For debugging the scratch lines: the car's wear field (RGBA8 in UV1, base64) and its phase period.
+  wearField() {
+    const field = damage?.scratch?.field;
+    if (!field) return null;
+    let text = '';
+    for (let i = 0; i < field.data.length; i += 0x8000) text += String.fromCharCode(...field.data.subarray(i, i + 0x8000));
+    return { size: field.size, period: field.period, data: btoa(text) };
+  },
   state() {
     return { car: carId, quality, baseline, programs: renderer.info.programs.length, frameMs, calls: renderer.info.render.calls,
       triangles: renderer.info.render.triangles, stats: materials.stats, uv1: damage?.scratch?.record?.uv1,
-      metresPerUV: damage?.scratch?.record?.metresPerUV, glassPanes: damage?.scratch?.glass?.panes ?? 0 };
+      metresPerUV: damage?.scratch?.record?.metresPerUV, glassPanes: damage?.scratch?.glass?.panes ?? 0,
+      glassPending: damage?.scratch?.glass?.pending ?? 0, bursts: materials.bursts.alive };
   },
 };
 setEnv(params.get('env') ?? 'sky');

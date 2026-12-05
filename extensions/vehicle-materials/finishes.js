@@ -16,7 +16,10 @@ export const FINISH_PROGRAMS = Object.freeze(['coat', 'pearl', 'bare']);
 //   VRED clear-coat models);
 // - the base coat under it is a dielectric diffuse layer; a metallic base carries aluminium flakes, which read as partial metalness
 //   plus a sparkling, slightly rough flake normal;
-// - pearl (mica) base coats shift hue with angle: thin-film interference, iridescence IOR ~1.3, film 250-420 nm;
+// - pearl (mica) base coats shift hue with angle: thin-film interference on TiO2-coated mica (a higher-index film), 300-560 nm;
+//   without a thickness map three draws the range's maximum;
+// - the flop: flat-lying flakes make a metallic light face-on and dark edge-on; a pearl's mica turns warm towards the edges.
+//   `flop` is that edge colour as a multiplier of the base, and how far it goes;
 // - satin and matte clears scatter: no glossy layer, roughness ~0.45 and ~0.7;
 // - chrome is a metal at roughness ~0.05 with no paint layer.
 export const FINISHES = Object.freeze({
@@ -26,11 +29,12 @@ export const FINISHES = Object.freeze({
   }),
   metallic: Object.freeze({
     program: 'coat', roughness: 0.34, metalness: 0.62, clearcoat: 1, clearcoatRoughness: 0.03,
-    flake: 0.6, flakeScale: 1, peel: 1, pearl: 0,
+    flake: 0.6, flakeScale: 1, peel: 1, pearl: 0, flop: Object.freeze([0.45, 0.48, 0.54, 0.65]),
   }),
   pearl: Object.freeze({
-    program: 'pearl', roughness: 0.32, metalness: 0.38, clearcoat: 1, clearcoatRoughness: 0.03,
-    flake: 0.35, flakeScale: 0.7, peel: 1, pearl: 1, iridescenceIOR: 1.32, iridescenceThickness: Object.freeze([260, 420]),
+    program: 'pearl', roughness: 0.3, metalness: 0.3, clearcoat: 1, clearcoatRoughness: 0.03,
+    flake: 0.35, flakeScale: 0.7, peel: 1, pearl: 1, iridescenceIOR: 1.4, iridescenceThickness: Object.freeze([300, 560]),
+    flop: Object.freeze([1, 0.82, 0.64, 0.9]),
   }),
   satin: Object.freeze({
     program: 'bare', roughness: 0.46, metalness: 0.12, clearcoat: 0, clearcoatRoughness: 0,
@@ -44,9 +48,10 @@ export const FINISHES = Object.freeze({
     program: 'bare', roughness: 0.06, metalness: 1, clearcoat: 0, clearcoatRoughness: 0,
     flake: 0, flakeScale: 0, peel: 0, pearl: 0,
   }),
-  // A wrap is a printed vinyl film: its colour comes from the livery texture in UV1 (livery.js), under a thin semi-gloss laminate.
+  // A wrap is a printed vinyl film: its colour comes from the livery texture in UV1 (livery.js), under a thin satin laminate. The
+  // laminate's soft, broad sheen (no mirror-sharp skyline line) is what tells a wrap from paint at a glance.
   wrap: Object.freeze({
-    program: 'coat', roughness: 0.5, metalness: 0, clearcoat: 0.6, clearcoatRoughness: 0.12,
+    program: 'coat', roughness: 0.38, metalness: 0, clearcoat: 0.35, clearcoatRoughness: 0.2,
     flake: 0, flakeScale: 0, peel: 0, pearl: 0, wrap: 1,
   }),
 });
@@ -83,6 +88,7 @@ export function resolveFinish(layer = {}) {
     flake, flakeScale: base.flakeScale, peel: base.peel, pearl,
     iridescenceIOR: base.iridescenceIOR ?? 1.3, iridescenceThickness: base.iridescenceThickness ?? [100, 400],
     wrap: base.wrap ?? 0,
+    flop: base.flop ? [base.flop[0], base.flop[1], base.flop[2], base.flop[3] * (base.pearl > 0 ? pearl : 1)] : [1, 1, 1, 0],
   };
 }
 

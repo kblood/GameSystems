@@ -104,7 +104,10 @@ try {
         const colours = { solid: '#b3241f', metallic: '#1f4e8c', pearl: '#e9e6dc', satin: '#3b4a3a', matte: '#2a2c2e', chrome: '#d6d8da', wrap: '#e0a21c' };
         for (const finish of await lab(() => window.__lab.finishes)) {
           await act(car, tier, `finish_${finish}`, () => lab((f, c) => { window.__lab.setFinish(f, c); return true; }, finish, colours[finish] ?? '#808080'));
+          // A wrap is a print: shown with one (a colour run and a twin stripe), the way a wrapped car looks.
+          if (finish === 'wrap') await act(car, tier, 'livery_fade', () => lab(() => window.__lab.setLivery('fade')));
           await shot(car, tier, `01_finish_${finish}`, ['front3q', 'close']);
+          if (finish === 'wrap') await lab(() => window.__lab.setLivery('none'));
         }
         await lab(() => window.__lab.setFinish('metallic', '#1f4e8c'));
       }
@@ -114,6 +117,13 @@ try {
         await act(car, tier, 'crash', () => lab(() => window.__lab.act('crash')));
         await shot(car, tier, '03_crash', ['front3q', 'chase']);
         if (baseline) continue;
+        // Glass, grime and liveries each start from a whole car: on the wreck the crash had already taken the panes and doors.
+        const fresh = async () => {
+          await lab(c => window.__lab.setCar(c), car);
+          await lab(() => window.__lab.setFinish('metallic', '#1f4e8c'));
+          await lab(() => window.__lab.settle());
+        };
+        await fresh();
         await act(car, tier, 'crack', () => lab(() => window.__lab.act('crack')));
         await act(car, tier, 'lamp', () => lab(() => window.__lab.act('lamp')));
         await shot(car, tier, '04_glass', ['glass', 'front3q']);
@@ -122,7 +132,9 @@ try {
         await lab(() => window.__lab.act('shatter'));
         await lab(() => window.__lab.frames(2));
         await shot(car, tier, '05_shatter_crazed', ['front3q']);
-        await lab(() => window.__lab.frames(30));
+        // Mid-burst: once the pane has dropped (the crazed pane hangs 250-700 ms), a few frames into the fall.
+        for (let i = 0; i < 600 && (await state()).glassPending > 0; i++) await lab(() => window.__lab.frames(1));
+        await lab(() => window.__lab.frames(6));
         await shot(car, tier, '06_shatter_burst', ['front3q']);
         await lab(() => window.__lab.settle());
         await shot(car, tier, '07_shatter_after', ['front3q']);
@@ -135,6 +147,8 @@ try {
         const frame = await lab(() => window.__lab.measure(120));
         report.frames.push({ car, tier, step: 'damaged', ...frame });
         console.log(`${car} ${tier} damaged frame mean ${frame.meanMs.toFixed(2)} ms p95 ${frame.p95Ms.toFixed(2)} ms cpu ${frame.cpuMs.toFixed(2)} ms`);
+        await fresh();
+        await lab(() => window.__lab.setGrime(0, 0));
         for (const livery of ['twotone', 'stripes', 'decal']) {
           await act(car, tier, `livery_${livery}`, () => lab(l => window.__lab.setLivery(l), livery));
           await shot(car, tier, `09_livery_${livery}`, ['front3q']);

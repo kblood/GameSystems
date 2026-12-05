@@ -4,6 +4,8 @@
 // and it is cut into slices of triangles so a garage swap never stalls a frame. No three.js here except the texture wrapper.
 //
 // design = {
+//   fade: { from: '#rrggbb', to: '#rrggbb', axis?: 'z' | 'y' (default z, nose to tail), start?: 0.15, end?: 0.85 (shares of the
+//          body along the axis) }: a printed colour run over the whole body, the wrap finish's usual print,
 //   secondary: { color: '#rrggbb', mask: 'roof' | 'lower' | 'none', line?: share of the body height (default roof 0.7, lower 0.22) },
 //   stripes: [{ color, width (m), offset (m from the centreline, x), gap (m, a twin stripe), from?, to? (z range, m) }],
 //   decals: [{ image: { width, height, data: RGBA8 }, point: [x, y, z], normal: [x, y, z], up?: [0, 1, 0], size: [w, h] (m),
@@ -16,7 +18,8 @@ const DEFAULT_LINE = { roof: 0.7, lower: 0.22 };
 export function createLiveryTexture(THREE, size = 512) {
   const data = new Uint8Array(size * size * 4);
   const texture = new THREE.DataTexture(data, size, size, THREE.RGBAFormat, THREE.UnsignedByteType);
-  texture.colorSpace = THREE.SRGBColorSpace;
+  // Premultiplied sRGB, stored raw: the paint patch decodes it after filtering (a decode per texel would darken the edges).
+  texture.colorSpace = THREE.NoColorSpace;
   texture.magFilter = THREE.LinearFilter;
   texture.minFilter = THREE.LinearFilter;
   texture.wrapS = texture.wrapT = THREE.ClampToEdgeWrapping;
@@ -42,6 +45,13 @@ export function compileLivery(design = {}, index) {
   const height = Math.max(1e-6, box.max[1] - box.min[1]);
   const layers = [];
   const rgb = value => (parseHex(value) ?? [1, 1, 1]).map(c => Math.round(c * 255));
+  const fade = design.fade;
+  if (fade) {
+    const axis = fade.axis === 'y' ? 1 : 2;
+    const length = Math.max(1e-6, box.max[axis] - box.min[axis]);
+    layers.push({ type: 'fade', axis, from: rgb(fade.from), to: rgb(fade.to),
+      start: box.min[axis] + length * (fade.start ?? 0.15), end: box.min[axis] + length * (fade.end ?? 0.85) });
+  }
   const secondary = design.secondary;
   if (secondary && secondary.mask && secondary.mask !== 'none') {
     const line = box.min[1] + height * (secondary.line ?? DEFAULT_LINE[secondary.mask] ?? 0.5);
@@ -90,7 +100,11 @@ function sampleImage({ width, height, data }, u, v, out) {
 }
 
 // One texel: the design at model point (x, y, z) on a face with normal n. `fw` is the texel's size in metres (edge softening).
-function shade(compiled, x, y, z, nx, ny, nz, fw, out) {
+// A two-sided face (a double-sided material, maybe wound inwards: a box van's skin) takes a decal from either side. The layers
+// composite over transparent black, so `out` is premultiplied (rgb already times alpha), which filters cleanly at mask edges; the
+// paint patch blends it that way.
+const fadeColor = [0, 0, 0];
+function shade(compiled, x, y, z, nx, ny, nz, fw, out, twoSided = false) {
   let r = 0, g = 0, b = 0, a = 0;
   const over = (color, alpha) => {
     if (alpha <= 0) return;
@@ -98,7 +112,13 @@ function shade(compiled, x, y, z, nx, ny, nz, fw, out) {
     a = a + (1 - a) * alpha;
   };
   for (const layer of compiled.layers) {
-    if (layer.type === 'mask') {
+    if (layer.type === 'fade') {
+      const at = layer.axis === 1 ? y : z;
+      const f = Math.min(1, Math.max(0, (at - layer.start) / Math.max(1e-6, layer.end - layer.start)));
+      const s = f * f * (3 - 2 * f);
+      for (let i = 0; i < 3; i++) fadeColor[i] = layer.from[i] + (layer.to[i] - layer.from[i]) * s;
+      over(fadeColor, 1);
+    } else if (layer.type === 'mask') {
       const s = layer.above ? y - layer.line : layer.line - y;
       over(layer.color, Math.min(1, Math.max(0, s / fw + 0.5)));
     } else if (layer.type === 'stripe') {
@@ -109,7 +129,7 @@ function shade(compiled, x, y, z, nx, ny, nz, fw, out) {
       over(layer.color, Math.min(1, Math.max(0, (layer.half - inner) / fw + 0.5)));
     } else {
       const facing = nx * layer.n[0] + ny * layer.n[1] + nz * layer.n[2];
-      if (facing < 0.3) continue;
+      if ((twoSided ? Math.abs(facing) : facing) < 0.3) continue;
       const dx = x - layer.point[0], dy = y - layer.point[1], dz = z - layer.point[2];
       if (Math.abs(dx * layer.n[0] + dy * layer.n[1] + dz * layer.n[2]) > layer.depth) continue;
       const u = (dx * layer.right[0] + dy * layer.right[1] + dz * layer.right[2]) / layer.half[0] * 0.5 + 0.5;
@@ -141,7 +161,7 @@ export function paintLivery(target, index, design, { metresPerUV = 1, slice } = 
   const { size, data } = target;
   slice ??= Math.max(16, Math.round(256 * (512 / size) ** 2));
   data.fill(0);
-  const { P, U, N, count } = index;
+  const { P, U, N, S, count } = index;
   const fw = metresPerUV / size;
   const texel = new Float32Array(4);
   let next = 0;
@@ -163,28 +183,49 @@ export function paintLivery(target, index, design, { metresPerUV = 1, slice } = 
     const u0 = U[t * 6] * size - 0.5, v0 = U[t * 6 + 1] * size - 0.5, u1 = U[t * 6 + 2] * size - 0.5, v1 = U[t * 6 + 3] * size - 0.5;
     const u2 = U[t * 6 + 4] * size - 0.5, v2 = U[t * 6 + 5] * size - 0.5;
     const area = (u1 - u0) * (v2 - v0) - (u2 - u0) * (v1 - v0);
-    if (Math.abs(area) < 1e-9) return;
-    const x0 = Math.max(0, Math.floor(Math.min(u0, u1, u2)) - 1), x1 = Math.min(size - 1, Math.ceil(Math.max(u0, u1, u2)) + 1);
-    const y0 = Math.max(0, Math.floor(Math.min(v0, v1, v2)) - 1), y1 = Math.min(size - 1, Math.ceil(Math.max(v0, v1, v2)) + 1);
     const nx = N[t * 3], ny = N[t * 3 + 1], nz = N[t * 3 + 2];
     const o = t * 9;
-    // One texel of slack on every edge: the gutters around a chart take the edge colour, so bilinear filtering never bleeds black.
-    const slack = 1.5 / Math.sqrt(Math.abs(area));
+    if (Math.abs(area) < 1e-9) {
+      // No area in UV1 (a face laid edge-on): it draws from the texels along its edges, so walk them in half-texel steps and give
+      // any empty texel the colour of the point there.
+      const u = [u0, u1, u2], v = [v0, v1, v2];
+      for (let c = 0; c < 3; c++) {
+        const e = (c + 1) % 3, steps = Math.ceil(Math.hypot(u[e] - u[c], v[e] - v[c]) * 2) + 1;
+        for (let i = 0; i <= steps; i++) {
+          const f = i / steps;
+          const x = Math.min(size - 1, Math.max(0, Math.round(u[c] + (u[e] - u[c]) * f)));
+          const y = Math.min(size - 1, Math.max(0, Math.round(v[c] + (v[e] - v[c]) * f)));
+          const k = (y * size + x) * 4;
+          if (data[k + 3] > 0) continue;
+          const lerp = i3 => P[o + c * 3 + i3] + (P[o + e * 3 + i3] - P[o + c * 3 + i3]) * f;
+          shade(compiled, lerp(0), lerp(1), lerp(2), nx, ny, nz, fw, texel, Boolean(S?.[t]));
+          data[k] = texel[0]; data[k + 1] = texel[1]; data[k + 2] = texel[2]; data[k + 3] = Math.max(1, Math.round(texel[3] * 255));
+        }
+      }
+      return;
+    }
+    const x0 = Math.max(0, Math.floor(Math.min(u0, u1, u2)) - 1), x1 = Math.min(size - 1, Math.ceil(Math.max(u0, u1, u2)) + 1);
+    const y0 = Math.max(0, Math.floor(Math.min(v0, v1, v2)) - 1), y1 = Math.min(size - 1, Math.ceil(Math.max(v0, v1, v2)) + 1);
+    // 1.5 texels of slack past every edge, in that edge's barycentric units: the gutters around a chart take the edge colour, so
+    // bilinear filtering never bleeds black. Per edge, so a sliver (a bevel strip under a texel thick in UV1) still paints the
+    // texels it is drawn from; one slack for the whole triangle left a sliver's texels empty, and the base colour showed through
+    // as a seam line.
+    const slack0 = 1.5 * Math.hypot(u2 - u1, v2 - v1) / Math.abs(area), slack1 = 1.5 * Math.hypot(u2 - u0, v2 - v0) / Math.abs(area);
+    const slack2 = 1.5 * Math.hypot(u1 - u0, v1 - v0) / Math.abs(area);
     for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
-      let b1 = ((x - u0) * (v2 - v0) - (u2 - u0) * (y - v0)) / area;
-      let b2 = ((u1 - u0) * (y - v0) - (x - u0) * (v1 - v0)) / area;
-      let b0 = 1 - b1 - b2;
-      if (b0 < -slack || b1 < -slack || b2 < -slack) continue;
+      const b1 = ((x - u0) * (v2 - v0) - (u2 - u0) * (y - v0)) / area;
+      const b2 = ((u1 - u0) * (y - v0) - (x - u0) * (v1 - v0)) / area;
+      const b0 = 1 - b1 - b2;
+      if (b0 < -slack0 || b1 < -slack1 || b2 < -slack2) continue;
       const k = (y * size + x) * 4;
       const inside = b0 >= 0 && b1 >= 0 && b2 >= 0;
       if (!inside && data[k + 3] > 0) continue; // a real texel owns it already
-      b0 = Math.max(0, b0); b1 = Math.max(0, b1); b2 = Math.max(0, b2);
-      const sum = b0 + b1 + b2;
-      b0 /= sum; b1 /= sum; b2 /= sum;
+      // A gutter texel takes the design at its own point in the triangle's plane (extrapolated), which is what the chart's next
+      // triangle would give it. Clamped and renormalised, a sliver's gutter texel slid far along the strip.
       const px = P[o] * b0 + P[o + 3] * b1 + P[o + 6] * b2;
       const py = P[o + 1] * b0 + P[o + 4] * b1 + P[o + 7] * b2;
       const pz = P[o + 2] * b0 + P[o + 5] * b1 + P[o + 8] * b2;
-      shade(compiled, px, py, pz, nx, ny, nz, fw, texel);
+      shade(compiled, px, py, pz, nx, ny, nz, fw, texel, Boolean(S?.[t]));
       data[k] = texel[0]; data[k + 1] = texel[1]; data[k + 2] = texel[2];
       data[k + 3] = Math.max(inside ? 0 : 1, Math.round(texel[3] * 255));
     }
