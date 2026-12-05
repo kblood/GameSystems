@@ -259,6 +259,17 @@ class Surface:
         return Shell(self, bm, L, PL, DL)
 
 
+def guard_normals(N, G, max_angle_cos=.5):
+    """Exact surface normals N checked against mesh normals G (both (n, 3), unit). On the nose and tail cap rows the
+    parametric tangents can fold back and give a normal flipped against the faces (black spots in renders): flip
+    those, then fall back to G where the two still differ by more than acos(max_angle_cos)."""
+    N = N.copy()
+    N[np.einsum('ij,ij->i', N, G) < 0] *= -1
+    far = np.einsum('ij,ij->i', N, G) < max_angle_cos
+    N[far] = G[far]
+    return N
+
+
 class VAttrs(dict):
     """Vertex attribute arrays; the wrap-view coordinate 's' is computed on first use."""
 
@@ -446,6 +457,11 @@ class Shell:
         t = np.array([v[Lt] for v in verts])
         sd = np.array([v[Ls] for v in verts], float)
         N = self.surf.normal(u, t, sd)
+        # Guard the exact normals with the mesh: on the nose and tail cap rows the parametric tangents can fold
+        # back, giving a normal flipped against the face (black spots in renders). Flip those, and fall back to
+        # the mesh vertex normal where the two still disagree by more than 60 degrees.
+        bm.normal_update()
+        N = guard_normals(N, np.array([v.normal[:] for v in verts]))
         nrm = {v: Vector(n) for v, n in zip(verts, N)}
         if inset:
             for v in verts:
@@ -506,6 +522,16 @@ class Shell:
             loop_v = np.empty(len(me.loops), dtype=np.int64)
             me.loops.foreach_get('vertex_index', loop_v)
             loop_f = np.repeat(np.arange(len(me.polygons)), [p.loop_total for p in me.polygons])
+            # the same guard as above, against the skin faces only (a flange would tilt the vertex normal)
+            pn = np.empty(len(me.polygons) * 3)
+            me.polygons.foreach_get('normal', pn)
+            sk = skin_idx[loop_f]
+            G = np.zeros((n, 3))
+            np.add.at(G, loop_v[sk], pn.reshape(-1, 3)[loop_f[sk]])
+            gl = np.linalg.norm(G, axis=1)
+            has = gl > 1e-9
+            G[has] /= gl[has][:, None]
+            vn[has] = guard_normals(vn[has], G[has])
             ln = vn[loop_v]
             ln[~skin_idx[loop_f]] = 0.
             me.normals_split_custom_set([tuple(v) for v in ln])
