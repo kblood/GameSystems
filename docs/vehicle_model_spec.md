@@ -1,5 +1,7 @@
 # Vehicle model spec v2 (realistic car family)
 
+> Schema 3 and the other vehicle classes (motorcycle, bicycle, boat, helicopter, plane, bus, rail) are specified in [vehicle_class_spec.md](vehicle_class_spec.md); a v2 file stays valid under it.
+
 Contract between the Blender car generators (`scripts/car_<id>.py`) and the runtime
 (`extensions/vehicle`, `extensions/vehicle-dynamics`, `vehicle/visuals.js`). The Aster sedan
 (schema 1) stays valid; new cars use schema 2. All designs are original: no real make, model,
