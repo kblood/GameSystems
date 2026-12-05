@@ -1,0 +1,419 @@
+{
+  "$id": "gamesystems:vehicle/build.v1",
+  "title": "The build record: the saved unit of an owned vehicle (gamesystems.vehicle-build.v1). Plain JSON, no runtime handles.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "class",
+    "model",
+    "platform",
+    "paint",
+    "livery",
+    "parts",
+    "upgrades",
+    "condition"
+  ],
+  "properties": {
+    "schema": {
+      "const": "gamesystems.vehicle-build.v1"
+    },
+    "class": {
+      "$ref": "gamesystems:vehicle/common.v1#/$defs/class"
+    },
+    "model": {
+      "$ref": "gamesystems:vehicle/common.v1#/$defs/modelId"
+    },
+    "platform": {
+      "$ref": "gamesystems:vehicle/common.v1#/$defs/slug"
+    },
+    "label": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80
+    },
+    "paint": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "primary": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "color": {
+              "type": "string",
+              "pattern": "^#[0-9a-fA-F]{6}$"
+            },
+            "finish": {
+              "enum": [
+                "solid",
+                "metallic",
+                "pearl",
+                "matte",
+                "satin",
+                "chrome"
+              ]
+            },
+            "flake": {
+              "$ref": "gamesystems:vehicle/common.v1#/$defs/unit"
+            },
+            "mask": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "color",
+            "finish"
+          ]
+        },
+        "secondary": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "color": {
+                  "type": "string",
+                  "pattern": "^#[0-9a-fA-F]{6}$"
+                },
+                "finish": {
+                  "enum": [
+                    "solid",
+                    "metallic",
+                    "pearl",
+                    "matte",
+                    "satin",
+                    "chrome"
+                  ]
+                },
+                "flake": {
+                  "$ref": "gamesystems:vehicle/common.v1#/$defs/unit"
+                },
+                "mask": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "color",
+                "finish"
+              ]
+            }
+          ]
+        },
+        "wrap": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "texture": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "tint": {
+                  "type": "string",
+                  "pattern": "^#[0-9a-fA-F]{6}$"
+                }
+              },
+              "required": [
+                "texture"
+              ]
+            }
+          ]
+        }
+      },
+      "required": [
+        "primary",
+        "secondary",
+        "wrap"
+      ]
+    },
+    "livery": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "decal": {
+            "$ref": "gamesystems:vehicle/common.v1#/$defs/slug"
+          },
+          "projection": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "position": {
+                "$ref": "gamesystems:vehicle/common.v1#/$defs/vec3"
+              },
+              "size": {
+                "$ref": "gamesystems:vehicle/common.v1#/$defs/vec2"
+              },
+              "normal": {
+                "$ref": "gamesystems:vehicle/common.v1#/$defs/vec3"
+              }
+            },
+            "required": [
+              "position",
+              "size",
+              "normal"
+            ]
+          },
+          "color": {
+            "type": "string",
+            "pattern": "^#[0-9a-fA-F]{6}$"
+          }
+        },
+        "required": [
+          "decal",
+          "projection"
+        ]
+      }
+    },
+    "parts": {
+      "type": "object",
+      "propertyNames": {
+        "$ref": "gamesystems:vehicle/common.v1#/$defs/slug"
+      },
+      "additionalProperties": {
+        "$ref": "gamesystems:vehicle/common.v1#/$defs/slug"
+      }
+    },
+    "wheels": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "rim": {
+          "$ref": "gamesystems:vehicle/common.v1#/$defs/slug"
+        },
+        "diameterIn": {
+          "$ref": "gamesystems:vehicle/common.v1#/$defs/pos"
+        },
+        "tyre": {
+          "$ref": "gamesystems:vehicle/common.v1#/$defs/slug"
+        },
+        "widthMm": {
+          "$ref": "gamesystems:vehicle/common.v1#/$defs/pos"
+        },
+        "offsetM": {
+          "$ref": "gamesystems:vehicle/common.v1#/$defs/num"
+        }
+      },
+      "required": [
+        "rim",
+        "tyre"
+      ]
+    },
+    "glassTint": {
+      "$ref": "gamesystems:vehicle/common.v1#/$defs/unit"
+    },
+    "lights": {
+      "type": "object",
+      "propertyNames": {
+        "$ref": "gamesystems:vehicle/common.v1#/$defs/slug"
+      },
+      "additionalProperties": {
+        "$ref": "gamesystems:vehicle/common.v1#/$defs/slug"
+      }
+    },
+    "accessories": {
+      "type": "object",
+      "propertyNames": {
+        "$ref": "gamesystems:vehicle/common.v1#/$defs/slug"
+      },
+      "additionalProperties": {
+        "oneOf": [
+          {
+            "type": "null"
+          },
+          {
+            "$ref": "gamesystems:vehicle/common.v1#/$defs/slug"
+          }
+        ]
+      }
+    },
+    "upgrades": {
+      "type": "object",
+      "propertyNames": {
+        "$ref": "gamesystems:vehicle/common.v1#/$defs/ident"
+      },
+      "additionalProperties": {
+        "type": [
+          "number",
+          "string",
+          "object"
+        ]
+      }
+    },
+    "consist": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "model": {
+            "$ref": "gamesystems:vehicle/common.v1#/$defs/modelId"
+          },
+          "platform": {
+            "$ref": "gamesystems:vehicle/common.v1#/$defs/slug"
+          }
+        },
+        "required": [
+          "model",
+          "platform"
+        ]
+      },
+      "minItems": 1
+    },
+    "condition": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "damage": {
+          "type": "object"
+        },
+        "components": {
+          "type": "object",
+          "additionalProperties": {
+            "oneOf": [
+              {
+                "$ref": "gamesystems:vehicle/common.v1#/$defs/unit"
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "damage": {
+                    "$ref": "gamesystems:vehicle/common.v1#/$defs/unit"
+                  },
+                  "bias": {
+                    "$ref": "gamesystems:vehicle/common.v1#/$defs/signedUnit"
+                  },
+                  "toeRad": {
+                    "$ref": "gamesystems:vehicle/common.v1#/$defs/num"
+                  },
+                  "camberRad": {
+                    "$ref": "gamesystems:vehicle/common.v1#/$defs/num"
+                  }
+                },
+                "required": [
+                  "damage"
+                ]
+              }
+            ]
+          }
+        },
+        "glass": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "state": {
+                "enum": [
+                  "intact",
+                  "cracked",
+                  "webbed",
+                  "shattered",
+                  "holed"
+                ]
+              },
+              "holes": {
+                "$ref": "gamesystems:vehicle/common.v1#/$defs/nonnegInt"
+              }
+            },
+            "required": [
+              "state"
+            ]
+          }
+        },
+        "detached": {
+          "type": "array",
+          "items": {
+            "$ref": "gamesystems:vehicle/common.v1#/$defs/slug"
+          },
+          "uniqueItems": true
+        },
+        "hanging": {
+          "type": "array",
+          "items": {
+            "$ref": "gamesystems:vehicle/common.v1#/$defs/slug"
+          },
+          "uniqueItems": true
+        },
+        "dents": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "scratches": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "wear": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "dirt": {
+              "$ref": "gamesystems:vehicle/common.v1#/$defs/unit"
+            },
+            "mud": {
+              "$ref": "gamesystems:vehicle/common.v1#/$defs/unit"
+            },
+            "wet": {
+              "$ref": "gamesystems:vehicle/common.v1#/$defs/unit"
+            },
+            "salt": {
+              "$ref": "gamesystems:vehicle/common.v1#/$defs/unit"
+            }
+          }
+        },
+        "fuel": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "amountL": {
+              "$ref": "gamesystems:vehicle/common.v1#/$defs/nonneg"
+            },
+            "kind": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "amountL"
+          ]
+        },
+        "battery": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "energyWh": {
+              "$ref": "gamesystems:vehicle/common.v1#/$defs/nonneg"
+            }
+          },
+          "required": [
+            "energyWh"
+          ]
+        },
+        "odometerM": {
+          "$ref": "gamesystems:vehicle/common.v1#/$defs/nonneg"
+        }
+      },
+      "required": [
+        "damage",
+        "components",
+        "wear"
+      ]
+    }
+  }
+}

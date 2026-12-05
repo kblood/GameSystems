@@ -1,0 +1,188 @@
+{
+  "schema": "gamesystems.vehicle-components.v1",
+  "set": "helicopter",
+  "description": "Helicopter rotors, drivetrain, controls and landing gear.",
+  "health": {
+    "scale": "damage",
+    "range": [
+      0,
+      1
+    ],
+    "monotone": true,
+    "repair": "reset",
+    "instances": "A per-instance component is addressed as \"<id>@<instance>\" (tyre@FL, glass@glass_door_fl, panel_dent@hood). Instance ids are wheel labels, part ids, pane ids, section ids or bogie ids from the platform.",
+    "signed": "A component marked signed also stores a bias in [-1, 1] (the side it pulls toward); the build record keeps it as { damage, bias }.",
+    "rollup": "Damage values only grow (impacts, bullets, wear, fire) and repair resets them to 0. health = 1 - damage. The platform zone value is the weighted maximum of the components behind that zone; zone damage and engine stage keep the existing captureDamage format."
+  },
+  "components": [
+    {
+      "id": "main_rotor",
+      "label": "Main rotor",
+      "scope": "vehicle",
+      "arrivals": [
+        "impact",
+        "bullet",
+        "wear"
+      ],
+      "stages": [
+        {
+          "name": "intact",
+          "from": 0
+        },
+        {
+          "name": "worn",
+          "from": 0.3
+        },
+        {
+          "name": "damaged",
+          "from": 0.6
+        },
+        {
+          "name": "failed",
+          "from": 0.9
+        }
+      ],
+      "handling": true,
+      "effect": "parameters",
+      "repair": {
+        "cost": "major",
+        "time": "long"
+      }
+    },
+    {
+      "id": "tail_rotor",
+      "label": "Tail rotor",
+      "scope": "vehicle",
+      "arrivals": [
+        "impact",
+        "bullet",
+        "wear"
+      ],
+      "stages": [
+        {
+          "name": "intact",
+          "from": 0
+        },
+        {
+          "name": "worn",
+          "from": 0.3
+        },
+        {
+          "name": "damaged",
+          "from": 0.6
+        },
+        {
+          "name": "failed",
+          "from": 0.9
+        }
+      ],
+      "handling": true,
+      "effect": "parameters",
+      "repair": {
+        "cost": "high",
+        "time": "long"
+      },
+      "note": "At 1 the anti-torque is lost and the helicopter spins."
+    },
+    {
+      "id": "gearbox",
+      "label": "Gearbox",
+      "scope": "vehicle",
+      "arrivals": [
+        "impact",
+        "wear"
+      ],
+      "stages": [
+        {
+          "name": "intact",
+          "from": 0
+        },
+        {
+          "name": "worn",
+          "from": 0.3
+        },
+        {
+          "name": "damaged",
+          "from": 0.6
+        },
+        {
+          "name": "failed",
+          "from": 0.9
+        }
+      ],
+      "handling": true,
+      "effect": "parameters",
+      "repair": {
+        "cost": "high",
+        "time": "long"
+      }
+    },
+    {
+      "id": "controls",
+      "label": "Controls",
+      "scope": "vehicle",
+      "arrivals": [
+        "impact",
+        "bullet",
+        "wear"
+      ],
+      "stages": [
+        {
+          "name": "intact",
+          "from": 0
+        },
+        {
+          "name": "worn",
+          "from": 0.3
+        },
+        {
+          "name": "damaged",
+          "from": 0.6
+        },
+        {
+          "name": "failed",
+          "from": 0.9
+        }
+      ],
+      "handling": true,
+      "effect": "parameters",
+      "repair": {
+        "cost": "high",
+        "time": "short"
+      }
+    },
+    {
+      "id": "landing_gear",
+      "label": "Skids or gear",
+      "scope": "per_gear",
+      "arrivals": [
+        "impact",
+        "overload"
+      ],
+      "stages": [
+        {
+          "name": "intact",
+          "from": 0
+        },
+        {
+          "name": "worn",
+          "from": 0.3
+        },
+        {
+          "name": "damaged",
+          "from": 0.6
+        },
+        {
+          "name": "failed",
+          "from": 0.9
+        }
+      ],
+      "handling": true,
+      "effect": "parameters",
+      "repair": {
+        "cost": "mid",
+        "time": "short"
+      }
+    }
+  ]
+}

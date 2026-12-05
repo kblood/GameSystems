@@ -1,0 +1,303 @@
+{
+  "schema": "gamesystems.vehicle-platform.v1",
+  "id": "s1",
+  "class": "boat",
+  "name": "S1 open skiff platform",
+  "status": "example",
+  "licence": {
+    "spdx": "CC0-1.0",
+    "origin": "GameSystems example data written for the vehicle spec; no third-party content."
+  },
+  "radio": false,
+  "description": "A 5.5 m open skiff with an outboard, a console helm and bench seats.",
+  "hardPoints": {
+    "bow": [
+      0,
+      0.7,
+      2.75
+    ],
+    "stern": [
+      0,
+      0.5,
+      -2.75
+    ],
+    "keel_mid": [
+      0,
+      0,
+      0
+    ],
+    "transom": [
+      0,
+      0.5,
+      -2.7
+    ],
+    "helm": [
+      0.3,
+      0.9,
+      -0.6
+    ]
+  },
+  "structure": {
+    "crumpleZones": [
+      {
+        "id": "bow_crush",
+        "zone": "bow",
+        "side": "front",
+        "region": {
+          "min": [
+            -0.8,
+            0.2,
+            1.8
+          ],
+          "max": [
+            0.8,
+            1,
+            2.75
+          ]
+        },
+        "maxCrushM": 0.4,
+        "stiffness": 1.5
+      }
+    ],
+    "mounts": {
+      "motor": {
+        "kind": "slot",
+        "position": [
+          0,
+          0.5,
+          -2.7
+        ]
+      },
+      "canopy": {
+        "kind": "slot",
+        "position": [
+          0,
+          1.6,
+          0
+        ]
+      },
+      "cleat_bow": {
+        "kind": "fixed",
+        "position": [
+          0,
+          0.7,
+          2.7
+        ]
+      }
+    }
+  },
+  "zones": [
+    "bow",
+    "stern",
+    "port",
+    "starboard",
+    "bottom"
+  ],
+  "systems": {
+    "engine": {
+      "kind": "outboard",
+      "position": [
+        0,
+        0.5,
+        -2.7
+      ],
+      "powerKw": 60,
+      "cooling": "raw_water"
+    },
+    "fuelTank": {
+      "kind": "petrol",
+      "capacityL": 90,
+      "position": [
+        0,
+        0.2,
+        -1.2
+      ]
+    },
+    "electrics": {
+      "kind": "12v"
+    },
+    "drive": {
+      "layout": "outboard"
+    },
+    "brakes": {
+      "kind": "reverse_thrust"
+    }
+  },
+  "glass": {
+    "defaultKind": "acrylic",
+    "panes": [
+      {
+        "id": "windscreen",
+        "kind": "acrylic"
+      }
+    ]
+  },
+  "seats": [
+    {
+      "id": "helm",
+      "pose": "stand_helm",
+      "hPoint": [
+        0.3,
+        0.2,
+        -0.6
+      ],
+      "role": "driver"
+    },
+    {
+      "id": "bench-front-l",
+      "pose": "sit",
+      "hPoint": [
+        -0.5,
+        0.35,
+        0.9
+      ],
+      "role": "passenger"
+    },
+    {
+      "id": "bench-front-r",
+      "pose": "sit",
+      "hPoint": [
+        0.5,
+        0.35,
+        0.9
+      ],
+      "role": "passenger"
+    },
+    {
+      "id": "bench-rear",
+      "pose": "sit",
+      "hPoint": [
+        0,
+        0.35,
+        -1.6
+      ],
+      "role": "passenger"
+    }
+  ],
+  "slots": [
+    {
+      "id": "motor",
+      "kind": "outboard",
+      "mount": "motor"
+    },
+    {
+      "id": "canopy",
+      "kind": "canopy",
+      "mount": "canopy"
+    }
+  ],
+  "lamps": [
+    {
+      "id": "nav_p",
+      "function": "nav",
+      "side": "left",
+      "position": [
+        -0.8,
+        0.9,
+        2
+      ]
+    },
+    {
+      "id": "nav_s",
+      "function": "nav",
+      "side": "right",
+      "position": [
+        0.8,
+        0.9,
+        2
+      ]
+    },
+    {
+      "id": "anchor",
+      "function": "nav",
+      "side": "centre",
+      "position": [
+        0,
+        1.9,
+        -1.2
+      ]
+    }
+  ],
+  "dynamics": {
+    "model": "marine",
+    "base": {
+      "massKg": 650,
+      "lengthM": 5.5,
+      "beamM": 2,
+      "draftM": 0.3,
+      "thrustMaxN": 2800,
+      "dragLinear": 120,
+      "dragQuadratic": 90,
+      "planingSpeedMps": 8,
+      "propDiameterM": 0.3,
+      "cavitationSlip": 0.6,
+      "thrustCurve": [
+        [
+          0,
+          1
+        ],
+        [
+          8,
+          0.8
+        ],
+        [
+          18,
+          0.35
+        ]
+      ]
+    }
+  },
+  "package": {
+    "lengthM": 5.5,
+    "beamM": 2,
+    "deadriseDeg": 14,
+    "displacementKg": 900,
+    "hullSections": [
+      {
+        "id": "bow",
+        "stationM": 1.8,
+        "halfBeamM": 0.7,
+        "chineHeightM": 0.45,
+        "keelDepthM": 0.3,
+        "deadriseDeg": 35,
+        "volumeShare": 0.25
+      },
+      {
+        "id": "mid",
+        "stationM": 0,
+        "halfBeamM": 1,
+        "chineHeightM": 0.35,
+        "keelDepthM": 0.3,
+        "deadriseDeg": 16,
+        "volumeShare": 0.5
+      },
+      {
+        "id": "stern",
+        "stationM": -1.8,
+        "halfBeamM": 0.95,
+        "chineHeightM": 0.3,
+        "keelDepthM": 0.25,
+        "deadriseDeg": 12,
+        "volumeShare": 0.25
+      }
+    ],
+    "prop": {
+      "kind": "outboard",
+      "position": [
+        0,
+        0.2,
+        -2.8
+      ],
+      "diameterM": 0.3
+    },
+    "rudder": null,
+    "helm": {
+      "position": [
+        0.3,
+        0.9,
+        -0.6
+      ],
+      "standing": true
+    }
+  }
+}

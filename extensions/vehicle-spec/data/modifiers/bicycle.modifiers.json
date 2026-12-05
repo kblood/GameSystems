@@ -1,0 +1,915 @@
+{
+  "schema": "gamesystems.vehicle-modifiers.v1",
+  "class": "bicycle",
+  "description": "Bicycle parameters. There is no engine: the rider is the motor, so driveScale (the chain) stands in for it.",
+  "params": {
+    "massKg": {
+      "scope": "vehicle",
+      "unit": "kg",
+      "min": 5,
+      "max": 2000,
+      "base": {
+        "source": "dynamics",
+        "key": "massKg"
+      }
+    },
+    "drag": {
+      "scope": "vehicle",
+      "unit": "x",
+      "min": 0,
+      "max": 5,
+      "base": {
+        "source": "dynamics",
+        "key": "drag"
+      }
+    },
+    "maxLeanRad": {
+      "scope": "vehicle",
+      "unit": "rad",
+      "min": 0.1,
+      "max": 1.2,
+      "base": {
+        "source": "dynamics",
+        "key": "maxLeanRad"
+      }
+    },
+    "wobbleGain": {
+      "scope": "vehicle",
+      "unit": "x",
+      "min": 0,
+      "max": 2,
+      "base": {
+        "source": "virtual",
+        "default": 0
+      },
+      "note": "High-speed wobble from a bent fork or rim."
+    },
+    "forkOffsetRad": {
+      "scope": "vehicle",
+      "unit": "rad",
+      "min": -0.1,
+      "max": 0.1,
+      "base": {
+        "source": "virtual",
+        "default": 0
+      }
+    },
+    "fallRiskScale": {
+      "scope": "vehicle",
+      "unit": "x",
+      "min": 1,
+      "max": 10,
+      "base": {
+        "source": "virtual",
+        "default": 1
+      }
+    },
+    "steerLagS": {
+      "scope": "vehicle",
+      "unit": "s",
+      "min": 0,
+      "max": 1,
+      "base": {
+        "source": "virtual",
+        "default": 0
+      }
+    },
+    "dragExtraN": {
+      "scope": "vehicle",
+      "unit": "N",
+      "min": 0,
+      "max": 5000,
+      "base": {
+        "source": "virtual",
+        "default": 0
+      }
+    },
+    "driveScale": {
+      "scope": "vehicle",
+      "unit": "x",
+      "min": 0,
+      "max": 1,
+      "base": {
+        "source": "virtual",
+        "default": 1
+      },
+      "note": "0 = no drive (chain off)."
+    },
+    "gearRatioScale": {
+      "scope": "vehicle",
+      "unit": "x",
+      "min": 0.6,
+      "max": 1.6,
+      "base": {
+        "source": "virtual",
+        "default": 1
+      }
+    },
+    "rollingN": {
+      "scope": "vehicle",
+      "unit": "N",
+      "min": 0,
+      "max": 2000,
+      "base": {
+        "source": "dynamics",
+        "key": "rollingN"
+      }
+    },
+    "radiusScale": {
+      "scope": "wheel",
+      "unit": "x",
+      "min": 0.3,
+      "max": 1.2,
+      "base": {
+        "source": "virtual",
+        "default": 1
+      },
+      "note": "Tyre radius scale; ride height follows."
+    },
+    "gripScale": {
+      "scope": "wheel",
+      "unit": "x",
+      "min": 0,
+      "max": 2,
+      "base": {
+        "source": "virtual",
+        "default": 1
+      }
+    },
+    "longStiffnessScale": {
+      "scope": "wheel",
+      "unit": "x",
+      "min": 0,
+      "max": 2,
+      "base": {
+        "source": "virtual",
+        "default": 1
+      }
+    },
+    "corneringStiffnessScale": {
+      "scope": "wheel",
+      "unit": "x",
+      "min": 0,
+      "max": 2,
+      "base": {
+        "source": "virtual",
+        "default": 1
+      }
+    },
+    "extraRollingN": {
+      "scope": "wheel",
+      "unit": "N",
+      "min": 0,
+      "max": 5000,
+      "base": {
+        "source": "virtual",
+        "default": 0
+      }
+    },
+    "runoutM": {
+      "scope": "wheel",
+      "unit": "m",
+      "min": 0,
+      "max": 0.1,
+      "base": {
+        "source": "virtual",
+        "default": 0
+      },
+      "note": "Radial runout of a bent rim."
+    },
+    "springScale": {
+      "scope": "wheel",
+      "unit": "x",
+      "min": 0.1,
+      "max": 3,
+      "base": {
+        "source": "virtual",
+        "default": 1
+      }
+    },
+    "damperScale": {
+      "scope": "wheel",
+      "unit": "x",
+      "min": 0.1,
+      "max": 3,
+      "base": {
+        "source": "virtual",
+        "default": 1
+      }
+    },
+    "rideDropM": {
+      "scope": "wheel",
+      "unit": "m",
+      "min": 0,
+      "max": 0.2,
+      "base": {
+        "source": "virtual",
+        "default": 0
+      }
+    },
+    "brakeScale": {
+      "scope": "wheel",
+      "unit": "x",
+      "min": 0,
+      "max": 2,
+      "base": {
+        "source": "virtual",
+        "default": 1
+      }
+    },
+    "electricsScale": {
+      "scope": "vehicle",
+      "unit": "x",
+      "min": 0,
+      "max": 1,
+      "base": {
+        "source": "virtual",
+        "default": 1
+      },
+      "note": "Dynamo lighting."
+    },
+    "pedalPowerScale": {
+      "scope": "vehicle",
+      "unit": "x",
+      "min": 0,
+      "max": 2,
+      "base": {
+        "source": "virtual",
+        "default": 1
+      }
+    },
+    "gearRangeScale": {
+      "scope": "vehicle",
+      "unit": "x",
+      "min": 0.5,
+      "max": 1.5,
+      "base": {
+        "source": "virtual",
+        "default": 1
+      }
+    }
+  },
+  "damage": [
+    {
+      "id": "tyre_radius",
+      "component": "tyre",
+      "param": "radiusScale",
+      "op": "mul",
+      "curve": [
+        [
+          0,
+          1
+        ],
+        [
+          0.25,
+          1
+        ],
+        [
+          0.6,
+          0.78
+        ],
+        [
+          0.9,
+          0.61
+        ],
+        [
+          1,
+          0.61
+        ]
+      ],
+      "worse": "down"
+    },
+    {
+      "id": "tyre_grip",
+      "component": "tyre",
+      "param": "gripScale",
+      "op": "mul",
+      "curve": [
+        [
+          0,
+          1
+        ],
+        [
+          0.25,
+          1
+        ],
+        [
+          0.6,
+          0.26
+        ],
+        [
+          0.9,
+          0.08
+        ],
+        [
+          1,
+          0.08
+        ]
+      ],
+      "worse": "down"
+    },
+    {
+      "id": "tyre_long_stiffness",
+      "component": "tyre",
+      "param": "longStiffnessScale",
+      "op": "mul",
+      "curve": [
+        [
+          0,
+          1
+        ],
+        [
+          0.25,
+          1
+        ],
+        [
+          0.6,
+          0.38
+        ],
+        [
+          0.9,
+          0.13
+        ],
+        [
+          1,
+          0.13
+        ]
+      ],
+      "worse": "down"
+    },
+    {
+      "id": "tyre_cornering_stiffness",
+      "component": "tyre",
+      "param": "corneringStiffnessScale",
+      "op": "mul",
+      "curve": [
+        [
+          0,
+          1
+        ],
+        [
+          0.25,
+          1
+        ],
+        [
+          0.6,
+          0.32
+        ],
+        [
+          0.9,
+          0.12
+        ],
+        [
+          1,
+          0.12
+        ]
+      ],
+      "worse": "down"
+    },
+    {
+      "id": "tyre_rolling",
+      "component": "tyre",
+      "param": "extraRollingN",
+      "op": "add",
+      "curve": [
+        [
+          0,
+          0
+        ],
+        [
+          0.25,
+          0
+        ],
+        [
+          0.6,
+          570
+        ],
+        [
+          0.9,
+          1040
+        ],
+        [
+          1,
+          1040
+        ]
+      ],
+      "worse": "up"
+    },
+    {
+      "id": "rim_runout",
+      "component": "rim",
+      "param": "runoutM",
+      "op": "add",
+      "curve": [
+        [
+          0,
+          0
+        ],
+        [
+          0.3,
+          0
+        ],
+        [
+          1,
+          0.03
+        ]
+      ],
+      "worse": "up"
+    },
+    {
+      "id": "suspension_spring",
+      "component": "suspension",
+      "param": "springScale",
+      "op": "mul",
+      "curve": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          0.5
+        ]
+      ],
+      "worse": "down"
+    },
+    {
+      "id": "suspension_damper",
+      "component": "suspension",
+      "param": "damperScale",
+      "op": "mul",
+      "curve": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          0.35
+        ]
+      ],
+      "worse": "down"
+    },
+    {
+      "id": "suspension_drop",
+      "component": "suspension",
+      "param": "rideDropM",
+      "op": "add",
+      "curve": [
+        [
+          0,
+          0
+        ],
+        [
+          1,
+          0.06
+        ]
+      ],
+      "worse": "up"
+    },
+    {
+      "id": "brake_force",
+      "component": "brake",
+      "param": "brakeScale",
+      "op": "mul",
+      "curve": [
+        [
+          0,
+          1
+        ],
+        [
+          0.5,
+          0.75
+        ],
+        [
+          1,
+          0.2
+        ]
+      ],
+      "worse": "down"
+    },
+    {
+      "id": "fork_wobble",
+      "component": "fork",
+      "param": "wobbleGain",
+      "op": "add",
+      "curve": [
+        [
+          0,
+          0
+        ],
+        [
+          0.2,
+          0
+        ],
+        [
+          1,
+          1.2
+        ]
+      ],
+      "worse": "up",
+      "note": "Wobble grows with speed (the dynamics module scales it by v)."
+    },
+    {
+      "id": "fork_offset",
+      "component": "fork",
+      "param": "forkOffsetRad",
+      "op": "add",
+      "curve": [
+        [
+          0,
+          0
+        ],
+        [
+          0.2,
+          0
+        ],
+        [
+          1,
+          0.06
+        ]
+      ],
+      "worse": "up",
+      "signedBy": "bias"
+    },
+    {
+      "id": "rim_wobble",
+      "component": "rim",
+      "param": "wobbleGain",
+      "op": "add",
+      "curve": [
+        [
+          0,
+          0
+        ],
+        [
+          0.3,
+          0
+        ],
+        [
+          1,
+          0.5
+        ]
+      ],
+      "worse": "up"
+    },
+    {
+      "id": "flat_lean_cap",
+      "component": "tyre",
+      "param": "maxLeanRad",
+      "op": "mul",
+      "curve": [
+        [
+          0,
+          1
+        ],
+        [
+          0.25,
+          1
+        ],
+        [
+          0.6,
+          0.7
+        ],
+        [
+          0.9,
+          0.5
+        ],
+        [
+          1,
+          0.5
+        ]
+      ],
+      "worse": "down"
+    },
+    {
+      "id": "flat_fall_risk",
+      "component": "tyre",
+      "param": "fallRiskScale",
+      "op": "mul",
+      "curve": [
+        [
+          0,
+          1
+        ],
+        [
+          0.25,
+          1
+        ],
+        [
+          0.6,
+          2.5
+        ],
+        [
+          0.9,
+          4
+        ],
+        [
+          1,
+          4
+        ]
+      ],
+      "worse": "up"
+    },
+    {
+      "id": "frame_lean_cap",
+      "component": "frame",
+      "param": "maxLeanRad",
+      "op": "mul",
+      "curve": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          0.75
+        ]
+      ],
+      "worse": "down"
+    },
+    {
+      "id": "frame_wobble",
+      "component": "frame",
+      "param": "wobbleGain",
+      "op": "add",
+      "curve": [
+        [
+          0,
+          0
+        ],
+        [
+          0.4,
+          0
+        ],
+        [
+          1,
+          0.8
+        ]
+      ],
+      "worse": "up"
+    },
+    {
+      "id": "chain_drive",
+      "component": "chain",
+      "param": "driveScale",
+      "op": "mul",
+      "curve": [
+        [
+          0,
+          1
+        ],
+        [
+          0.6,
+          0.9
+        ],
+        [
+          0.9,
+          0
+        ],
+        [
+          1,
+          0
+        ]
+      ],
+      "worse": "down",
+      "note": "Past 0.9 the chain is off."
+    },
+    {
+      "id": "body_drag",
+      "component": "body",
+      "param": "drag",
+      "op": "mul",
+      "curve": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          1.1
+        ]
+      ],
+      "worse": "up"
+    },
+    {
+      "id": "body_mass",
+      "component": "body",
+      "param": "massKg",
+      "op": "add",
+      "curve": [
+        [
+          0,
+          0
+        ],
+        [
+          1,
+          -2
+        ]
+      ],
+      "worse": "down"
+    },
+    {
+      "id": "hanging_part_drag",
+      "state": "hanging_part_drag",
+      "param": "dragExtraN",
+      "op": "add",
+      "curve": [
+        [
+          0,
+          0
+        ],
+        [
+          1,
+          300
+        ]
+      ],
+      "worse": "up"
+    },
+    {
+      "id": "electrics_scale",
+      "component": "electrics",
+      "param": "electricsScale",
+      "op": "mul",
+      "curve": [
+        [
+          0,
+          1
+        ],
+        [
+          0.4,
+          0.9
+        ],
+        [
+          0.85,
+          0.3
+        ],
+        [
+          1,
+          0
+        ]
+      ],
+      "worse": "down"
+    },
+    {
+      "id": "gears_range",
+      "component": "gears",
+      "param": "gearRangeScale",
+      "op": "mul",
+      "curve": [
+        [
+          0,
+          1
+        ],
+        [
+          0.5,
+          0.85
+        ],
+        [
+          1,
+          0.6
+        ]
+      ],
+      "worse": "down"
+    },
+    {
+      "id": "gears_slip",
+      "component": "gears",
+      "param": "driveScale",
+      "op": "mul",
+      "curve": [
+        [
+          0,
+          1
+        ],
+        [
+          0.6,
+          1
+        ],
+        [
+          1,
+          0.6
+        ]
+      ],
+      "worse": "down"
+    }
+  ],
+  "upgrades": {
+    "gearing": {
+      "kind": "variants",
+      "variants": {
+        "wide_range": {
+          "id": "wide_range",
+          "price": 120,
+          "massKg": 0.3,
+          "visual": "cassette_wide",
+          "modifiers": [
+            {
+              "param": "gearRangeScale",
+              "op": "mul",
+              "value": 1.15
+            }
+          ]
+        },
+        "single": {
+          "id": "single",
+          "price": 60,
+          "massKg": -0.6,
+          "visual": "single_speed",
+          "modifiers": [
+            {
+              "param": "gearRangeScale",
+              "op": "mul",
+              "value": 0.7
+            }
+          ]
+        }
+      }
+    },
+    "tyres": {
+      "kind": "variants",
+      "variants": {
+        "slick": {
+          "id": "slick",
+          "price": 40,
+          "massKg": 0,
+          "visual": "tyre_slick",
+          "modifiers": [
+            {
+              "param": "gripScale",
+              "op": "mul",
+              "value": 1.05
+            },
+            {
+              "param": "rollingN",
+              "op": "mul",
+              "value": 0.85
+            }
+          ]
+        },
+        "knobby": {
+          "id": "knobby",
+          "price": 40,
+          "massKg": 0.2,
+          "visual": "tyre_knobby",
+          "modifiers": [
+            {
+              "param": "gripScale",
+              "op": "mul",
+              "value": 1.12
+            }
+          ]
+        }
+      }
+    },
+    "weight": {
+      "kind": "levels",
+      "levels": [
+        {
+          "id": "weight_1",
+          "price": 200,
+          "massKg": -1.2,
+          "visual": "frame_light",
+          "modifiers": [
+            {
+              "param": "massKg",
+              "op": "add",
+              "value": -1.2
+            }
+          ]
+        },
+        {
+          "id": "weight_2",
+          "price": 600,
+          "massKg": -2.4,
+          "visual": "frame_carbon",
+          "modifiers": [
+            {
+              "param": "massKg",
+              "op": "add",
+              "value": -2.4
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "environment": [
+    {
+      "id": "surface_grip",
+      "input": "surface_grip",
+      "param": "gripScale",
+      "op": "mul",
+      "curve": [
+        [
+          0,
+          0.3
+        ],
+        [
+          1,
+          1
+        ]
+      ]
+    }
+  ]
+}

@@ -1,0 +1,157 @@
+{
+  "schema": 3,
+  "asset": "h1_utility",
+  "id": "h1_utility",
+  "name": "H1 utility helicopter (example)",
+  "class": "helicopter",
+  "platform": "h1",
+  "dimensionsM": [
+    2.6,
+    3,
+    9
+  ],
+  "forward": [
+    0,
+    0,
+    1
+  ],
+  "up": [
+    0,
+    1,
+    0
+  ],
+  "parts": {
+    "door_l": {
+      "node": "Door_L",
+      "kind": "door",
+      "side": "left",
+      "pivot": [
+        -1,
+        1.1,
+        0.9
+      ],
+      "axis": [
+        0,
+        1,
+        0
+      ],
+      "openAngleRad": 1.3,
+      "openSeconds": 0.9,
+      "zone": "cabin",
+      "massKg": 14
+    },
+    "door_r": {
+      "node": "Door_R",
+      "kind": "door",
+      "side": "right",
+      "pivot": [
+        1,
+        1.1,
+        0.9
+      ],
+      "axis": [
+        0,
+        1,
+        0
+      ],
+      "openAngleRad": -1.3,
+      "openSeconds": 0.9,
+      "zone": "cabin",
+      "massKg": 14
+    },
+    "rotor_main": {
+      "node": "Rotor_Main",
+      "kind": "rotor_main",
+      "side": "top",
+      "pivot": [
+        0,
+        2.6,
+        0.4
+      ],
+      "axis": [
+        0,
+        1,
+        0
+      ],
+      "zone": "rotor",
+      "component": "main_rotor",
+      "massKg": 70
+    },
+    "rotor_tail": {
+      "node": "Rotor_Tail",
+      "kind": "rotor_tail",
+      "side": "rear",
+      "pivot": [
+        0.2,
+        2.2,
+        -4.2
+      ],
+      "axis": [
+        1,
+        0,
+        0
+      ],
+      "zone": "tail",
+      "component": "tail_rotor",
+      "massKg": 8
+    },
+    "skids": {
+      "node": "Skids",
+      "kind": "gear",
+      "side": "front",
+      "zone": "cabin",
+      "component": "landing_gear",
+      "massKg": 25
+    },
+    "searchlight": {
+      "node": "Searchlight",
+      "kind": "lamp",
+      "side": "front",
+      "slot": "searchlight",
+      "zone": "nose",
+      "massKg": 3
+    }
+  },
+  "dynamics": {
+    "massKg": 1150,
+    "rotorRadiusM": 5,
+    "rotorBladeCount": 3,
+    "rotorRpmNominal": 400,
+    "maxThrustN": 22000,
+    "tailRotorMaxN": 2200,
+    "engineMaxKw": 250,
+    "maxSpeedMps": 65
+  },
+  "slots": [
+    {
+      "id": "searchlight",
+      "kind": "searchlight",
+      "mount": "searchlight",
+      "default": "none",
+      "variants": [
+        {
+          "id": "none",
+          "label": "None",
+          "node": "Searchlight_None",
+          "massKg": 0,
+          "price": 0,
+          "visual": "none"
+        },
+        {
+          "id": "led",
+          "label": "LED searchlight",
+          "node": "Searchlight_LED",
+          "massKg": 3,
+          "price": 4500,
+          "visual": "led"
+        }
+      ]
+    }
+  ],
+  "components": {
+    "disabled": [],
+    "extra": []
+  },
+  "seatsFile": "h1_utility.seats.json",
+  "license": "CC0-1.0"
+}

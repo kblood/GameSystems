@@ -1,0 +1,122 @@
+{
+  "schema": "gamesystems.vehicle-components.v1",
+  "set": "bus",
+  "description": "Bus-specific systems on top of the car set: air system, door sets and the articulation joint.",
+  "health": {
+    "scale": "damage",
+    "range": [
+      0,
+      1
+    ],
+    "monotone": true,
+    "repair": "reset",
+    "instances": "A per-instance component is addressed as \"<id>@<instance>\" (tyre@FL, glass@glass_door_fl, panel_dent@hood). Instance ids are wheel labels, part ids, pane ids, section ids or bogie ids from the platform.",
+    "signed": "A component marked signed also stores a bias in [-1, 1] (the side it pulls toward); the build record keeps it as { damage, bias }.",
+    "rollup": "Damage values only grow (impacts, bullets, wear, fire) and repair resets them to 0. health = 1 - damage. The platform zone value is the weighted maximum of the components behind that zone; zone damage and engine stage keep the existing captureDamage format."
+  },
+  "components": [
+    {
+      "id": "air_system",
+      "label": "Air system",
+      "scope": "vehicle",
+      "arrivals": [
+        "impact",
+        "bullet",
+        "wear"
+      ],
+      "stages": [
+        {
+          "name": "intact",
+          "from": 0
+        },
+        {
+          "name": "seeping",
+          "from": 0.3
+        },
+        {
+          "name": "leaking",
+          "from": 0.7
+        },
+        {
+          "name": "ruptured",
+          "from": 0.95
+        }
+      ],
+      "handling": true,
+      "effect": "parameters",
+      "repair": {
+        "cost": "mid",
+        "time": "short"
+      },
+      "note": "Pressure loss lengthens brake lag and, past the spring-brake pressure, locks the brakes on."
+    },
+    {
+      "id": "door_mechanism",
+      "label": "Door set mechanism",
+      "scope": "per_door",
+      "arrivals": [
+        "impact",
+        "wear"
+      ],
+      "stages": [
+        {
+          "name": "intact",
+          "from": 0
+        },
+        {
+          "name": "worn",
+          "from": 0.3
+        },
+        {
+          "name": "damaged",
+          "from": 0.6
+        },
+        {
+          "name": "failed",
+          "from": 0.9
+        }
+      ],
+      "handling": true,
+      "effect": "parameters",
+      "repair": {
+        "cost": "mid",
+        "time": "short"
+      },
+      "note": "Per door set; at 1 the set jams (cannot open or close)."
+    },
+    {
+      "id": "articulation",
+      "label": "Articulation joint",
+      "scope": "vehicle",
+      "arrivals": [
+        "impact",
+        "overload"
+      ],
+      "stages": [
+        {
+          "name": "intact",
+          "from": 0
+        },
+        {
+          "name": "worn",
+          "from": 0.3
+        },
+        {
+          "name": "damaged",
+          "from": 0.6
+        },
+        {
+          "name": "failed",
+          "from": 0.9
+        }
+      ],
+      "handling": true,
+      "effect": "parameters",
+      "repair": {
+        "cost": "high",
+        "time": "long"
+      },
+      "note": "Only for articulated buses (platform.package.articulation is not null)."
+    }
+  ]
+}

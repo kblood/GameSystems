@@ -1,0 +1,130 @@
+{
+  "schema": "gamesystems.vehicle-seats.v1",
+  "seats": [
+    {
+      "id": "rider",
+      "position": [
+        0,
+        0.8,
+        -0.05
+      ],
+      "quaternion": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "entry": [
+        -0.9,
+        0,
+        0
+      ],
+      "exit": [
+        -0.9,
+        0,
+        0
+      ],
+      "pose": "straddle",
+      "role": "rider",
+      "helmet": "recommended",
+      "ejectable": true,
+      "carjack": "knock_off",
+      "ik": {
+        "handL": {
+          "position": [
+            -0.35,
+            0.95,
+            0.4
+          ]
+        },
+        "handR": {
+          "position": [
+            0.35,
+            0.95,
+            0.4
+          ]
+        },
+        "footL": {
+          "position": [
+            -0.2,
+            0.35,
+            -0.1
+          ]
+        },
+        "footR": {
+          "position": [
+            0.2,
+            0.35,
+            -0.1
+          ]
+        },
+        "hips": {
+          "position": [
+            0,
+            0.82,
+            -0.05
+          ]
+        }
+      }
+    },
+    {
+      "id": "pillion",
+      "position": [
+        0,
+        0.82,
+        -0.5
+      ],
+      "quaternion": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "entry": [
+        -0.9,
+        0,
+        -0.4
+      ],
+      "exit": [
+        -0.9,
+        0,
+        -0.4
+      ],
+      "pose": "straddle",
+      "role": "pillion",
+      "helmet": "recommended",
+      "ejectable": true,
+      "carjack": "knock_off",
+      "ik": {
+        "handL": {
+          "position": [
+            -0.2,
+            0.9,
+            -0.2
+          ]
+        },
+        "handR": {
+          "position": [
+            0.2,
+            0.9,
+            -0.2
+          ]
+        },
+        "footL": {
+          "position": [
+            -0.2,
+            0.35,
+            -0.5
+          ]
+        },
+        "footR": {
+          "position": [
+            0.2,
+            0.35,
+            -0.5
+          ]
+        }
+      }
+    }
+  ]
+}

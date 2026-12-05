@@ -1,0 +1,219 @@
+{
+  "schema": 3,
+  "asset": "a1_trainer",
+  "id": "a1_trainer",
+  "name": "A1 trainer (example)",
+  "class": "plane",
+  "platform": "a1",
+  "dimensionsM": [
+    10.8,
+    2.7,
+    7.2
+  ],
+  "forward": [
+    0,
+    0,
+    1
+  ],
+  "up": [
+    0,
+    1,
+    0
+  ],
+  "wheels": [
+    {
+      "label": "N",
+      "steerNode": "Steer_N",
+      "wheelNode": "Wheel_N",
+      "tireNode": "Tire_N"
+    },
+    {
+      "label": "L",
+      "steerNode": "Steer_L",
+      "wheelNode": "Wheel_L",
+      "tireNode": "Tire_L"
+    },
+    {
+      "label": "R",
+      "steerNode": "Steer_R",
+      "wheelNode": "Wheel_R",
+      "tireNode": "Tire_R"
+    }
+  ],
+  "parts": {
+    "wing_l": {
+      "node": "Wing_L",
+      "kind": "wing",
+      "side": "left",
+      "zone": "wing_l",
+      "component": "wing",
+      "massKg": 70
+    },
+    "wing_r": {
+      "node": "Wing_R",
+      "kind": "wing",
+      "side": "right",
+      "zone": "wing_r",
+      "component": "wing",
+      "massKg": 70
+    },
+    "aileron_l": {
+      "node": "Aileron_L",
+      "kind": "aileron",
+      "side": "left",
+      "pivot": [
+        -3.5,
+        1.9,
+        -0.4
+      ],
+      "axis": [
+        1,
+        0,
+        0
+      ],
+      "zone": "wing_l",
+      "component": "aileron"
+    },
+    "elevator": {
+      "node": "Elevator",
+      "kind": "elevator",
+      "side": "rear",
+      "pivot": [
+        0,
+        1.4,
+        -3.5
+      ],
+      "axis": [
+        1,
+        0,
+        0
+      ],
+      "zone": "tail",
+      "component": "elevator"
+    },
+    "rudder": {
+      "node": "Rudder",
+      "kind": "rudder",
+      "side": "rear",
+      "pivot": [
+        0,
+        1.8,
+        -3.6
+      ],
+      "axis": [
+        0,
+        1,
+        0
+      ],
+      "zone": "tail",
+      "component": "rudder"
+    },
+    "prop": {
+      "node": "Propeller",
+      "kind": "propeller",
+      "side": "front",
+      "pivot": [
+        0,
+        1.2,
+        3.05
+      ],
+      "axis": [
+        0,
+        0,
+        1
+      ],
+      "slot": "prop",
+      "zone": "nose",
+      "component": "prop",
+      "massKg": 15
+    },
+    "door_r": {
+      "node": "Door_R",
+      "kind": "door",
+      "side": "right",
+      "pivot": [
+        0.7,
+        1.3,
+        0.7
+      ],
+      "axis": [
+        0,
+        1,
+        0
+      ],
+      "openAngleRad": -1.2,
+      "openSeconds": 0.8,
+      "zone": "fuselage",
+      "lockable": true
+    },
+    "door_l": {
+      "node": "Door_L",
+      "kind": "door",
+      "side": "left",
+      "pivot": [
+        -0.7,
+        1.3,
+        0.7
+      ],
+      "axis": [
+        0,
+        1,
+        0
+      ],
+      "openAngleRad": 1.2,
+      "openSeconds": 0.8,
+      "zone": "fuselage",
+      "lockable": true
+    },
+    "canopy": {
+      "node": "Canopy",
+      "kind": "canopy",
+      "side": "top",
+      "glass": "acrylic",
+      "zone": "fuselage",
+      "component": "glass"
+    }
+  },
+  "dynamics": {
+    "massKg": 900,
+    "wingAreaM2": 15,
+    "spanM": 10.8,
+    "clMax": 1.6,
+    "thrustMaxN": 3000,
+    "propEfficiency": 0.75,
+    "cd0": 0.03,
+    "maxSpeedMps": 70
+  },
+  "slots": [
+    {
+      "id": "prop",
+      "kind": "propeller",
+      "mount": "prop",
+      "default": "fixed_pitch",
+      "variants": [
+        {
+          "id": "fixed_pitch",
+          "label": "Fixed pitch",
+          "node": "Propeller_Fixed",
+          "massKg": 15,
+          "price": 0,
+          "visual": "fixed_pitch"
+        },
+        {
+          "id": "climb",
+          "label": "Climb prop",
+          "node": "Propeller_Climb",
+          "massKg": 16,
+          "price": 2800,
+          "visual": "climb"
+        }
+      ]
+    }
+  ],
+  "components": {
+    "disabled": [],
+    "extra": []
+  },
+  "seatsFile": "a1_trainer.seats.json",
+  "license": "CC0-1.0"
+}

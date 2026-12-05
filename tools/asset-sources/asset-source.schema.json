@@ -1,0 +1,64 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "gamesystems:asset-source.v1",
+  "title": "ASSET.json: licence and provenance manifest of one asset-source directory (gamesystems.asset-source.v1)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "id", "kind", "name", "licence", "origin", "author", "files"],
+  "properties": {
+    "schema": { "const": "gamesystems.asset-source.v1" },
+    "id": { "type": "string", "pattern": "^[a-z][a-z0-9_-]*$", "description": "Same as the directory name." },
+    "kind": { "enum": ["vehicle-design", "texture-set", "hdri", "reference", "audio"] },
+    "name": { "type": "string", "minLength": 1 },
+    "licence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["spdx", "commercialUse"],
+      "properties": {
+        "spdx": { "enum": ["CC0-1.0", "MIT", "CC-BY-4.0", "CC-BY-3.0"], "description": "No NC, no editorial, no marketplace licences: the game may be sold." },
+        "commercialUse": { "const": true },
+        "url": { "type": "string" },
+        "text": { "type": "string" }
+      }
+    },
+    "origin": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind"],
+      "properties": {
+        "kind": { "enum": ["original", "upstream"], "description": "original = made for this project; upstream = taken from elsewhere." },
+        "url": { "type": "string" },
+        "retrieved": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "version": { "type": "string" }
+      }
+    },
+    "author": { "type": "string", "minLength": 1 },
+    "attribution": { "type": "string", "description": "Required for CC-BY. The exact credit line shown in the game credits." },
+    "files": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["path", "sha256", "bytes"],
+        "properties": {
+          "path": { "type": "string", "pattern": "^[A-Za-z0-9._/-]+$", "description": "Relative to the directory that holds ASSET.json, forward slashes." },
+          "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+          "bytes": { "type": "integer", "minimum": 0 },
+          "role": { "enum": ["design", "texture", "hdri", "reference", "audio", "export-source", "other"] }
+        }
+      }
+    },
+    "exports": {
+      "type": "array",
+      "description": "Runtime files in the public repositories built from this source.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["repo", "path"],
+        "properties": { "repo": { "enum": ["GameSystems", "OpenCity"] }, "path": { "type": "string" }, "generator": { "type": "string" } }
+      }
+    },
+    "notes": { "type": "string" }
+  }
+}

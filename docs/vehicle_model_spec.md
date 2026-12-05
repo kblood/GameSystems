@@ -1,5 +1,7 @@
 # Vehicle model spec v2 (realistic car family)
 
+> Schema 3 and the other vehicle classes (motorcycle, bicycle, boat, helicopter, plane, bus, rail) are specified in [vehicle_class_spec.md](vehicle_class_spec.md); a v2 file stays valid under it.
+
 Contract between the Blender car generators (`scripts/car_<id>.py`) and the runtime
 (`extensions/vehicle`, `extensions/vehicle-dynamics`, `vehicle/visuals.js`). The Aster sedan
 (schema 1) stays valid; new cars use schema 2. All designs are original: no real make, model,
@@ -72,3 +74,10 @@ KTX2 optional later; PNG/JPEG in GLB now. Report actual counts per LOD.
 `src/vehicles/<id>.blend`, `export/vehicles/<id>.glb`, `<id>_lod1.glb`, `<id>_lod2.glb`,
 `<id>.vehicle.json` (schema 2), `<id>.seats.json`, Cycles QA renders in
 `tests/out/vehicle/<id>_{closed,open,trunk,interior}.png` (gitignored), and an entry in `catalog.json`.
+
+## Schema 3 (superset of 2)
+`"schema": 3` adds a vehicle `class` (`car`, `motorcycle`, `bicycle`, `boat`, `helicopter`, `plane`, `bus`, `rail`; v1/v2 are `car`), an
+optional `platform` link, per-part metadata (`slot`, `joint`, `massKg`, `attach`, `zone`, `deform`, `glass`, `component`, `material`,
+`repair`, `collider`; the schema-2 closure kinds stay valid plus class-specific kinds) and per-seat `pose`, `hPoint`, `mountSide`, `ik`,
+`helmet`, `ejectable`, `carjack`. The car body rules still hold for `class: 'car'`; other classes drop door, cargo and 4-wheel requirements.
+Structural checks: `extensions/vehicle/schema3.js`; the full JSON Schemas belong to the vehicle-spec extension. Rendering: `vehicle_render.md`.

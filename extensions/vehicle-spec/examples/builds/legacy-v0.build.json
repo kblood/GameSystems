@@ -1,0 +1,11 @@
+{
+  "version": 0,
+  "type": "car",
+  "modelId": "p1_coupe",
+  "platformId": "p1",
+  "name": "Old prototype coupe",
+  "colour": "#c0392b",
+  "mods": { "engine": 2 },
+  "damage": { "engine": 0.4, "tyres": { "FL": 0.7 } },
+  "fuelL": 31.5
+}

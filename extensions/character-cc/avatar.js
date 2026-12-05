@@ -77,6 +77,8 @@ export async function createAvatar({ scene, physicsScene = scene, assetsURL, set
     const body = meshes.find(m => m.name === 'Body') ?? meshes.find(m => [].concat(m.material).some(mat => CC.materialRole(mat?.name) === 'skin'));
     if (!body) throw new Error('base_body.glb: no skinned body mesh');
     const parts = [...meshes];
+    // The full body index, before clothing hides covered zones: skinned shells (wardrobe.js) are built from it.
+    body.userData.ccBaseIndex = body.geometry.index?.array.slice() ?? null;
     // glTF defaults can have every morph at 1. Never snapshot/rebase a non-neutral rest.
     for (const mesh of meshes) {
       mesh.morphTargetInfluences?.fill(0);
@@ -98,10 +100,11 @@ export async function createAvatar({ scene, physicsScene = scene, assetsURL, set
     const values = { ...CC.defaultValues(), skin: S.skin ?? '#c99a80', hairColor: S.hairColor ?? hairManifest?.defaultColor ?? '#3b2a1e', eyeColor: S.eyeColor ?? '#4a2f19', lashes: '#1c1510' };
     for (const slider of CC.SLIDERS) if (Number.isFinite(Number(S.body?.[slider.id]))) values[slider.id] = Math.max(-1, Math.min(1, Number(S.body[slider.id])));
     values.gender = CC.genderOfSex(S.sex ?? 'male') ?? 1;
-    let hair = null;
+    let hair = null, hairHidden = false, hairToken = 0;
+    const hairCache = new Map(), hairPending = new Map();
     function markHeads() {
       for (const mesh of parts) {
-        const isHead = mesh.userData.pluginHair || FACE_PART.test(mesh.name) || [].concat(mesh.material).some(mat => /^(Eyebrow|Eyelash|Eye|Iris|Cornea|Teeth|Tongue)$/.test(mat?.name || ''));
+        const isHead = mesh.userData.pluginHair || mesh.userData.ccHead || FACE_PART.test(mesh.name) || [].concat(mesh.material).some(mat => /^(Eyebrow|Eyelash|Eye|Iris|Cornea|Teeth|Tongue)$/.test(mat?.name || ''));
         if (isHead) { mesh.layers.enable(LAYERS.HEAD); if (firstPerson) mesh.layers.disable(LAYERS.MAIN); else mesh.layers.enable(LAYERS.MAIN); }
       }
     }
@@ -137,29 +140,52 @@ export async function createAvatar({ scene, physicsScene = scene, assetsURL, set
         getForward: () => new THREE.Vector3(0, 0, 1).applyQuaternion(root.getWorldQuaternion(new THREE.Quaternion())).toArray(), useWorker: quality.useWorker !== false });
       cloth.setEnabled(true); cloth.setWind(S.wind ?? 0);
     }
+    // Hair styles load once per character (hidden) and are swapped by visibility; null / 'none' = bald.
     async function loadHair(id) {
-      if (!id || id === 'none') return;
-      const style = hairManifest?.styles?.find(style => style.id === id);
-      if (!style) throw new Error(`Unknown hair style: ${id}`);
-      const hg = await loader.loadAsync(style.file), hairMeshes = CC.characterMeshes(hg.scene);
-      if (!hairMeshes.length) throw new Error(`${style.file}: no skinned hair mesh`);
-      await upgradeMaterials(hg.scene, hg.parser, quality, lifetime, owner);
-      lifetime.assertAlive();
-      setupMaterials(hg.scene, quality);
-      for (const mesh of hairMeshes) {
-        mesh.morphTargetInfluences?.fill(0); mesh.removeFromParent();
-        mesh.position.copy(body.position); mesh.quaternion.copy(body.quaternion); mesh.scale.copy(body.scale);
-        if (CC.bindToSkeleton(mesh, body.skeleton, body.bindMatrix).missing.length) throw new Error(`${style.file}: missing body bones`);
-        body.parent.add(mesh); mesh.frustumCulled = false; mesh.userData.pluginHair = true; parts.push(mesh);
-        if (quality.hairCollision !== false) {
-          const collider = createHairCollider(mesh);
-          if (collider.ok && collider.weightedVertices) colliders.set(mesh, collider);
+      if (hairCache.has(id)) return hairCache.get(id);
+      if (hairPending.has(id)) return hairPending.get(id);
+      const promise = (async () => {
+        const style = hairManifest?.styles?.find(style => style.id === id);
+        if (!style) throw new Error(`Unknown hair style: ${id}`);
+        const hg = await loader.loadAsync(style.file), hairMeshes = CC.characterMeshes(hg.scene);
+        if (!hairMeshes.length) throw new Error(`${style.file}: no skinned hair mesh`);
+        await upgradeMaterials(hg.scene, hg.parser, quality, lifetime, owner);
+        lifetime.assertAlive();
+        setupMaterials(hg.scene, quality);
+        CC.applyTints(hg.scene, { hair: values.hairColor });
+        for (const mesh of hairMeshes) {
+          mesh.morphTargetInfluences?.fill(0); mesh.removeFromParent();
+          mesh.position.copy(body.position); mesh.quaternion.copy(body.quaternion); mesh.scale.copy(body.scale);
+          if (CC.bindToSkeleton(mesh, body.skeleton, body.bindMatrix).missing.length) throw new Error(`${style.file}: missing body bones`);
+          body.parent.add(mesh); mesh.frustumCulled = false; mesh.visible = false;
+          Object.assign(mesh.userData, { pluginHair: true, ccHair: id });
+          parts.push(mesh);
+          if (quality.hairCollision !== false) {
+            const collider = createHairCollider(mesh);
+            if (collider.ok && collider.weightedVertices) colliders.set(mesh, collider);
+          }
         }
-      }
-      hair = id; update();
+        hairCache.set(id, hairMeshes);
+        return hairMeshes;
+      })();
+      hairPending.set(id, promise);
+      try { return await promise; } finally { hairPending.delete(id); }
+    }
+    function showHair() {
+      for (const [id, meshes] of hairCache) for (const mesh of meshes) mesh.visible = id === hair && !hairHidden;
+    }
+    async function setHair(id) {
+      lifetime.assertAlive();
+      const next = !id || id === 'none' ? null : id;
+      const mine = ++hairToken;
+      if (next) await loadHair(next);
+      lifetime.assertAlive();
+      if (mine !== hairToken) return hair;
+      hair = next; showHair(); update();
+      return hair;
     }
     const ready = Promise.all([
-      loadHair(S.hair === undefined ? 'short02' : S.hair),
+      setHair(S.hair === undefined ? 'short02' : S.hair),
       clothing.init(Promise.resolve(clothingManifest), S.outfit ?? ['shirt', 'jeans', 'shoes']).then(() => {
         for (const [id, colors] of Object.entries(S.colors || {})) for (const which of ['primary', 'secondary']) if (colors?.[which]) clothing.setColor(id, which, colors[which]);
       }),
@@ -170,6 +196,18 @@ export async function createAvatar({ scene, physicsScene = scene, assetsURL, set
       capabilities: Object.freeze({ fingers: true, eyes: true, cloth: !!quality.cloth, morphs: true }),
       quality: CHARACTER_QUALITY,
       get humanoid() { return humanoid; }, get cloth() { return cloth; }, get hair() { return hair; },
+      /** Hair styles of hair.json ([{ id, label, file }]). */
+      get hairStyles() { return hairManifest?.styles ?? []; },
+      /** Swaps the hair style (id, or null / 'none' for bald); loads it once, later swaps only change visibility. */
+      setHair,
+      /** Loads hair styles hidden, so a later setHair() swaps without a load. */
+      preloadHair: ids => Promise.all((ids ?? []).filter(id => id && id !== 'none').map(loadHair)),
+      /** Hides the worn hair without changing the style (under a helmet). */
+      setHairHidden(on) { if (hairHidden !== !!on) { hairHidden = !!on; showHair(); } },
+      /** Re-applies first-person/head layers after the caller added head meshes (wardrobe shells). */
+      refreshHeads: () => markHeads(),
+      /** callback() when the character is disposed (immediately if it already is). */
+      onDispose: callback => lifetime.onDispose(callback),
       get disposed() { return lifetime.disposed; },
       /** Rest joint heads (character frame) of the current body. */
       restHeads: () => restHeads(humanoid),
@@ -203,7 +241,7 @@ export async function createAvatar({ scene, physicsScene = scene, assetsURL, set
           for (const mesh of parts) applyMorphWeights(mesh, weights);
         }
         if (!physics) return;
-        for (const collider of colliders.values()) collider.update();
+        for (const [mesh, collider] of colliders) if (mesh.visible) collider.update();
         cloth?.update(dt, parts);
       },
       dispose,

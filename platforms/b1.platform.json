@@ -1,0 +1,272 @@
+{
+  "schema": "gamesystems.vehicle-platform.v1",
+  "id": "b1",
+  "class": "bicycle",
+  "name": "B1 diamond-frame city bicycle platform",
+  "status": "example",
+  "licence": {
+    "spdx": "CC0-1.0",
+    "origin": "GameSystems example data written for the vehicle spec; no third-party content."
+  },
+  "radio": false,
+  "description": "A diamond-frame city bicycle with a 7-speed rear cassette.",
+  "hardPoints": {
+    "front_axle": [
+      0,
+      0.34,
+      0.5
+    ],
+    "rear_axle": [
+      0,
+      0.34,
+      -0.5
+    ],
+    "head_tube": [
+      0,
+      0.9,
+      0.38
+    ],
+    "bottom_bracket": [
+      0,
+      0.3,
+      0
+    ],
+    "seat_post_top": [
+      0,
+      0.98,
+      -0.25
+    ],
+    "handlebar": [
+      0,
+      1.05,
+      0.4
+    ]
+  },
+  "structure": {
+    "crumpleZones": [],
+    "mounts": {
+      "rack": {
+        "kind": "slot",
+        "position": [
+          0,
+          0.85,
+          -0.6
+        ]
+      },
+      "kickstand": {
+        "kind": "closure",
+        "position": [
+          -0.1,
+          0.3,
+          -0.4
+        ],
+        "hingeRange": {
+          "pivot": {
+            "min": [
+              -0.13,
+              0.27,
+              -0.43000000000000005
+            ],
+            "max": [
+              -0.07,
+              0.32999999999999996,
+              -0.37
+            ]
+          },
+          "axes": [
+            [
+              0,
+              0,
+              1
+            ]
+          ],
+          "angleRad": {
+            "min": 0,
+            "max": 1.4
+          }
+        }
+      },
+      "basket": {
+        "kind": "slot",
+        "position": [
+          0,
+          1,
+          0.5
+        ]
+      }
+    }
+  },
+  "zones": [
+    "front",
+    "rear",
+    "left",
+    "right"
+  ],
+  "systems": {
+    "engine": {
+      "kind": "human"
+    },
+    "electrics": {
+      "kind": "dynamo"
+    },
+    "drive": {
+      "layout": "pedal",
+      "drivenWheels": [
+        "R"
+      ]
+    },
+    "brakes": {
+      "kind": "rim"
+    }
+  },
+  "wheels": [
+    {
+      "label": "F",
+      "position": [
+        0,
+        0.34,
+        0.5
+      ],
+      "steered": true,
+      "driven": false,
+      "braked": true
+    },
+    {
+      "label": "R",
+      "position": [
+        0,
+        0.34,
+        -0.5
+      ],
+      "steered": false,
+      "driven": true,
+      "braked": true
+    }
+  ],
+  "glass": {
+    "defaultKind": "acrylic",
+    "panes": []
+  },
+  "seats": [
+    {
+      "id": "rider",
+      "pose": "pedal",
+      "hPoint": [
+        0,
+        0.98,
+        -0.25
+      ],
+      "role": "rider",
+      "helmet": "recommended"
+    }
+  ],
+  "slots": [
+    {
+      "id": "rack",
+      "kind": "carrier",
+      "mount": "rack"
+    },
+    {
+      "id": "basket",
+      "kind": "basket",
+      "mount": "basket"
+    }
+  ],
+  "lamps": [
+    {
+      "id": "headlamp",
+      "function": "head",
+      "side": "front",
+      "position": [
+        0,
+        1,
+        0.5
+      ]
+    },
+    {
+      "id": "taillamp",
+      "function": "tail",
+      "side": "rear",
+      "position": [
+        0,
+        0.85,
+        -0.6
+      ]
+    }
+  ],
+  "dynamics": {
+    "model": "twowheel",
+    "base": {
+      "massKg": 15,
+      "wheelbaseM": 1.05,
+      "wheelRadiusFM": 0.34,
+      "wheelRadiusRM": 0.34,
+      "riderMassKg": 75,
+      "maxLeanRad": 0.6,
+      "brakeFrontN": 280,
+      "brakeRearN": 200,
+      "drag": 0.5,
+      "pedalPowerW": 180,
+      "crankLengthM": 0.17,
+      "chainrings": [
+        42
+      ],
+      "cogs": [
+        28,
+        24,
+        21,
+        18,
+        16,
+        14,
+        12
+      ],
+      "hubEfficiency": 0.95
+    }
+  },
+  "package": {
+    "frameKind": "diamond",
+    "stackMm": 580,
+    "reachMm": 390,
+    "headAngleDeg": 71,
+    "seatAngleDeg": 73,
+    "bottomBracket": {
+      "dropMm": 60,
+      "position": [
+        0,
+        0.3,
+        0
+      ]
+    },
+    "crank": {
+      "lengthMm": 170
+    },
+    "wheelSizeIn": 28,
+    "gearing": {
+      "chainrings": [
+        42
+      ],
+      "cogs": [
+        28,
+        24,
+        21,
+        18,
+        16,
+        14,
+        12
+      ],
+      "hub": "derailleur"
+    },
+    "pedalPoints": {
+      "left": [
+        -0.17,
+        0.25,
+        0
+      ],
+      "right": [
+        0.17,
+        0.35,
+        0
+      ]
+    }
+  }
+}

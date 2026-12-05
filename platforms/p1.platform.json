@@ -1,0 +1,750 @@
+{
+  "schema": "gamesystems.vehicle-platform.v1",
+  "id": "p1",
+  "class": "car",
+  "name": "P1 compact coupe platform",
+  "status": "example",
+  "licence": {
+    "spdx": "CC0-1.0",
+    "origin": "GameSystems example data written for the vehicle spec; no third-party content."
+  },
+  "radio": false,
+  "description": "The reference car platform: 2.6 m wheelbase, front engine, rear drive, two doors, four seats.",
+  "hardPoints": {
+    "front_axle": [
+      0,
+      0.32,
+      1.3
+    ],
+    "rear_axle": [
+      0,
+      0.32,
+      -1.3
+    ],
+    "cowl": [
+      0,
+      0.95,
+      0.9
+    ],
+    "roof_front": [
+      0,
+      1.3,
+      0.45
+    ],
+    "roof_rear": [
+      0,
+      1.3,
+      -0.8
+    ],
+    "bumper_front": [
+      0,
+      0.5,
+      2.15
+    ],
+    "bumper_rear": [
+      0,
+      0.5,
+      -2.15
+    ]
+  },
+  "structure": {
+    "safetyCell": {
+      "min": [
+        -0.8,
+        0.3,
+        -1.1
+      ],
+      "max": [
+        0.8,
+        1.3,
+        0.9
+      ]
+    },
+    "crumpleZones": [
+      {
+        "id": "front_crush",
+        "zone": "front",
+        "side": "front",
+        "region": {
+          "min": [
+            -0.85,
+            0.3,
+            0.9
+          ],
+          "max": [
+            0.85,
+            1,
+            2.15
+          ]
+        },
+        "maxCrushM": 0.7,
+        "stiffness": 1
+      },
+      {
+        "id": "rear_crush",
+        "zone": "rear",
+        "side": "rear",
+        "region": {
+          "min": [
+            -0.85,
+            0.3,
+            -2.15
+          ],
+          "max": [
+            0.85,
+            1,
+            -1.1
+          ]
+        },
+        "maxCrushM": 0.5,
+        "stiffness": 1.2
+      }
+    ],
+    "crashRails": [
+      {
+        "id": "rail_l",
+        "from": [
+          -0.55,
+          0.45,
+          2
+        ],
+        "to": [
+          -0.55,
+          0.45,
+          0.9
+        ],
+        "foldInitiator": true
+      },
+      {
+        "id": "rail_r",
+        "from": [
+          0.55,
+          0.45,
+          2
+        ],
+        "to": [
+          0.55,
+          0.45,
+          0.9
+        ],
+        "foldInitiator": true
+      }
+    ],
+    "foldLines": [
+      {
+        "id": "hood_fold",
+        "from": [
+          -0.7,
+          0.85,
+          1.4
+        ],
+        "to": [
+          0.7,
+          0.85,
+          1.4
+        ],
+        "stiffness": 0.8
+      }
+    ],
+    "mounts": {
+      "door_l": {
+        "kind": "closure",
+        "position": [
+          -0.87,
+          0.6,
+          0.8
+        ],
+        "hingeRange": {
+          "pivot": {
+            "min": [
+              -0.9,
+              0.57,
+              0.77
+            ],
+            "max": [
+              -0.84,
+              0.63,
+              0.8300000000000001
+            ]
+          },
+          "axes": [
+            [
+              0,
+              1,
+              0
+            ]
+          ],
+          "angleRad": {
+            "min": 0,
+            "max": 1.3
+          }
+        }
+      },
+      "door_r": {
+        "kind": "closure",
+        "position": [
+          0.87,
+          0.6,
+          0.8
+        ],
+        "hingeRange": {
+          "pivot": {
+            "min": [
+              0.84,
+              0.57,
+              0.77
+            ],
+            "max": [
+              0.9,
+              0.63,
+              0.8300000000000001
+            ]
+          },
+          "axes": [
+            [
+              0,
+              1,
+              0
+            ]
+          ],
+          "angleRad": {
+            "min": -1.3,
+            "max": 0
+          }
+        }
+      },
+      "hood": {
+        "kind": "closure",
+        "position": [
+          0,
+          0.78,
+          0.95
+        ],
+        "hingeRange": {
+          "pivot": {
+            "min": [
+              -0.03,
+              0.75,
+              0.9199999999999999
+            ],
+            "max": [
+              0.03,
+              0.81,
+              0.98
+            ]
+          },
+          "axes": [
+            [
+              1,
+              0,
+              0
+            ]
+          ],
+          "angleRad": {
+            "min": -1.1,
+            "max": 0
+          }
+        }
+      },
+      "trunk": {
+        "kind": "closure",
+        "position": [
+          0,
+          0.85,
+          -1.7
+        ],
+        "hingeRange": {
+          "pivot": {
+            "min": [
+              -0.03,
+              0.82,
+              -1.73
+            ],
+            "max": [
+              0.03,
+              0.88,
+              -1.67
+            ]
+          },
+          "axes": [
+            [
+              1,
+              0,
+              0
+            ]
+          ],
+          "angleRad": {
+            "min": 0,
+            "max": 1.1
+          }
+        }
+      },
+      "bumper_front": {
+        "kind": "slot",
+        "position": [
+          0,
+          0.5,
+          2.1
+        ]
+      },
+      "bumper_rear": {
+        "kind": "slot",
+        "position": [
+          0,
+          0.5,
+          -2.1
+        ]
+      },
+      "spoiler": {
+        "kind": "slot",
+        "position": [
+          0,
+          1,
+          -1.9
+        ]
+      }
+    }
+  },
+  "zones": [
+    "front",
+    "rear",
+    "left",
+    "right"
+  ],
+  "systems": {
+    "engine": {
+      "kind": "ice",
+      "position": [
+        0,
+        0.6,
+        1.55
+      ],
+      "powerKw": 110,
+      "cooling": "liquid"
+    },
+    "fuelTank": {
+      "kind": "petrol",
+      "capacityL": 50,
+      "position": [
+        0,
+        0.4,
+        -1.3
+      ],
+      "filler": [
+        0.8,
+        0.8,
+        -1.4
+      ]
+    },
+    "electrics": {
+      "kind": "12v"
+    },
+    "exhaust": {
+      "position": [
+        0.3,
+        0.3,
+        -2.15
+      ],
+      "kind": "single"
+    },
+    "drive": {
+      "layout": "rwd",
+      "drivenWheels": [
+        "RL",
+        "RR"
+      ]
+    },
+    "brakes": {
+      "kind": "hydraulic_disc"
+    }
+  },
+  "wheels": [
+    {
+      "label": "FL",
+      "position": [
+        -0.78,
+        0.32,
+        1.3
+      ],
+      "steered": true,
+      "driven": false,
+      "braked": true
+    },
+    {
+      "label": "FR",
+      "position": [
+        0.78,
+        0.32,
+        1.3
+      ],
+      "steered": true,
+      "driven": false,
+      "braked": true
+    },
+    {
+      "label": "RL",
+      "position": [
+        -0.78,
+        0.32,
+        -1.3
+      ],
+      "steered": false,
+      "driven": true,
+      "braked": true
+    },
+    {
+      "label": "RR",
+      "position": [
+        0.78,
+        0.32,
+        -1.3
+      ],
+      "steered": false,
+      "driven": true,
+      "braked": true
+    }
+  ],
+  "glass": {
+    "defaultKind": "laminated",
+    "panes": [
+      {
+        "id": "windscreen",
+        "kind": "laminated"
+      },
+      {
+        "id": "rear_glass",
+        "kind": "tempered"
+      },
+      {
+        "id": "door_glass_l",
+        "kind": "tempered"
+      },
+      {
+        "id": "door_glass_r",
+        "kind": "tempered"
+      }
+    ]
+  },
+  "seats": [
+    {
+      "id": "driver",
+      "pose": "sit",
+      "hPoint": [
+        -0.375,
+        0.385,
+        -0.1
+      ],
+      "role": "driver",
+      "door": "door_l"
+    },
+    {
+      "id": "front-passenger",
+      "pose": "sit",
+      "hPoint": [
+        0.375,
+        0.385,
+        -0.1
+      ],
+      "role": "passenger",
+      "door": "door_r"
+    },
+    {
+      "id": "rear-left",
+      "pose": "sit",
+      "hPoint": [
+        -0.355,
+        0.405,
+        -0.98
+      ],
+      "role": "passenger",
+      "door": "door_l"
+    },
+    {
+      "id": "rear-right",
+      "pose": "sit",
+      "hPoint": [
+        0.355,
+        0.405,
+        -0.98
+      ],
+      "role": "passenger",
+      "door": "door_r"
+    }
+  ],
+  "slots": [
+    {
+      "id": "front_bumper",
+      "kind": "bumper",
+      "mount": "bumper_front"
+    },
+    {
+      "id": "rear_bumper",
+      "kind": "bumper",
+      "mount": "bumper_rear"
+    },
+    {
+      "id": "spoiler",
+      "kind": "spoiler",
+      "mount": "spoiler"
+    }
+  ],
+  "lamps": [
+    {
+      "id": "headlamp_l",
+      "function": "head",
+      "side": "left",
+      "position": [
+        -0.6,
+        0.65,
+        2.1
+      ]
+    },
+    {
+      "id": "headlamp_r",
+      "function": "head",
+      "side": "right",
+      "position": [
+        0.6,
+        0.65,
+        2.1
+      ]
+    },
+    {
+      "id": "taillamp_l",
+      "function": "tail",
+      "side": "left",
+      "position": [
+        -0.6,
+        0.7,
+        -2.1
+      ]
+    },
+    {
+      "id": "taillamp_r",
+      "function": "tail",
+      "side": "right",
+      "position": [
+        0.6,
+        0.7,
+        -2.1
+      ]
+    },
+    {
+      "id": "brake_c",
+      "function": "brake",
+      "side": "centre",
+      "position": [
+        0,
+        1.05,
+        -1.95
+      ]
+    },
+    {
+      "id": "reverse_l",
+      "function": "reverse",
+      "side": "left",
+      "position": [
+        -0.4,
+        0.55,
+        -2.1
+      ]
+    }
+  ],
+  "dynamics": {
+    "model": "car",
+    "base": {
+      "massKg": 1300,
+      "wheelbaseM": 2.6,
+      "trackM": 1.56,
+      "radiusM": 0.32,
+      "drag": 0.32,
+      "brakeN": 14000,
+      "maxSteerRad": 0.55,
+      "rearDrive": 1,
+      "finalDrive": 3.7,
+      "torqueCurve": [
+        [
+          800,
+          160
+        ],
+        [
+          3000,
+          240
+        ],
+        [
+          5500,
+          260
+        ],
+        [
+          7000,
+          200
+        ]
+      ]
+    }
+  },
+  "package": {
+    "wheelbaseM": {
+      "min": 2.5,
+      "max": 2.7
+    },
+    "trackM": {
+      "min": 1.5,
+      "max": 1.6
+    },
+    "wheelEnvelopes": [
+      {
+        "label": "FL",
+        "center": [
+          -0.78,
+          0.32,
+          1.3
+        ],
+        "radiusM": {
+          "min": 0.3,
+          "max": 0.34
+        },
+        "widthM": {
+          "min": 0.2,
+          "max": 0.26
+        }
+      },
+      {
+        "label": "FR",
+        "center": [
+          0.78,
+          0.32,
+          1.3
+        ],
+        "radiusM": {
+          "min": 0.3,
+          "max": 0.34
+        },
+        "widthM": {
+          "min": 0.2,
+          "max": 0.26
+        }
+      },
+      {
+        "label": "RL",
+        "center": [
+          -0.78,
+          0.32,
+          -1.3
+        ],
+        "radiusM": {
+          "min": 0.3,
+          "max": 0.34
+        },
+        "widthM": {
+          "min": 0.2,
+          "max": 0.26
+        }
+      },
+      {
+        "label": "RR",
+        "center": [
+          0.78,
+          0.32,
+          -1.3
+        ],
+        "radiusM": {
+          "min": 0.3,
+          "max": 0.34
+        },
+        "widthM": {
+          "min": 0.2,
+          "max": 0.26
+        }
+      }
+    ],
+    "firewall": {
+      "position": [
+        0,
+        0.8,
+        0.9
+      ],
+      "normal": [
+        0,
+        0,
+        1
+      ]
+    },
+    "pillars": {
+      "A": {
+        "base": [
+          -0.7,
+          0.9,
+          0.7
+        ],
+        "top": [
+          -0.62,
+          1.28,
+          0.3
+        ]
+      },
+      "B": {
+        "base": [
+          -0.8,
+          0.8,
+          -0.2
+        ],
+        "top": [
+          -0.7,
+          1.28,
+          -0.2
+        ]
+      },
+      "C": {
+        "base": [
+          -0.75,
+          0.9,
+          -1.2
+        ],
+        "top": [
+          -0.62,
+          1.28,
+          -0.9
+        ]
+      }
+    },
+    "roofRail": {
+      "left": [
+        [
+          -0.62,
+          1.3,
+          0.3
+        ],
+        [
+          -0.62,
+          1.3,
+          -0.9
+        ]
+      ],
+      "right": [
+        [
+          0.62,
+          1.3,
+          0.3
+        ],
+        [
+          0.62,
+          1.3,
+          -0.9
+        ]
+      ]
+    },
+    "sill": {
+      "heightM": 0.3,
+      "from": [
+        -0.87,
+        0.3,
+        0.9
+      ],
+      "to": [
+        -0.87,
+        0.3,
+        -1.1
+      ]
+    }
+  }
+}

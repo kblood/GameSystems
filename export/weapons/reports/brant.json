@@ -1,0 +1,162 @@
+{
+  "id": "brant",
+  "name": "Brant Pump",
+  "kind": "firearm",
+  "source": "scripts/bpy/weapons/designs/brant.py",
+  "blend": "src/weapons/brant.blend",
+  "lod0": {
+    "file": "brant.glb",
+    "bytes": 291192,
+    "sha256": "497d034587cc2c415e6283185f9585a5fa9d1e3255a62d95dff6b652f9ba5990",
+    "triangles": 15378,
+    "budget": 20000,
+    "nodes": 16,
+    "meshes": 3,
+    "materials": [
+      "Ceramic_oxide",
+      "Paint_ivory",
+      "Polymer_graphite",
+      "Rubber_grip",
+      "Steel_bead_blast",
+      "Steel_machined"
+    ],
+    "images": 0,
+    "problems": [],
+    "bounds": {
+      "min": [
+        -0.0256,
+        -0.16108,
+        -0.6
+      ],
+      "max": [
+        0.04085,
+        0.031,
+        0.3965
+      ],
+      "length": 0.9965,
+      "height": 0.1921,
+      "width": 0.0664
+    },
+    "markers": [
+      "attach_grip_primary",
+      "attach_grip_support",
+      "attach_holster",
+      "attach_mechanism",
+      "attach_muzzle",
+      "attach_optic",
+      "attach_side",
+      "attach_sight_front",
+      "attach_sight_rear",
+      "attach_stock"
+    ],
+    "positions": {
+      "attach_grip_primary": [
+        0.0,
+        -0.09,
+        0.082
+      ],
+      "attach_holster": [
+        0.0,
+        0.0,
+        -0.04
+      ],
+      "attach_mechanism": [
+        0.0,
+        -0.03,
+        -0.346
+      ],
+      "attach_muzzle": [
+        0.0,
+        0.0,
+        -0.6
+      ],
+      "attach_optic": [
+        0.0,
+        0.026,
+        -0.07
+      ],
+      "attach_side": [
+        0.0285,
+        -0.0155,
+        -0.489
+      ],
+      "attach_sight_front": [
+        0.0,
+        0.029,
+        -0.588
+      ],
+      "attach_sight_rear": [
+        0.0,
+        0.029,
+        0.046
+      ],
+      "attach_stock": [
+        0.0,
+        -0.071,
+        0.395
+      ],
+      "attach_grip_support": [
+        0.0,
+        -0.036,
+        -0.346
+      ]
+    },
+    "rotations": {},
+    "parts": [
+      "part_mechanism",
+      "part_trigger"
+    ]
+  },
+  "lod1": {
+    "file": "brant_lod1.glb",
+    "bytes": 97312,
+    "sha256": "548f855986f46dce966326e16a8bef2baf97ff6d2580c3d0c9f197810b384d16",
+    "triangles": 4610,
+    "budget": null,
+    "nodes": 16,
+    "meshes": 3,
+    "materials": [
+      "Ceramic_oxide",
+      "Paint_ivory",
+      "Polymer_graphite",
+      "Rubber_grip",
+      "Steel_bead_blast",
+      "Steel_machined"
+    ],
+    "images": 0,
+    "problems": [],
+    "bounds": {
+      "min": [
+        -0.02556,
+        -0.16093,
+        -0.6
+      ],
+      "max": [
+        0.04066,
+        0.03083,
+        0.3965
+      ],
+      "length": 0.9965,
+      "height": 0.1918,
+      "width": 0.0662
+    },
+    "markers": [
+      "attach_grip_primary",
+      "attach_grip_support",
+      "attach_holster",
+      "attach_mechanism",
+      "attach_muzzle",
+      "attach_optic",
+      "attach_side",
+      "attach_sight_front",
+      "attach_sight_rear",
+      "attach_stock"
+    ],
+    "rotations": {},
+    "parts": [
+      "part_mechanism",
+      "part_trigger"
+    ]
+  },
+  "problems": []
+}

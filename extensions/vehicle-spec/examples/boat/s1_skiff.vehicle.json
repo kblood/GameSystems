@@ -1,0 +1,124 @@
+{
+  "schema": 3,
+  "asset": "s1_skiff",
+  "id": "s1_skiff",
+  "name": "S1 skiff (example)",
+  "class": "boat",
+  "platform": "s1",
+  "dimensionsM": [
+    2,
+    1.2,
+    5.5
+  ],
+  "forward": [
+    0,
+    0,
+    1
+  ],
+  "up": [
+    0,
+    1,
+    0
+  ],
+  "parts": {
+    "hull": {
+      "node": "Hull",
+      "kind": "hull_section",
+      "side": "centre",
+      "zone": "bottom",
+      "component": "hull_section",
+      "massKg": 220
+    },
+    "motor": {
+      "node": "Outboard",
+      "kind": "propeller",
+      "side": "rear",
+      "slot": "motor",
+      "zone": "stern",
+      "massKg": 110,
+      "component": "propeller"
+    },
+    "windscreen": {
+      "node": "Glass_Windscreen",
+      "kind": "glass",
+      "side": "front",
+      "glass": "acrylic",
+      "zone": "bow",
+      "component": "glass"
+    },
+    "canopy": {
+      "node": "Canopy",
+      "kind": "panel",
+      "side": "top",
+      "slot": "canopy",
+      "zone": "port",
+      "massKg": 12
+    }
+  },
+  "dynamics": {
+    "massKg": 650,
+    "lengthM": 5.5,
+    "beamM": 2,
+    "draftM": 0.3,
+    "thrustMaxN": 2800,
+    "dragLinear": 120,
+    "dragQuadratic": 90,
+    "planingSpeedMps": 8
+  },
+  "slots": [
+    {
+      "id": "canopy",
+      "kind": "canopy",
+      "mount": "canopy",
+      "default": "none",
+      "variants": [
+        {
+          "id": "none",
+          "label": "None",
+          "node": "Canopy_None",
+          "massKg": 0,
+          "price": 0,
+          "visual": "none"
+        },
+        {
+          "id": "bimini",
+          "label": "Bimini top",
+          "node": "Canopy",
+          "massKg": 12,
+          "price": 600,
+          "visual": "bimini"
+        }
+      ]
+    },
+    {
+      "id": "motor",
+      "kind": "outboard",
+      "mount": "motor",
+      "default": "outboard_60",
+      "variants": [
+        {
+          "id": "outboard_60",
+          "label": "60 hp outboard",
+          "node": "Outboard_60",
+          "massKg": 110,
+          "price": 0,
+          "visual": "outboard_60"
+        },
+        {
+          "id": "outboard_90",
+          "label": "90 hp outboard",
+          "node": "Outboard_90",
+          "massKg": 150,
+          "price": 6500,
+          "visual": "outboard_90"
+        }
+      ]
+    }
+  ],
+  "components": {
+    "disabled": [],
+    "extra": []
+  },
+  "seatsFile": "s1_skiff.seats.json",
+  "license": "CC0-1.0"
+}

@@ -17,7 +17,9 @@ import { profileCases } from '../../extensions/backpack/tools/vectors.mjs';
 import { profileCasesAll, ledgerVectors } from '../../extensions/backpack/tools/ledger_vectors.mjs';
 import { compareParity } from '../../extensions/backpack/tools/parity.mjs';
 
-const read = name => readFileSync(`${DATA_DIR}/${name}`, 'utf8');
+// Text is compared with LF line endings, so a Windows checkout (core.autocrlf=true) compares the same as CI.
+const lf = text => text.replace(/\r\n/g, '\n');
+const read = name => lf(readFileSync(`${DATA_DIR}/${name}`, 'utf8'));
 const EXAMPLE = JSON.parse(read('profile.example.json'));
 const DT = 0.02;
 const H = (local, grip = true, tracked = true) => ({ tracked, grip, local });
@@ -530,8 +532,8 @@ test('P2 ledger golden vectors cover every rejection reason and the new events',
 // ---------------------------------------------------------------- golden vectors and Godot parity
 test('golden: the checked-in vectors are exactly what the JS core produces, and the Godot copies are byte-identical', async () => {
   const text = goldenText(await buildGolden());
-  assert.equal(read('backpack.golden.json'), text, 'run: node extensions/backpack/tools/gen_golden.mjs');
-  for (const name of COPIED) assert.equal(readFileSync(`${GODOT_DATA_DIR}/${name}`, 'utf8'), read(name), `godot copy of ${name}`);
+  assert.equal(read('backpack.golden.json'), lf(text), 'run: node extensions/backpack/tools/gen_golden.mjs');
+  for (const name of COPIED) assert.equal(lf(readFileSync(`${GODOT_DATA_DIR}/${name}`, 'utf8')), read(name), `godot copy of ${name}`);
 });
 
 test('golden: every vector (approach, pull, profile, state) reproduces its expected outcome', () => {

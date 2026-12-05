@@ -1,0 +1,192 @@
+{
+  "id": "harrier",
+  "name": "Harrier SMG",
+  "kind": "firearm",
+  "source": "scripts/bpy/weapons/designs/harrier.py",
+  "blend": "src/weapons/harrier.blend",
+  "lod0": {
+    "file": "harrier.glb",
+    "bytes": 340704,
+    "sha256": "6159d85e83b9cee4cbaf35453dd9a94a0941b643328096cb37707988f36569e7",
+    "triangles": 17982,
+    "budget": 20000,
+    "nodes": 26,
+    "meshes": 6,
+    "materials": [
+      "Polymer_graphite",
+      "Rubber_grip",
+      "Steel_bead_blast",
+      "Steel_machined"
+    ],
+    "images": 0,
+    "problems": [],
+    "bounds": {
+      "min": [
+        -0.03,
+        -0.18,
+        -0.232
+      ],
+      "max": [
+        0.031,
+        0.053,
+        0.34
+      ],
+      "length": 0.572,
+      "height": 0.233,
+      "width": 0.061
+    },
+    "markers": [
+      "attach_grip_primary",
+      "attach_grip_support",
+      "attach_holster",
+      "attach_magazine_insert",
+      "attach_magazine_well",
+      "attach_mechanism",
+      "attach_muzzle",
+      "attach_optic",
+      "attach_side",
+      "attach_sight_front",
+      "attach_sight_rear",
+      "attach_stock",
+      "attach_stock_mount",
+      "attach_under"
+    ],
+    "positions": {
+      "attach_grip_primary": [
+        0.0,
+        -0.08,
+        0.085
+      ],
+      "attach_grip_support": [
+        0.0,
+        -0.012,
+        -0.145875
+      ],
+      "attach_holster": [
+        0.0,
+        0.0,
+        0.04
+      ],
+      "attach_magazine_insert": [
+        0.0,
+        -0.048,
+        -0.019
+      ],
+      "attach_magazine_well": [
+        0.0,
+        -0.072,
+        -0.019
+      ],
+      "attach_mechanism": [
+        -0.03,
+        0.008,
+        -0.081
+      ],
+      "attach_muzzle": [
+        0.0,
+        0.0,
+        -0.232
+      ],
+      "attach_optic": [
+        0.0,
+        0.033,
+        0.003
+      ],
+      "attach_side": [
+        0.031,
+        -0.002,
+        -0.175
+      ],
+      "attach_sight_front": [
+        0.0,
+        0.047,
+        -0.192
+      ],
+      "attach_sight_rear": [
+        0.0,
+        0.047,
+        0.094
+      ],
+      "attach_stock": [
+        0.0,
+        -0.03,
+        0.34
+      ],
+      "attach_stock_mount": [
+        0.0,
+        0.0,
+        0.118
+      ],
+      "attach_under": [
+        0.0,
+        -0.035,
+        -0.156125
+      ]
+    },
+    "rotations": {},
+    "parts": [
+      "part_magazine",
+      "part_mechanism",
+      "part_sight_folding",
+      "part_stock",
+      "part_trigger"
+    ]
+  },
+  "lod1": {
+    "file": "harrier_lod1.glb",
+    "bytes": 115492,
+    "sha256": "e525df4d3774e3472248a09ed42918bba243c6d43c3d6776e99b4229bb255332",
+    "triangles": 5388,
+    "budget": null,
+    "nodes": 26,
+    "meshes": 6,
+    "materials": [
+      "Polymer_graphite",
+      "Rubber_grip",
+      "Steel_bead_blast",
+      "Steel_machined"
+    ],
+    "images": 0,
+    "problems": [],
+    "bounds": {
+      "min": [
+        -0.03,
+        -0.17999,
+        -0.232
+      ],
+      "max": [
+        0.03089,
+        0.05287,
+        0.33999
+      ],
+      "length": 0.572,
+      "height": 0.2329,
+      "width": 0.0609
+    },
+    "markers": [
+      "attach_grip_primary",
+      "attach_grip_support",
+      "attach_holster",
+      "attach_magazine_insert",
+      "attach_magazine_well",
+      "attach_mechanism",
+      "attach_muzzle",
+      "attach_optic",
+      "attach_side",
+      "attach_sight_front",
+      "attach_sight_rear",
+      "attach_stock",
+      "attach_stock_mount",
+      "attach_under"
+    ],
+    "rotations": {},
+    "parts": [
+      "part_magazine",
+      "part_mechanism",
+      "part_sight_folding",
+      "part_stock",
+      "part_trigger"
+    ]
+  },
+  "problems": []
+}

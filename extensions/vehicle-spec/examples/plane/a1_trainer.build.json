@@ -1,0 +1,51 @@
+{
+  "schema": "gamesystems.vehicle-build.v1",
+  "class": "plane",
+  "model": "a1_trainer",
+  "platform": "a1",
+  "label": "Club trainer",
+  "paint": {
+    "primary": {
+      "color": "#fafafa",
+      "finish": "metallic"
+    },
+    "secondary": null,
+    "wrap": null
+  },
+  "livery": [],
+  "parts": {
+    "prop": "climb"
+  },
+  "upgrades": {
+    "engine": 1,
+    "prop": "climb"
+  },
+  "condition": {
+    "damage": {
+      "engine": 0.1
+    },
+    "components": {
+      "engine": 0.1,
+      "wing@wing_l": 0.25,
+      "aileron@aileron_l": 0.1,
+      "gear_leg@gear_n": 0,
+      "prop": 0.05
+    },
+    "glass": {},
+    "detached": [],
+    "hanging": [],
+    "dents": [],
+    "scratches": [],
+    "wear": {
+      "dirt": 0.12,
+      "mud": 0.02,
+      "wet": 0,
+      "salt": 0
+    },
+    "odometerM": 1200000,
+    "fuel": {
+      "amountL": 80,
+      "kind": "avgas"
+    }
+  }
+}

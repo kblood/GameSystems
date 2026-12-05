@@ -1,0 +1,2285 @@
+{
+  "$id": "gamesystems:vehicle/platform.v1",
+  "title": "Vehicle platform: hard points, structure, systems, seats and the dynamics base for one class (platforms/<id>.platform.json)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "id",
+    "class",
+    "name",
+    "status",
+    "licence",
+    "hardPoints",
+    "structure",
+    "zones",
+    "systems",
+    "seats",
+    "slots",
+    "lamps",
+    "dynamics",
+    "package"
+  ],
+  "properties": {
+    "schema": {
+      "const": "gamesystems.vehicle-platform.v1"
+    },
+    "id": {
+      "$ref": "gamesystems:vehicle/common.v1#/$defs/slug"
+    },
+    "class": {
+      "$ref": "gamesystems:vehicle/common.v1#/$defs/class"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1
+    },
+    "status": {
+      "enum": [
+        "example",
+        "draft",
+        "approved"
+      ]
+    },
+    "description": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 2000
+    },
+    "licence": {
+      "$ref": "gamesystems:vehicle/common.v1#/$defs/licence"
+    },
+    "radio": {
+      "type": "boolean"
+    },
+    "hardPoints": {
+      "type": "object",
+      "propertyNames": {
+        "$ref": "gamesystems:vehicle/common.v1#/$defs/slug"
+      },
+      "minProperties": 1,
+      "additionalProperties": {
+        "$ref": "gamesystems:vehicle/common.v1#/$defs/vec3"
+      }
+    },
+    "structure": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "safetyCell": {
+          "$ref": "gamesystems:vehicle/common.v1#/$defs/box"
+        },
+        "crumpleZones": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "$ref": "gamesystems:vehicle/common.v1#/$defs/slug"
+              },
+              "zone": {
+                "$ref": "gamesystems:vehicle/common.v1#/$defs/slug"
+              },
+              "side": {
+                "enum": [
+                  "front",
+                  "rear",
+                  "left",
+                  "right",
+                  "top",
+                  "bottom"
+                ]
+              },
+              "region": {
+                "$ref": "gamesystems:vehicle/common.v1#/$defs/box"
+              },
+              "maxCrushM": {
+                "$ref": "gamesystems:vehicle/common.v1#/$defs/nonneg"
+              },
+              "stiffness": {
+                "$ref": "gamesystems:vehicle/common.v1#/$defs/pos"
+              }
+            },
+            "required": [
+              "id",
+              "zone",
+              "region",
+              "maxCrushM",
+              "stiffness"
+            ]
+          }
+        },
+        "crashRails": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "$ref": "gamesystems:vehicle/common.v1#/$defs/slug"
+              },
+              "from": {
+                "$ref": "gamesystems:vehicle/common.v1#/$defs/vec3"
+              },
+              "to": {
+                "$ref": "gamesystems:vehicle/common.v1#/$defs/vec3"
+              },
+              "foldInitiator": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "id",
+              "from",
+              "to"
+            ]
+          }
+        },
+        "foldLines": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "$ref": "gamesystems:vehicle/common.v1#/$defs/slug"
+              },
+              "from": {
+                "$ref": "gamesystems:vehicle/common.v1#/$defs/vec3"
+              },
+              "to": {
+                "$ref": "gamesystems:vehicle/common.v1#/$defs/vec3"
+              },
+              "stiffness": {
+                "$ref": "gamesystems:vehicle/common.v1#/$defs/pos"
+              }
+            },
+            "required": [
+              "id",
+              "from",
+              "to"
+            ]
+          }
+        },
+        "mounts": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "gamesystems:vehicle/common.v1#/$defs/slug"
+          },
+          "minProperties": 1,
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "enum": [
+                  "closure",
+                  "slot",
+                  "fixed"
+                ]
+              },
+              "position": {
+                "$ref": "gamesystems:vehicle/common.v1#/$defs/vec3"
+              },
+              "hingeRange": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "pivot": {
+                    "$ref": "gamesystems:vehicle/common.v1#/$defs/box"
+                  },
+                  "axes": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "gamesystems:vehicle/common.v1#/$defs/vec3"
+                    },
+                    "minItems": 1
+                  },
+                  "angleRad": {
+                    "$ref": "gamesystems:vehicle/common.v1#/$defs/range"
+                  }
+                },
+                "required": [
+                  "pivot",
+                  "axes",
+                  "angleRad"
+                ]
+              },
+              "slideRange": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "axis": {
+                    "$ref": "gamesystems:vehicle/common.v1#/$defs/vec3"
+                  },
+                  "travelM": {
+                    "$ref": "gamesystems:vehicle/common.v1#/$defs/range"
+                  }
+                },
+                "required": [
+                  "axis",
+                  "travelM"
+                ]
+              },
+              "note": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "kind",
+              "position"
+            ]
+          }
+        }
+      },
+      "required": [
+        "crumpleZones",
+        "mounts"
+      ]
+    },
+    "zones": {
+      "$ref": "gamesystems:vehicle/common.v1#/$defs/idList"
+    },
+    "systems": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "engine": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "enum": [
+                "ice",
+                "diesel",
+                "electric",
+                "hybrid",
+                "turbine",
+                "piston_aero",
+                "outboard",
+                "inboard",
+                "human",
+                "diesel_electric",
+                "none"
+              ]
+            },
+            "position": {
+              "$ref": "gamesystems:vehicle/common.v1#/$defs/vec3"
+            },
+            "powerKw": {
+              "$ref": "gamesystems:vehicle/common.v1#/$defs/nonneg"
+            },
+            "cooling": {
+              "enum": [
+                "liquid",
+                "air",
+                "raw_water",
+                "none"
+              ]
+            }
+          },
+          "required": [
+            "kind"
+          ]
+        },
+        "fuelTank": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "type": "string",
+              "minLength": 1
+            },
+            "capacityL": {
+              "$ref": "gamesystems:vehicle/common.v1#/$defs/pos"
+            },
+            "position": {
+              "$ref": "gamesystems:vehicle/common.v1#/$defs/vec3"
+            },
+            "filler": {
+              "$ref": "gamesystems:vehicle/common.v1#/$defs/vec3"
+            }
+          },
+          "required": [
+            "kind",
+            "capacityL",
+            "position"
+          ]
+        },
+        "battery": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "capacityWh": {
+              "$ref": "gamesystems:vehicle/common.v1#/$defs/pos"
+            },
+            "voltage": {
+              "$ref": "gamesystems:vehicle/common.v1#/$defs/pos"
+            }
+          },
+          "required": [
+            "capacityWh",
+            "voltage"
+          ]
+        },
+        "electrics": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "enum": [
+                "12v",
+                "24v",
+                "overhead",
+                "third_rail",
+                "dynamo",
+                "none"
+              ]
+            }
+          },
+          "required": [
+            "kind"
+          ]
+        },
+        "exhaust": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "position": {
+              "$ref": "gamesystems:vehicle/common.v1#/$defs/vec3"
+            },
+            "kind": {
+              "enum": [
+                "single",
+                "dual",
+                "side",
+                "stack",
+                "none"
+              ]
+            }
+          },
+          "required": [
+            "kind"
+          ]
+        },
+        "drive": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "layout": {
+              "enum": [
+                "fwd",
+                "rwd",
+                "awd",
+                "rear_engine_rwd",
+                "chain",
+                "shaft",
+                "pedal",
+                "outboard",
+                "inboard_shaft",
+                "stern_drive",
+                "jet",
+                "rotor",
+                "prop",
+                "tractive_motors"
+              ]
+            },
+            "drivenWheels": {
+              "type": "array",
+              "items": {
+                "$ref": "gamesystems:vehicle/common.v1#/$defs/label"
+              }
+            }
+          },
+          "required": [
+            "layout"
+          ]
+        },
+        "brakes": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "enum": [
+                "hydraulic_disc",
+                "hydraulic_drum",
+                "air_drum",
+                "air_disc",
+                "rim",
+                "cable_disc",
+                "wheel_brake",
+                "reverse_thrust",
+                "rotor_brake",
+                "friction",
+                "friction_regen",
+                "none"
+              ]
+            }
+          },
+          "required": [
+            "kind"
+          ]
+        }
+      },
+      "required": [
+        "engine",
+        "electrics",
+        "drive",
+        "brakes"
+      ]
+    },
+    "wheels": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "label": {
+            "$ref": "gamesystems:vehicle/common.v1#/$defs/label"
+          },
+          "position": {
+            "$ref": "gamesystems:vehicle/common.v1#/$defs/vec3"
+          },
+          "steered": {
+            "type": "boolean"
+          },
+          "driven": {
+            "type": "boolean"
+          },
+          "braked": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "label",
+          "position",
+          "steered",
+          "driven",
+          "braked"
+        ]
+      }
+    },
+    "glass": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "defaultKind": {
+          "enum": [
+            "laminated",
+            "tempered",
+            "acrylic"
+          ]
+        },
+        "panes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "$ref": "gamesystems:vehicle/common.v1#/$defs/slug"
+              },
+              "kind": {
+                "enum": [
+                  "laminated",
+                  "tempered",
+                  "acrylic"
+                ]
+              },
+              "mount": {
+                "$ref": "gamesystems:vehicle/common.v1#/$defs/slug"
+              }
+            },
+            "required": [
+              "id",
+              "kind"
+            ]
+          }
+        }
+      },
+      "required": [
+        "defaultKind",
+        "panes"
+      ]
+    },
+    "seats": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_-]*$"
+          },
+          "pose": {
+            "$ref": "gamesystems:vehicle/common.v1#/$defs/poseName"
+          },
+          "hPoint": {
+            "$ref": "gamesystems:vehicle/common.v1#/$defs/vec3"
+          },
+          "role": {
+            "enum": [
+              "driver",
+              "passenger",
+              "conductor",
+              "pilot",
+              "copilot",
+              "rider",
+              "pillion"
+            ]
+          },
+          "helmet": {
+            "enum": [
+              "recommended",
+              "required"
+            ]
+          },
+          "door": {
+            "$ref": "gamesystems:vehicle/common.v1#/$defs/slug"
+          },
+          "mountSide": {
+            "enum": [
+              "left",
+              "right"
+            ]
+          },
+          "standingHold": {
+            "$ref": "gamesystems:vehicle/common.v1#/$defs/vec3"
+          }
+        },
+        "required": [
+          "id",
+          "pose",
+          "hPoint"
+        ]
+      },
+      "minItems": 1
+    },
+    "standingZones": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "$ref": "gamesystems:vehicle/common.v1#/$defs/slug"
+          },
+          "box": {
+            "$ref": "gamesystems:vehicle/common.v1#/$defs/box"
+          },
+          "capacity": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "handholds": {
+            "type": "array",
+            "items": {
+              "$ref": "gamesystems:vehicle/common.v1#/$defs/vec3"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "box",
+          "capacity"
+        ]
+      }
+    },
+    "slots": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "$ref": "gamesystems:vehicle/common.v1#/$defs/slug"
+          },
+          "kind": {
+            "$ref": "gamesystems:vehicle/common.v1#/$defs/slug"
+          },
+          "mount": {
+            "$ref": "gamesystems:vehicle/common.v1#/$defs/slug"
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "mount"
+        ]
+      }
+    },
+    "lamps": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "$ref": "gamesystems:vehicle/common.v1#/$defs/slug"
+          },
+          "function": {
+            "enum": [
+              "head",
+              "tail",
+              "brake",
+              "reverse",
+              "indicator",
+              "fog",
+              "interior",
+              "nav",
+              "strobe",
+              "searchlight",
+              "landing",
+              "beacon",
+              "destination"
+            ]
+          },
+          "side": {
+            "enum": [
+              "left",
+              "right",
+              "front",
+              "rear",
+              "centre"
+            ]
+          },
+          "position": {
+            "$ref": "gamesystems:vehicle/common.v1#/$defs/vec3"
+          }
+        },
+        "required": [
+          "id",
+          "function",
+          "position"
+        ]
+      }
+    },
+    "dynamics": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "model": {
+          "enum": [
+            "car",
+            "twowheel",
+            "marine",
+            "helicopter",
+            "plane",
+            "rail",
+            "bus"
+          ]
+        },
+        "base": {
+          "type": "object"
+        }
+      },
+      "required": [
+        "model",
+        "base"
+      ]
+    },
+    "package": {
+      "type": "object"
+    },
+    "fidelity": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "f0Cap": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "f1Cap": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "class": {
+            "const": "car"
+          }
+        },
+        "required": [
+          "class"
+        ]
+      },
+      "then": {
+        "properties": {
+          "package": {
+            "$ref": "#/$defs/pkg_car"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "class": {
+            "const": "motorcycle"
+          }
+        },
+        "required": [
+          "class"
+        ]
+      },
+      "then": {
+        "properties": {
+          "package": {
+            "$ref": "#/$defs/pkg_motorcycle"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "class": {
+            "const": "bicycle"
+          }
+        },
+        "required": [
+          "class"
+        ]
+      },
+      "then": {
+        "properties": {
+          "package": {
+            "$ref": "#/$defs/pkg_bicycle"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "class": {
+            "const": "boat"
+          }
+        },
+        "required": [
+          "class"
+        ]
+      },
+      "then": {
+        "properties": {
+          "package": {
+            "$ref": "#/$defs/pkg_boat"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "class": {
+            "const": "helicopter"
+          }
+        },
+        "required": [
+          "class"
+        ]
+      },
+      "then": {
+        "properties": {
+          "package": {
+            "$ref": "#/$defs/pkg_helicopter"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "class": {
+            "const": "plane"
+          }
+        },
+        "required": [
+          "class"
+        ]
+      },
+      "then": {
+        "properties": {
+          "package": {
+            "$ref": "#/$defs/pkg_plane"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "class": {
+            "const": "bus"
+          }
+        },
+        "required": [
+          "class"
+        ]
+      },
+      "then": {
+        "properties": {
+          "package": {
+            "$ref": "#/$defs/pkg_bus"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "class": {
+            "const": "rail"
+          }
+        },
+        "required": [
+          "class"
+        ]
+      },
+      "then": {
+        "properties": {
+          "package": {
+            "$ref": "#/$defs/pkg_rail"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "class": {
+            "const": "car"
+          }
+        },
+        "required": [
+          "class"
+        ]
+      },
+      "then": {
+        "properties": {
+          "dynamics": {
+            "properties": {
+              "base": {
+                "$ref": "gamesystems:vehicle/dynamics.v1#/$defs/car"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "class": {
+            "const": "motorcycle"
+          }
+        },
+        "required": [
+          "class"
+        ]
+      },
+      "then": {
+        "properties": {
+          "dynamics": {
+            "properties": {
+              "base": {
+                "$ref": "gamesystems:vehicle/dynamics.v1#/$defs/twowheel"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "class": {
+            "const": "bicycle"
+          }
+        },
+        "required": [
+          "class"
+        ]
+      },
+      "then": {
+        "properties": {
+          "dynamics": {
+            "properties": {
+              "base": {
+                "$ref": "gamesystems:vehicle/dynamics.v1#/$defs/twowheel"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "class": {
+            "const": "boat"
+          }
+        },
+        "required": [
+          "class"
+        ]
+      },
+      "then": {
+        "properties": {
+          "dynamics": {
+            "properties": {
+              "base": {
+                "$ref": "gamesystems:vehicle/dynamics.v1#/$defs/marine"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "class": {
+            "const": "helicopter"
+          }
+        },
+        "required": [
+          "class"
+        ]
+      },
+      "then": {
+        "properties": {
+          "dynamics": {
+            "properties": {
+              "base": {
+                "$ref": "gamesystems:vehicle/dynamics.v1#/$defs/helicopter"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "class": {
+            "const": "plane"
+          }
+        },
+        "required": [
+          "class"
+        ]
+      },
+      "then": {
+        "properties": {
+          "dynamics": {
+            "properties": {
+              "base": {
+                "$ref": "gamesystems:vehicle/dynamics.v1#/$defs/plane"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "class": {
+            "const": "bus"
+          }
+        },
+        "required": [
+          "class"
+        ]
+      },
+      "then": {
+        "properties": {
+          "dynamics": {
+            "properties": {
+              "base": {
+                "$ref": "gamesystems:vehicle/dynamics.v1#/$defs/bus"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "class": {
+            "const": "rail"
+          }
+        },
+        "required": [
+          "class"
+        ]
+      },
+      "then": {
+        "properties": {
+          "dynamics": {
+            "properties": {
+              "base": {
+                "$ref": "gamesystems:vehicle/dynamics.v1#/$defs/rail"
+              }
+            }
+          }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "pkg_car": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "wheelbaseM": {
+          "$ref": "gamesystems:vehicle/common.v1#/$defs/range"
+        },
+        "trackM": {
+          "$ref": "gamesystems:vehicle/common.v1#/$defs/range"
+        },
+        "wheelEnvelopes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "label": {
+                "$ref": "gamesystems:vehicle/common.v1#/$defs/label"
+              },
+              "center": {
+                "$ref": "gamesystems:vehicle/common.v1#/$defs/vec3"
+              },
+              "radiusM": {
+                "$ref": "gamesystems:vehicle/common.v1#/$defs/range"
+              },
+              "widthM": {
+                "$ref": "gamesystems:vehicle/common.v1#/$defs/range"
+              }
+            },
+            "required": [
+              "label",
+              "center",
+              "radiusM",
+              "widthM"
+            ]
+          },
+          "minItems": 2
+        },
+        "firewall": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "position": {
+              "$ref": "gamesystems:vehicle/common.v1#/$defs/vec3"
+            },
+            "normal": {
+              "$ref": "gamesystems:vehicle/common.v1#/$defs/vec3"
+            }
+          },
+          "required": [
+            "position",
+            "normal"
+          ]
+        },
+        "pillars": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "A": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "base": {
+                  "$ref": "gamesystems:vehicle/common.v1#/$defs/vec3"
+                },
+                "top": {
+                  "$ref": "gamesystems:vehicle/common.v1#/$defs/vec3"
+                }
+              },
+              "required": [
+                "base",
+                "top"
+              ]
+            },
+            "B": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "base": {
+                  "$ref": "gamesystems:vehicle/common.v1#/$defs/vec3"
+                },
+                "top": {
+                  "$ref": "gamesystems:vehicle/common.v1#/$defs/vec3"
+                }
+              },
+              "required": [
+                "base",
+                "top"
+              ]
+            },
+            "C": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "base": {
+                  "$ref": "gamesystems:vehicle/common.v1#/$defs/vec3"
+                },
+                "top": {
+                  "$ref": "gamesystems:vehicle/common.v1#/$defs/vec3"
+                }
+              },
+              "required": [
+                "base",
+                "top"
+              ]
+            },
+            "D": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "base": {
+                  "$ref": "gamesystems:vehicle/common.v1#/$defs/vec3"
+                },
+                "top": {
+                  "$ref": "gamesystems:vehicle/common.v1#/$defs/vec3"
+                }
+              },
+              "required": [
+                "base",
+                "top"
+              ]
+            }
+          },
+          "required": [
+            "A",
+            "C"
+          ]
+        },
+        "roofRail": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "left": {
+              "type": "array",
+              "items": {
+                "$ref": "gamesystems:vehicle/common.v1#/$defs/vec3"
+              },
+              "minItems": 2,
+              "maxItems": 2
+            },
+            "right": {
+              "type": "array",
+              "items": {
+                "$ref": "gamesystems:vehicle/common.v1#/$defs/vec3"
+              },
+              "minItems": 2,
+              "maxItems": 2
+            }
+          },
+          "required": [
+            "left",
+            "right"
+          ]
+        },
+        "sill": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "heightM": {
+              "$ref": "gamesystems:vehicle/common.v1#/$defs/pos"
+            },
+            "from": {
+              "$ref": "gamesystems:vehicle/common.v1#/$defs/vec3"
+            },
+            "to": {
+              "$ref": "gamesystems:vehicle/common.v1#/$defs/vec3"
+            }
+          },
+          "required": [
+            "heightM",
+            "from",
+            "to"
+          ]
+        }
+      },
+      "required": [
+        "wheelbaseM",
+        "trackM",
+        "wheelEnvelopes",
+        "firewall",
+        "pillars",
+        "roofRail",
+        "sill"
+      ]
+    },
+    "pkg_motorcycle": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "wheelbaseM": {
+          "$ref": "gamesystems:vehicle/common.v1#/$defs/range"
+        },
+        "rakeDeg": {
+          "$ref": "gamesystems:vehicle/common.v1#/$defs/range"
+        },
+        "trailMm": {
+          "$ref": "gamesystems:vehicle/common.v1#/$defs/range"
+        },
+        "swingarmPivot": {
+          "$ref": "gamesystems:vehicle/common.v1#/$defs/vec3"
+        },
+        "seatHeightM": {
+          "$ref": "gamesystems:vehicle/common.v1#/$defs/pos"
+        },
+        "pegPoints": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "left": {
+              "$ref": "gamesystems:vehicle/common.v1#/$defs/vec3"
+            },
+            "right": {
+              "$ref": "gamesystems:vehicle/common.v1#/$defs/vec3"
+            }
+          },
+          "required": [
+            "left",
+            "right"
+          ]
+        },
+        "gripPoints": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "left": {
+              "$ref": "gamesystems:vehicle/common.v1#/$defs/vec3"
+            },
+            "right": {
+              "$ref": "gamesystems:vehicle/common.v1#/$defs/vec3"
+            }
+          },
+          "required": [
+            "left",
+            "right"
+          ]
+        },
+        "centreOfMass": {
+          "$ref": "gamesystems:vehicle/common.v1#/$defs/vec3"
+        },
+        "frame": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "enum": [
+                "trellis",
+                "twin_spar",
+                "diamond",
+                "backbone",
+                "cradle",
+                "monocoque"
+              ]
+            },
+            "massKg": {
+              "$ref": "gamesystems:vehicle/common.v1#/$defs/pos"
+            }
+          },
+          "required": [
+            "kind"
+          ]
+        },
+        "wheelSizesIn": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "front": {
+              "$ref": "gamesystems:vehicle/common.v1#/$defs/pos"
+            },
+            "rear": {
+              "$ref": "gamesystems:vehicle/common.v1#/$defs/pos"
+            }
+          },
+          "required": [
+            "front",
+            "rear"
+          ]
+        }
+      },
+      "required": [
+        "wheelbaseM",
+        "rakeDeg",
+        "trailMm",
+        "swingarmPivot",
+        "seatHeightM",
+        "pegPoints",
+        "gripPoints",
+        "centreOfMass",
+        "frame"
+      ]
+    },
+    "pkg_bicycle": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "frameKind": {
+          "enum": [
+            "diamond",
+            "step_through",
+            "bmx"
+          ]
+        },
+        "stackMm": {
+          "$ref": "gamesystems:vehicle/common.v1#/$defs/pos"
+        },
+        "reachMm": {
+          "$ref": "gamesystems:vehicle/common.v1#/$defs/pos"
+        },
+        "headAngleDeg": {
+          "$ref": "gamesystems:vehicle/common.v1#/$defs/pos"
+        },
+        "seatAngleDeg": {
+          "$ref": "gamesystems:vehicle/common.v1#/$defs/pos"
+        },
+        "bottomBracket": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "dropMm": {
+              "$ref": "gamesystems:vehicle/common.v1#/$defs/num"
+            },
+            "position": {
+              "$ref": "gamesystems:vehicle/common.v1#/$defs/vec3"
+            }
+          },
+          "required": [
+            "dropMm",
+            "position"
+          ]
+        },
+        "crank": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "lengthMm": {
+              "$ref": "gamesystems:vehicle/common.v1#/$defs/pos"
+            }
+          },
+          "required": [
+            "lengthMm"
+          ]
+        },
+        "wheelSizeIn": {
+          "$ref": "gamesystems:vehicle/common.v1#/$defs/pos"
+        },
+        "gearing": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "chainrings": {
+              "type": "array",
+              "items": {
+                "$ref": "gamesystems:vehicle/common.v1#/$defs/pos"
+              },
+              "minItems": 1
+            },
+            "cogs": {
+              "type": "array",
+              "items": {
+                "$ref": "gamesystems:vehicle/common.v1#/$defs/pos"
+              },
+              "minItems": 1
+            },
+            "hub": {
+              "enum": [
+                "derailleur",
+                "hub_gear",
+                "single",
+                "fixed"
+              ]
+            }
+          },
+          "required": [
+            "chainrings",
+            "cogs"
+          ]
+        },
+        "pedalPoints": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "left": {
+              "$ref": "gamesystems:vehicle/common.v1#/$defs/vec3"
+            },
+            "right": {
+              "$ref": "gamesystems:vehicle/common.v1#/$defs/vec3"
+            }
+          },
+          "required": [
+            "left",
+            "right"
+          ]
+        }
+      },
+      "required": [
+        "frameKind",
+        "stackMm",
+        "reachMm",
+        "headAngleDeg",
+        "seatAngleDeg",
+        "bottomBracket",
+        "crank",
+        "wheelSizeIn",
+        "gearing"
+      ]
+    },
+    "pkg_boat": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "lengthM": {
+          "$ref": "gamesystems:vehicle/common.v1#/$defs/pos"
+        },
+        "beamM": {
+          "$ref": "gamesystems:vehicle/common.v1#/$defs/pos"
+        },
+        "deadriseDeg": {
+          "$ref": "gamesystems:vehicle/common.v1#/$defs/nonneg"
+        },
+        "displacementKg": {
+          "$ref": "gamesystems:vehicle/common.v1#/$defs/pos"
+        },
+        "hullSections": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "$ref": "gamesystems:vehicle/common.v1#/$defs/slug"
+              },
+              "stationM": {
+                "$ref": "gamesystems:vehicle/common.v1#/$defs/num"
+              },
+              "halfBeamM": {
+                "$ref": "gamesystems:vehicle/common.v1#/$defs/pos"
+              },
+              "chineHeightM": {
+                "$ref": "gamesystems:vehicle/common.v1#/$defs/nonneg"
+              },
+              "keelDepthM": {
+                "$ref": "gamesystems:vehicle/common.v1#/$defs/nonneg"
+              },
+              "deadriseDeg": {
+                "$ref": "gamesystems:vehicle/common.v1#/$defs/nonneg"
+              },
+              "volumeShare": {
+                "$ref": "gamesystems:vehicle/common.v1#/$defs/unit"
+              }
+            },
+            "required": [
+              "id",
+              "stationM",
+              "halfBeamM",
+              "chineHeightM",
+              "keelDepthM",
+              "volumeShare"
+            ]
+          },
+          "minItems": 3
+        },
+        "prop": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "enum": [
+                "outboard",
+                "stern_drive",
+                "inboard_shaft",
+                "jet",
+                "sail"
+              ]
+            },
+            "position": {
+              "$ref": "gamesystems:vehicle/common.v1#/$defs/vec3"
+            },
+            "diameterM": {
+              "$ref": "gamesystems:vehicle/common.v1#/$defs/nonneg"
+            }
+          },
+          "required": [
+            "kind",
+            "position"
+          ]
+        },
+        "rudder": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "position": {
+                  "$ref": "gamesystems:vehicle/common.v1#/$defs/vec3"
+                },
+                "areaM2": {
+                  "$ref": "gamesystems:vehicle/common.v1#/$defs/pos"
+                }
+              },
+              "required": [
+                "position",
+                "areaM2"
+              ]
+            }
+          ]
+        },
+        "helm": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "position": {
+              "$ref": "gamesystems:vehicle/common.v1#/$defs/vec3"
+            },
+            "standing": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "position"
+          ]
+        }
+      },
+      "required": [
+        "lengthM",
+        "beamM",
+        "deadriseDeg",
+        "displacementKg",
+        "hullSections",
+        "prop",
+        "rudder",
+        "helm"
+      ]
+    },
+    "pkg_helicopter": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "mast": {
+          "$ref": "gamesystems:vehicle/common.v1#/$defs/vec3"
+        },
+        "rotor": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "diameterM": {
+              "$ref": "gamesystems:vehicle/common.v1#/$defs/pos"
+            },
+            "bladeCount": {
+              "type": "integer",
+              "minimum": 2
+            },
+            "rpmNominal": {
+              "$ref": "gamesystems:vehicle/common.v1#/$defs/pos"
+            },
+            "direction": {
+              "enum": [
+                "cw",
+                "ccw"
+              ]
+            }
+          },
+          "required": [
+            "diameterM",
+            "bladeCount",
+            "rpmNominal",
+            "direction"
+          ]
+        },
+        "tailBoom": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "lengthM": {
+              "$ref": "gamesystems:vehicle/common.v1#/$defs/pos"
+            },
+            "attach": {
+              "$ref": "gamesystems:vehicle/common.v1#/$defs/vec3"
+            }
+          },
+          "required": [
+            "lengthM",
+            "attach"
+          ]
+        },
+        "tailRotor": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "enum": [
+                "conventional",
+                "fenestron",
+                "notar",
+                "none"
+              ]
+            },
+            "position": {
+              "$ref": "gamesystems:vehicle/common.v1#/$defs/vec3"
+            },
+            "diameterM": {
+              "$ref": "gamesystems:vehicle/common.v1#/$defs/nonneg"
+            }
+          },
+          "required": [
+            "kind",
+            "position",
+            "diameterM"
+          ]
+        },
+        "landing": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "enum": [
+                "skids",
+                "wheels"
+              ]
+            },
+            "points": {
+              "type": "array",
+              "items": {
+                "$ref": "gamesystems:vehicle/common.v1#/$defs/vec3"
+              },
+              "minItems": 2
+            }
+          },
+          "required": [
+            "kind",
+            "points"
+          ]
+        },
+        "cabin": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "box": {
+              "$ref": "gamesystems:vehicle/common.v1#/$defs/box"
+            }
+          },
+          "required": [
+            "box"
+          ]
+        }
+      },
+      "required": [
+        "mast",
+        "rotor",
+        "tailBoom",
+        "tailRotor",
+        "landing",
+        "cabin"
+      ]
+    },
+    "pkg_plane": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "wingAreaM2": {
+          "$ref": "gamesystems:vehicle/common.v1#/$defs/pos"
+        },
+        "spanM": {
+          "$ref": "gamesystems:vehicle/common.v1#/$defs/pos"
+        },
+        "aspectRatio": {
+          "$ref": "gamesystems:vehicle/common.v1#/$defs/pos"
+        },
+        "centreOfLiftM": {
+          "$ref": "gamesystems:vehicle/common.v1#/$defs/vec3"
+        },
+        "centreOfMassM": {
+          "$ref": "gamesystems:vehicle/common.v1#/$defs/vec3"
+        },
+        "controlSurfaces": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "$ref": "gamesystems:vehicle/common.v1#/$defs/slug"
+              },
+              "kind": {
+                "enum": [
+                  "aileron",
+                  "elevator",
+                  "rudder",
+                  "flap",
+                  "spoiler",
+                  "trim"
+                ]
+              },
+              "areaM2": {
+                "$ref": "gamesystems:vehicle/common.v1#/$defs/pos"
+              },
+              "hinge": {
+                "$ref": "gamesystems:vehicle/common.v1#/$defs/vec3"
+              },
+              "side": {
+                "enum": [
+                  "left",
+                  "right",
+                  "centre"
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "kind",
+              "areaM2"
+            ]
+          },
+          "minItems": 3
+        },
+        "gear": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "$ref": "gamesystems:vehicle/common.v1#/$defs/slug"
+              },
+              "kind": {
+                "enum": [
+                  "nose",
+                  "main",
+                  "tail"
+                ]
+              },
+              "position": {
+                "$ref": "gamesystems:vehicle/common.v1#/$defs/vec3"
+              },
+              "steerable": {
+                "type": "boolean"
+              },
+              "retractable": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "id",
+              "kind",
+              "position"
+            ]
+          },
+          "minItems": 2
+        },
+        "powerplant": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "enum": [
+                "piston_prop",
+                "turboprop",
+                "jet",
+                "electric_prop"
+              ]
+            },
+            "propDiameterM": {
+              "$ref": "gamesystems:vehicle/common.v1#/$defs/nonneg"
+            },
+            "position": {
+              "$ref": "gamesystems:vehicle/common.v1#/$defs/vec3"
+            }
+          },
+          "required": [
+            "kind",
+            "position"
+          ]
+        }
+      },
+      "required": [
+        "wingAreaM2",
+        "spanM",
+        "aspectRatio",
+        "centreOfLiftM",
+        "centreOfMassM",
+        "controlSurfaces",
+        "gear",
+        "powerplant"
+      ]
+    },
+    "pkg_bus": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "wheelbaseM": {
+          "$ref": "gamesystems:vehicle/common.v1#/$defs/range"
+        },
+        "overhangM": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "front": {
+              "$ref": "gamesystems:vehicle/common.v1#/$defs/nonneg"
+            },
+            "rear": {
+              "$ref": "gamesystems:vehicle/common.v1#/$defs/nonneg"
+            }
+          },
+          "required": [
+            "front",
+            "rear"
+          ]
+        },
+        "floorHeightM": {
+          "$ref": "gamesystems:vehicle/common.v1#/$defs/pos"
+        },
+        "axles": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "$ref": "gamesystems:vehicle/common.v1#/$defs/slug"
+              },
+              "position": {
+                "$ref": "gamesystems:vehicle/common.v1#/$defs/vec3"
+              },
+              "steered": {
+                "type": "boolean"
+              },
+              "driven": {
+                "type": "boolean"
+              },
+              "twin": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "id",
+              "position",
+              "steered",
+              "driven"
+            ]
+          },
+          "minItems": 2
+        },
+        "wheelEnvelopes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "label": {
+                "$ref": "gamesystems:vehicle/common.v1#/$defs/label"
+              },
+              "center": {
+                "$ref": "gamesystems:vehicle/common.v1#/$defs/vec3"
+              },
+              "radiusM": {
+                "$ref": "gamesystems:vehicle/common.v1#/$defs/range"
+              },
+              "widthM": {
+                "$ref": "gamesystems:vehicle/common.v1#/$defs/range"
+              }
+            },
+            "required": [
+              "label",
+              "center",
+              "radiusM",
+              "widthM"
+            ]
+          },
+          "minItems": 4
+        },
+        "doorSets": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "$ref": "gamesystems:vehicle/common.v1#/$defs/slug"
+              },
+              "side": {
+                "enum": [
+                  "left",
+                  "right"
+                ]
+              },
+              "position": {
+                "$ref": "gamesystems:vehicle/common.v1#/$defs/vec3"
+              },
+              "widthM": {
+                "$ref": "gamesystems:vehicle/common.v1#/$defs/pos"
+              },
+              "kind": {
+                "enum": [
+                  "plug",
+                  "swing",
+                  "slide",
+                  "fold"
+                ]
+              },
+              "leaves": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "stopOpenSeconds": {
+                "$ref": "gamesystems:vehicle/common.v1#/$defs/pos"
+              },
+              "driverControlled": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "id",
+              "side",
+              "position",
+              "widthM",
+              "kind",
+              "leaves",
+              "stopOpenSeconds"
+            ]
+          },
+          "minItems": 1
+        },
+        "engineLocation": {
+          "enum": [
+            "rear",
+            "front",
+            "mid",
+            "underfloor",
+            "electric_rear",
+            "electric_floor"
+          ]
+        },
+        "articulation": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "sections": {
+                  "type": "integer",
+                  "minimum": 2
+                },
+                "pivot": {
+                  "$ref": "gamesystems:vehicle/common.v1#/$defs/vec3"
+                },
+                "maxYawRad": {
+                  "$ref": "gamesystems:vehicle/common.v1#/$defs/pos"
+                },
+                "bellows": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "sections",
+                "pivot",
+                "maxYawRad"
+              ]
+            }
+          ]
+        },
+        "kneeling": {
+          "type": "boolean"
+        },
+        "ramp": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "position": {
+              "$ref": "gamesystems:vehicle/common.v1#/$defs/vec3"
+            },
+            "deployedLengthM": {
+              "$ref": "gamesystems:vehicle/common.v1#/$defs/pos"
+            }
+          },
+          "required": [
+            "position",
+            "deployedLengthM"
+          ]
+        }
+      },
+      "required": [
+        "wheelbaseM",
+        "overhangM",
+        "floorHeightM",
+        "axles",
+        "wheelEnvelopes",
+        "doorSets",
+        "engineLocation",
+        "articulation"
+      ]
+    },
+    "pkg_rail": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "railKind": {
+          "enum": [
+            "metro",
+            "commuter",
+            "tram"
+          ]
+        },
+        "gaugeMm": {
+          "$ref": "gamesystems:vehicle/common.v1#/$defs/pos"
+        },
+        "carLengthM": {
+          "$ref": "gamesystems:vehicle/common.v1#/$defs/pos"
+        },
+        "bogies": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "$ref": "gamesystems:vehicle/common.v1#/$defs/slug"
+              },
+              "position": {
+                "$ref": "gamesystems:vehicle/common.v1#/$defs/vec3"
+              },
+              "wheelsets": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "wheelbaseM": {
+                "$ref": "gamesystems:vehicle/common.v1#/$defs/pos"
+              },
+              "powered": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "id",
+              "position",
+              "wheelsets",
+              "wheelbaseM",
+              "powered"
+            ]
+          },
+          "minItems": 2
+        },
+        "couplers": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "end": {
+                "enum": [
+                  "front",
+                  "rear"
+                ]
+              },
+              "kind": {
+                "enum": [
+                  "scharfenberg",
+                  "link_and_pin",
+                  "screw",
+                  "buffer_chain",
+                  "none"
+                ]
+              },
+              "position": {
+                "$ref": "gamesystems:vehicle/common.v1#/$defs/vec3"
+              },
+              "heightM": {
+                "$ref": "gamesystems:vehicle/common.v1#/$defs/pos"
+              }
+            },
+            "required": [
+              "end",
+              "kind",
+              "position"
+            ]
+          },
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "currentCollection": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "enum": [
+                "pantograph",
+                "third_rail",
+                "trolley_pole",
+                "battery",
+                "diesel",
+                "none"
+              ]
+            },
+            "position": {
+              "$ref": "gamesystems:vehicle/common.v1#/$defs/vec3"
+            },
+            "cosmetic": {
+              "const": true
+            }
+          },
+          "required": [
+            "kind",
+            "cosmetic"
+          ]
+        },
+        "doors": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "$ref": "gamesystems:vehicle/common.v1#/$defs/slug"
+              },
+              "side": {
+                "enum": [
+                  "left",
+                  "right"
+                ]
+              },
+              "position": {
+                "$ref": "gamesystems:vehicle/common.v1#/$defs/vec3"
+              },
+              "widthM": {
+                "$ref": "gamesystems:vehicle/common.v1#/$defs/pos"
+              },
+              "kind": {
+                "enum": [
+                  "plug",
+                  "slide",
+                  "fold"
+                ]
+              },
+              "leaves": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "stopOpenSeconds": {
+                "$ref": "gamesystems:vehicle/common.v1#/$defs/pos"
+              }
+            },
+            "required": [
+              "id",
+              "side",
+              "position",
+              "widthM",
+              "kind",
+              "leaves",
+              "stopOpenSeconds"
+            ]
+          },
+          "minItems": 2
+        },
+        "cab": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "ends": {
+              "type": "array",
+              "items": {
+                "enum": [
+                  "front",
+                  "rear"
+                ]
+              },
+              "minItems": 1,
+              "maxItems": 2,
+              "uniqueItems": true
+            },
+            "driverEye": {
+              "$ref": "gamesystems:vehicle/common.v1#/$defs/vec3"
+            }
+          },
+          "required": [
+            "ends"
+          ]
+        },
+        "loadingGauge": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "widthM": {
+              "$ref": "gamesystems:vehicle/common.v1#/$defs/pos"
+            },
+            "heightM": {
+              "$ref": "gamesystems:vehicle/common.v1#/$defs/pos"
+            }
+          },
+          "required": [
+            "widthM",
+            "heightM"
+          ]
+        },
+        "consist": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "minCars": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "maxCars": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "articulated": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "minCars",
+            "maxCars",
+            "articulated"
+          ]
+        },
+        "minCurveRadiusM": {
+          "$ref": "gamesystems:vehicle/common.v1#/$defs/pos"
+        },
+        "maxGradient": {
+          "$ref": "gamesystems:vehicle/common.v1#/$defs/unit"
+        }
+      },
+      "required": [
+        "railKind",
+        "gaugeMm",
+        "carLengthM",
+        "bogies",
+        "couplers",
+        "currentCollection",
+        "doors",
+        "cab",
+        "loadingGauge",
+        "consist",
+        "minCurveRadiusM"
+      ]
+    }
+  }
+}

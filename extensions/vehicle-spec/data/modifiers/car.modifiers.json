@@ -1,0 +1,1375 @@
+{
+  "schema": "gamesystems.vehicle-modifiers.v1",
+  "class": "car",
+  "description": "Car parameters. Existing dynamics keys are used where they exist; virtual parameters have a neutral default.",
+  "params": {
+    "torqueScale": {
+      "scope": "vehicle",
+      "unit": "x",
+      "min": 0,
+      "max": 3,
+      "base": {
+        "source": "virtual",
+        "default": 1
+      },
+      "note": "Multiplies the torque curve. Today 1 - 0.85 x engine damage."
+    },
+    "revLimitScale": {
+      "scope": "vehicle",
+      "unit": "x",
+      "min": 0.3,
+      "max": 1.5,
+      "base": {
+        "source": "virtual",
+        "default": 1
+      }
+    },
+    "throttleLagS": {
+      "scope": "vehicle",
+      "unit": "s",
+      "min": 0,
+      "max": 2,
+      "base": {
+        "source": "virtual",
+        "default": 0
+      }
+    },
+    "misfireDuty": {
+      "scope": "vehicle",
+      "unit": "fraction",
+      "min": 0,
+      "max": 1,
+      "base": {
+        "source": "virtual",
+        "default": 0
+      },
+      "note": "Share of time the engine is cut to 0.30 power. Today: cut/29 ticks from 0.50 engine damage."
+    },
+    "stallChancePerS": {
+      "scope": "vehicle",
+      "unit": "1/s",
+      "min": 0,
+      "max": 1,
+      "base": {
+        "source": "virtual",
+        "default": 0
+      }
+    },
+    "coolantHeatScale": {
+      "scope": "vehicle",
+      "unit": "x",
+      "min": 0.2,
+      "max": 5,
+      "base": {
+        "source": "virtual",
+        "default": 1
+      }
+    },
+    "fuelLeakLps": {
+      "scope": "vehicle",
+      "unit": "L/s",
+      "min": 0,
+      "max": 1,
+      "base": {
+        "source": "virtual",
+        "default": 0
+      }
+    },
+    "electricsScale": {
+      "scope": "vehicle",
+      "unit": "x",
+      "min": 0,
+      "max": 1,
+      "base": {
+        "source": "virtual",
+        "default": 1
+      }
+    },
+    "massKg": {
+      "scope": "vehicle",
+      "unit": "kg",
+      "min": 50,
+      "max": 200000,
+      "base": {
+        "source": "dynamics",
+        "key": "massKg"
+      }
+    },
+    "drag": {
+      "scope": "vehicle",
+      "unit": "x",
+      "min": 0,
+      "max": 5,
+      "base": {
+        "source": "dynamics",
+        "key": "drag"
+      }
+    },
+    "downforce": {
+      "scope": "vehicle",
+      "unit": "x",
+      "min": 0,
+      "max": 5,
+      "base": {
+        "source": "dynamics",
+        "key": "downforce"
+      }
+    },
+    "brakeN": {
+      "scope": "vehicle",
+      "unit": "N",
+      "min": 0,
+      "max": 200000,
+      "base": {
+        "source": "dynamics",
+        "key": "brakeN"
+      }
+    },
+    "rollingN": {
+      "scope": "vehicle",
+      "unit": "N",
+      "min": 0,
+      "max": 5000,
+      "base": {
+        "source": "dynamics",
+        "key": "rollingN"
+      }
+    },
+    "gearRatioScale": {
+      "scope": "vehicle",
+      "unit": "x",
+      "min": 0.6,
+      "max": 1.6,
+      "base": {
+        "source": "virtual",
+        "default": 1
+      }
+    },
+    "shiftDelayS": {
+      "scope": "vehicle",
+      "unit": "s",
+      "min": 0,
+      "max": 3,
+      "base": {
+        "source": "virtual",
+        "default": 0
+      }
+    },
+    "clutchSlip": {
+      "scope": "vehicle",
+      "unit": "fraction",
+      "min": 0,
+      "max": 1,
+      "base": {
+        "source": "virtual",
+        "default": 0
+      }
+    },
+    "steerRatioScale": {
+      "scope": "vehicle",
+      "unit": "x",
+      "min": 0.5,
+      "max": 4,
+      "base": {
+        "source": "virtual",
+        "default": 1
+      }
+    },
+    "steerDeadZone": {
+      "scope": "vehicle",
+      "unit": "fraction",
+      "min": 0,
+      "max": 0.3,
+      "base": {
+        "source": "virtual",
+        "default": 0
+      }
+    },
+    "steerLagS": {
+      "scope": "vehicle",
+      "unit": "s",
+      "min": 0,
+      "max": 1,
+      "base": {
+        "source": "virtual",
+        "default": 0
+      }
+    },
+    "steerLockScale": {
+      "scope": "vehicle",
+      "unit": "x",
+      "min": 0.2,
+      "max": 1.5,
+      "base": {
+        "source": "virtual",
+        "default": 1
+      }
+    },
+    "dragExtraN": {
+      "scope": "vehicle",
+      "unit": "N",
+      "min": 0,
+      "max": 20000,
+      "base": {
+        "source": "virtual",
+        "default": 0
+      },
+      "note": "Force of a hanging or dragging part."
+    },
+    "rideHeightM": {
+      "scope": "vehicle",
+      "unit": "m",
+      "min": -0.1,
+      "max": 0.1,
+      "base": {
+        "source": "virtual",
+        "default": 0
+      }
+    },
+    "radiusScale": {
+      "scope": "wheel",
+      "unit": "x",
+      "min": 0.3,
+      "max": 1.2,
+      "base": {
+        "source": "virtual",
+        "default": 1
+      },
+      "note": "Tyre radius scale; ride height follows."
+    },
+    "gripScale": {
+      "scope": "wheel",
+      "unit": "x",
+      "min": 0,
+      "max": 2,
+      "base": {
+        "source": "virtual",
+        "default": 1
+      }
+    },
+    "longStiffnessScale": {
+      "scope": "wheel",
+      "unit": "x",
+      "min": 0,
+      "max": 2,
+      "base": {
+        "source": "virtual",
+        "default": 1
+      }
+    },
+    "corneringStiffnessScale": {
+      "scope": "wheel",
+      "unit": "x",
+      "min": 0,
+      "max": 2,
+      "base": {
+        "source": "virtual",
+        "default": 1
+      }
+    },
+    "extraRollingN": {
+      "scope": "wheel",
+      "unit": "N",
+      "min": 0,
+      "max": 5000,
+      "base": {
+        "source": "virtual",
+        "default": 0
+      }
+    },
+    "runoutM": {
+      "scope": "wheel",
+      "unit": "m",
+      "min": 0,
+      "max": 0.1,
+      "base": {
+        "source": "virtual",
+        "default": 0
+      },
+      "note": "Radial runout of a bent rim."
+    },
+    "springScale": {
+      "scope": "wheel",
+      "unit": "x",
+      "min": 0.1,
+      "max": 3,
+      "base": {
+        "source": "virtual",
+        "default": 1
+      }
+    },
+    "damperScale": {
+      "scope": "wheel",
+      "unit": "x",
+      "min": 0.1,
+      "max": 3,
+      "base": {
+        "source": "virtual",
+        "default": 1
+      }
+    },
+    "rideDropM": {
+      "scope": "wheel",
+      "unit": "m",
+      "min": 0,
+      "max": 0.2,
+      "base": {
+        "source": "virtual",
+        "default": 0
+      }
+    },
+    "brakeScale": {
+      "scope": "wheel",
+      "unit": "x",
+      "min": 0,
+      "max": 2,
+      "base": {
+        "source": "virtual",
+        "default": 1
+      }
+    },
+    "toeRad": {
+      "scope": "wheel",
+      "unit": "rad",
+      "min": -0.2,
+      "max": 0.2,
+      "base": {
+        "source": "virtual",
+        "default": 0
+      }
+    },
+    "camberRad": {
+      "scope": "wheel",
+      "unit": "rad",
+      "min": -0.2,
+      "max": 0.2,
+      "base": {
+        "source": "virtual",
+        "default": 0
+      }
+    }
+  },
+  "damage": [
+    {
+      "id": "engine_torque",
+      "component": "engine",
+      "param": "torqueScale",
+      "op": "mul",
+      "curve": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          0.15
+        ]
+      ],
+      "worse": "down",
+      "note": "1 - 0.85 x damage, the P6A rule."
+    },
+    {
+      "id": "engine_rev_limit",
+      "component": "engine",
+      "param": "revLimitScale",
+      "op": "mul",
+      "curve": [
+        [
+          0,
+          1
+        ],
+        [
+          0.38,
+          1
+        ],
+        [
+          0.7,
+          0.8
+        ],
+        [
+          1,
+          0.55
+        ]
+      ],
+      "worse": "down"
+    },
+    {
+      "id": "engine_throttle_lag",
+      "component": "engine",
+      "param": "throttleLagS",
+      "op": "add",
+      "curve": [
+        [
+          0,
+          0
+        ],
+        [
+          0.3,
+          0
+        ],
+        [
+          1,
+          0.45
+        ]
+      ],
+      "worse": "up"
+    },
+    {
+      "id": "engine_misfire",
+      "component": "engine",
+      "param": "misfireDuty",
+      "op": "add",
+      "curve": [
+        [
+          0,
+          0
+        ],
+        [
+          0.45,
+          0
+        ],
+        [
+          0.5,
+          0.069
+        ],
+        [
+          1,
+          0.241
+        ]
+      ],
+      "worse": "up",
+      "note": "Continuous version of engineMisfire(): 2/29 at 0.50, 7/29 at the cap."
+    },
+    {
+      "id": "overheat_torque",
+      "state": "coolant_overheat",
+      "param": "torqueScale",
+      "op": "mul",
+      "curve": [
+        [
+          0,
+          1
+        ],
+        [
+          0.5,
+          0.9
+        ],
+        [
+          1,
+          0.55
+        ]
+      ],
+      "worse": "down",
+      "note": "coolant_overheat is the runtime thermal state in [0, 1]."
+    },
+    {
+      "id": "overheat_misfire",
+      "state": "coolant_overheat",
+      "param": "misfireDuty",
+      "op": "add",
+      "curve": [
+        [
+          0,
+          0
+        ],
+        [
+          0.5,
+          0
+        ],
+        [
+          1,
+          0.15
+        ]
+      ],
+      "worse": "up"
+    },
+    {
+      "id": "overheat_stall",
+      "state": "coolant_overheat",
+      "param": "stallChancePerS",
+      "op": "add",
+      "curve": [
+        [
+          0,
+          0
+        ],
+        [
+          0.85,
+          0
+        ],
+        [
+          1,
+          0.5
+        ]
+      ],
+      "worse": "up",
+      "note": "A restart chance follows from the same state."
+    },
+    {
+      "id": "electrics_scale",
+      "component": "electrics",
+      "param": "electricsScale",
+      "op": "mul",
+      "curve": [
+        [
+          0,
+          1
+        ],
+        [
+          0.4,
+          0.9
+        ],
+        [
+          0.85,
+          0.3
+        ],
+        [
+          1,
+          0
+        ]
+      ],
+      "worse": "down"
+    },
+    {
+      "id": "fuel_tank_leak",
+      "component": "fuel_tank",
+      "param": "fuelLeakLps",
+      "op": "add",
+      "curve": [
+        [
+          0,
+          0
+        ],
+        [
+          0.3,
+          0
+        ],
+        [
+          0.7,
+          0.02
+        ],
+        [
+          1,
+          0.08
+        ]
+      ],
+      "worse": "up"
+    },
+    {
+      "id": "fuel_line_leak",
+      "component": "fuel_line",
+      "param": "fuelLeakLps",
+      "op": "add",
+      "curve": [
+        [
+          0,
+          0
+        ],
+        [
+          0.5,
+          0
+        ],
+        [
+          1,
+          0.01
+        ]
+      ],
+      "worse": "up"
+    },
+    {
+      "id": "tyre_radius",
+      "component": "tyre",
+      "param": "radiusScale",
+      "op": "mul",
+      "curve": [
+        [
+          0,
+          1
+        ],
+        [
+          0.25,
+          1
+        ],
+        [
+          0.6,
+          0.78
+        ],
+        [
+          0.9,
+          0.61
+        ],
+        [
+          1,
+          0.61
+        ]
+      ],
+      "worse": "down"
+    },
+    {
+      "id": "tyre_grip",
+      "component": "tyre",
+      "param": "gripScale",
+      "op": "mul",
+      "curve": [
+        [
+          0,
+          1
+        ],
+        [
+          0.25,
+          1
+        ],
+        [
+          0.6,
+          0.26
+        ],
+        [
+          0.9,
+          0.08
+        ],
+        [
+          1,
+          0.08
+        ]
+      ],
+      "worse": "down"
+    },
+    {
+      "id": "tyre_long_stiffness",
+      "component": "tyre",
+      "param": "longStiffnessScale",
+      "op": "mul",
+      "curve": [
+        [
+          0,
+          1
+        ],
+        [
+          0.25,
+          1
+        ],
+        [
+          0.6,
+          0.38
+        ],
+        [
+          0.9,
+          0.13
+        ],
+        [
+          1,
+          0.13
+        ]
+      ],
+      "worse": "down"
+    },
+    {
+      "id": "tyre_cornering_stiffness",
+      "component": "tyre",
+      "param": "corneringStiffnessScale",
+      "op": "mul",
+      "curve": [
+        [
+          0,
+          1
+        ],
+        [
+          0.25,
+          1
+        ],
+        [
+          0.6,
+          0.32
+        ],
+        [
+          0.9,
+          0.12
+        ],
+        [
+          1,
+          0.12
+        ]
+      ],
+      "worse": "down"
+    },
+    {
+      "id": "tyre_rolling",
+      "component": "tyre",
+      "param": "extraRollingN",
+      "op": "add",
+      "curve": [
+        [
+          0,
+          0
+        ],
+        [
+          0.25,
+          0
+        ],
+        [
+          0.6,
+          570
+        ],
+        [
+          0.9,
+          1040
+        ],
+        [
+          1,
+          1040
+        ]
+      ],
+      "worse": "up"
+    },
+    {
+      "id": "rim_runout",
+      "component": "rim",
+      "param": "runoutM",
+      "op": "add",
+      "curve": [
+        [
+          0,
+          0
+        ],
+        [
+          0.3,
+          0
+        ],
+        [
+          1,
+          0.03
+        ]
+      ],
+      "worse": "up"
+    },
+    {
+      "id": "suspension_spring",
+      "component": "suspension",
+      "param": "springScale",
+      "op": "mul",
+      "curve": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          0.5
+        ]
+      ],
+      "worse": "down"
+    },
+    {
+      "id": "suspension_damper",
+      "component": "suspension",
+      "param": "damperScale",
+      "op": "mul",
+      "curve": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          0.35
+        ]
+      ],
+      "worse": "down"
+    },
+    {
+      "id": "suspension_drop",
+      "component": "suspension",
+      "param": "rideDropM",
+      "op": "add",
+      "curve": [
+        [
+          0,
+          0
+        ],
+        [
+          1,
+          0.06
+        ]
+      ],
+      "worse": "up"
+    },
+    {
+      "id": "brake_force",
+      "component": "brake",
+      "param": "brakeScale",
+      "op": "mul",
+      "curve": [
+        [
+          0,
+          1
+        ],
+        [
+          0.5,
+          0.75
+        ],
+        [
+          1,
+          0.2
+        ]
+      ],
+      "worse": "down"
+    },
+    {
+      "id": "alignment_toe",
+      "component": "alignment",
+      "param": "toeRad",
+      "op": "add",
+      "curve": [
+        [
+          0,
+          0
+        ],
+        [
+          0.3,
+          0
+        ],
+        [
+          1,
+          0.05
+        ]
+      ],
+      "worse": "up",
+      "signedBy": "bias"
+    },
+    {
+      "id": "alignment_camber",
+      "component": "alignment",
+      "param": "camberRad",
+      "op": "add",
+      "curve": [
+        [
+          0,
+          0
+        ],
+        [
+          0.3,
+          0
+        ],
+        [
+          1,
+          0.07
+        ]
+      ],
+      "worse": "up",
+      "signedBy": "bias"
+    },
+    {
+      "id": "steering_ratio",
+      "component": "steering",
+      "param": "steerRatioScale",
+      "op": "mul",
+      "curve": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          1.8
+        ]
+      ],
+      "worse": "up"
+    },
+    {
+      "id": "steering_dead_zone",
+      "component": "steering",
+      "param": "steerDeadZone",
+      "op": "add",
+      "curve": [
+        [
+          0,
+          0
+        ],
+        [
+          0.3,
+          0
+        ],
+        [
+          1,
+          0.08
+        ]
+      ],
+      "worse": "up"
+    },
+    {
+      "id": "steering_lag",
+      "component": "steering",
+      "param": "steerLagS",
+      "op": "add",
+      "curve": [
+        [
+          0,
+          0
+        ],
+        [
+          1,
+          0.25
+        ]
+      ],
+      "worse": "up"
+    },
+    {
+      "id": "steering_lock",
+      "component": "steering",
+      "param": "steerLockScale",
+      "op": "mul",
+      "curve": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          0.6
+        ]
+      ],
+      "worse": "down"
+    },
+    {
+      "id": "cooling_heat",
+      "component": "cooling",
+      "param": "coolantHeatScale",
+      "op": "mul",
+      "curve": [
+        [
+          0,
+          1
+        ],
+        [
+          0.4,
+          1.25
+        ],
+        [
+          0.7,
+          1.8
+        ],
+        [
+          1,
+          2.6
+        ]
+      ],
+      "worse": "up"
+    },
+    {
+      "id": "transmission_shift",
+      "component": "transmission",
+      "param": "shiftDelayS",
+      "op": "add",
+      "curve": [
+        [
+          0,
+          0
+        ],
+        [
+          0.5,
+          0.15
+        ],
+        [
+          1,
+          0.6
+        ]
+      ],
+      "worse": "up"
+    },
+    {
+      "id": "clutch_slip",
+      "component": "clutch",
+      "param": "clutchSlip",
+      "op": "add",
+      "curve": [
+        [
+          0,
+          0
+        ],
+        [
+          0.5,
+          0.1
+        ],
+        [
+          1,
+          0.45
+        ]
+      ],
+      "worse": "up"
+    },
+    {
+      "id": "hanging_part_drag",
+      "state": "hanging_part_drag",
+      "param": "dragExtraN",
+      "op": "add",
+      "curve": [
+        [
+          0,
+          0
+        ],
+        [
+          1,
+          1800
+        ]
+      ],
+      "worse": "up",
+      "note": "State from the physics: how much a hanging part drags, 0 to 1. Sparks and noise read the same value."
+    },
+    {
+      "id": "body_drag",
+      "component": "body",
+      "param": "drag",
+      "op": "mul",
+      "curve": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          1.12
+        ]
+      ],
+      "worse": "up"
+    },
+    {
+      "id": "body_downforce",
+      "component": "body",
+      "param": "downforce",
+      "op": "mul",
+      "curve": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          0.8
+        ]
+      ],
+      "worse": "down"
+    },
+    {
+      "id": "body_mass",
+      "component": "body",
+      "param": "massKg",
+      "op": "add",
+      "curve": [
+        [
+          0,
+          0
+        ],
+        [
+          1,
+          -25
+        ]
+      ],
+      "worse": "down",
+      "note": "Mass lost with detached parts."
+    }
+  ],
+  "upgrades": {
+    "engine": {
+      "kind": "levels",
+      "levels": [
+        {
+          "id": "engine_1",
+          "price": 1200,
+          "massKg": 8,
+          "visual": "engine_bay_stage1",
+          "modifiers": [
+            {
+              "param": "torqueScale",
+              "op": "mul",
+              "value": 1.06
+            },
+            {
+              "param": "revLimitScale",
+              "op": "mul",
+              "value": 1.02
+            }
+          ]
+        },
+        {
+          "id": "engine_2",
+          "price": 3500,
+          "massKg": 14,
+          "visual": "engine_bay_stage2",
+          "modifiers": [
+            {
+              "param": "torqueScale",
+              "op": "mul",
+              "value": 1.12
+            },
+            {
+              "param": "revLimitScale",
+              "op": "mul",
+              "value": 1.04
+            }
+          ]
+        },
+        {
+          "id": "engine_3",
+          "price": 9000,
+          "massKg": 20,
+          "visual": "engine_bay_stage3",
+          "modifiers": [
+            {
+              "param": "torqueScale",
+              "op": "mul",
+              "value": 1.2
+            },
+            {
+              "param": "revLimitScale",
+              "op": "mul",
+              "value": 1.06
+            }
+          ]
+        }
+      ]
+    },
+    "turbo": {
+      "kind": "levels",
+      "levels": [
+        {
+          "id": "turbo_1",
+          "price": 4200,
+          "massKg": 18,
+          "visual": "turbo_charger",
+          "modifiers": [
+            {
+              "param": "torqueScale",
+              "op": "mul",
+              "value": 1.18
+            },
+            {
+              "param": "throttleLagS",
+              "op": "add",
+              "value": 0.12
+            }
+          ]
+        }
+      ]
+    },
+    "exhaust": {
+      "kind": "levels",
+      "levels": [
+        {
+          "id": "exhaust_1",
+          "price": 800,
+          "massKg": -6,
+          "visual": "exhaust_sport",
+          "modifiers": [
+            {
+              "param": "torqueScale",
+              "op": "mul",
+              "value": 1.03
+            }
+          ]
+        },
+        {
+          "id": "exhaust_2",
+          "price": 2100,
+          "massKg": -10,
+          "visual": "exhaust_race",
+          "modifiers": [
+            {
+              "param": "torqueScale",
+              "op": "mul",
+              "value": 1.05
+            }
+          ]
+        }
+      ]
+    },
+    "gearing": {
+      "kind": "variants",
+      "variants": {
+        "close_ratio": {
+          "id": "close_ratio",
+          "price": 1800,
+          "massKg": 0,
+          "visual": "none",
+          "modifiers": [
+            {
+              "param": "gearRatioScale",
+              "op": "mul",
+              "value": 1.08
+            }
+          ]
+        },
+        "long_ratio": {
+          "id": "long_ratio",
+          "price": 1800,
+          "massKg": 0,
+          "visual": "none",
+          "modifiers": [
+            {
+              "param": "gearRatioScale",
+              "op": "mul",
+              "value": 0.92
+            }
+          ]
+        }
+      }
+    },
+    "suspension": {
+      "kind": "continuous",
+      "controls": {
+        "heightM": {
+          "range": {
+            "min": -0.06,
+            "max": 0.04
+          },
+          "modifiers": [
+            {
+              "param": "rideHeightM",
+              "op": "add",
+              "perUnit": 1
+            }
+          ],
+          "pricePerUnit": 4000
+        },
+        "stiffness": {
+          "range": {
+            "min": 0.8,
+            "max": 1.6
+          },
+          "modifiers": [
+            {
+              "param": "springScale",
+              "op": "mul",
+              "perUnit": 1
+            }
+          ],
+          "pricePerUnit": 1500
+        },
+        "damping": {
+          "range": {
+            "min": 0.8,
+            "max": 1.6
+          },
+          "modifiers": [
+            {
+              "param": "damperScale",
+              "op": "mul",
+              "perUnit": 1
+            }
+          ],
+          "pricePerUnit": 1500
+        }
+      }
+    },
+    "brakes": {
+      "kind": "levels",
+      "levels": [
+        {
+          "id": "brakes_1",
+          "price": 900,
+          "massKg": 4,
+          "visual": "brake_kit_1",
+          "modifiers": [
+            {
+              "param": "brakeN",
+              "op": "mul",
+              "value": 1.15
+            }
+          ]
+        },
+        {
+          "id": "brakes_2",
+          "price": 2600,
+          "massKg": 6,
+          "visual": "brake_kit_2",
+          "modifiers": [
+            {
+              "param": "brakeN",
+              "op": "mul",
+              "value": 1.3
+            }
+          ]
+        }
+      ]
+    },
+    "tyres": {
+      "kind": "variants",
+      "variants": {
+        "sport": {
+          "id": "sport",
+          "price": 1400,
+          "massKg": 2,
+          "visual": "tyre_sport",
+          "modifiers": [
+            {
+              "param": "gripScale",
+              "op": "mul",
+              "value": 1.1
+            },
+            {
+              "param": "corneringStiffnessScale",
+              "op": "mul",
+              "value": 1.06
+            }
+          ]
+        },
+        "eco": {
+          "id": "eco",
+          "price": 700,
+          "massKg": -1,
+          "visual": "tyre_eco",
+          "modifiers": [
+            {
+              "param": "rollingN",
+              "op": "mul",
+              "value": 0.88
+            },
+            {
+              "param": "gripScale",
+              "op": "mul",
+              "value": 0.96
+            }
+          ]
+        }
+      }
+    }
+  },
+  "environment": [
+    {
+      "id": "surface_grip",
+      "input": "surface_grip",
+      "param": "gripScale",
+      "op": "mul",
+      "curve": [
+        [
+          0,
+          0.3
+        ],
+        [
+          1,
+          1
+        ]
+      ],
+      "note": "R1 wet-grip merge: same numbers, now an evaluator input."
+    },
+    {
+      "id": "air_density_drag",
+      "input": "air_density",
+      "param": "drag",
+      "op": "mul",
+      "curve": [
+        [
+          0.6,
+          0.55
+        ],
+        [
+          1.2,
+          1
+        ],
+        [
+          1.4,
+          1.15
+        ]
+      ]
+    }
+  ]
+}

@@ -1,0 +1,333 @@
+{
+  "schema": "gamesystems.vehicle-components.v1",
+  "set": "common",
+  "description": "Components every class has (some are limited by excludeClasses or by the platform having the system).",
+  "health": {
+    "scale": "damage",
+    "range": [
+      0,
+      1
+    ],
+    "monotone": true,
+    "repair": "reset",
+    "instances": "A per-instance component is addressed as \"<id>@<instance>\" (tyre@FL, glass@glass_door_fl, panel_dent@hood). Instance ids are wheel labels, part ids, pane ids, section ids or bogie ids from the platform.",
+    "signed": "A component marked signed also stores a bias in [-1, 1] (the side it pulls toward); the build record keeps it as { damage, bias }.",
+    "rollup": "Damage values only grow (impacts, bullets, wear, fire) and repair resets them to 0. health = 1 - damage. The platform zone value is the weighted maximum of the components behind that zone; zone damage and engine stage keep the existing captureDamage format."
+  },
+  "components": [
+    {
+      "id": "engine",
+      "label": "Engine or motor",
+      "scope": "vehicle",
+      "arrivals": [
+        "impact",
+        "bullet",
+        "fire",
+        "wear"
+      ],
+      "stages": [
+        {
+          "name": "clean",
+          "from": 0
+        },
+        {
+          "name": "light_smoke",
+          "from": 0.38
+        },
+        {
+          "name": "heavy_smoke",
+          "from": 0.55
+        },
+        {
+          "name": "fire",
+          "from": 0.72
+        }
+      ],
+      "handling": true,
+      "effect": "parameters",
+      "repair": {
+        "cost": "high",
+        "time": "long"
+      },
+      "excludeClasses": [
+        "bicycle",
+        "rail"
+      ],
+      "failure": "vehicle:stall",
+      "note": "Stages are the existing P6A engine stages: smoke at 0.38 and 0.55, fire at 0.72. Power scale is 1 - 0.85 x damage, as engineStage/enginePowerScale do today."
+    },
+    {
+      "id": "fuel_tank",
+      "label": "Fuel tank",
+      "scope": "vehicle",
+      "arrivals": [
+        "impact",
+        "bullet",
+        "fire"
+      ],
+      "stages": [
+        {
+          "name": "intact",
+          "from": 0
+        },
+        {
+          "name": "seeping",
+          "from": 0.3
+        },
+        {
+          "name": "leaking",
+          "from": 0.7
+        },
+        {
+          "name": "ruptured",
+          "from": 0.95
+        }
+      ],
+      "handling": true,
+      "effect": "parameters",
+      "repair": {
+        "cost": "mid",
+        "time": "short"
+      },
+      "excludeClasses": [
+        "bicycle"
+      ],
+      "requires": "fuelTank",
+      "failure": "vehicle:fuel-leak"
+    },
+    {
+      "id": "fuel_line",
+      "label": "Fuel line",
+      "scope": "vehicle",
+      "arrivals": [
+        "impact",
+        "bullet",
+        "wear"
+      ],
+      "stages": [
+        {
+          "name": "intact",
+          "from": 0
+        },
+        {
+          "name": "seeping",
+          "from": 0.3
+        },
+        {
+          "name": "leaking",
+          "from": 0.7
+        },
+        {
+          "name": "ruptured",
+          "from": 0.95
+        }
+      ],
+      "handling": true,
+      "effect": "parameters",
+      "repair": {
+        "cost": "low",
+        "time": "quick"
+      },
+      "excludeClasses": [
+        "bicycle"
+      ],
+      "requires": "fuelTank"
+    },
+    {
+      "id": "electrics",
+      "label": "Electrics",
+      "scope": "vehicle",
+      "arrivals": [
+        "impact",
+        "bullet",
+        "fire",
+        "water"
+      ],
+      "stages": [
+        {
+          "name": "intact",
+          "from": 0
+        },
+        {
+          "name": "flicker",
+          "from": 0.4
+        },
+        {
+          "name": "dead",
+          "from": 0.85
+        }
+      ],
+      "handling": true,
+      "effect": "parameters",
+      "repair": {
+        "cost": "mid",
+        "time": "short"
+      }
+    },
+    {
+      "id": "panel_dent",
+      "label": "Panel dent",
+      "scope": "per_panel",
+      "arrivals": [
+        "impact",
+        "bullet"
+      ],
+      "stages": [
+        {
+          "name": "clean",
+          "from": 0
+        },
+        {
+          "name": "dented",
+          "from": 0.25
+        },
+        {
+          "name": "crumpled",
+          "from": 0.6
+        },
+        {
+          "name": "wrecked",
+          "from": 0.9
+        }
+      ],
+      "handling": false,
+      "effect": "visual",
+      "repair": {
+        "cost": "mid",
+        "time": "short"
+      },
+      "note": "One per part with a zone; the dent hit list in the build record replays the visible dent."
+    },
+    {
+      "id": "panel_attach",
+      "label": "Panel attachment",
+      "scope": "per_panel",
+      "arrivals": [
+        "impact",
+        "wear"
+      ],
+      "stages": [
+        {
+          "name": "attached",
+          "from": 0
+        },
+        {
+          "name": "loose",
+          "from": 0.3
+        },
+        {
+          "name": "hanging",
+          "from": 0.6
+        },
+        {
+          "name": "detached",
+          "from": 0.9
+        }
+      ],
+      "handling": false,
+      "effect": "structural",
+      "repair": {
+        "cost": "low",
+        "time": "quick"
+      },
+      "note": "Latch pops, hinge bends, then the part detaches (part.attach thresholds)."
+    },
+    {
+      "id": "glass",
+      "label": "Glass pane",
+      "scope": "per_pane",
+      "arrivals": [
+        "impact",
+        "bullet"
+      ],
+      "stages": [
+        {
+          "name": "intact",
+          "from": 0
+        },
+        {
+          "name": "cracked",
+          "from": 0.3
+        },
+        {
+          "name": "webbed",
+          "from": 0.6
+        },
+        {
+          "name": "shattered",
+          "from": 0.9
+        }
+      ],
+      "handling": false,
+      "effect": "visual",
+      "repair": {
+        "cost": "low",
+        "time": "quick"
+      },
+      "note": "Laminated, tempered and acrylic panes use the same thresholds with different looks."
+    },
+    {
+      "id": "lamp",
+      "label": "Lamp assembly",
+      "scope": "per_lamp",
+      "arrivals": [
+        "impact",
+        "bullet"
+      ],
+      "stages": [
+        {
+          "name": "intact",
+          "from": 0
+        },
+        {
+          "name": "cracked",
+          "from": 0.5
+        },
+        {
+          "name": "broken",
+          "from": 0.9
+        }
+      ],
+      "handling": false,
+      "effect": "visual",
+      "repair": {
+        "cost": "low",
+        "time": "quick"
+      }
+    },
+    {
+      "id": "body",
+      "label": "Body aggregate",
+      "scope": "vehicle",
+      "arrivals": [
+        "derived"
+      ],
+      "stages": [
+        {
+          "name": "intact",
+          "from": 0
+        },
+        {
+          "name": "worn",
+          "from": 0.3
+        },
+        {
+          "name": "damaged",
+          "from": 0.6
+        },
+        {
+          "name": "failed",
+          "from": 0.9
+        }
+      ],
+      "handling": true,
+      "effect": "parameters",
+      "repair": {
+        "cost": "major",
+        "time": "long"
+      },
+      "derived": true,
+      "note": "Roll-up of panel dents and detached parts: drag, downforce and mass deltas."
+    }
+  ]
+}

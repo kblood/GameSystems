@@ -1,0 +1,228 @@
+{
+  "$id": "gamesystems:vehicle/seats.v1",
+  "title": "seats.json: gamesystems.vehicle-seats.v1, additive (v1 files validate unchanged). The seat position is the H-point.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "seats"
+  ],
+  "properties": {
+    "schema": {
+      "const": "gamesystems.vehicle-seats.v1"
+    },
+    "seats": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_-]*$"
+          },
+          "door": {
+            "$ref": "gamesystems:vehicle/common.v1#/$defs/slug"
+          },
+          "position": {
+            "$ref": "gamesystems:vehicle/common.v1#/$defs/vec3"
+          },
+          "hPoint": {
+            "$ref": "gamesystems:vehicle/common.v1#/$defs/vec3"
+          },
+          "quaternion": {
+            "$ref": "gamesystems:vehicle/common.v1#/$defs/quat"
+          },
+          "entry": {
+            "$ref": "gamesystems:vehicle/common.v1#/$defs/vec3"
+          },
+          "exit": {
+            "$ref": "gamesystems:vehicle/common.v1#/$defs/vec3"
+          },
+          "requiresFrontSeatFolded": {
+            "type": "boolean"
+          },
+          "pose": {
+            "$ref": "gamesystems:vehicle/common.v1#/$defs/poseName"
+          },
+          "role": {
+            "enum": [
+              "driver",
+              "passenger",
+              "conductor",
+              "pilot",
+              "copilot",
+              "rider",
+              "pillion"
+            ]
+          },
+          "mountSide": {
+            "enum": [
+              "left",
+              "right"
+            ]
+          },
+          "group": {
+            "$ref": "gamesystems:vehicle/common.v1#/$defs/slug"
+          },
+          "facing": {
+            "enum": [
+              "forward",
+              "backward",
+              "left",
+              "right"
+            ]
+          },
+          "priority": {
+            "enum": [
+              "general",
+              "reserved",
+              "accessible"
+            ]
+          },
+          "doorSet": {
+            "$ref": "gamesystems:vehicle/common.v1#/$defs/slug"
+          },
+          "ik": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "handL": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "position": {
+                    "$ref": "gamesystems:vehicle/common.v1#/$defs/vec3"
+                  },
+                  "quaternion": {
+                    "$ref": "gamesystems:vehicle/common.v1#/$defs/quat"
+                  },
+                  "node": {
+                    "$ref": "gamesystems:vehicle/common.v1#/$defs/nodeName"
+                  },
+                  "weight": {
+                    "$ref": "gamesystems:vehicle/common.v1#/$defs/unit"
+                  }
+                },
+                "required": [
+                  "position"
+                ]
+              },
+              "handR": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "position": {
+                    "$ref": "gamesystems:vehicle/common.v1#/$defs/vec3"
+                  },
+                  "quaternion": {
+                    "$ref": "gamesystems:vehicle/common.v1#/$defs/quat"
+                  },
+                  "node": {
+                    "$ref": "gamesystems:vehicle/common.v1#/$defs/nodeName"
+                  },
+                  "weight": {
+                    "$ref": "gamesystems:vehicle/common.v1#/$defs/unit"
+                  }
+                },
+                "required": [
+                  "position"
+                ]
+              },
+              "footL": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "position": {
+                    "$ref": "gamesystems:vehicle/common.v1#/$defs/vec3"
+                  },
+                  "quaternion": {
+                    "$ref": "gamesystems:vehicle/common.v1#/$defs/quat"
+                  },
+                  "node": {
+                    "$ref": "gamesystems:vehicle/common.v1#/$defs/nodeName"
+                  },
+                  "weight": {
+                    "$ref": "gamesystems:vehicle/common.v1#/$defs/unit"
+                  }
+                },
+                "required": [
+                  "position"
+                ]
+              },
+              "footR": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "position": {
+                    "$ref": "gamesystems:vehicle/common.v1#/$defs/vec3"
+                  },
+                  "quaternion": {
+                    "$ref": "gamesystems:vehicle/common.v1#/$defs/quat"
+                  },
+                  "node": {
+                    "$ref": "gamesystems:vehicle/common.v1#/$defs/nodeName"
+                  },
+                  "weight": {
+                    "$ref": "gamesystems:vehicle/common.v1#/$defs/unit"
+                  }
+                },
+                "required": [
+                  "position"
+                ]
+              },
+              "hips": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "position": {
+                    "$ref": "gamesystems:vehicle/common.v1#/$defs/vec3"
+                  },
+                  "quaternion": {
+                    "$ref": "gamesystems:vehicle/common.v1#/$defs/quat"
+                  },
+                  "node": {
+                    "$ref": "gamesystems:vehicle/common.v1#/$defs/nodeName"
+                  },
+                  "weight": {
+                    "$ref": "gamesystems:vehicle/common.v1#/$defs/unit"
+                  }
+                },
+                "required": [
+                  "position"
+                ]
+              }
+            }
+          },
+          "helmet": {
+            "enum": [
+              "recommended",
+              "required"
+            ]
+          },
+          "ejectable": {
+            "type": "boolean"
+          },
+          "carjack": {
+            "enum": [
+              "door",
+              "knock_off",
+              null
+            ]
+          },
+          "standingHold": {
+            "$ref": "gamesystems:vehicle/common.v1#/$defs/vec3"
+          }
+        },
+        "required": [
+          "id",
+          "position",
+          "quaternion",
+          "entry",
+          "exit"
+        ]
+      },
+      "minItems": 1
+    }
+  }
+}

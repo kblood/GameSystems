@@ -37,3 +37,7 @@ extensions/character-cc/assets/
 extensions/character-cc/vendor/
 # character-vrm test models (fetch_model.mjs downloads them; sha256 in models.js), never committed
 extensions/character-vrm/assets/
+
+# design-asset cache fetched by tools/asset-sources/fetch.mjs (see docs/ASSET_SOURCES.md)
+.asset-sources/
+.asset-remote

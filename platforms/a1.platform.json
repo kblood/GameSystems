@@ -1,0 +1,429 @@
+{
+  "schema": "gamesystems.vehicle-platform.v1",
+  "id": "a1",
+  "class": "plane",
+  "name": "A1 light prop plane platform",
+  "status": "example",
+  "licence": {
+    "spdx": "CC0-1.0",
+    "origin": "GameSystems example data written for the vehicle spec; no third-party content."
+  },
+  "radio": false,
+  "description": "A two-seat high-wing piston trainer with tricycle gear.",
+  "hardPoints": {
+    "nose": [
+      0,
+      1.2,
+      3.1
+    ],
+    "tail": [
+      0,
+      1.4,
+      -3.6
+    ],
+    "wing_root_l": [
+      -0.6,
+      1.9,
+      0.3
+    ],
+    "wing_root_r": [
+      0.6,
+      1.9,
+      0.3
+    ],
+    "wing_tip_l": [
+      -5.4,
+      1.9,
+      0.2
+    ],
+    "wing_tip_r": [
+      5.4,
+      1.9,
+      0.2
+    ],
+    "prop_hub": [
+      0,
+      1.2,
+      3.05
+    ]
+  },
+  "structure": {
+    "crumpleZones": [
+      {
+        "id": "nose_crush",
+        "zone": "nose",
+        "side": "front",
+        "region": {
+          "min": [
+            -0.6,
+            0.6,
+            2.2
+          ],
+          "max": [
+            0.6,
+            1.7,
+            3.1
+          ]
+        },
+        "maxCrushM": 0.5,
+        "stiffness": 1
+      }
+    ],
+    "mounts": {
+      "door_l": {
+        "kind": "closure",
+        "position": [
+          -0.7,
+          1.3,
+          0.7
+        ],
+        "hingeRange": {
+          "pivot": {
+            "min": [
+              -0.73,
+              1.27,
+              0.6699999999999999
+            ],
+            "max": [
+              -0.6699999999999999,
+              1.33,
+              0.73
+            ]
+          },
+          "axes": [
+            [
+              0,
+              1,
+              0
+            ]
+          ],
+          "angleRad": {
+            "min": 0,
+            "max": 1.3
+          }
+        }
+      },
+      "door_r": {
+        "kind": "closure",
+        "position": [
+          0.7,
+          1.3,
+          0.7
+        ],
+        "hingeRange": {
+          "pivot": {
+            "min": [
+              0.6699999999999999,
+              1.27,
+              0.6699999999999999
+            ],
+            "max": [
+              0.73,
+              1.33,
+              0.73
+            ]
+          },
+          "axes": [
+            [
+              0,
+              1,
+              0
+            ]
+          ],
+          "angleRad": {
+            "min": -1.3,
+            "max": 0
+          }
+        }
+      },
+      "prop": {
+        "kind": "slot",
+        "position": [
+          0,
+          1.2,
+          3.05
+        ]
+      }
+    }
+  },
+  "zones": [
+    "nose",
+    "wing_l",
+    "wing_r",
+    "fuselage",
+    "tail"
+  ],
+  "systems": {
+    "engine": {
+      "kind": "piston_aero",
+      "position": [
+        0,
+        1.2,
+        2.6
+      ],
+      "powerKw": 120,
+      "cooling": "air"
+    },
+    "fuelTank": {
+      "kind": "avgas",
+      "capacityL": 110,
+      "position": [
+        0,
+        1.9,
+        0.3
+      ]
+    },
+    "electrics": {
+      "kind": "12v"
+    },
+    "drive": {
+      "layout": "prop"
+    },
+    "brakes": {
+      "kind": "wheel_brake"
+    }
+  },
+  "wheels": [
+    {
+      "label": "N",
+      "position": [
+        0,
+        0.3,
+        2.2
+      ],
+      "steered": true,
+      "driven": false,
+      "braked": false
+    },
+    {
+      "label": "L",
+      "position": [
+        -1.1,
+        0.3,
+        0.1
+      ],
+      "steered": false,
+      "driven": false,
+      "braked": true
+    },
+    {
+      "label": "R",
+      "position": [
+        1.1,
+        0.3,
+        0.1
+      ],
+      "steered": false,
+      "driven": false,
+      "braked": true
+    }
+  ],
+  "glass": {
+    "defaultKind": "acrylic",
+    "panes": [
+      {
+        "id": "canopy",
+        "kind": "acrylic"
+      },
+      {
+        "id": "windscreen",
+        "kind": "acrylic"
+      }
+    ]
+  },
+  "seats": [
+    {
+      "id": "pilot",
+      "pose": "pilot_plane",
+      "hPoint": [
+        -0.4,
+        1,
+        0.8
+      ],
+      "role": "pilot",
+      "door": "door_l"
+    },
+    {
+      "id": "copilot",
+      "pose": "pilot_plane",
+      "hPoint": [
+        0.4,
+        1,
+        0.8
+      ],
+      "role": "copilot",
+      "door": "door_r"
+    }
+  ],
+  "slots": [
+    {
+      "id": "prop",
+      "kind": "propeller",
+      "mount": "prop"
+    }
+  ],
+  "lamps": [
+    {
+      "id": "nav_l",
+      "function": "nav",
+      "side": "left",
+      "position": [
+        -5.4,
+        1.9,
+        0.2
+      ]
+    },
+    {
+      "id": "nav_r",
+      "function": "nav",
+      "side": "right",
+      "position": [
+        5.4,
+        1.9,
+        0.2
+      ]
+    },
+    {
+      "id": "strobe",
+      "function": "strobe",
+      "side": "rear",
+      "position": [
+        0,
+        2.6,
+        -3.6
+      ]
+    },
+    {
+      "id": "landing",
+      "function": "landing",
+      "side": "front",
+      "position": [
+        0,
+        0.5,
+        3
+      ]
+    }
+  ],
+  "dynamics": {
+    "model": "plane",
+    "base": {
+      "massKg": 900,
+      "wingAreaM2": 15,
+      "spanM": 10.8,
+      "clMax": 1.6,
+      "thrustMaxN": 3000,
+      "propEfficiency": 0.75,
+      "cd0": 0.03,
+      "maxSpeedMps": 70,
+      "brakeN": 3000,
+      "nosewheelMaxRad": 0.5,
+      "thrustCurve": [
+        [
+          0,
+          1
+        ],
+        [
+          30,
+          0.7
+        ],
+        [
+          70,
+          0.4
+        ]
+      ]
+    }
+  },
+  "package": {
+    "wingAreaM2": 15,
+    "spanM": 10.8,
+    "aspectRatio": 7.8,
+    "centreOfLiftM": [
+      0,
+      1.9,
+      0.2
+    ],
+    "centreOfMassM": [
+      0,
+      1.2,
+      0.3
+    ],
+    "controlSurfaces": [
+      {
+        "id": "aileron_l",
+        "kind": "aileron",
+        "areaM2": 1,
+        "side": "left"
+      },
+      {
+        "id": "aileron_r",
+        "kind": "aileron",
+        "areaM2": 1,
+        "side": "right"
+      },
+      {
+        "id": "elevator",
+        "kind": "elevator",
+        "areaM2": 1.6,
+        "side": "centre"
+      },
+      {
+        "id": "rudder",
+        "kind": "rudder",
+        "areaM2": 0.9,
+        "side": "centre"
+      },
+      {
+        "id": "flap_l",
+        "kind": "flap",
+        "areaM2": 1.2,
+        "side": "left"
+      },
+      {
+        "id": "flap_r",
+        "kind": "flap",
+        "areaM2": 1.2,
+        "side": "right"
+      }
+    ],
+    "gear": [
+      {
+        "id": "gear_n",
+        "kind": "nose",
+        "position": [
+          0,
+          0.3,
+          2.2
+        ],
+        "steerable": true,
+        "retractable": false
+      },
+      {
+        "id": "gear_l",
+        "kind": "main",
+        "position": [
+          -1.1,
+          0.3,
+          0.1
+        ]
+      },
+      {
+        "id": "gear_r",
+        "kind": "main",
+        "position": [
+          1.1,
+          0.3,
+          0.1
+        ]
+      }
+    ],
+    "powerplant": {
+      "kind": "piston_prop",
+      "propDiameterM": 1.9,
+      "position": [
+        0,
+        1.2,
+        2.6
+      ]
+    }
+  }
+}

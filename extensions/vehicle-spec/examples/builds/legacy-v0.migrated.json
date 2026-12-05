@@ -1,0 +1,38 @@
+{
+  "schema": "gamesystems.vehicle-build.v1",
+  "class": "car",
+  "model": "p1_coupe",
+  "platform": "p1",
+  "label": "Old prototype coupe",
+  "paint": {
+    "primary": {
+      "color": "#c0392b",
+      "finish": "solid"
+    },
+    "secondary": null,
+    "wrap": null
+  },
+  "livery": [],
+  "parts": {},
+  "upgrades": {
+    "engine": 2
+  },
+  "condition": {
+    "damage": {
+      "engine": 0.4
+    },
+    "components": {
+      "engine": 0.4,
+      "tyre@FL": 0.7
+    },
+    "wear": {
+      "dirt": 0,
+      "mud": 0,
+      "wet": 0,
+      "salt": 0
+    },
+    "fuel": {
+      "amountL": 31.5
+    }
+  }
+}

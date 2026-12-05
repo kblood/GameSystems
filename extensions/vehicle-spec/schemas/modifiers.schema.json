@@ -1,0 +1,456 @@
+{
+  "$id": "gamesystems:vehicle/modifiers.v1",
+  "title": "The one parameter set: the physics parameters of a class, and the damage, upgrade and environment modifiers that act on them (data/modifiers/<class>.modifiers.json)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "class",
+    "params",
+    "damage",
+    "upgrades",
+    "environment"
+  ],
+  "properties": {
+    "schema": {
+      "const": "gamesystems.vehicle-modifiers.v1"
+    },
+    "class": {
+      "$ref": "gamesystems:vehicle/common.v1#/$defs/class"
+    },
+    "description": {
+      "type": "string",
+      "minLength": 1
+    },
+    "params": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": {
+        "$ref": "gamesystems:vehicle/common.v1#/$defs/ident"
+      },
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "scope": {
+            "enum": [
+              "vehicle",
+              "wheel",
+              "section",
+              "surface",
+              "bogie",
+              "door",
+              "axle",
+              "gear",
+              "coupler"
+            ]
+          },
+          "unit": {
+            "type": "string",
+            "minLength": 1
+          },
+          "min": {
+            "$ref": "gamesystems:vehicle/common.v1#/$defs/num"
+          },
+          "max": {
+            "$ref": "gamesystems:vehicle/common.v1#/$defs/num"
+          },
+          "base": {
+            "oneOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "source": {
+                    "const": "dynamics"
+                  },
+                  "key": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "source",
+                  "key"
+                ]
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "source": {
+                    "const": "virtual"
+                  },
+                  "default": {
+                    "$ref": "gamesystems:vehicle/common.v1#/$defs/num"
+                  }
+                },
+                "required": [
+                  "source",
+                  "default"
+                ]
+              }
+            ]
+          },
+          "note": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "scope",
+          "min",
+          "max",
+          "base"
+        ]
+      }
+    },
+    "damage": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "$ref": "gamesystems:vehicle/common.v1#/$defs/slug"
+          },
+          "component": {
+            "$ref": "gamesystems:vehicle/common.v1#/$defs/slug"
+          },
+          "state": {
+            "$ref": "gamesystems:vehicle/common.v1#/$defs/slug"
+          },
+          "input": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "component": {
+                "$ref": "gamesystems:vehicle/common.v1#/$defs/slug"
+              },
+              "state": {
+                "$ref": "gamesystems:vehicle/common.v1#/$defs/slug"
+              },
+              "aggregate": {
+                "enum": [
+                  "each",
+                  "max",
+                  "min",
+                  "sum",
+                  "mean"
+                ]
+              }
+            }
+          },
+          "param": {
+            "$ref": "gamesystems:vehicle/common.v1#/$defs/ident"
+          },
+          "op": {
+            "enum": [
+              "mul",
+              "add",
+              "set"
+            ]
+          },
+          "curve": {
+            "$ref": "gamesystems:vehicle/common.v1#/$defs/curve"
+          },
+          "worse": {
+            "enum": [
+              "down",
+              "up"
+            ]
+          },
+          "signedBy": {
+            "const": "bias"
+          },
+          "note": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "id",
+          "param",
+          "op",
+          "curve",
+          "worse"
+        ]
+      }
+    },
+    "upgrades": {
+      "type": "object",
+      "propertyNames": {
+        "$ref": "gamesystems:vehicle/common.v1#/$defs/ident"
+      },
+      "additionalProperties": {
+        "oneOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "const": "levels"
+              },
+              "levels": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "price": {
+                      "$ref": "gamesystems:vehicle/common.v1#/$defs/nonneg"
+                    },
+                    "massKg": {
+                      "$ref": "gamesystems:vehicle/common.v1#/$defs/num"
+                    },
+                    "visual": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "modifiers": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                          "param": {
+                            "$ref": "gamesystems:vehicle/common.v1#/$defs/ident"
+                          },
+                          "op": {
+                            "enum": [
+                              "mul",
+                              "add",
+                              "set"
+                            ]
+                          },
+                          "value": {
+                            "$ref": "gamesystems:vehicle/common.v1#/$defs/num"
+                          },
+                          "perUnit": {
+                            "$ref": "gamesystems:vehicle/common.v1#/$defs/num"
+                          }
+                        },
+                        "required": [
+                          "param",
+                          "op"
+                        ]
+                      },
+                      "minItems": 1
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "price",
+                    "massKg",
+                    "visual",
+                    "modifiers"
+                  ]
+                },
+                "minItems": 1
+              }
+            },
+            "required": [
+              "kind",
+              "levels"
+            ]
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "const": "variants"
+              },
+              "variants": {
+                "type": "object",
+                "minProperties": 1,
+                "additionalProperties": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "price": {
+                      "$ref": "gamesystems:vehicle/common.v1#/$defs/nonneg"
+                    },
+                    "massKg": {
+                      "$ref": "gamesystems:vehicle/common.v1#/$defs/num"
+                    },
+                    "visual": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "modifiers": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                          "param": {
+                            "$ref": "gamesystems:vehicle/common.v1#/$defs/ident"
+                          },
+                          "op": {
+                            "enum": [
+                              "mul",
+                              "add",
+                              "set"
+                            ]
+                          },
+                          "value": {
+                            "$ref": "gamesystems:vehicle/common.v1#/$defs/num"
+                          },
+                          "perUnit": {
+                            "$ref": "gamesystems:vehicle/common.v1#/$defs/num"
+                          }
+                        },
+                        "required": [
+                          "param",
+                          "op"
+                        ]
+                      },
+                      "minItems": 1
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "price",
+                    "massKg",
+                    "visual",
+                    "modifiers"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "kind",
+              "variants"
+            ]
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "const": "continuous"
+              },
+              "controls": {
+                "type": "object",
+                "minProperties": 1,
+                "propertyNames": {
+                  "$ref": "gamesystems:vehicle/common.v1#/$defs/ident"
+                },
+                "additionalProperties": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "range": {
+                      "$ref": "gamesystems:vehicle/common.v1#/$defs/range"
+                    },
+                    "modifiers": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                          "param": {
+                            "$ref": "gamesystems:vehicle/common.v1#/$defs/ident"
+                          },
+                          "op": {
+                            "enum": [
+                              "mul",
+                              "add",
+                              "set"
+                            ]
+                          },
+                          "value": {
+                            "$ref": "gamesystems:vehicle/common.v1#/$defs/num"
+                          },
+                          "perUnit": {
+                            "$ref": "gamesystems:vehicle/common.v1#/$defs/num"
+                          }
+                        },
+                        "required": [
+                          "param",
+                          "op"
+                        ]
+                      },
+                      "minItems": 1
+                    },
+                    "pricePerUnit": {
+                      "$ref": "gamesystems:vehicle/common.v1#/$defs/nonneg"
+                    },
+                    "massKgPerUnit": {
+                      "$ref": "gamesystems:vehicle/common.v1#/$defs/num"
+                    }
+                  },
+                  "required": [
+                    "range",
+                    "modifiers"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "kind",
+              "controls"
+            ]
+          }
+        ]
+      }
+    },
+    "environment": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "$ref": "gamesystems:vehicle/common.v1#/$defs/slug"
+          },
+          "input": {
+            "enum": [
+              "surface_grip",
+              "wetness",
+              "air_density",
+              "headwind",
+              "wave_height",
+              "water_density",
+              "gradient",
+              "rail_adhesion"
+            ]
+          },
+          "param": {
+            "$ref": "gamesystems:vehicle/common.v1#/$defs/ident"
+          },
+          "op": {
+            "enum": [
+              "mul",
+              "add",
+              "set"
+            ]
+          },
+          "curve": {
+            "$ref": "gamesystems:vehicle/common.v1#/$defs/curve"
+          },
+          "note": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "id",
+          "input",
+          "param",
+          "op",
+          "curve"
+        ]
+      }
+    }
+  }
+}
