@@ -208,3 +208,12 @@ test('fauna perch: a cat rests on a wall top, jumps down when it bolts and hops 
   for (let i = 0; i < 5; i++) fauna.step(0.1);
   assert.ok(Math.abs(a.y - 1.04) < 0.02, `back up (y ${a.y.toFixed(2)})`);
 });
+
+test('a gunshot startles a wide flock all at once (within 0.4 s), not bird by bird across it', () => {
+  const flocks = createBirdFlocks({ seed: 12 });
+  const id = flocks.addFlock({ species: 'pigeon', count: 10, area: { min: [0, 0], max: [16, 7] }, key: 'wide' });
+  run(flocks, 1);
+  flocks.noise({ position: [-6, 0, 3], kind: 'gunshot' });
+  run(flocks, 0.4);
+  assert.equal(flocks.state(id).air, 10);
+});

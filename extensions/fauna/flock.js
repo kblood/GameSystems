@@ -24,6 +24,7 @@
 import { createRng, subSeed } from './rng.js';
 
 const TAU = Math.PI * 2;
+const LOUD = new Set(['gunshot', 'explosion', 'crash']);
 const G = 9.81;
 const wrap = a => { a %= TAU; return a > Math.PI ? a - TAU : a < -Math.PI ? a + TAU : a; };
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -175,7 +176,9 @@ export function createBirdFlocks({ seed = 1, ground = () => 0, floor = null, emi
       }
       if (b.mode === 'perch' && cause === 'person' && b !== first && b.y - ground(b.x, b.z) > (b.spec.perch?.highSafe ?? 99)) continue;
       const d = Math.hypot(b.x - first.x, b.z - first.z);
-      const delay = b === first ? 0 : 0.06 + d * 0.045 + b.rng.next() * 0.22;
+      // a bang startles every bird that hears it at once (a few tenths of a second apart); anything else spreads
+      // through the flock from the first bird up, the nearest first
+      const delay = b === first ? 0 : LOUD.has(cause) ? 0.03 + b.rng.next() * 0.3 : 0.06 + d * 0.045 + b.rng.next() * 0.22;
       b.alarmAt = Math.min(b.alarmAt, time + delay);
       b.threat = from;
     }
