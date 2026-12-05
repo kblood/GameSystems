@@ -148,14 +148,14 @@ function carryShader(copy, source) {
   copy.onBeforeCompile = source.onBeforeCompile;
   copy.customProgramCacheKey = source.customProgramCacheKey;
 }
-function install(material, skin, mode) {
+function install(material, source, skin, mode) {
   const compile = material.onBeforeCompile, key = material.customProgramCacheKey;
   patched.set(material, { skin, mode });
   material.onBeforeCompile = function (shader, renderer) {
     compile?.call(this, shader, renderer);
     patchShader(shader, skin.uniforms, mode);
   };
-  material.customProgramCacheKey = function () { return `${key ? key.call(this) : ''}|${PROGRAM_KEY}`; };
+  material.customProgramCacheKey = function () { return `${key ? key.call(source) : ''}|${PROGRAM_KEY}`; };
   material.needsUpdate = true;
 }
 
@@ -246,7 +246,7 @@ export function createScratchSystem({ THREE, now = () => performance.now() } = {
         if (!clones.has(material)) {
           const clone = material.clone();
           carryShader(clone, material);
-          install(clone, skin, mode);
+          install(clone, material, skin, mode);
           clones.set(material, clone);
           origin.set(clone, material);
         }
