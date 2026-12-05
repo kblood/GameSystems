@@ -33,11 +33,12 @@ const copy = record => record && jsonState(record);
  * @param {(name: string, detail: object) => void} [options.emit]
  * @param {() => number} [options.now] game clock in seconds (deterministic in tests)
  * @param {(build: object|null, record: object) => object|null} [options.resetCondition] what an insurance claim does to
- *   the build record (the vehicle lane clears its `condition`); the default drops a top-level `condition` key.
+ *   the build record. Pass the vehicle lane's repair (vehicle-spec `resetCondition`); the default keeps the build as it is,
+ *   because a build schema may require its `condition`.
  * @param {Record<string, string[]>} [options.fits] slot kind → classes (defaults to SLOT_FITS)
  */
 export function createVehicleRegistry({ emit = () => {}, now = () => 0, quality = 'high', fits = SLOT_FITS,
-  classes = VEHICLE_CLASSES, resetCondition = build => { if (!build || typeof build !== 'object') return build; const { condition, ...rest } = build; return rest; } } = {}) {
+  classes = VEHICLE_CLASSES, resetCondition = build => build } = {}) {
   const tiers = tierState(quality);
   const garages = new Map();
   const vehicles = new Map();
