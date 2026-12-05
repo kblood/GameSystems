@@ -1,0 +1,190 @@
+{
+  "id": "kestrel",
+  "name": "Kestrel Service",
+  "kind": "firearm",
+  "source": "scripts/bpy/weapons/designs/kestrel.py",
+  "blend": "src/weapons/kestrel.blend",
+  "lod0": {
+    "file": "kestrel.glb",
+    "bytes": 145572,
+    "sha256": "ab18a0dbec2752eba26467a8a73937b09014408d6063f348fca6a0f01969f699",
+    "triangles": 7172,
+    "budget": 12000,
+    "nodes": 26,
+    "meshes": 6,
+    "materials": [
+      "Ceramic_oxide",
+      "Polymer_graphite",
+      "Rubber_grip",
+      "Steel_bead_blast",
+      "Steel_machined"
+    ],
+    "images": 0,
+    "problems": [],
+    "bounds": {
+      "min": [
+        -0.0164,
+        -0.0675,
+        -0.143
+      ],
+      "max": [
+        0.0164,
+        0.0713,
+        0.05228
+      ],
+      "length": 0.1953,
+      "height": 0.1388,
+      "width": 0.0328
+    },
+    "markers": [
+      "attach_grip_primary",
+      "attach_grip_support",
+      "attach_holster",
+      "attach_magazine_insert",
+      "attach_magazine_well",
+      "attach_mechanism",
+      "attach_muzzle",
+      "attach_optic",
+      "attach_side",
+      "attach_sight_front",
+      "attach_sight_rear",
+      "attach_stock_mount"
+    ],
+    "positions": {
+      "attach_grip_primary": [
+        0.0,
+        -0.027,
+        0.0127
+      ],
+      "attach_grip_support": [
+        -0.025,
+        -0.027,
+        0.01
+      ],
+      "attach_holster": [
+        0.0,
+        -0.004,
+        0.008
+      ],
+      "attach_magazine_insert": [
+        0.0,
+        0.026,
+        -0.005524
+      ],
+      "attach_magazine_well": [
+        0.0,
+        -0.058,
+        0.0234
+      ],
+      "attach_mechanism": [
+        0.0,
+        0.05,
+        0.02
+      ],
+      "attach_muzzle": [
+        0.0,
+        0.0465,
+        -0.143
+      ],
+      "attach_side": [
+        0.0,
+        0.004,
+        -0.11375
+      ],
+      "attach_sight_front": [
+        0.0,
+        0.0683,
+        -0.128
+      ],
+      "attach_sight_rear": [
+        0.0,
+        0.0683,
+        0.03
+      ],
+      "attach_stock_mount": [
+        0.0,
+        -0.0505,
+        0.0482
+      ],
+      "attach_optic": [
+        0.0,
+        0.0634,
+        -0.0075
+      ]
+    },
+    "rotations": {
+      "attach_side": [
+        -0.0,
+        -0.0,
+        -0.707107,
+        0.707107
+      ]
+    },
+    "parts": [
+      "part_magazine",
+      "part_mechanism",
+      "part_trigger"
+    ]
+  },
+  "lod1": {
+    "file": "kestrel_lod1.glb",
+    "bytes": 57616,
+    "sha256": "26b6dd0b8e1bb7e0c70aa3ad02ff43ba5e33b9e6f7c4800b9b8ec0dc044c10ed",
+    "triangles": 2288,
+    "budget": null,
+    "nodes": 26,
+    "meshes": 6,
+    "materials": [
+      "Ceramic_oxide",
+      "Polymer_graphite",
+      "Rubber_grip",
+      "Steel_bead_blast",
+      "Steel_machined"
+    ],
+    "images": 0,
+    "problems": [],
+    "bounds": {
+      "min": [
+        -0.0164,
+        -0.06385,
+        -0.143
+      ],
+      "max": [
+        0.0164,
+        0.07123,
+        0.05224
+      ],
+      "length": 0.1952,
+      "height": 0.1351,
+      "width": 0.0328
+    },
+    "markers": [
+      "attach_grip_primary",
+      "attach_grip_support",
+      "attach_holster",
+      "attach_magazine_insert",
+      "attach_magazine_well",
+      "attach_mechanism",
+      "attach_muzzle",
+      "attach_optic",
+      "attach_side",
+      "attach_sight_front",
+      "attach_sight_rear",
+      "attach_stock_mount"
+    ],
+    "rotations": {
+      "attach_side": [
+        -0.0,
+        -0.0,
+        -0.707107,
+        0.707107
+      ]
+    },
+    "parts": [
+      "part_magazine",
+      "part_mechanism",
+      "part_trigger"
+    ]
+  },
+  "problems": []
+}
