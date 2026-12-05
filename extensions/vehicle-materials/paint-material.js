@@ -418,10 +418,20 @@ export function applyFinish(material, finish, { THREE, tier } = {}) {
     material.iridescenceThicknessRange = [...finish.iridescenceThickness];
   }
   if (uniforms) {
-    uniforms.uOcFinish.value.x = finish.flake * (tier?.flake ?? 1);
+    // The finish's own flake and peel ride in userData (Material.copy keeps it), so a tier change can rescale them.
+    material.userData.ocFinish = { flake: finish.flake, peel: finish.peel };
+    retierFinish(material, tier);
     uniforms.uOcFinish.value.y = finish.flakeScale || 1;
-    uniforms.uOcFinish.value.z = finish.peel * (tier?.peel ?? 1);
     uniforms.uOcFinish.value.w = Math.max(uniforms.uOcFinish.value.w, finish.wrap);
   }
   return material;
+}
+
+// Scale a finished material's flake and orange peel to a quality tier (uniforms only).
+export function retierFinish(material, tier) {
+  const uniforms = paintUniformsOf(material);
+  const raw = material.userData?.ocFinish;
+  if (!uniforms || !raw) return;
+  uniforms.uOcFinish.value.x = raw.flake * (tier?.flake ?? 1);
+  uniforms.uOcFinish.value.z = raw.peel * (tier?.peel ?? 1);
 }

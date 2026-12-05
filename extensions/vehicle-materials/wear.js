@@ -14,7 +14,7 @@ import { createMaskPool } from '../vehicle-damage/scratch-gpu.js';
 import { pushStrokes, sanitizeStrokes } from '../vehicle-damage/scratch-model.js';
 import { analyseUV1, generateBoxUV1, modelPositions } from './uv1.js';
 import { clearField, createSurfaceIndex, paintStroke } from './wear-paint.js';
-import { PAINT_KINDS, createPaintShared, installPaint, isPaintPatched, paintUniformsOf } from './paint-material.js';
+import { PAINT_KINDS, createPaintShared, installPaint, isPaintPatched, paintUniformsOf, retierFinish } from './paint-material.js';
 import { createFrameBudget, materialTier } from './tiers.js';
 
 // Which body materials take wear, and which of them are plastic. Anything else on the body (cavities, chassis, chrome, lettering)
@@ -268,6 +268,7 @@ export function createWearSystem({ THREE, shared, quality = 'MEDIUM', budget, no
           uniforms.uOcDirt.value.x = dirt ?? fleet.dirt;
           uniforms.uOcDirt.value.y = mud ?? fleet.mud;
           uniforms.uOcDirt.value.z = carTier.grime;
+          retierFinish(material, carTier);
           if (livery) { uniforms.uOcLivery.value = livery; uniforms.uOcFinish.value.w = liveryOn; }
         }
       }
@@ -436,6 +437,7 @@ export function createWearSystem({ THREE, shared, quality = 'MEDIUM', budget, no
         const uniforms = paintUniformsOf(material);
         uniforms.uOcDirt.value.z = tier.grime;
         uniforms.uOcModel.value.y = record.grime && tier.ao > 0 ? 1 : 0;
+        retierFinish(material, tier);
       }
       for (const skin of skins) skin.setQuality(next);
     },

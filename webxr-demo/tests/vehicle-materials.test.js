@@ -241,9 +241,16 @@ test('createVehicleMaterials: a source is prepared once, cars share its programs
 test('fleet grime reaches the source materials (batched cars) and a car can override it', () => {
   const materials = createVehicleMaterials({ THREE, scene: new THREE.Scene(), bake: false });
   const source = toyCar();
+  source.getObjectByName('Body').material.metalness = 0.8; // authored metallic: the metallic finish, with flake
   materials.prepare(source);
   materials.setFleetGrime({ dirt: 0.4, mud: 0.2 });
   const uniforms = paintUniformsOf(source.getObjectByName('Body').material);
+  const flake = uniforms.uOcFinish.value.x;
+  assert.ok(flake > 0);
+  materials.setQuality('MINIMAL');
+  assert.equal(uniforms.uOcFinish.value.x, 0, 'MINIMAL drops the flake of an already prepared source');
+  materials.setQuality('MEDIUM');
+  assert.equal(uniforms.uOcFinish.value.x, flake);
   assert.equal(uniforms.uOcDirt.value.x, 0.4);
   assert.equal(uniforms.uOcDirt.value.y, 0.2);
   const car = source.clone(true);

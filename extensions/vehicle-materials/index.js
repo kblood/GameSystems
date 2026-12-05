@@ -19,7 +19,7 @@ import { classifyMesh } from '../vehicle-damage/crumple.js';
 export * from './finishes.js';
 export * from './tiers.js';
 export { analyseUV1, generateBoxUV1, UV1_REFERENCE, UV1_OVERLAP_LIMIT, UV1_DENSITY_CV_LIMIT } from './uv1.js';
-export { applyFinish, installPaint, paintUniformsOf, isPaintPatched, createPaintShared, PAINT_KINDS, PAINT_PROGRAM_KEY } from './paint-material.js';
+export { applyFinish, retierFinish, installPaint, paintUniformsOf, isPaintPatched, createPaintShared, PAINT_KINDS, PAINT_PROGRAM_KEY } from './paint-material.js';
 export { createWearSystem, isWearMaterial, wearKind, relayoutGeometry } from './wear.js';
 export { createSurfaceIndex, createField, paintStroke, strokeReach } from './wear-paint.js';
 export { createGrimeBaker, bakeDirections, wheelSpheres } from './ao-bake.js';
