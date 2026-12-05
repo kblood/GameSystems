@@ -190,3 +190,21 @@ test('fauna-view: the bird renderer packs visible birds into instances, near and
   renderer.dispose();
   assert.equal(scene.children.length, 0);
 });
+
+test('fauna perch: a cat rests on a wall top, jumps down when it bolts and hops back up once calm', () => {
+  const fauna = createFaunaSystem({ seed: 5, ground: () => 0.16 });
+  const cat = fauna.spawn({ species: 'cat', position: [0, 0.16, 0], key: 'wall-cat', perch: { y: 1.04 } });
+  assert.ok(Math.abs(cat.y - 1.04) < 1e-6, 'starts on the wall top');
+  for (let i = 0; i < 300; i++) fauna.step(0.1);
+  let a = fauna.agent(cat.id);
+  assert.ok(Math.hypot(a.x, a.z) < 0.46 && Math.abs(a.y - 1.04) < 0.02, `stays on its perch while calm (${a.x.toFixed(2)}, ${a.y.toFixed(2)})`);
+  fauna.hit(cat.id, { kind: 'shot', direction: [1, 0, 0], harm: false });
+  for (let i = 0; i < 15; i++) fauna.step(0.1);
+  a = fauna.agent(cat.id);
+  assert.equal(a.perch.on, false);
+  assert.ok(a.y < 0.2, `jumped down to the ground (y ${a.y.toFixed(2)})`);
+  for (let i = 0; i < 1200 && !a.perch.on; i++) fauna.step(0.1);
+  assert.ok(a.perch.on, 'went back to its perch once calm');
+  for (let i = 0; i < 5; i++) fauna.step(0.1);
+  assert.ok(Math.abs(a.y - 1.04) < 0.02, `back up (y ${a.y.toFixed(2)})`);
+});

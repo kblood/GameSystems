@@ -92,6 +92,10 @@ a dog's friendly ears soften back while it wags. `FAUNA_CUE_CLIPS` names the bak
 
 - `spawn({ leash: { anchor: () => [x, y, z], length: 1.8 } })`: walks beside the owner (anchor) when they move, sniffs
   around within the leash when they stop, never leaves the leash circle, and cowers behind the owner instead of bolting.
+- `spawn({ perch: { y: 1.04, radius: 0.45 } })`: a raised resting spot at the spawn point (a garden wall, a doorstep, a
+  bin lid). Calm, the animal rests there (sit, lie, idle) instead of wandering; it jumps down when it bolts, backs off or
+  walks up to the player (`agent.perch.on` false, `agent.y` drops to the ground in about a quarter second), and once calm
+  again it walks back and hops up. `agent.lift` is the height above the ground it is drawn at.
 - A zone of kind `pen` (or `bounded: true`) keeps its animals inside even while they flee.
 - Flying species (pigeon, sparrow) take off when they bolt, climb to 3-8 m, glide down at a landing point past their
   flee distance and settle.

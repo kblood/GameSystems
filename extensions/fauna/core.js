@@ -13,6 +13,8 @@
 //   pet / eat          after a successful context action
 //   follow             a fed dog follows the player for a while; `leashed` dogs walk beside their owner
 //   hurt               knocked down by a hit (car, bullet, melee), then flees limping; never killed here
+// A `perch` (spawn option: a raised spot such as a wall top or a doorstep, { y, radius }) holds a calm animal: it rests
+// there instead of wandering, jumps down when it bolts or walks off, and hops back up once it has calmed down.
 // Outputs per animal: position, heading, speed, gait (idle|sit|lie|eat|walk|run|fly) and playback rate, the body-
 // language cue and expression (temperament.js), the last vocal cue, and the interaction state.
 //
@@ -55,7 +57,7 @@ export function createFaunaSystem({
   function addZone(z) { live(); const zone = toZone(z); if (zones.has(zone.id)) throw new Error(`Duplicate zone id: ${zone.id}`); zones.set(zone.id, zone); return zone; }
   const zoneOf = z => z == null ? null : typeof z === 'string' ? (zones.get(z) ?? (() => { throw new Error(`Unknown zone: ${z}`); })()) : toZone(z);
 
-  function spawn({ species: kind, position, heading, zone = null, key = null, id = null, seed: s = null, leash = null, clipSpeeds = null, traits = null, stray = false } = {}) {
+  function spawn({ species: kind, position, heading, zone = null, key = null, id = null, seed: s = null, leash = null, clipSpeeds = null, traits = null, stray = false, perch = null } = {}) {
     live();
     const spec = SPECIES[kind];
     if (!spec) throw new Error(`Unknown fauna species: ${String(kind)}`);
@@ -63,6 +65,7 @@ export function createFaunaSystem({
     const agentId = id ?? `${kind}-${nextId++}`;
     if (agents.has(agentId)) throw new Error(`Duplicate fauna id: ${agentId}`);
     if (leash && (typeof leash.anchor !== 'function' || !(leash.length > 0))) throw new TypeError('leash needs anchor() and a positive length');
+    if (perch && !Number.isFinite(perch.y)) throw new TypeError('perch needs a height y');
     const rng = createRng(s ?? subSeed(seed, `${agentId}:${key ?? ''}`));
     const t = { ...rollTemperament(rng, spec), ...(traits ?? {}) };
     const mem = key != null && spec.remembers ? remembered.get(key) : null;
@@ -77,7 +80,9 @@ export function createFaunaSystem({
       gait: 'idle', rate: 1, clip, cue: 'relaxed', expression: null, vocal: null, vocalCooldown: 0,
       leash: leash ? { anchor: leash.anchor, length: leash.length, last: null, ovx: 0, ovz: 0 } : null,
       follow: null, limp: 0, altitude: 0, flying: false, acc: 0, slot: nextId % 4, remembered: !!mem,
+      perch: perch ? { x: position[0], z: position[2], y: perch.y, radius: perch.radius ?? 0.45, on: true } : null, lift: 0,
     };
+    if (a.perch) { const gy = ground ? ground(a.x, a.z) : position[1]; a.lift = Math.max(0, perch.y - (Number.isFinite(gy) ? gy : position[1])); a.y = perch.y; }
     Object.assign(a, bodyLanguage(spec, a));
     agents.set(agentId, a);
     send('fauna:spawn', { id: agentId, species: kind, position: [a.x, a.y, a.z], remembered: a.remembered });
@@ -159,7 +164,11 @@ export function createFaunaSystem({
     else if (curious(a, sense)) a.state = 'curious';
     else if (a.state !== 'wander' && a.state !== 'rest') { a.state = 'rest'; a.timer = a.rng.range(2, 6); a.pose = 'idle'; a.target = null; }
     if (a.follow && time >= a.follow.until) { a.follow = null; send('fauna:follow', { id: a.id, following: false, reason: 'timeout' }); }
-    if (a.state === 'rest' && a.timer <= 0) { a.state = 'wander'; a.target = pickTarget(a); }
+    if (a.state === 'rest' && a.timer <= 0) {
+      // on its perch a calm animal stays put (a new rest pose); off it, wandering leads back up
+      if (a.perch?.on) { a.pose = restPose(a); a.timer = a.rng.range(6, 20); }
+      else { a.state = 'wander'; a.target = pickTarget(a); }
+    }
     if (a.state === 'wander' && !a.target) a.target = pickTarget(a);
     if (prev !== a.state) send('fauna:state', { id: a.id, from: prev, to: a.state });
   }
@@ -178,6 +187,7 @@ export function createFaunaSystem({
 
   function pickTarget(a) {
     const s = a.spec;
+    if (a.perch && !a.perch.on) return [a.perch.x, a.perch.z];
     for (let k = 0; k < 8; k++) {
       let p;
       if (a.zone) p = a.zone.sample(a.rng);
@@ -269,8 +279,18 @@ export function createFaunaSystem({
       a.altitude = left > 6 && a.state === 'flee' ? Math.min(cruise, a.altitude + 3 * dt) : Math.max(0, a.altitude - 2.2 * dt);
       if (a.altitude <= 0 && (left < 1.5 || a.state !== 'flee')) { a.flying = false; a.altitude = 0; a.target = null; if (a.state === 'flee' && a.fear < FEAR.calm) { a.state = 'hide'; a.timer = a.rng.range(2, 5); } }
     }
-    const gy = ground ? ground(a.x, a.z) : a.y;
-    a.y = (Number.isFinite(gy) ? gy : a.y) + a.altitude;
+    const gy = ground ? ground(a.x, a.z) : a.y - a.altitude - a.lift;
+    const base = Number.isFinite(gy) ? gy : a.y - a.altitude - a.lift;
+    if (a.perch) {
+      const P = a.perch, off = Math.hypot(a.x - P.x, a.z - P.z);
+      if (P.on && off > P.radius) P.on = false; // jumped down (bolted, or walked up to the player)
+      else if (!P.on && off < Math.min(0.3, P.radius) && (a.state === 'rest' || a.state === 'wander' || a.state === 'hide')) {
+        P.on = true; a.speed = 0; a.target = null; a.state = 'rest'; a.pose = restPose(a); a.timer = a.rng.range(6, 20);
+      }
+      const want = P.on ? Math.max(0, P.y - base) : 0;
+      a.lift += clamp(want - a.lift, -5 * dt, 4 * dt); // a hop up, a drop down (about a quarter second for a garden wall)
+    }
+    a.y = base + a.altitude + a.lift;
   }
 
   function leashMove(a, dt, walk) {
