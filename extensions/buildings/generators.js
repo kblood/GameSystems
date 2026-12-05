@@ -8,7 +8,6 @@ import { createShell, emptyDescriptor } from './grammar.js';
 import { hoursFor } from './catalog.js';
 
 const pick = (random, list) => list[Math.floor(random() * list.length)];
-const FLAT_GLASS = '#c9a57a'; // warm glass that glows when its light group is on
 const PI = Math.PI;
 const STUCCO = ['#e8d9c0', '#d9e4de', '#efd2c4', '#e4dcc2', '#cfdde6', '#f0e3cf'];
 // Saturated trim from the look target: teal, coral, sun-yellow and navy.
@@ -109,7 +108,7 @@ export function gasStation(id, { random, name, kerb = 0.16, edge = 18 }) {
   for (const [a, b, c, e] of [[x0, zb, x1, zb], [x0, zf, x1, zf], [x0, zb, x0, zf], [x1, zb, x1, zf]]) s.rail(a, b, c, e, h + 0.3, 0.8, wall, 0.22);
   // The box sign sits on the fascia band under the canopy line, so it reads from the road between the canopy columns.
   s.trim([(x0 + x1) / 2, 3.6, zf + 0.16], [x1 - x0 + 0.1, 1.2, 0.06], brand);
-  s.sign(`${id}:name`, name, [-5, 3.6, zf + 0.21], [8.6, 0.86, 0.06], { light: L.sign, background: PLAQUE });
+  s.sign(`${id}:name`, name, [-4.2, 3.6, zf + 0.21], [7.6, 0.9, 0.06], { light: L.sign, background: PLAQUE });
   s.door(`${id}:store-door`, { kind: 'slide', leaves: 2, at: [-3.2, 1.3, zf], size: [2.4, 2.6, 0.06], lock: 'hours',
     business: `${id}:store`, radius: 2.6, color: '#9fc0cc', glass: true });
   for (const side of [-1, 1]) s.trim([-3.2 + side * 1.24, 1.3, zf + 0.1], [0.08, 2.6, 0.1], GLASS_FRAME);
@@ -148,8 +147,11 @@ export function gasStation(id, { random, name, kerb = 0.16, edge = 18 }) {
   s.cell(`${id}:store`, [-5, h / 2, -9.5], [15.6, h, 8.6], [`${id}:store-door`]);
   // Canopy on slim columns, its fascia band carrying the name, and pumps.
   s.box([0, 5.25, 5], [20, 0.5, 12], '#eeeeea');
+  // Fascia: a brand band under a backlit white band, and a lit edge strip, so the canopy reads against a night sky.
   for (const [cx, cz, w, dd] of [[0, 11.05, 20.2, 0.12], [0, -1.05, 20.2, 0.12], [10.05, 5, 0.12, 12.2], [-10.05, 5, 0.12, 12.2]]) {
-    s.trim([cx, 5.3, cz], [w, 0.95, dd], brand);
+    s.trim([cx, 5.1, cz], [w, 0.55, dd], brand);
+    s.lit([cx, 5.575, cz], [w, 0.4, dd], '#f4f1ea', L.canopy, { level: 0.35 });
+    s.lit([cx, 4.84, cz], [w + 0.02, 0.04, dd + 0.02], '#fff8ea', L.canopy, { level: 0.9 });
   }
   s.sign(`${id}:canopy-name`, name, [0, 5.3, 11.14], [11, 0.8, 0.06], { light: L.sign, background: brand });
   for (const x of [-9, 9]) for (const z of [0.5, 9.5]) {
@@ -166,7 +168,13 @@ export function gasStation(id, { random, name, kerb = 0.16, edge = 18 }) {
     for (const z of [3.3, 6.7]) {
       s.box([x, 1.03, z], [0.75, 1.7, 0.55], '#e4e2dc');
       s.trim([x, 1.7, z], [0.78, 0.3, 0.58], brand);
-      for (const side of [-1, 1]) s.lit([x + side * 0.385, 1.3, z], [0.02, 0.32, 0.3], '#bfe3c8', L.canopy, { level: 0.7 });
+      for (const side of [-1, 1]) {
+        s.lit([x + side * 0.385, 1.3, z], [0.02, 0.32, 0.3], '#bfe3c8', L.canopy, { level: 0.7 });
+        // A nozzle in its holster and the hose looping down to it.
+        s.trim([x + side * 0.43, 1.0, z + 0.14], [0.09, 0.26, 0.11], '#2b2f33');
+        s.trim([x + side * 0.43, 0.82, z - 0.12], [0.045, 0.62, 0.045], '#1f2326');
+        s.trim([x + side * 0.43, 0.52, z + 0.01], [0.045, 0.045, 0.3], '#1f2326');
+      }
     }
     for (const z of [1.6, 8.4]) s.box([x, 0.6, z], [0.22, 0.85, 0.22], '#e0b13f');
     for (const side of [-1, 1]) {
@@ -249,14 +257,16 @@ export function motel(id, { random, name, kerb = 0.16, edge = 18 }) {
       if (!enterable) s.trim([rx + 1.1, y + 1.07, z + 0.05], [0.95, 2.12, 0.06], doorColor);
       s.sign(`${id}:room-${number}-number`, String(number), [rx + 1.1, y + 2.4, zf + 0.15], [0.44, 0.28, 0.02],
         { background: PLAQUE, color: '#1d2a36' });
+      // Warm glass; about half the rooms are taken, so the wing reads lived in at night, not as a lit grid.
+      const taken = enterable || random() < 0.55;
       s.pane(`${id}:window-${floor}-${room}`, [rx + 2.9, y + 1.6, zf], [1.32, 1.22, 0.05],
-        { light: enterable ? L.room : L.rooms, level: 0.5 + 0.5 * random() });
+        { light: enterable ? L.room : L.rooms, level: taken ? 0.55 + 0.45 * random() : 0.04 });
       // Rooms you cannot enter show half-drawn curtains over a dark room; every window has a frame, a sill and a wall unit.
       hollowWindow(s, rx + 2.9, y + 1.6, zf, 1.4, 1.3, { curtains: !enterable });
       s.trim([rx + 2.9, y + 0.6, zf + 0.2], [0.86, 0.42, 0.15], '#c9ccc6');
       s.trim([rx + 2.9, y + 0.6, zf + 0.28], [0.7, 0.24, 0.02], '#9ea4a0');
       s.lit([rx + 2, y + 2.75, zf + 0.12], [0.3, 0.12, 0.12], '#ffe2b0', L.walk);
-      s.pool([rx + 2, floor === 0 ? 0.17 : storey + 0.27, -5.15], 1.0, '#ffe2b0', L.walk, { level: 0.5 });
+      s.pool([rx + 2, floor === 0 ? 0.17 : storey + 0.27, -5.15], 0.9, '#ffe2b0', L.walk, { level: 0.5 });
     }
     s.wall(x0, zf, x1, zf, y, storey, 0.25, wall, openings);
   }
@@ -335,13 +345,14 @@ export function motel(id, { random, name, kerb = 0.16, edge = 18 }) {
   const [px, pz, turn] = [-5.6, 14.2, 0.45];
   const on = (x, y, out) => [px + Math.cos(turn) * x + Math.sin(turn) * out, y, pz - Math.sin(turn) * x + Math.cos(turn) * out];
   const inPlane = turn + PI / 2; // a box with this yaw pitches within the cabinet's face
-  s.box([px, 4.4, pz], [0.45, 8.8, 0.45], METAL);
-  s.trim([px, 7.6, pz], [4.4, 2.4, 0.5], accent, { yaw: turn });
-  s.trim(on(2.05, 9.6, 0), [0.24, 1.9, 0.55], accent, { yaw: inPlane, pitch: 0.38 });
-  s.trim([px, 9.5, pz], [0.12, 1.4, 0.12], METAL);
-  s.sign(`${id}:pylon`, name, on(0, 8.1, 0.27), [4.1, 1.0, 0.04], { light: L.sign, background: '#1d2a36', color: '#ffe6b0', style: 'neon', facing: turn });
-  s.sign(`${id}:pylon-vacancy`, 'VACANCY', on(0, 6.95, 0.27), [2.6, 0.7, 0.04], { light: L.sign, background: '#1d2a36', color: '#ff7a8a', style: 'neon', facing: turn });
-  for (const tilt of [0, PI / 3, -PI / 3]) s.lit([px, 10.3, pz], [0.07, 1.4, 0.07], '#ffe08a', L.sign, { yaw: inPlane, pitch: tilt });
+  s.box([px, 4.5, pz], [0.4, 9, 0.4], METAL, { yaw: turn });
+  s.trim([px, 7.6, pz], [5.2, 2.8, 0.5], accent, { yaw: turn });
+  s.trim(on(2.45, 9.8, 0), [0.26, 2.0, 0.55], accent, { yaw: inPlane, pitch: 0.38 });
+  s.trim([px, 9.75, pz], [0.2, 1.5, 0.2], METAL, { yaw: turn });
+  s.sign(`${id}:pylon`, name, on(0, 8.3, 0.27), [4.9, 1.2, 0.04], { light: L.sign, background: '#1d2a36', color: '#ffe6b0', style: 'neon', facing: turn });
+  s.sign(`${id}:pylon-vacancy`, 'VACANCY', on(0, 6.85, 0.27), [3.0, 0.75, 0.04], { light: L.sign, background: '#1d2a36', color: '#ff7a8a', style: 'neon', facing: turn });
+  s.trim([px, 10.55, pz], [0.36, 0.36, 0.36], accent, { yaw: turn });
+  for (const tilt of [0, PI / 4, -PI / 4, PI / 2]) s.lit([px, 10.55, pz], [0.12, 1.7, 0.12], '#ffb347', L.sign, { yaw: inPlane, pitch: tilt });
   // Hooks.
   s.business(slot('office', id, 'motel-office', name, {
     interior: { center: [-10.5, oh / 2, 7.5], size: [6.6, oh, 6.6], yaw: 0 },
@@ -394,15 +405,16 @@ export function parkingGarage(id, { random, name, kerb = 0.16, edge = 18 }) {
     s.rail(15, -15, 15, 15, y, 1.05, CONCRETE, 0.2);
     bays(y);
     s.sign(`${id}:level-${i}`, i === 3 ? 'ROOF' : `LEVEL ${i}`, [-9, y + 1.9, -15 + 0.36], [1.6, 0.5, 0.02], { background: accent });
-    if (i < 3) for (const z of [-11, -3, 5, 12]) {
+    // Pools stay inside the slab edge: an elevated pool past the edge reads as a streak from the street.
+    if (i < 3) for (const z of [-10.5, -3.5, 3.5, 10.5]) {
       s.lit([0, levels[i + 1] - 0.33, z], [0.25, 0.05, 2.4], '#e8f2ff', L.deck);
-      s.pool([0, y + 0.03, z], 4.4, '#e8f2ff', L.deck, { level: 0.3 });
+      s.pool([0, y + 0.03, z], 4.2, '#e8f2ff', L.deck, { level: 0.3 });
     }
   }
   bays(0.008);
-  for (const z of [-11, -3, 5, 12]) {
+  for (const z of [-10.5, -3.5, 3.5, 10.5]) {
     s.lit([0, 3.2 - 0.33, z], [0.25, 0.05, 2.4], '#e8f2ff', L.deck);
-    s.pool([0, 0.035, z], 4.4, '#e8f2ff', L.deck, { level: 0.3 });
+    s.pool([0, 0.035, z], 4.2, '#e8f2ff', L.deck, { level: 0.3 });
   }
   // Ramps: up the east band northbound, the west band southbound, the east band again to the roof.
   s.ramp(rampX, rampW, rz1, levels[0], rz0, levels[1], 0.3, '#a9a59b');
@@ -444,9 +456,15 @@ export function parkingGarage(id, { random, name, kerb = 0.16, edge = 18 }) {
     if (Math.abs(x) < 3.4) continue;
     s.trim([x, 5.2, 15.3], [0.1, 10.4, 0.55], accent);
   }
+  // A planter plinth grounds the fins; vertical louvres screen the ramp bands on both sides, so the sloping ramps read
+  // as behind a facade instead of cutting across the spandrels.
+  for (const [a, b] of [[-11, -3.6], [3.6, 9]]) s.trim([(a + b) / 2, 0.3, 15.3], [b - a, 0.6, 0.5], CONCRETE);
+  for (const side of [-1, 1]) for (let z = rz0 - 0.5; z <= rz1 + 0.51; z += 0.75) {
+    s.trim([side * 15.3, 5.75, z], [0.45, 9.7, 0.09], accent);
+  }
   s.trim([2, 10.95, 15.25], [26.5, 1.1, 0.3], accent);
   s.sign(`${id}:name`, name, [2, 10.95, 15.42], [13, 0.88, 0.04], { light: L.sign, background: accent });
-  for (const [x, z] of [[-8, -13], [8, -13], [-8, 13], [8, 13]]) {
+  for (const [x, z] of [[-8, -11], [8, -11], [-8, 11], [8, 11]]) {
     s.box([x, levels[3] + 2.5, z], [0.18, 5, 0.18], '#5d6266');
     s.lit([x, levels[3] + 5.05, z], [0.7, 0.12, 0.35], '#fff1d8', L.deck);
     s.pool([x, levels[3] + 0.03, z], 3.6, '#fff1d8', L.deck, { level: 0.35 });
@@ -479,7 +497,7 @@ export function lockupGarage(id, { random, name, units = 4, slotsPerUnit = 1, pr
   const wall = pick(random, ['#e4dcc2', '#d9e4de', '#efd2c4']), doorColor = pick(random, ['#7f8c94', '#8f9aa1', '#6f8a8f']);
   const fascia = pick(random, TRIM);
   const unitW = slotsPerUnit > 1 ? 6.75 : 3.4, doorW = slotsPerUnit > 1 ? 5.35 : 2.7;
-  const depth = 7.5, h = 3.4, top = 2.55, zf = 3, zb = zf - depth, face = zf + 0.125;
+  const depth = 7.5, h = 3.7, top = 2.55, zf = 3, zb = zf - depth, face = zf + 0.125;
   const width = unitW * units, xStart = -width / 2;
   d.name = name; d.footprint = { width, depth: 9 }; d.height = h + 0.7;
   const yard = `${id}:yard`;
@@ -504,8 +522,10 @@ export function lockupGarage(id, { random, name, units = 4, slotsPerUnit = 1, pr
     s.door(`${unit}-door`, { kind: 'roller', at: [cx, top / 2, zf], size: [doorW, top, 0.08], lock: 'owner', property: unit,
       radius: 7, vehicle: true, color: doorColor });
     rollerFrame(s, cx, doorW, top, face, '#5f6b73');
-    s.sign(`${unit}-number`, String(u + 1), [cx, top + 0.16, face + 0.21], [0.55, 0.28, 0.02], { background: PLAQUE, color: '#1d2a36' });
-    wallPack(s, cx, 3.03, face, yard);
+    s.sign(`${unit}-number`, String(u + 1), [cx, top + 0.62, face + 0.03], [0.8, 0.5, 0.02], { background: PLAQUE, color: '#1d2a36' });
+    // Wall packs on the piers between doors (and at the row's ends), clear of the numbers.
+    wallPack(s, ux + (u === 0 ? 0.3 : 0), 3.2, face, yard, { reach: 1.6 });
+    if (u === units - 1) wallPack(s, ux + unitW - 0.3, 3.2, face, yard, { reach: 1.6 });
     s.cell(unit, [cx, h / 2, zb + depth / 2], [unitW - 0.3, h, depth - 0.3], [`${unit}-door`]);
     const slots = [];
     for (let k = 0; k < slotsPerUnit; k++) {
@@ -518,8 +538,9 @@ export function lockupGarage(id, { random, name, units = 4, slotsPerUnit = 1, pr
   s.wall(xStart, zf, xStart + width, zf, 0, h, 0.25, wall, openings);
   s.slab(xStart - 0.15, xStart + width + 0.15, zb - 0.15, zf + 0.3, h + 0.3, 0.3, '#8d9196');
   // A deep parapet fascia carries the name across the row.
-  s.trim([0, h + 0.25, zf + 0.34], [width + 0.3, 0.9, 0.08], fascia);
-  s.sign(`${id}:name`, name, [0, h + 0.25, zf + 0.4], [Math.min(8, width - 2), 0.66, 0.04], { background: PLAQUE, light: yard });
+  s.trim([0, h + 0.25, zf + 0.2], [width + 0.3, 0.9, 0.5], fascia);
+  s.trim([0, h + 0.73, zf + 0.15], [width + 0.4, 0.08, 0.66], OFF_WHITE);
+  s.sign(`${id}:name`, name, [0, h + 0.25, zf + 0.47], [Math.min(8, width - 2), 0.76, 0.04], { background: PLAQUE, light: yard });
   return d;
 }
 
@@ -587,7 +608,7 @@ export function safehouseGarage(id, { random, name, label = name }) {
   s.light(L.porch, 'walkway');
   s.wall(x0, zf, x1, zf, 0, storey, 0.25, wall, [{ from: 0.7, to: 6.1, bottom: 0, top: 2.5 }, { from: 8.2, to: 9.2, bottom: 0, top: 2.15 },
     { from: 10.2, to: 12.6, bottom: 0.9, top: 2.3 }]);
-  s.pane(`${id}:hall-window`, [x0 + 11.4, 1.6, zf], [2.3, 1.3, 0.05], { light: L.flat, level: 0.6, color: FLAT_GLASS });
+  s.pane(`${id}:hall-window`, [x0 + 11.4, 1.6, zf], [2.3, 1.3, 0.05], { light: L.flat, level: 0.6 });
   hollowWindow(s, x0 + 11.4, 1.6, zf, 2.4, 1.4, { frame: accent });
   // The flat's door: a contrasting leaf under an eyebrow canopy, the plaque beside it at eye height.
   s.trim([x0 + 8.7, 1.07, zf + 0.08], [0.95, 2.12, 0.06], accent);
@@ -595,8 +616,18 @@ export function safehouseGarage(id, { random, name, label = name }) {
   s.sign(`${id}:plaque`, label.toUpperCase(), [x0 + 9.7, 1.6, face + 0.02], [0.86, 0.3, 0.02], { background: PLAQUE, color: '#1d2a36' });
   s.wall(x0, zb, x1, zb, 0, storey * 2, 0.25, wall);
   s.wall(x0, zb, x0, zf, 0, storey * 2, 0.25, wall);
+  // The side street face: two flat windows (dark glass on a dark backing, framed) and an eyebrow ledge at the floor line.
+  const sx = x0 - 0.125;
+  s.trim([sx - 0.05, storey + 0.05, 0], [0.1, 0.1, zf - zb], accent);
+  for (const z of [-2.6, 2.6]) {
+    s.trim([sx - 0.012, storey + 1.65, z], [0.02, 1.4, 1.6], ROOM_DARK);
+    s.pane(`${id}:side-${z < 0 ? 'back' : 'front'}`, [sx - 0.03, storey + 1.65, z], [0.03, 1.32, 1.52], { light: L.flat, level: 0.5 + 0.4 * random() });
+    for (const dz of [-0.84, 0.84]) s.trim([sx - 0.045, storey + 1.65, z + dz], [0.05, 1.48, 0.08], accent);
+    for (const dy of [-0.74, 0.74]) s.trim([sx - 0.045, storey + 1.65 + dy, z], [0.05, 0.08, 1.76], accent);
+    s.trim([sx - 0.1, storey + 0.86, z], [0.18, 0.07, 1.9], accent);
+  }
   s.wall(x1, zb, x1, zf, 0, storey * 2, 0.25, wall, [{ from: 4, to: 6, bottom: storey + 0.9, top: storey + 2.3 }]);
-  s.pane(`${id}:side-window`, [x1, storey + 1.6, zb + 5], [0.05, 1.3, 1.9], { light: L.flat, level: 0.7, color: FLAT_GLASS });
+  s.pane(`${id}:side-window`, [x1, storey + 1.6, zb + 5], [0.05, 1.3, 1.9], { light: L.flat, level: 0.7 });
   s.trim([x1 - 0.45, storey + 1.6, zb + 5], [0.04, 1.4, 2.0], ROOM_DARK);
   s.wall(-0.2, zb, -0.2, zf, 0, storey, 0.2, wall);
   s.slab(x0, x1, zb, zf, storey, 0.25, '#e9e3d6');
@@ -606,7 +637,7 @@ export function safehouseGarage(id, { random, name, label = name }) {
   // The flat is not enterable: framed windows over half-drawn curtains; the warm glass glows when a resident is in.
   for (let i = 0; i < 4; i++) {
     s.pane(`${id}:upper-${i}`, [x0 + 1.75 + i * 3.25, storey + 1.65, zf], [1.62, 1.42, 0.05],
-      { light: L.flat, level: 0.4 + 0.6 * random(), color: FLAT_GLASS });
+      { light: L.flat, level: 0.4 + 0.6 * random() });
     hollowWindow(s, x0 + 1.75 + i * 3.25, storey + 1.65, zf, 1.7, 1.5, { frame: accent });
   }
   s.slab(x0 - 0.3, x1 + 0.3, zb - 0.3, zf + 1.6, storey * 2 + 0.3, 0.3, '#d6cfc0');
@@ -663,8 +694,11 @@ export function safehouseGarage(id, { random, name, label = name }) {
   s.detail([x0 + 1.3, 0.5, zb + 0.45], [0.75, 1.0, 0.5], '#b23b2e', { solid: true, tag: 'tool-chest' });
   for (const y of [0.3, 0.55, 0.8]) s.detail([x0 + 1.3, y, zb + 0.71], [0.68, 0.02, 0.02], '#5a1d17');
   for (const [tx, count] of [[x0 + 5.2, 4], [x0 + 5.95, 3]]) {
-    for (let k = 0; k < count; k++) s.detail([tx, 0.105 + k * 0.215, zb + 0.6], [0.66, 0.21, 0.66], '#2a2c2e', { yaw: k * 0.4, tag: 'tyres' });
-    s.detail([tx, count * 0.215 + 0.005, zb + 0.6], [0.3, 0.02, 0.3], '#6b7075', { yaw: (count - 1) * 0.4 });
+    for (let k = 0; k < count; k++) {
+      s.detail([tx, 0.105 + k * 0.215, zb + 0.6], [0.66, 0.2, 0.66], '#4a4541', { yaw: k * 0.4, tag: 'tyres' });
+      s.detail([tx, 0.105 + k * 0.215, zb + 0.6], [0.6, 0.212, 0.6], '#625c57', { yaw: k * 0.4 + 0.785 });
+    }
+    s.detail([tx, count * 0.215 + 0.005, zb + 0.6], [0.34, 0.02, 0.34], '#8b9096', { yaw: (count - 1) * 0.4 });
   }
   s.collider([x0 + 5.575, 0.45, zb + 0.6], [1.45, 0.9, 0.7]);
   for (const side of [-1, 1]) s.detail([x0 + 3.4 + side * 2.75, 1.25, zf - 0.2], [0.1, 2.5, 0.1], DARK_METAL);

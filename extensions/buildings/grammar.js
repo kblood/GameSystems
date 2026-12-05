@@ -52,8 +52,11 @@ export function createShell(descriptor) {
      * without a real light. `size` is [2r, 0.02, 2r].
      */
     pool: (at, radius, color, light, extra) => part(d.pools, at, [radius * 2, 0.02, radius * 2], color, { light, level: 1, ...extra }),
-    /** A glass pane. Panes are smashable by default; `light` makes it glow with an interior. */
-    pane: (id, at, size, extra) => part(d.glass, at, size, '#6f8f9b', { id, smashable: true, light: null, ...extra }),
+    /**
+     * A glass pane: a dark tint by day. Panes are smashable by default; `light` makes it glow with an interior (hosts
+     * glow glass in a warm interior colour by its light level, so the tint is only the daytime look).
+     */
+    pane: (id, at, size, extra) => part(d.glass, at, size, '#41575f', { id, smashable: true, light: null, ...extra }),
     /** Collider only: a solid box the host never draws (a stair side behind an open screen). */
     collider: (at, size) => part(d.boxes, at, size, '#000000', { solid: true, hidden: true }),
     /** A sign panel. Without `color` the lettering takes whichever of navy and cream reads better on `background`. */
