@@ -1,591 +1,525 @@
-"""Build the original Aster 4-door sport sedan in Blender; no external assets required.
+"""Build the original Aster four-door sport sedan (A8 rebuild); no external assets.
 
-Run: C:\\tools\\Blender\\blender.exe -b --python scripts/car_aster.py -- [--no-render]
-Source: src/vehicles/aster_sedan.blend. Runtime: export/vehicles/aster_sedan.glb.
-Meters, Blender +Z up / -Y forward; glTF +Y up / +Z forward. All seven hinged
-panels are parented to empties at physical hinges; the delivered model is closed.
+Run: C:\\Tools\\Blender\\blender.exe --factory-startup -b --python scripts/car_aster.py -- [options]
+  --stage look    stop after body + greenhouse + wheels and render the look-target views
+  --no-render     skip Cycles QA renders
+  --quick         low-sample renders
+  --views a,b     render only these views
+  --out DIR       render folder (default tests/out/vehicle)
+Source: src/vehicles/aster_sedan.blend. Runtime: export/vehicles/aster_sedan{,_low}.glb (schema 1 contract:
+node names, hinge pivots, seats and the part table are unchanged from the original Aster).
+Metres; Blender +Z up / -Y forward; glTF +Y up / +Z forward. Reference dimensions: docs/vehicle_model_spec.md and
+OpenCity docs/A8_CAR_MODELS_NOTES.md.
 """
 import bpy
+import bmesh
 import math
-import json
 import os
 import sys
-from mathutils import Vector
+from mathutils import Vector, Matrix
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import importlib
+import carkit as K
+importlib.reload(K)
+from carkit import (material, empty, mesh_obj, apply_mods, copy_obj, remove, join, set_mat, lerp, clamp,
+                    smoothstep, smootherstep, spline1d, fillet, sample_profile, PlanCurve, sweep_half, orient_outward,
+                    mirror_merge, cut_hole, cut_panel, cutter, prism, boolean, offset_poly, rounded_rect, smooth_poly,
+                    round_poly, revolve, make_bvh, transfer_normals, separate_by_slot, solidify, studio, view, render,
+                    setup_render, link, cyl, box, tube)
+
+ARGS = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
+
+
+def arg(name, default=None):
+    return ARGS[ARGS.index(name) + 1] if name in ARGS else default
+
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SOURCE = os.path.join(ROOT, 'src', 'vehicles')
 EXPORT = os.path.join(ROOT, 'export', 'vehicles')
-RENDERS = os.path.join(ROOT, 'tests', 'out', 'vehicle')
-for directory in (SOURCE, EXPORT, RENDERS):
-    os.makedirs(directory, exist_ok=True)
-bpy.ops.object.select_all(action='SELECT')
-bpy.ops.object.delete(use_global=False)
-for datablocks in (bpy.data.materials, bpy.data.meshes, bpy.data.curves):
-    for item in list(datablocks):
-        if not item.users:
-            datablocks.remove(item)
+RENDERS = arg('--out', os.path.join(ROOT, 'tests', 'out', 'vehicle'))
+ASSET = 'aster_sedan'
+STAGE = arg('--stage', 'all')
+QUICK = '--quick' in ARGS
+
+bpy.ops.wm.read_factory_settings(use_empty=True)
+scene = bpy.context.scene
+
+# ================================================================ reference dimensions (fixed by the schema-1 rig)
+# Wheel centres and hinge pivots come from the original Aster and the vendor dynamics (ASTER_DYNAMICS):
+# wheelbase 2.82, physics track 1.834, wheel radius 0.34, collider 1.98 x 1.03 x 4.56.
+YF, YR = -1.43, 1.39            # front / rear axle (Blender y, -y forward)
+WHEEL_X = .917                  # Wheel_/Steer_ pivots (physics track / 2)
+ZW = .35                        # wheel centre height
+R_TIRE = .340                   # 245/40 R19: 0.2413 + 0.098 = 0.339
+RIM_R = .2413
+TIRE_W = .245
+TIRE_INSET = .058               # tyre/rim drawn inboard of the pivot inside the wheel node (stance under the arches)
+ARCH_R = .386
+ARCH_Z = .362
+
+# ================================================================ materials (names are the OpenCity/GameSystems contract)
+PAINT = material('Paint', (.035, .085, .13), .40, .48, coat=1, coat_rough=.04)
+GLASS = material('Glass_Laminated_Smoke', (.30, .35, .37), .02, 0, transmission=1, ior=1.52)
+TRIM = material('Trim_SatinBlack', (.018, .019, .021), .5, 0, specular=.35)
+GLOSS = material('Trim_GlossBlack', (.006, .006, .007), .08, 0, coat=1, coat_rough=.02)
+CHROME = material('Chrome_Bright', (.92, .93, .94), .05, 1)
+RUBBER = material('Rubber_Tire', (.02, .02, .021), .8, 0, specular=.3)
+ALLOY = material('Metal_WheelAlloy', (.55, .56, .58), .28, 1)
+ROTOR = material('Metal_BrakeRotor', (.34, .34, .35), .38, 1)
+CALIPER = material('BrakeCaliper_Graphite', (.06, .065, .07), .35, .2, coat=.7)
+CAVITY = material('Cavity_Black', (.004, .004, .005), .9, 0, specular=.15)
+LENS = material('Lamp_Lens_Clear', (.95, .97, 1.0), .01, 0, transmission=1, ior=1.49)
+LENS_RED = material('Lamp_Lens_Red', (.55, .02, .025), .03, 0, transmission=1, ior=1.49)
+LED_W = material('Lamp_LED_White', (.72, .88, 1), .18, .25, emission=(.72, .88, 1), emission_strength=3)
+LED_R = material('Lamp_LED_Red', (.75, .009, .012), .19, .2, emission=(.75, .009, .012), emission_strength=2)
+REFLECT = material('Chrome_LampReflector', (.85, .86, .88), .08, 1)
+
+# ================================================================ body: plan + profiles
+DENS = 1.0          # 1 = LOD0 density; 0.5 = low LOD
 
 
-def material(name, color, rough=.4, metal=0, transmission=0, coat=0, emission=0):
-    m = bpy.data.materials.new(name)
-    m.use_nodes = True
-    p = m.node_tree.nodes.get('Principled BSDF')
-    p.inputs['Base Color'].default_value = (*color, 1)
-    p.inputs['Roughness'].default_value = rough
-    p.inputs['Metallic'].default_value = metal
-    p.inputs['Transmission Weight'].default_value = transmission
-    p.inputs['IOR'].default_value = 1.48
-    p.inputs['Coat Weight'].default_value = coat
-    p.inputs['Coat Roughness'].default_value = .13
-    if emission:
-        p.inputs['Emission Color'].default_value = (*color, 1)
-        p.inputs['Emission Strength'].default_value = emission
-    m.diffuse_color = (*color, 1)
-    return m
+def cnt(n):
+    return max(1, int(round(n * DENS)))
 
 
-paint = material('Paint_DeepPetrol_MetallicClearcoat', (.025, .155, .19), .24, .78, coat=1)
-# Fine flake normal in the editable Blender source; glTF keeps the calibrated PBR coat.
-p = paint.node_tree.nodes.get('Principled BSDF')
-noise = paint.node_tree.nodes.new('ShaderNodeTexNoise')
-noise.inputs['Scale'].default_value = 850
-bump = paint.node_tree.nodes.new('ShaderNodeBump')
-bump.inputs['Strength'].default_value = .08
-bump.inputs['Distance'].default_value = .00006
-paint.node_tree.links.new(noise.outputs['Fac'], bump.inputs['Height'])
-paint.node_tree.links.new(bump.outputs['Normal'], p.inputs['Normal'])
-glass = material('Glass_Laminated_Smoke', (.55, .70, .74), .07, .02, transmission=1, coat=.35)
-rubber = material('Rubber_Tire', (.012, .016, .019), .69)
-trim = material('Trim_SatinGraphite', (.022, .029, .034), .32, .28)
-chrome = material('Metal_BrushedAluminum', (.55, .62, .66), .23, 1)
-polished = material('Metal_MachinedRim', (.67, .73, .77), .16, 1)
-steel = material('Metal_BrakeRotor', (.23, .27, .29), .36, .92)
-leather = material('Leather_Saddle', (.32, .13, .062), .48)
-leatherdark = material('Leather_Charcoal', (.029, .034, .039), .55)
-carpet = material('Carpet_Anthracite', (.016, .020, .024), .93)
-red = material('BrakeCaliper_OxideRed', (.48, .025, .018), .26, .42)
-lamp = material('Lamp_LED_White', (.72, .88, 1), .18, .25, emission=3)
-taillamp = material('Lamp_LED_Red', (.75, .009, .012), .19, .2, emission=2)
-screen = material('Display_Glass', (.006, .025, .038), .12, .15, emission=.4)
-screenline = material('Display_Cyan', (.10, .8, .95), .3, emission=1.5)
-black = material('Cavity_Black', (.004, .006, .008), .78)
-labelmat = material('Lettering_Silver', (.7, .75, .78), .3, .6)
+def body_width(y):
+    return .952 - .010 * smoothstep(-1.45, -1.835, y) - .006 * smoothstep(1.70, 2.035, y)
 
 
-def empty(name, loc=(0, 0, 0), parent=None):
-    o = bpy.data.objects.new(name, None)
-    bpy.context.collection.objects.link(o)
-    o.location = loc
-    if parent:
-        o.parent = parent
-    return o
+def zc(y):          # top surface centreline height (hood -> cowl -> cabin -> deck)
+    return spline1d([(-2.25, .780), (-2.05, .815), (-1.80, .862), (-1.50, .915), (-1.20, .965), (-.948, 1.035),
+                     (-.70, 1.046), (0, 1.052), (.70, 1.058), (1.274, 1.048), (1.70, 1.058), (2.05, 1.066),
+                     (2.45, 1.072)], y)
 
 
-car = empty('Aster_Sedan')
-car['asset_id'] = 'aster_sedan'
-car['license'] = 'MIT - original procedural geometry'
-car['vehicle_schema'] = 1
+def crown(y):
+    return spline1d([(-2.30, .056), (-1.60, .046), (-.948, .030), (-.60, .012), (1.00, .012), (1.274, .024),
+                     (2.00, .030), (2.45, .032)], y)
 
 
-def parent_keep(o, parent=car):
-    # Newly created empties/curves have stale matrix_world until the dependency graph evaluates.
-    bpy.context.view_layer.update()
-    matrix = o.matrix_world.copy()
-    o.parent = parent
-    o.matrix_world = matrix
-    return o
+def H(x, y):
+    s = abs(x) / .86
+    z = zc(y) - crown(y) * (.55 * s * s + .45 * s ** 4)
+    hood = smoothstep(-2.20, -1.95, y) * smoothstep(-.90, -1.12, y)
+    z += .0055 * hood * math.exp(-((abs(x) - .37) / .045) ** 2)          # twin power-dome lines
+    return z
 
 
-def finish(o, name, mat, parent=car, bevel=0):
-    o.name = name
-    o.data.materials.append(mat)
-    if bevel:
-        m = o.modifiers.new('Soft manufacturing edges', 'BEVEL')
-        m.width = bevel
-        m.segments = 3
-    if o.type == 'MESH':
-        for face in o.data.polygons:
-            face.use_smooth = True
-        if bevel:
-            m = o.modifiers.new('Weighted surface normals', 'WEIGHTED_NORMAL')
-            m.keep_sharp = True
-    parent_keep(o, parent)
-    return o
+# Side design curves (y -> z): shoulder crease and the lower 'dynamic' line rising toward the rear
+Z5 = [(-1.835, .700), (-1.50, .790), (-1.10, .845), (-.50, .868), (.30, .880), (1.00, .890), (1.60, .898), (2.035, .900)]
+Z4C = [(-1.835, .405), (-1.10, .430), (0., .468), (1.00, .505), (1.60, .500), (2.035, .470)]
+# Profile keyframes (d = inward offset from the plan outline, z = height). Rows, bottom -> top:
+# underside, bottom fillet, rocker face top (c3), skirt step (c3b), lower panel (c4), lower crease (c4c),
+# max width (c5), upper panel (c6), shoulder crease (c7), tumblehome (c8), top fillet -> top surface.
+FRONT = dict(zb=.225, dbot=.125, rb=.032, d3=.062, z3=.29, d3b=.046, z3b=.33, d4=.020, z4=.38, d4c=.004, z4c=.42,
+             z5=.46, d6=.010, z6=.54, d7=.028, z7=.605, dt=.155, rt=.050, bul=.006)
+SIDE_F = dict(zb=.200, dbot=.085, rb=.030, d3=.040, z3=.25, d3b=.032, z3b=.285, d4=.016, z4=.33, d4c=.003, z4c=.405,
+              z5=.52, d6=.004, z6=.62, d7=.012, z7=.70, dt=.062, rt=.032, bul=.004)
+SIDE = dict(zb=.175, dbot=.062, rb=.030, d3=.034, z3=.235, d3b=.026, z3b=.268, d4=.018, z4=.31, d4c=.002, z4c=.468,
+            z5=.62, d6=.002, z6=.76, d7=.006, z7=.88, dt=.054, rt=.028, bul=.004)
+SIDE_R = dict(zb=.245, dbot=.085, rb=.030, d3=.040, z3=.30, d3b=.032, z3b=.33, d4=.016, z4=.37, d4c=.003, z4c=.47,
+              z5=.60, d6=.003, z6=.76, d7=.008, z7=.90, dt=.056, rt=.026, bul=.004)
+REAR = dict(zb=.280, dbot=.135, rb=.030, d3=.060, z3=.33, d3b=.046, z3b=.36, d4=.020, z4=.40, d4c=.005, z4c=.45,
+            z5=.55, d6=.006, z6=.70, d7=.012, z7=.86, dt=.050, rt=.020, bul=.004)
 
 
-def box(name, loc, size, mat, bevel=.01, parent=car, rotation=None):
-    bpy.ops.mesh.primitive_cube_add(size=1, location=loc)
-    o = bpy.context.object
-    o.dimensions = size
-    bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
-    if rotation:
-        o.rotation_euler = rotation
-    return finish(o, name, mat, parent, bevel)
+def mix(a, b, t):
+    return {k: lerp(a[k], b[k], t) for k in a}
 
 
-def mesh(name, vertices, faces, mat, parent=car, bevel=0):
-    data = bpy.data.meshes.new(name + '_mesh')
-    data.from_pydata(vertices, [], faces)
-    data.update()
-    o = bpy.data.objects.new(name, data)
-    bpy.context.collection.objects.link(o)
-    return finish(o, name, mat, parent, bevel)
-
-
-def tube(name, points, radius, mat, parent=car, cyclic=False):
-    curve = bpy.data.curves.new(name, 'CURVE')
-    curve.dimensions = '3D'
-    curve.resolution_u = 16
-    curve.bevel_depth = radius
-    curve.bevel_resolution = 3
-    s = curve.splines.new('POLY')
-    s.points.add(len(points)-1)
-    for p, co in zip(s.points, points):
-        p.co = (*co, 1)
-    s.use_cyclic_u = cyclic
-    o = bpy.data.objects.new(name, curve)
-    bpy.context.collection.objects.link(o)
-    o.data.materials.append(mat)
-    return parent_keep(o, parent)
-
-
-def cylinder(name, loc, radius, depth, mat, parent=car, vertices=48, axis='X'):
-    rotation = (0, math.pi/2, 0) if axis == 'X' else (math.pi/2, 0, 0) if axis == 'Y' else (0, 0, 0)
-    bpy.ops.mesh.primitive_cylinder_add(vertices=vertices, radius=radius, depth=depth, location=loc, rotation=rotation)
-    return finish(bpy.context.object, name, mat, parent, .002)
-
-
-def torus(name, loc, major, minor, mat, parent=car, axis='X'):
-    rot = (0, math.pi/2, 0) if axis == 'X' else (math.pi/2, 0, 0) if axis == 'Y' else (0, 0, 0)
-    bpy.ops.mesh.primitive_torus_add(major_segments=64, minor_segments=12, location=loc, major_radius=major, minor_radius=minor, rotation=rot)
-    return finish(bpy.context.object, name, mat, parent)
-
-
-def beam(name, a, b, radius, mat, parent=car):
-    return tube(name, [a, b], radius, mat, parent)
-
-
-def text(name, word, loc, size, mat, rotation, parent=car):
-    curve = bpy.data.curves.new(name, 'FONT')
-    curve.body = word
-    curve.align_x = 'CENTER'
-    curve.size = size
-    curve.extrude = .0003
-    o = bpy.data.objects.new(name, curve)
-    bpy.context.collection.objects.link(o)
-    o.location = loc
-    o.rotation_euler = rotation
-    o.data.materials.append(mat)
-    parent_keep(o, parent)
-    # Text must be mesh to survive glTF.
-    bpy.context.view_layer.objects.active = o
-    o.select_set(True)
-    bpy.ops.object.convert(target='MESH')
-    o.select_set(False)
-    return o
-
-
-def side_x(z, y=0):
-    return .924 - .17 * max(0, z - 1.02) / .48 - .035 * max(0, .62-z) / .2
-
-
-def panel(name, outline, sign, mat=paint, parent=car, thickness=.035, bevel=.013):
-    # Side outline in (longitudinal y, height z), modest tumblehome and shoulder.
-    outer = [(sign * side_x(z, y), y, z) for y, z in outline]
-    inner = [(x-sign*thickness, y, z) for x, y, z in outer]
-    n = len(outer)
-    faces = [tuple(range(n)), tuple(reversed(range(n, 2*n)))]
-    faces += [(i, (i+1)%n, (i+1)%n+n, i+n) for i in range(n)]
-    return mesh(name, outer+inner, faces, mat, parent, bevel)
-
-
-def hood_surface(name, y0, y1, z0, z1, width0, width1, parent, crown=.06):
-    vertices, faces = [], []
-    ny, nx = 12, 18
-    for j in range(ny+1):
-        t=j/ny
-        for i in range(nx+1):
-            u=2*i/nx-1
-            width = width0*(1-t)+width1*t
-            z=z0*(1-t)+z1*t+crown*(1-u*u)*math.sin(.35+math.pi*.7*t)
-            vertices.append((u*width, y0*(1-t)+y1*t, z))
-    for j in range(ny):
-        for i in range(nx):
-            a=j*(nx+1)+i
-            faces.append((a,a+1,a+nx+2,a+nx+1))
-    o=mesh(name, vertices, faces, paint, parent)
-    s=o.modifiers.new('Panel thickness', 'SOLIDIFY'); s.thickness=.025
-    b=o.modifiers.new('Rolled edge', 'BEVEL'); b.width=.009; b.segments=3
-    return o
-
-
-def glazing(name, corners, parent=car):
-    o=mesh(name, corners, [(0,1,2,3)], glass, parent)
-    # Smoothing a solidified single quad bends its optical normals like a lens.
-    for polygon in o.data.polygons: polygon.use_smooth=False
-    s=o.modifiers.new('Laminated thickness', 'SOLIDIFY'); s.thickness=.004
-    return o
-
-
-# Floor, boxed sill sections, wheel tubs and a real empty passenger compartment.
-box('Underbody', (0,.08,.32), (1.67,4.23,.16), trim, .08)
-box('Cabin_Floor', (0,.13,.43), (1.66,2.29,.08), carpet, .025)
-for sign in (-1,1):
-    box('Rocker_Sill', (sign*.88,.11,.40), (.115,2.13,.14), paint, .035)
-    box('Sill_MetalTread', (sign*.80,.12,.48), (.07,1.98,.018), chrome, .006)
-    for y in (-1.43,1.39):
-        points=[(sign*.875,y+math.cos(t)*.407,.35+math.sin(t)*.407) for t in [math.pi*k/40 for k in range(41)]]
-        tube('WheelArch_Edge',points,.017,paint)
-        # Visible dark inner wheel liner.
-        tube('WheelArch_Liner',[(sign*.845,py,pz-.014) for _,py,pz in points],.026,rubber)
-
-# Front/rear quarter panels with true wheel-arch cutouts.
-for sign in (-1,1):
-    for end, y0, y1, wheel in [('Front',-2.27,-.985,-1.43),('Rear',1.015,2.28,1.39)]:
-        z0,z1=(.975,1.055) if end=='Front' else (1.045,.975)
-        o=panel(end+'_Quarter_'+str(sign),[(y0,.4),(y1,.4),(y1,z1),(y0,z0)],sign,thickness=.11,bevel=.025)
-        bpy.ops.mesh.primitive_cylinder_add(vertices=64,radius=.397,depth=2.8,location=(0,wheel,.35),rotation=(0,math.pi/2,0))
-        cutter=bpy.context.object
-        cut=o.modifiers.new('Wheel opening','BOOLEAN'); cut.operation='DIFFERENCE'; cut.object=cutter
-        bpy.context.view_layer.objects.active=o
-        bpy.ops.object.modifier_move_up(modifier=cut.name)
-        bpy.ops.object.modifier_move_up(modifier=cut.name)
-        bpy.ops.object.modifier_apply(modifier=cut.name)
-        bpy.data.objects.remove(cutter,do_unlink=True)
-        # Narrow horizontal shoulder joins side sheet metal to hood/deck lid.
-        inner0,inner1=(.835,.866) if end=='Front' else (.865,.84)
-        vertices=[(sign*inner0,y0,z0),(sign*.923,y0,z0),(sign*.921,y1,z1),(sign*inner1,y1,z1)]
-        shoulder=mesh(end+'_FenderShoulder',vertices,[(0,1,2,3)],paint)
-        solid=shoulder.modifiers.new('Shoulder thickness','SOLIDIFY'); solid.thickness=.022
-        bevelmod=shoulder.modifiers.new('Shoulder rolled edge','BEVEL'); bevelmod.width=.009; bevelmod.segments=3
-
-# Cabin structure: continuous roof and fixed A/B/C pillars, not an opaque cabin block.
-hood_surface('Roof',-.47,.68,1.467,1.466,.739,.733,car,crown=.054)
-for sign in (-1,1):
-    beam('A_Pillar',(sign*.888,-.99,1.048),(sign*.739,-.48,1.475),.030,paint)
-    beam('B_Pillar',(sign*.907,.133,1.045),(sign*.745,.133,1.485),.032,trim)
-    beam('C_Pillar',(sign*.738,.69,1.466),(sign*.892,1.285,1.047),.055,paint)
-    tube('Roof_DripRail',[(sign*.734,-.48,1.487),(sign*.751,.1,1.501),(sign*.73,.69,1.481)],.009,chrome)
-    beam('Waist_Trim',(sign*.933,-.99,1.046),(sign*.933,1.24,1.046),.009,chrome)
-wind=[(-.869,-.983,1.066),(.869,-.983,1.066),(.711,-.48,1.464),(-.711,-.48,1.464)]
-glazing('Windshield',wind)
-tube('Windshield_Seal',wind,.012,rubber,cyclic=True)
-back=[(-.716,.692,1.456),(.716,.692,1.456),(.864,1.258,1.065),(-.864,1.258,1.065)]
-glazing('Rear_Windshield',back)
-tube('RearGlass_Seal',back,.011,rubber,cyclic=True)
-for x in (-.40,.30):
-    beam('Wiper_Arm',(x-.12,-1.003,1.078),(x+.15,-.90,1.151),.007,trim)
-    beam('Wiper_Blade',(x-.05,-.927,1.132),(x+.35,-.887,1.164),.012,rubber)
-
-hinges={}
-for sign,label in [(-1,'L'),(1,'R')]:
-    for front in (True,False):
-        tag=('F' if front else 'R')+label
-        key='door_'+tag.lower()
-        ymin,ymax=(-.974,.104) if front else (.164,1.084)
-        h=empty('Door_'+tag,(sign*.895,ymin,.89)); parent_keep(h,car)
-        hinges[key]=(h,'Z',-sign*1.18)
-        # Rear edge is clipped to the rear wheel opening.
-        outline=[(ymin,.466),(ymax-.11,.466),(ymax,.73),(ymax,1.028),(ymin,1.028)] if not front else [(ymin,.466),(ymax,.466),(ymax,1.028),(ymin,1.028)]
-        panel('DoorSkin_'+tag,outline,sign,parent=h,bevel=.018)
-        # Clear frameless door glass follows tumblehome; black seal outlines actual separate panes.
-        yz=[(ymin+.025,1.059),(ymax-.012,1.059),(ymax-.012,1.46),(-.486,1.452)] if front else [(ymin+.012,1.059),(1.17,1.059),(.673,1.445),(ymin+.012,1.46)]
-        corners=[(sign*(side_x(z)-.006),y,z) for y,z in yz]
-        glazing('DoorGlass_'+tag,corners,h)
-        tube('DoorGlass_Seal_'+tag,corners,.009,trim,h,True)
-        # Outer handle, painted cap, and visible handle recess.
-        hy=ymax-.16
-        box('Handle_Recess_'+tag,(sign*.94,hy,.91),(.012,.19,.041),trim,.017,h)
-        box('Handle_'+tag,(sign*.958,hy-.008,.919),(.031,.155,.021),chrome,.008,h)
-        # Interior card, leather armrest, aluminum latch and speaker grille.
-        box('DoorCard_'+tag,(sign*.875,(ymin+ymax)/2,.752),(.061,ymax-ymin-.1,.37),leatherdark,.035,h)
-        box('DoorInsert_'+tag,(sign*.836,(ymin+ymax)/2,.797),(.026,ymax-ymin-.19,.15),leather,.022,h)
-        box('Armrest_'+tag,(sign*.803,(ymin+ymax)/2,.724),(.10,ymax-ymin-.24,.060),leather,.020,h)
-        box('InteriorLatch_'+tag,(sign*.797,hy-.1,.875),(.022,.10,.018),chrome,.006,h)
-        cylinder('DoorSpeaker_'+tag,(sign*.835,ymin+.15,.59),.072,.012,trim,h)
-        for k in range(8):
-            beam('SpeakerSlot',(sign*.822,ymin+.108+k*.012,.545),(sign*.822,ymin+.108+k*.012,.633),.0014,chrome,h)
-        if front:
-            beam('Mirror_Stalk_'+tag,(sign*.922,-.815,1.077),(sign*1.057,-.82,1.10),.026,trim,h)
-            box('MirrorHousing_'+tag,(sign*1.08,-.80,1.113),(.20,.23,.108),paint,.045,h)
-            box('MirrorGlass_'+tag,(sign*1.082,-.675,1.116),(.147,.010,.069),polished,.017,h)
-
-# Hinged hood: pivot at the cowl; forward edge rotates upward.
-hood=empty('Hood',(0,-.948,1.04)); parent_keep(hood,car)
-hinges['hood']=(hood,'X',-1.10)
-hood_surface('Hood_Panel',-2.18,-.968,.975,1.042,.845,.873,hood,.062)
-for sign in (-1,1):
-    tube('Hood_Crease',[(sign*.53,-2.13,1.024),(sign*.57,-1.59,1.084),(sign*.61,-.989,1.068)],.0035,paint,hood)
-box('Hood_Liner',(0,-1.51,.955),(1.40,1.00,.025),carpet,.055,hood)
-# Engine bay remains visible when hood opens.
-box('EngineBay_Tub',(0,-1.54,.64),(1.59,1.14,.19),trim,.045)
-for sign in (-1,1):
-    box('EngineBay_Rail',(sign*.70,-1.51,.85),(.14,1.12,.25),paint,.03)
-    cylinder('StrutMount',(sign*.68,-1.34,.99),.105,.024,chrome,axis='Z')
-box('Engine_Block',(0,-1.55,.765),(.73,.58,.28),steel,.07)
-box('Engine_Cover',(0,-1.55,.917),(.65,.50,.045),trim,.035)
-for x in (-.23,-.115,0,.115,.23):
-    box('Engine_Rib',(x,-1.55,.95),(.036,.38,.013),chrome,.006)
-text('Engine_Logo','ASTER',(0,-1.50,.958),.09,labelmat,(0,0,math.pi))
-box('Battery',( .53,-1.73,.838),(.26,.33,.20),trim,.018)
-box('Battery_Positive',(.46,-1.87,.95),(.08,.065,.025),red,.006)
-box('Battery_Negative',(.62,-1.87,.95),(.06,.065,.025),black,.006)
-tube('Battery_Cable',[ (.46,-1.87,.96),(.4,-1.94,.94),(.27,-1.91,.90)],.012,red)
-box('Airbox',(-.53,-1.76,.85),(.29,.31,.18),trim,.024)
-tube('Intake_Hose',[(-.5,-1.62,.91),(-.43,-1.43,.93),(-.27,-1.42,.93)],.040,rubber)
-box('Radiator',(0,-2.11,.73),(1.31,.095,.42),black,.015)
-for x in [i*.058-.61 for i in range(22)]:
-    box('Radiator_Fin',(x,-2.174,.74),(.010,.009,.35),steel,.001)
-
-# Rear deck / genuine trunk cavity and hinged deck lid.
-trunk=empty('Trunk',(0,1.274,1.045)); parent_keep(trunk,car)
-hinges['trunk']=(trunk,'X',1.18)
-hood_surface('Trunk_Deck',1.294,2.185,1.044,.966,.87,.85,trunk,.045)
-box('Trunk_Underside',(0,1.71,.974),(1.44,.65,.032),carpet,.06,trunk)
-box('Trunk_Floor',(0,1.71,.60),(1.43,.91,.07),carpet,.045)
-for sign in (-1,1):
-    box('Trunk_Liner',(sign*.735,1.71,.79),(.065,.92,.37),carpet,.018)
-box('Trunk_BackWall',(0,1.285,.78),(1.46,.055,.39),carpet,.018)
-box('Trunk_Lip',(0,2.176,.78),(1.56,.065,.25),trim,.02)
-fuel=empty('FuelFlap',(.919,1.78,.904)); parent_keep(fuel,car)
-hinges['fuel_flap']=(fuel,'Z',-1.40)
-box('Fuel_Recess',(.927,1.875,.887),(.018,.217,.177),black,.037)
-cylinder('Fuel_Cap',(.942,1.875,.889),.055,.018,trim)
-box('Fuel_Flap_Panel',(.949,1.872,.904),(.022,.183,.153),paint,.028,fuel)
-
-# Sculpted front/rear fascia, grilles, lamps and registration plates.
-for front in (True,False):
-    y=-2.245 if front else 2.245
-    box(('Front' if front else 'Rear')+'_Bumper',(0,y,.655),(1.79,.215,.39),paint,.085)
-    box('Lower_Diffuser',(0,y+(-.035 if front else .05),.434),(1.68,.18,.09),trim,.028)
-    if front:
-        box('Grille_Cavity',(0,-2.368,.692),(1.01,.025,.221),black,.050)
-        for k in range(5):
-            box('Grille_Slat',(0,-2.389,.606+k*.041),(.93,.018,.009),chrome,.003)
-        for sign in (-1,1):
-            box('BrakeDuct',(sign*.718,-2.354,.60),(.22,.025,.17),black,.03)
-            for j in range(3):
-                box('BrakeDuct_Vane',(sign*.718,-2.376,.55+j*.047),(.19,.014,.008),trim,.002)
-            box('Headlight_Housing',(sign*.63,-2.242,.94),(.46,.114,.116),trim,.035)
-            for j in (-1,1):
-                cylinder('Projector_Lens',(sign*.63+j*.105,-2.309,.947),.034,.020,chrome,axis='Y')
-                cylinder('Projector_LED',(sign*.63+j*.105,-2.322,.947),.024,.006,lamp,axis='Y')
-            tube('DaytimeRunningLight',[(sign*.86,-2.307,.985),(sign*.43,-2.307,.985),(sign*.40,-2.296,.94)],.009,lamp)
+def side_params(y):
+    if y < -1.1:
+        p = mix(SIDE_F, SIDE, smoothstep(-1.835, -1.1, y))
+    elif y > 1.0:
+        p = mix(SIDE, SIDE_R, smoothstep(1.0, 2.035, y))
     else:
-        for sign in (-1,1):
-            box('Taillight_Housing',(sign*.61,2.33,.934),(.52,.035,.115),trim,.032)
-            for z in (.918,.951):
-                box('Tail_Lightbar',(sign*.61,2.355,z),(.46,.014,.011),taillamp,.005)
-            cylinder('Exhaust_Outer',(sign*.63,2.365,.45),.047,.13,chrome,axis='Y')
-            cylinder('Exhaust_Inner',(sign*.63,2.436,.45),.036,.008,black,axis='Y')
-    plate_y=-2.404 if front else 2.38
-    box('RegistrationPlate',(0,plate_y,.64),(.46,.013,.102),leatherdark,.009)
-    text('Registration_Text','ASTER  04',(0,plate_y+(-.009 if front else .009),.615),.055,labelmat,(math.pi/2 if front else math.pi/2,0,0 if front else math.pi))
-text('Rear_Brand','A S T E R',(0,2.343,.88),.05,labelmat,(math.pi/2,0,math.pi))
-text('Rear_Trim','2.0 T',(.73,2.306,1.019),.025,labelmat,(math.pi/2,0,math.pi))
+        p = dict(SIDE)
+    p['z7'] = spline1d(Z5, y)
+    p['z4c'] = spline1d(Z4C, y)
+    p['z5'] = lerp(p['z4c'], p['z7'], .38)
+    p['z6'] = lerp(p['z4c'], p['z7'], .72)
+    p['z4'] = lerp(p['z3b'], p['z4c'], .35)
+    return p
 
-# Wheels: modeled tires, grooves, split spokes, lug nuts, rotors and calipers.
-for sign,label in [(-1,'L'),(1,'R')]:
-    for front,y in [(True,-1.43),(False,1.39)]:
-        tag=('F' if front else 'R')+label
-        steer=empty('Steer_'+tag,(sign*.917,y,.35)); parent_keep(steer,car)
-        wheel=empty('Wheel_'+tag,(sign*.917,y,.35)); parent_keep(wheel,steer)
-        torus('Tire_'+tag,(sign*.917,y,.35),.267,.073,rubber,wheel)
-        for offset in (-.035,0,.035):
-            tread_radius=.267+math.sqrt(.073**2-offset**2)+.0003
-            torus('Tread_Groove',(sign*.917+offset,y,.35),tread_radius,.0014,black,wheel)
-        for k in range(48):
-            a=2*math.pi*k/48
-            for offset in (-.060,.060):
-                tread_radius=.267+math.sqrt(.073**2-offset**2)+.0002
-                o=box('Tread_Sipe',(sign*.917+offset,y+math.sin(a)*tread_radius,.35+math.cos(a)*tread_radius),(.015,.003,.002),black,.0006,wheel,(-a,0,.22 if offset>0 else -.22))
-        torus('Rim_Lip_'+tag,(sign*1.001,y,.35),.244,.010,polished,wheel)
-        torus('Rim_InnerLip_'+tag,(sign*.849,y,.35),.239,.012,chrome,wheel)
-        cylinder('Rim_Barrel_'+tag,(sign*.93,y,.35),.238,.12,trim,wheel)
-        cylinder('Brake_Disc_'+tag,(sign*.976,y,.35),.192,.015,steel,wheel)
-        for k in range(18):
-            a=math.tau*k/18
-            cylinder('Rotor_Drill',(sign*.987,y+math.sin(a)*.165,.35+math.cos(a)*.165),.006,.003,black,wheel,vertices=8)
-        for k in range(5):
-            a=math.tau*k/5
-            for delta in (-.11,.11):
-                start=(sign*1.004,y+math.sin(a)*.060,.35+math.cos(a)*.060)
-                end=(sign*1.005,y+math.sin(a+delta)*.229,.35+math.cos(a+delta)*.229)
-                beam('Split_Spoke',start,end,.017,polished,wheel)
-        cylinder('Wheel_Hub',(sign*1.015,y,.35),.065,.026,trim,wheel)
-        cylinder('Wheel_Badge',(sign*1.031,y,.35),.027,.003,chrome,wheel)
-        for k in range(5):
-            a=math.tau*k/5
-            cylinder('Lug_Nut',(sign*1.033,y+math.sin(a)*.047,.35+math.cos(a)*.047),.008,.011,chrome,wheel,vertices=6)
-        box('Brake_Caliper_'+tag,(sign*.981,y-.153,.39),(.055,.075,.19),red,.018,steer)
 
-# Cabin: four shaped seats, stitching, console, detailed dash and steering wheel.
-for sign in (-1,1):
-    for front in (True,False):
-        y=-.15 if front else .76
-        x=sign*.43
-        box('Seat_Cushion',(x,y,.56),(.49,.49,.16),leather,.07)
-        box('Seat_Center',(x,y-.01,.649),(.31,.37,.024),leatherdark,.027)
-        box('Seat_Back',(x,y+.235,.90),(.48,.14,.52),leather,.065,rotation=(.10,0,0))
-        box('Seat_Back_Insert',(x,y+.15,.90),(.31,.035,.39),leatherdark,.026,rotation=(.10,0,0))
-        box('Headrest',(x,y+.25,1.227),(.29,.14,.17),leather,.045)
-        for sx in (-.17,.17):
-            tube('Seat_Stitch',[(x+sx,y-.18,.651),(x+sx,y+.13,.651)],.0017,labelmat)
-        box('Seatbelt_Buckle',(x-sign*.27,y+.08,.66),(.039,.054,.082),trim,.008)
-        box('Seatbelt_Release',(x-sign*.27,y+.08,.707),(.030,.038,.008),red,.003)
-box('Rear_CenterCushion',(0,.76,.58),(.38,.48,.15),leather,.035)
-box('Rear_CenterBack',(0,1.0,.91),(.38,.14,.46),leather,.045)
-box('Center_Tunnel',(0,-.19,.58),(.25,1.13,.25),leatherdark,.04)
-box('Console_Inlay',(0,-.28,.72),(.22,.61,.035),trim,.015)
-for y in (.02,.18):
-    cylinder('Cupholder',(0,y,.748),.065,.008,black,axis='Z')
-    torus('Cupholder_Trim',(0,y,.751),.066,.003,chrome,axis='Z')
-box('Gear_Selector',(0,-.43,.81),(.055,.08,.13),leatherdark,.022,rotation=(.18,0,0))
-box('Gear_Selector_Trim',(0,-.43,.88),(.058,.07,.014),chrome,.006)
-box('Console_Armrest',(0,.37,.79),(.24,.31,.08),leather,.033)
-box('Dashboard',(0,-.79,.982),(1.61,.34,.19),leatherdark,.07)
-box('Dashboard_Trim',(0,-.597,.95),(1.48,.023,.035),chrome,.010)
-for x in (-.64,.51):
-    box('Dash_Vent',(x,-.594,1.013),(.22,.025,.07),trim,.018)
-    for k in range(4):
-        box('Vent_Slat',(x,-.577,.994+k*.013),(.19,.01,.004),chrome,.001)
-box('Center_Display_Frame',(.12,-.62,1.13),(.34,.045,.20),trim,.016,rotation=(-.12,0,0))
-box('Center_Display',(.12,-.590,1.13),(.308,.008,.170),screen,.009,rotation=(-.12,0,0))
-for k in range(4):
-    box('Display_Row',(.15,-.582,1.10+k*.030),(.19-.025*k,.002,.004),screenline,.001)
-text('Display_Logo','ASTER',(.05,-.575,1.17),.025,screenline,(math.pi/2,0,math.pi))
-for x in (-.02,.20):
-    cylinder('Climate_Knob',(x,-.569,.93),.024,.014,chrome,axis='Y')
-box('Instrument_Hood',(-.43,-.66,1.11),(.42,.19,.16),leatherdark,.055)
-box('Instrument_Display',(-.43,-.55,1.104),(.34,.01,.11),screen,.014)
-for x in (-.52,-.34):
-    torus('Gauge_Ring',(x,-.54,1.106),.040,.003,chrome,axis='Y')
-    beam('Gauge_Needle',(x,-.535,1.106),(x-.02,-.535,1.13),.002,screenline)
-beam('Steering_Column',(-.43,-.67,.90),(-.43,-.40,1.04),.043,trim)
-torus('Steering_Wheel',(-.43,-.38,1.06),.157,.019,leatherdark,axis='Y')
-for angle in (math.radians(95),math.radians(265),math.pi):
-    beam('Steering_Spoke',(-.43,-.38,1.06),(-.43+math.sin(angle)*.14,-.38,1.06+math.cos(angle)*.14),.020,chrome)
-box('Steering_Airbag',(-.43,-.355,1.06),(.13,.045,.105),leatherdark,.026)
-for x in (-.55,-.38):
-    box('Pedal',(x,-.76,.49),(.065,.06,.026),steel,.008,rotation=(.45,0,0))
-box('RearView_Mirror',(0,-.67,1.375),(.22,.035,.070),trim,.016)
-box('RearView_Glass',(0,-.645,1.375),(.197,.005,.052),polished,.012)
-for sign in (-1,1):
-    box('Sun_Visor',(sign*.41,-.46,1.436),(.32,.14,.022),leatherdark,.018)
-    tube('Seatbelt',[(sign*.81,.16,1.30),(sign*.78,.19,.58),(sign*.70,.36,.48)],.012,leatherdark)
+def params(col):
+    seg, t, y = col['seg'], col['t'], col['p'].y
+    if seg == 'front':
+        return dict(FRONT)
+    if seg == 'fcorner':
+        return mix(FRONT, side_params(-1.835), smoothstep(0, 1, t))
+    if seg == 'side':
+        return side_params(y)
+    if seg == 'rcorner':
+        return mix(side_params(2.035), REAR, smoothstep(0, 1, t))
+    return dict(REAR)
 
-# Physical hinge metadata, useful to importers other than the Three.js binding.
-parts={}
-for key,(obj,axis,angle) in hinges.items():
-    obj['vehicle_part']=key
-    obj['hinge_axis_blender']=axis
-    obj['open_angle_rad']=angle
-    obj['closed_fraction']=0.0
-    location=obj.matrix_world.translation
-    parts[key]={'node':obj.name,'pivot':[location.x,location.z,-location.y],
-                'axis':[0,1,0] if axis=='Z' else [1,0,0], 'openAngleRad':angle}
-    # Two-key action exported as a named demonstration animation; runtime can set hinge directly.
-    obj.rotation_mode='XYZ'
-    component=2 if axis=='Z' else 0
-    obj.rotation_euler[component]=0
-    obj.keyframe_insert(data_path='rotation_euler',index=component,frame=1)
-    obj.rotation_euler[component]=angle
-    obj.keyframe_insert(data_path='rotation_euler',index=component,frame=31)
-    obj.animation_data.action.name='Open_'+obj.name
-    obj.rotation_euler[component]=0
 
-scene=bpy.context.scene
-scene.frame_set(1)
-scene.render.engine='CYCLES'
-scene.cycles.samples=48
-scene.cycles.use_denoising=True
-scene.render.resolution_x=1440
-scene.render.resolution_y=960
-scene.render.resolution_percentage=100
-scene.render.image_settings.file_format='PNG'
-scene.world.color=(.15,.15,.15)
-scene.view_settings.view_transform='AgX'
-scene.render.film_transparent=False
+def plan_xy(col, d):
+    return col['p'] + col['n'] * d
 
-# Studio is separate and excluded from the exported model.
-studio=bpy.data.collections.new('Studio_RenderOnly'); scene.collection.children.link(studio)
-def studio_move(o):
-    for c in list(o.users_collection): c.objects.unlink(o)
-    studio.objects.link(o)
+
+BREAKS = [7, 10]
+
+
+def body_profile(col):
+    p = params(col)
+    zb, dbot = p['zb'], p['dbot']
+    c0 = Vector((dbot + .085, zb))
+    kb = Vector((dbot, zb))
+    c3 = Vector((p['d3'], p['z3']))
+    f = fillet(c0, kb, c3, p['rb'])
+    c3b = Vector((p['d3b'], p['z3b']))
+    c4 = Vector((p['d4'], p['z4']))
+    c4c = Vector((p['d4c'], p['z4c']))
+    c5 = Vector((0., p['z5']))
+    c6 = Vector((p['d6'], p['z6']))
+    c7 = Vector((p['d7'], p['z7']))
+    dt = p['dt']
+    q = plan_xy(col, dt)
+    kt = Vector((dt, H(q.x, q.y)))
+    qi = plan_xy(col, dt + .16)
+    inner = Vector((dt + .16, H(qi.x, qi.y)))
+    mid = (c7 + kt) / 2
+    seg = (kt - c7)
+    nrm = Vector((-seg.y, seg.x)).normalized()
+    if nrm.x > 0:
+        nrm = -nrm                                       # bulge outward (smaller d)
+    c8 = mid + nrm * p['bul']
+    ft = fillet(c7, kt, inner, p['rt'])
+    t2 = ft[2]
+    q2 = plan_xy(col, t2.x)
+    t2.y = H(q2.x, q2.y)
+    ctrl = [c0, f[0], f[1], f[2], c3, c3b, c4, c4c, c5, c6, c7, c8, ft[0], ft[1], t2]
+    qt = plan_xy(col, t2.x + .10)
+    tail = Vector((t2.x + .10, H(qt.x, qt.y)))
+    return ctrl, BREAKS, tail
+
+
+def body_counts():
+    return [cnt(c) for c in (2, 2, 2, 2, 1, 2, 4, 4, 4, 3, 3, 3, 2, 2)]
+
+
+CLAD_ROWS = 5      # spans up to the skirt step are black cladding
+
+
+def flare(x, y, z, col, row):
+    n = col['n']
+    side = abs(n.x)
+    if side < .05:
+        return Vector()
+    amt = 0.
+    for ya, A in ((YF, .022), (YR, .034)):
+        e = math.hypot((y - ya) / .95, (z - .42) / .60)
+        amt += A * (1 - smootherstep(.42, 1.0, e))
+    p = params(col)
+    amt *= 1 - smoothstep(p['z7'] - .01, p['z7'] + .10, z)
+    return Vector((-n.x, -n.y, 0)) * (amt * side)
+
+
+def body_plan():
+    return PlanCurve(yF=-2.355, bowF=.10, xa=.50, rF=.42, yR=2.465, bowR=.07, xb=.56, rR=.36, width=body_width,
+                     counts=(cnt(14), cnt(16), cnt(112), cnt(16), cnt(14)))
+
+
+def build_body_shell(name='BodyShell'):
+    plan = body_plan()
+    nf, nfc = plan.counts[0], plan.counts[1]
+    nr, nrc = plan.counts[4], plan.counts[3]
+    N = len(plan.columns)
+    iF = nf + nfc // 2
+    iR = N - 1 - (nr + nrc // 2)
+    o, info = sweep_half(name, plan, body_profile, body_counts(), top_height=H, patch=(iF, iR), displace=flare,
+                         mats=[PAINT, TRIM])
+    # lower cladding: the first rows (underside + rocker/chin/diffuser corner) are black textured plastic
+    lower_rows = sum(body_counts()[:CLAD_ROWS])
+    for poly, meta in zip(o.data.polygons, info['fmeta']):
+        if meta[0] == 's' and meta[2] < lower_rows:
+            poly.material_index = 1
+    orient_outward(o)
+    mirror_merge(o)
+    return o, info
+
+
+# ================================================================ greenhouse
+def gh_base_width(y):
+    return .872 - .006 * smoothstep(-.2, .4, y) - .026 * smoothstep(.4, 1.0, y)
+
+
+def gh_top_width(y):
+    return .730 + .006 * math.exp(-((y - .25) / .35) ** 2) - .014 * smoothstep(.25, .52, y)
+
+
+def roof(x, y):
+    s = abs(x) / .74
+    return spline1d([(-.25, 1.490), (-.05, 1.505), (.25, 1.515), (.50, 1.512), (.70, 1.502), (.80, 1.490)], y) - .040 * s * s
+
+
+GH_COUNTS_PLAN = (10, 8, 44, 8, 10)
+
+
+def gh_plans():
+    c = tuple(cnt(n) for n in GH_COUNTS_PLAN)
+    base = PlanCurve(yF=-.93, bowF=.10, xa=.52, rF=.26, yR=1.274, bowR=.09, xb=.52, rR=.25, width=gh_base_width, counts=c)
+    top = PlanCurve(yF=-.20, bowF=.07, xa=.46, rF=.18, yR=.74, bowR=.05, xb=.44, rR=.17, width=gh_top_width, counts=c)
+    return base, top
+
+
+def gh_counts():
+    return [1, cnt(3), cnt(3), cnt(3), cnt(2), cnt(2)]
+
+
+def build_greenhouse(name='Greenhouse'):
+    base, top = gh_plans()
+    cols = []
+    for cb, ct in zip(base.columns, top.columns):
+        cols.append((cb, ct))
+
+    def prof(pair):
+        cb, ct = pair
+        B = Vector((cb['p'].x, cb['p'].y, H(cb['p'].x, cb['p'].y) - .010))
+        Kp = Vector((ct['p'].x, ct['p'].y, roof(ct['p'].x, ct['p'].y)))
+        ip = ct['p'] + ct['n'] * .14
+        inner = Vector((ip.x, ip.y, roof(ip.x, ip.y)))
+        seg = ct['seg']
+        rr = .062 if seg == 'front' else .052 if seg == 'rear' else .045
+        if seg in ('fcorner', 'rcorner'):
+            rr = .05
+        side_dir = (Kp - B)
+        tang = ct['tan'].to_3d()
+        n = side_dir.cross(tang).normalized()
+        if n.dot(Vector((-ct['n'].x, -ct['n'].y, .3))) < 0:
+            n = -n
+        g0 = B
+        g1 = B.lerp(Kp, .03)
+        g2 = B.lerp(Kp, .36) + n * .007
+        g3 = B.lerp(Kp, .70) + n * .006
+        f = fillet(B.lerp(Kp, .85), Kp, inner, rr)
+        f2 = f[2]
+        f2.z = roof(f2.x, f2.y)
+        ip2 = Vector((f2.x, f2.y)) + ct['n'] * .10
+        tail = Vector((ip2.x, ip2.y, roof(ip2.x, ip2.y)))
+        return [g0, g1, g2, g3, f[0], f[1], f2], [], tail
+
+    class P:
+        pass
+    plan = P()
+    plan.columns = [{'p': cb['p'], 'n': cb['n'], 'seg': cb['seg'], 't': cb['t'], 'pair': (cb, ct)} for cb, ct in cols]
+    nf, nfc = base.counts[0], base.counts[1]
+    N = len(plan.columns)
+    iF = nf + nfc // 2
+    iR = N - 1 - (base.counts[4] + base.counts[3] // 2)
+    o, info = sweep_half(name, plan, lambda c: prof(c['pair']), gh_counts(), top_height=roof, patch=(iF, iR),
+                         mats=[PAINT])
+    orient_outward(o)
+    mirror_merge(o)
+    return o, info
+
+
+# ================================================================ wheels
+def tire_profile(width, segs_tread=14):
+    hw = width / 2
+    rb = RIM_R + .004
+    R = R_TIRE
+    pts = [(rb, -hw + .020), (rb + .010, -hw + .006), (rb + .028, -hw - .002), (rb + .050, -hw - .006),
+           (R - .036, -hw - .006), (R - .018, -hw + .002), (R - .006, -hw + .016)]
+    grooves = [-.48, -.16, .16, .48]
+    zs = [-hw + .026 + (2 * hw - .052) * t / segs_tread for t in range(segs_tread + 1)]
+    for g in grooves:
+        zs += [g * hw - .0058, g * hw - .0046, g * hw + .0046, g * hw + .0058]
+    zs = sorted(zs)
+    zs = [z for i, z in enumerate(zs) if i == 0 or z - zs[i - 1] > .0009]
+    tread = []
+    for z in zs:
+        f = z / hw
+        r = R - .0025 * f * f
+        if any(abs(z - g * hw) < .0047 for g in grooves):
+            r -= .008
+        tread.append((r, z))
+    out = [(r, -z) for r, z in reversed(pts)]
+    return pts + tread + out
+
+
+def build_rim():
+    """Original 7 split-spoke cast wheel, 19 x 8.5. Built in wheel space: axle = +Z, outer face toward +Z."""
+    prof = [(.2470, -.1110), (.2505, -.1075), (.2413, -.0950), (.2413, -.0600), (.2180, -.0450), (.2160, .0280),
+            (.2413, .0450), (.2413, .0930), (.2520, .1065), (.2535, .1105), (.2480, .1130), (.2380, .1085),
+            (.2070, .0280), (.2080, -.0470), (.2350, -.1030)]
+    barrel = revolve('Rim_Barrel', prof, 72, ALLOY, close=True, uv=False)
+    fprof = [(.236, .1025), (.226, .0990), (.196, .0925), (.150, .0860), (.110, .0815), (.082, .0800),
+             (.066, .0830), (.058, .0870), (.046, .0890), (.000, .0890),
+             (.000, .0690), (.050, .0670), (.085, .0570), (.130, .0560), (.170, .0610), (.205, .0700),
+             (.228, .0790), (.236, .0890)]
+    face = revolve('Rim_Face', fprof, 84, ALLOY, close=True, uv=False)
+    wins = []
+    n = 7
+
+    def window(centre, half_angle, r0, r1, k=10):
+        lo, hi = [], []
+        for i in range(k + 1):
+            t = i / k
+            r = lerp(r0, r1, t)
+            h = half_angle(r, t)
+            lo.append((r, centre - h))
+            hi.append((r, centre + h))
+        pts = lo + hi[::-1]
+        return smooth_poly([(r * math.cos(a), r * math.sin(a)) for r, a in pts], 28)
+    spoke = .019
+    for k in range(n):
+        a = 2 * math.pi * k / n
+        # narrow slit splitting each spoke near the rim
+        wins.append(prism('win', window(a, lambda r, t: lerp(.0, .030, smoothstep(.0, 1., t)) + .004, .150, .222), 'z', -.2, .3))
+        big = lambda r, t: math.pi / n - (lerp(.0, .030, smoothstep(0, 1, t)) + .004) - spoke / r - .006 * (1 - t)
+        wins.append(prism('win', window(a + math.pi / n, big, .092, .224), 'z', -.2, .3))
+    w0 = join(wins)
+    boolean(face, w0, 'DIFFERENCE', keep_cutter_faces=True)
+    remove(w0)
+    set_mat(face, ALLOY)
+    bev = face.modifiers.new('edge', 'BEVEL')
+    bev.width = .002
+    bev.segments = 1
+    bev.limit_method = 'ANGLE'
+    bev.angle_limit = math.radians(40)
+    wn = face.modifiers.new('wn', 'WEIGHTED_NORMAL')
+    wn.keep_sharp = True
+    apply_mods(face)
+    cap = revolve('Rim_Cap', [(.000, .0935), (.026, .0930), (.032, .0905), (.034, .0870), (.034, .0840)], 40, GLOSS, uv=False)
+    lugs = []
+    for k in range(5):
+        a = 2 * math.pi * k / 5 + math.pi / 10
+        lugs.append(cyl('lug', (.050 * math.cos(a), .050 * math.sin(a), .088), .0095, .014, 'z', CHROME, verts=6))
+    rim = join([barrel, face], 'Rim_proto')
+    hub = join([cap] + lugs, 'Hub_proto')
+    return rim, hub
+
+
+def build_disc(radius, thick):
+    ri = radius - .066
+    plate = .0085
+    hz = thick / 2
+    rings = []
+    for z0 in (-hz, hz - plate):
+        rings.append(revolve('disc', [(ri, z0), (radius, z0), (radius, z0 + plate), (ri, z0 + plate)], 64, ROTOR,
+                             close=True, uv=False))
+    hat = revolve('hat', [(.068, .040), (ri + .004, .040), (ri + .004, hz), (ri - .004, hz), (ri - .004, .034),
+                          (.072, .034), (.072, .018), (.064, .018)], 40, ROTOR, close=True, uv=False)
+    return join(rings + [hat], 'Disc_proto')
+
+
+def build_caliper(radius, thick):
+    span = .60
+    r0, r1 = radius - .050, radius + .020
+    z0, z1 = -thick / 2 - .028, thick / 2 + .032
+    rings = []
+    for i in range(9):
+        a = -span / 2 + span * i / 8
+        b = 1 + .05 * math.sin(math.pi * i / 8)
+        sec = [(r0, z0), (r1 * b, z0), (r1 * b + .004, (z0 + z1) / 2), (r1 * b, z1), (r0, z1)]
+        rings.append([Vector((r * math.cos(a), r * math.sin(a), z)) for r, z in sec])
+    o = K.loft_rings('Caliper_proto', rings, CALIPER, close_ends=True, cyclic=True)
+    s = o.modifiers.new('sub', 'SUBSURF')
+    s.levels = 1
+    apply_mods(o)
     return o
-floor=box('Studio_Floor',(0,0,-.018),(200,200,.03),material('Studio_WarmGrey',(.14,.17,.19),.6),0)
-floor.parent=None
-studio_move(floor)
-def light(name,loc,energy,size,color,scale=(1,1,1)):
-    data=bpy.data.lights.new(name,'AREA'); data.energy=energy; data.shape='RECTANGLE'; data.size=size; data.size_y=size*.6; data.color=color
-    o=bpy.data.objects.new(name,data); studio.objects.link(o); o.location=loc
-    o.rotation_euler=(Vector((0,0,.7))-o.location).to_track_quat('-Z','Y').to_euler(); o.scale=scale
-light('Key_Softbox',(-3,-4,6),1600,5,(.85,.94,1))
-light('Side_Strip',(4,.5,3.7),1800,5,(1,.84,.70))
-light('Rim_Strip',(-2,4,4.8),2300,4,(.7,.84,1))
-light('Front_Fill',(0,-6,2.4),400,3,(1,1,1))
-camera_data=bpy.data.cameras.new('Camera'); camera=bpy.data.objects.new('Camera',camera_data); studio.objects.link(camera); scene.camera=camera
-def view(loc,target,lens=55):
-    camera.location=loc; camera.rotation_euler=(Vector(target)-camera.location).to_track_quat('-Z','Y').to_euler(); camera.data.lens=lens
-view((5.9,-7.7,3.8),(0,0,.75))
 
-# Pack a self-contained editable source, then export only the vehicle hierarchy.
-bpy.ops.wm.save_as_mainfile(filepath=os.path.join(SOURCE,'aster_sedan.blend'))
-# Collapse the runtime asset by material within each rigid part. The saved .blend
-# above retains individual editable components and non-destructive modifiers.
-groups={}
-for obj in list(bpy.data.objects):
-    if obj.parent and obj.type in ('MESH','CURVE') and obj.parent != floor:
-        groups.setdefault(obj.parent,[]).append(obj)
-for parent,objects in groups.items():
-    bpy.ops.object.select_all(action='DESELECT')
-    for obj in objects: obj.select_set(True)
-    bpy.context.view_layer.objects.active=objects[0]
-    bpy.ops.object.convert(target='MESH')
-    # One material per mesh = one runtime primitive/draw call.
-    materials={}
-    for obj in list(parent.children):
-        if obj.type=='MESH': materials.setdefault(obj.data.materials[0].name,[]).append(obj)
-    for name,objects in materials.items():
-        bpy.ops.object.select_all(action='DESELECT')
-        for obj in objects: obj.select_set(True)
-        bpy.context.view_layer.objects.active=objects[0]
-        if len(objects)>1: bpy.ops.object.join()
-        bpy.context.object.name=parent.name+'__'+name
-bpy.ops.object.select_all(action='DESELECT')
-car.select_set(True)
-def select_children(obj):
-    for child in obj.children:
-        child.select_set(True); select_children(child)
-select_children(car)
-bpy.context.view_layer.objects.active=car
-bpy.ops.export_scene.gltf(filepath=os.path.join(EXPORT,'aster_sedan.glb'),export_format='GLB',use_selection=True,
-    export_apply=True,export_extras=True,export_animations=True,export_cameras=False,export_lights=False,
-    export_yup=True,export_materials='EXPORT',export_frame_range=False)
-stats={'asset':'aster_sedan','schema':1,'dimensionsM':[2.28,1.56,4.82],'forward':[0,0,1],
-       'up':[0,1,0],'wheelRadiusM':.34,'wheelbaseM':2.82,'parts':parts,
-       'fuel':{'capacityL':52,'kind':'petrol'},'battery':{'capacityWh':720,'voltage':12.6},
-       'source':'src/vehicles/aster_sedan.blend','model':'export/vehicles/aster_sedan.glb',
-       'modelLow':'export/vehicles/aster_sedan_low.glb',
-       'materialNotes':'Blender procedural microflake bump stays in source; GLB contains metallic/roughness, transmission and clearcoat PBR.',
-       'license':'MIT - original geometry and materials generated by scripts/car_aster.py'}
-with open(os.path.join(EXPORT,'aster_sedan.vehicle.json'),'w') as f: json.dump(stats,f,indent=2)
-if '--no-render' not in sys.argv:
-    scene.render.filepath=os.path.join(RENDERS,'aster_closed.png'); bpy.ops.render.render(write_still=True)
-    scene.frame_set(31)
-    view((5.9,-7.7,4.3),(0,0,.8))
-    scene.render.filepath=os.path.join(RENDERS,'aster_open.png'); bpy.ops.render.render(write_still=True)
-    view((-3.9,5.9,3.0),(0,.3,.8))
-    scene.render.filepath=os.path.join(RENDERS,'aster_rear_open.png'); bpy.ops.render.render(write_still=True)
-    scene.frame_set(1)
-# Lower-triangle runtime version preserves materials, pivots and opening actions.
-for obj in list(bpy.data.objects):
-    if obj.parent and obj.type=='MESH' and len(obj.data.polygons)>200:
-        decimate=obj.modifiers.new('Runtime low detail','DECIMATE'); decimate.ratio=.32
-bpy.ops.object.select_all(action='DESELECT'); car.select_set(True); select_children(car)
-bpy.context.view_layer.objects.active=car
-bpy.ops.export_scene.gltf(filepath=os.path.join(EXPORT,'aster_sedan_low.glb'),export_format='GLB',use_selection=True,
-    export_apply=True,export_extras=True,export_animations=True,export_cameras=False,export_lights=False,
-    export_yup=True,export_materials='EXPORT',export_frame_range=False)
-print('ASTER_BUILD_COMPLETE',json.dumps(stats))
 
+WHEEL_PROTO = {}
+
+
+def wheel_protos():
+    rim, hub = build_rim()
+    WHEEL_PROTO['rim'] = rim
+    WHEEL_PROTO['hub'] = hub
+    WHEEL_PROTO['tire'] = revolve('Tire_proto', tire_profile(TIRE_W), 84, RUBBER)
+    WHEEL_PROTO['disc_f'] = build_disc(.180, .032)
+    WHEEL_PROTO['disc_r'] = build_disc(.172, .026)
+    WHEEL_PROTO['cal_f'] = build_caliper(.180, .032)
+    WHEEL_PROTO['cal_r'] = build_caliper(.172, .026)
+    for o in WHEEL_PROTO.values():
+        o.hide_render = True
+        o.hide_set(True)
+
+
+def instance(proto, name, parent, loc, rot):
+    o = bpy.data.objects.new(name, proto.data)
+    link(o, parent)
+    o.location = loc
+    o.rotation_euler = rot
+    return o
+
+
+WHEELS = {}
+
+
+def build_wheels(root):
+    wheel_protos()
+    for label, x, y in (('FL', -WHEEL_X, YF), ('FR', WHEEL_X, YF), ('RL', -WHEEL_X, YR), ('RR', WHEEL_X, YR)):
+        side = 1 if x > 0 else -1
+        steer = empty('Steer_' + label, (x, y, ZW), root)
+        wheel = empty('Wheel_' + label, (0, 0, 0), steer)
+        rot = (0, side * math.pi / 2, 0)
+        off = -side * TIRE_INSET
+        instance(WHEEL_PROTO['tire'], 'Wheel_%s__Rubber_Tire' % label, wheel, (off, 0, 0), rot)
+        instance(WHEEL_PROTO['rim'], 'Wheel_%s__Metal_WheelAlloy' % label, wheel, (off, 0, 0), rot)
+        instance(WHEEL_PROTO['hub'], 'Wheel_%s__Hub' % label, wheel, (off, 0, 0), rot)
+        front = label[0] == 'F'
+        instance(WHEEL_PROTO['disc_f' if front else 'disc_r'], 'Wheel_%s__Metal_BrakeRotor' % label, wheel,
+                 (off - side * .052, 0, 0), rot)
+        instance(WHEEL_PROTO['cal_f' if front else 'cal_r'], 'Steer_%s__BrakeCaliper' % label, steer,
+                 (off - side * .052, 0, 0), (0, side * math.pi / 2, math.pi * .62 if side > 0 else -math.pi * .62))
+        WHEELS[label] = (steer, wheel)
+
+
+# ================================================================ build
+root = empty('Aster_Sedan')
+root['asset_id'] = ASSET
+root['vehicle_schema'] = 1
+root['license'] = 'MIT - original procedural geometry generated by scripts/car_aster.py'
+
+shell, shell_info = build_body_shell()
+shell.parent = root
+gh, gh_info = build_greenhouse()
+gh.parent = root
+
+# wheel arches
+for y in (YF, YR):
+    arch = [(y + ARCH_R * math.cos(a), ARCH_Z + ARCH_R * math.sin(a)) for a in [2 * math.pi * k / 96 for k in range(96)]]
+    cut_hole(shell, arch, 'x', .55, 1.3, mirror=True)
+# cabin footprint under the greenhouse
+gbase, gtop = gh_plans()
+half = [(c['p'].x, c['p'].y) for c in gbase.columns]
+foot = half + [(-x, y) for x, y in reversed(half[1:-1])]
+cut_hole(shell, offset_poly(foot, -.012), 'z', .95, 1.4)
+
+# arch liners (dark textured plastic) so the wells read as deep openings
+for label, y in (('F', YF), ('R', YR)):
+    prof = []
+    for k in range(49):
+        a = math.pi * (-0.08 + 1.16 * k / 48)
+        prof.append(Vector((0, y + (ARCH_R + .012) * math.cos(a), ARCH_Z + (ARCH_R + .012) * math.sin(a))))
+    rings = [[p + Vector((x, 0, 0)) for p in prof] for x in (.60, .78, .93)]
+    for sx in (1, -1):
+        rr = [[Vector((p.x * sx, p.y, p.z)) for p in r] for r in rings]
+        liner = K.loft_rings('ArchLiner_%s%s' % (label, 'R' if sx > 0 else 'L'), rr, TRIM, cyclic=False)
+        liner.parent = root
+
+build_wheels(root)
+
+if STAGE == 'look':
+    studio()
+    setup_render(48 if QUICK else 160, (1600, 1000))
+    VIEWS = {
+        'front34': ((-5.4, -6.6, 1.75), (0, -.2, .62), 55),
+        'rear34': ((5.0, 6.4, 2.05), (0, .25, .64), 55),
+        'side': ((-10.5, -.05, .92), (0, -.05, .66), 60),
+        'front': ((0, -9.5, 1.0), (0, 0, .66), 62),
+        'top': ((0, 0, 12), (0, 0, 0), 55),
+    }
+    for v in (arg('--views') or 'front34,rear34,side').split(','):
+        loc, tgt, lens = VIEWS[v]
+        view(loc, tgt, lens)
+        render(os.path.join(RENDERS, f'{ASSET}_look_{v}.png'))
+    bpy.ops.wm.save_as_mainfile(filepath=os.path.join(RENDERS, f'{ASSET}_look.blend'))
+    sys.exit(0)
