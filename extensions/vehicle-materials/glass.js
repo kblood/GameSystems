@@ -12,7 +12,8 @@ export const GLASS_PROGRAM_KEY = 'oc-vm-glass-1';
 export const GLASS_KINDS = Object.freeze({ laminated: 0, tempered: 1, acrylic: 2 });
 const MAX_CRACKS = 4;
 const WINDSCREEN = /windshield|windscreen/i;
-const LENS = /lens|lamp|light|indicator|beacon/i;
+// `(?<!back)light`: a rear window is often called the backlight (A8 carkit Glass_Backlight); it is tempered, not a lamp cover.
+const LENS = /lens|lamp|(?<!back)light|indicator|beacon/i;
 
 // The kind of a glazing mesh: windscreens are laminated, lamp covers acrylic, the rest tempered.
 export function glassKind(mesh, material, root) {

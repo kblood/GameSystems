@@ -190,6 +190,15 @@ test('glass kinds: a windscreen is laminated, lamp covers acrylic, the rest temp
   assert.equal(glassKind(screen, screen.material, root), GLASS_KINDS.laminated);
   assert.equal(glassKind(door, door.material, root), GLASS_KINDS.tempered);
   assert.equal(glassKind(lens, lens.material, root), GLASS_KINDS.acrylic);
+  // The A8 carkit names: one shared glass material whose name says laminated, the panes told apart by object name.
+  const carkit = new THREE.MeshPhysicalMaterial({ name: 'Glass_Laminated_Smoke' });
+  const kitPane = name => Object.assign(new THREE.Mesh(new THREE.PlaneGeometry(1, 1), carkit), { name });
+  assert.equal(glassKind(kitPane('Glass_Windshield'), carkit, root), GLASS_KINDS.laminated);
+  assert.equal(glassKind(kitPane('Glass_Backlight'), carkit, root), GLASS_KINDS.tempered, 'a backlight is the rear window');
+  assert.equal(glassKind(kitPane('Glass_Quarter_L'), carkit, root), GLASS_KINDS.tempered);
+  const kitLens = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshPhysicalMaterial({ name: 'Lamp_Lens_Red' }));
+  assert.equal(glassKind(kitLens, kitLens.material, root), GLASS_KINDS.acrylic);
+  assert.equal(glassKind(Object.assign(kitPane('Tail_Light_L'), {}), carkit, root), GLASS_KINDS.acrylic);
   const uniforms = installGlass(screen.material, { THREE });
   const version = screen.material.version;
   for (let i = 0; i < 6; i++) crackGlass(screen.material, { point: [0.1 * i, 0, 0], severity: 0.8, seed: i + 1, kind: GLASS_KINDS.laminated });
