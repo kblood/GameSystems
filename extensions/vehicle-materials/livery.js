@@ -73,6 +73,22 @@ const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const normalize = v => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
 
+// A bilinear tap of an RGBA8 decal image at (u, v) (v up), premultiplied: out = [r * a, g * a, b * a, a], a in 0..1. Outside the
+// image is clear.
+const tap = [0, 0, 0, 0], decalColor = [0, 0, 0];
+function sampleImage({ width, height, data }, u, v, out) {
+  const x = u * width - 0.5, y = (1 - v) * height - 0.5;
+  const x0 = Math.floor(x), y0 = Math.floor(y), tx = x - x0, ty = y - y0;
+  out[0] = out[1] = out[2] = out[3] = 0;
+  for (let k = 0; k < 4; k++) {
+    const px = x0 + (k & 1), py = y0 + (k >> 1);
+    if (px < 0 || py < 0 || px >= width || py >= height) continue;
+    const w = ((k & 1) ? tx : 1 - tx) * ((k >> 1) ? ty : 1 - ty);
+    const o = (py * width + px) * 4, a = data[o + 3] / 255 * w;
+    out[0] += data[o] * a; out[1] += data[o + 1] * a; out[2] += data[o + 2] * a; out[3] += a;
+  }
+}
+
 // One texel: the design at model point (x, y, z) on a face with normal n. `fw` is the texel's size in metres (edge softening).
 function shade(compiled, x, y, z, nx, ny, nz, fw, out) {
   let r = 0, g = 0, b = 0, a = 0;
@@ -98,21 +114,32 @@ function shade(compiled, x, y, z, nx, ny, nz, fw, out) {
       if (Math.abs(dx * layer.n[0] + dy * layer.n[1] + dz * layer.n[2]) > layer.depth) continue;
       const u = (dx * layer.right[0] + dy * layer.right[1] + dz * layer.right[2]) / layer.half[0] * 0.5 + 0.5;
       const v = (dx * layer.up[0] + dy * layer.up[1] + dz * layer.up[2]) / layer.half[1] * 0.5 + 0.5;
-      if (u < 0 || u > 1 || v < 0 || v > 1) continue;
-      const { width, height, data } = layer.image;
-      const px = Math.min(width - 1, Math.floor(u * width)), py = Math.min(height - 1, Math.floor((1 - v) * height));
-      const o = (py * width + px) * 4;
-      over([data[o], data[o + 1], data[o + 2]], data[o + 3] / 255);
+      // The texel's footprint on the image: one livery texel covers several image pixels, so a single tap would alias the
+      // decal's edge into texel-sized steps. Average a grid of bilinear taps over it (premultiplied), at most 6 x 6.
+      const fu = fw / (2 * layer.half[0]), fv = fw / (2 * layer.half[1]);
+      if (u < -fu || u > 1 + fu || v < -fv || v > 1 + fv) continue;
+      const { width, height } = layer.image;
+      const n = Math.min(6, Math.max(1, Math.ceil(Math.max(fu * width, fv * height))));
+      let pr = 0, pg = 0, pb = 0, pa = 0;
+      for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+        sampleImage(layer.image, u + ((i + 0.5) / n - 0.5) * fu, v + ((j + 0.5) / n - 0.5) * fv, tap);
+        pr += tap[0]; pg += tap[1]; pb += tap[2]; pa += tap[3];
+      }
+      if (pa <= 0) continue;
+      decalColor[0] = pr / pa; decalColor[1] = pg / pa; decalColor[2] = pb / pa;
+      over(decalColor, pa / (n * n));
     }
   }
   out[0] = r; out[1] = g; out[2] = b; out[3] = a;
 }
 
 // A paint job over the surface index: `step(allows)` rasterises triangles while `allows()` says the frame has room (at least one
-// slice per call), `done` once every triangle is drawn. `metresPerUV` converts a texel to metres for the edge softening.
-export function paintLivery(target, index, design, { metresPerUV = 1, slice = 256 } = {}) {
+// slice per call), `done` once every triangle is drawn. `metresPerUV` converts a texel to metres for the edge softening. A slice
+// is 256 triangles at 512 texels and scales with the texel count, so a slice costs about the same at any size.
+export function paintLivery(target, index, design, { metresPerUV = 1, slice } = {}) {
   const compiled = compileLivery(design, index);
   const { size, data } = target;
+  slice ??= Math.max(16, Math.round(256 * (512 / size) ** 2));
   data.fill(0);
   const { P, U, N, count } = index;
   const fw = metresPerUV / size;

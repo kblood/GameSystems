@@ -130,6 +130,19 @@ const FRAGMENT_DECLARE = `
     ocDark = max(ocDark, weight * halo * min(1.0, gouge * 1.5));
     ocTilt += perp * across * deep * crisp * 0.9;
   }
+  // The pressure and streak noise of a scuff along one direction bin (x press, y streak). Like the lines it runs along the bin's
+  // fixed direction, never the field's own angle: ocP is metres from the UV1 origin, so a 0.01 rad wobble of the angle (an 8-bit
+  // field near a stroke's edge) would slide t by centimetres, many periods of this noise, and draw contour rings round the scuff.
+  vec2 ocStreaks(float bin, float coherence) {
+    float angle = bin * 0.2617994;
+    vec2 dir = vec2(cos(angle), sin(angle)), perp = vec2(-dir.y, dir.x);
+    float s = dot(ocP, dir), t = dot(ocP, perp);
+    float fw = length(vec2(dot(ocDpx, perp), dot(ocDpy, perp))) + 1e-6;
+    float press = mix(smoothstep(0.2, 0.8, ocNoise(vec2(s * mix(4.0, 0.9, coherence), t * 16.0), 9u)), 0.5, smoothstep(0.02, 0.06, fw));
+    float streak = mix(ocNoise(vec2(s * mix(14.0, 3.0, coherence), t * 70.0), 3u), 0.5, smoothstep(0.004, 0.02, fw));
+    if (uOcWear.y > 0.5) streak = streak * 0.6 + 0.4 * mix(ocNoise(vec2(s * mix(30.0, 6.0, coherence), t * 300.0), 5u), 0.5, smoothstep(0.001, 0.005, fw));
+    return vec2(press, streak);
+  }
   // The wear field at this pixel, as line coverages (ocCoat fine clear-coat lines, ocPrimer, ocMetal, ocDark edges, ocHaze).
   void ocWear(vec4 m) {
     float scuff = m.r, gouge = m.g;
@@ -137,19 +150,15 @@ const FRAGMENT_DECLARE = `
     vec2 field = m.ba * 2.0 - 1.0;
     float coherence = clamp(length(field), 0.0, 1.0);
     float angle = coherence > 0.02 ? 0.5 * atan(field.y, field.x) : 0.0;
-    vec2 dir = vec2(cos(angle), sin(angle));
-    float s = dot(ocP, dir), t = dot(ocP, vec2(-dir.y, dir.x));
-    float fw = length(vec2(dot(ocDpx, vec2(-dir.y, dir.x)), dot(ocDpy, vec2(-dir.y, dir.x)))) + 1e-6;
-    float press = mix(smoothstep(0.2, 0.8, ocNoise(vec2(s * mix(4.0, 0.9, coherence), t * 16.0), 9u)), 0.5, smoothstep(0.02, 0.06, fw));
-    scuff *= mix(0.4, 1.0, press);
     float bins = angle / 0.2617994, low = floor(bins);
     float blend = smoothstep(0.3, 0.7, bins - low);
     if (uOcWear.y < 0.5) blend = step(0.5, blend);
+    vec2 noise = blend < 0.999 ? ocStreaks(low, coherence) * (1.0 - blend) : vec2(0.0);
+    if (blend > 0.001) noise += ocStreaks(low + 1.0, coherence) * blend;
+    scuff *= mix(0.4, 1.0, noise.x);
     if (blend < 0.999) ocBin(ocP, ocDpx, ocDpy, low, 1.0 - blend, scuff, gouge, coherence);
     if (blend > 0.001) ocBin(ocP, ocDpx, ocDpy, low + 1.0, blend, scuff, gouge, coherence);
-    float streak = mix(ocNoise(vec2(s * mix(14.0, 3.0, coherence), t * 70.0), 3u), 0.5, smoothstep(0.004, 0.02, fw));
-    if (uOcWear.y > 0.5) streak = streak * 0.6 + 0.4 * mix(ocNoise(vec2(s * mix(30.0, 6.0, coherence), t * 300.0), 5u), 0.5, smoothstep(0.001, 0.005, fw));
-    ocHaze = scuff * smoothstep(0.15, 0.85, streak + scuff * 0.25);
+    ocHaze = scuff * smoothstep(0.15, 0.85, noise.y + scuff * 0.25);
   }
   // A view-space tangent frame of UV1 in metres (the cotangent frame of three's perturbNormal2Arb).
   void ocFrame(vec3 n, out vec3 T, out vec3 B) {

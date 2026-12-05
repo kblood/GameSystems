@@ -31,16 +31,19 @@ or pass `scratches: materials.hooks.scratches()` to `createDamageVisual`, to get
 | UV1 | `uv1.js` | `analyseUV1` checks an authored atlas against the A8 contract. `generateBoxUV1` builds one when a model has none |
 
 ## Tiers (`tiers.js`, `MATERIAL_TIERS`)
-| Tier | Wear field | Live fields | AO bake | Bake directions | Burst cubes | Flake | Peel | Grime breakup | Budget |
-|---|---|---|---|---|---|---|---|---|---|
-| HIGH | 512 | 10 | 512 | 96 | 160 | 1 | on | on | 2 ms |
-| MEDIUM | 384 | 8 | 512 | 64 | 90 | 0.8 | on | on | 1.5 ms |
-| LOW | 256 | 6 | 256 | 32 | 36 | 0.5 | off | on | 1 ms |
-| MINIMAL | 256 | 4 | — (flat) | — | — (crazes only) | 0 | off | off | 0.75 ms |
+| Tier | Wear field | Livery | Live fields | AO bake | Bake directions | Burst cubes | Flake | Peel | Grime breakup | Budget |
+|---|---|---|---|---|---|---|---|---|---|---|
+| HIGH | 512 | 1024 | 10 | 512 | 96 | 160 | 1 | on | on | 2 ms |
+| MEDIUM | 384 | 512 | 8 | 512 | 64 | 90 | 0.8 | on | on | 1.5 ms |
+| LOW | 256 | 512 | 6 | 256 | 32 | 36 | 0.5 | off | on | 1 ms |
+| MINIMAL | 256 | 512 | 4 | — (flat) | — | — (crazes only) | 0 | off | off | 0.75 ms |
 
 The budget covers every CPU paint, upload, bake step and livery slice of the frame (`createFrameBudget`). The first job of a
 frame always runs, so work never stalls. 256 is the floor for the wear field: at 128 a texel is about 6 cm on a car, and a scrape
-smears over the whole door.
+smears over the whole door. 512 is the floor for a livery: a 0.55 m decal is about 28 texels across at 512 on a car at ~10 m per
+UV unit, and a texture's size costs memory (1 MB at 512, 4 MB at 1024), not shading time. Each livery texel averages the decal
+image over its own footprint, so a decal edge is smooth rather than stepped. A livery job is 0.1 to 0.3 s of CPU on the five cars
+(1024), cut into slices of about 0.2 to 0.7 ms.
 
 ## Which materials take what
 - **Wear** (scratches, grime, AO): every body material `isWearMaterial` accepts: paint, plastic, skin, bumper, body, panel, wrap and

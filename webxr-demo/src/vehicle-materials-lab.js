@@ -297,7 +297,9 @@ const ACTIONS = {
     if (baseline) return false;
     const lens = findMesh(node => materialsOf(node).some(material => /lens/i.test(material.name)) && centreOf(node)[2] > 0 && centreOf(node)[0] > 0)
       ?? findMesh(node => materialsOf(node).some(material => /lens/i.test(material.name)));
-    if (!lens) return false;
+    // No lens cover (the Aster's and the Mote's lamps are opaque emissive surfaces): nothing for the kit to break; the damage
+    // layer darkens such lamps itself, so the step does not apply rather than fails.
+    if (!lens) return 'n/a';
     return damage.scratch.paintPart(lens, { kind: 'lamp', point: centreOf(lens), depth: 0.05 });
   },
 };

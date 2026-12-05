@@ -432,3 +432,20 @@ test('a livery paints a roof colour above the beltline and stripes along the top
   assert.ok(red > 100, `roof texels ${red}`);
   assert.ok(green > 20, `stripe texels ${green}`);
 });
+
+test('a decal is filtered over each livery texel, so its hard edge paints partial coverage rather than texel-sized steps', () => {
+  const { index, generated } = slab();
+  const target = createLiveryTexture(THREE, 128);
+  // A 64 px image, opaque white on its left half and clear on the right: every texel is either in or out when point-sampled.
+  const image = { width: 64, height: 64, data: new Uint8Array(64 * 64 * 4).map((_, i) => (i >> 2) % 64 < 32 ? 255 : 0) };
+  const job = paintLivery(target, index, { decals: [{ image, point: [0.9, 0.6, 0], normal: [1, 0, 0], size: [1, 1] }] },
+    { metresPerUV: generated.metresPerUV });
+  while (!job.done) job.step();
+  let solid = 0, partial = 0;
+  for (let i = 3; i < target.data.length; i += 4) {
+    if (target.data[i] > 245) solid++;
+    else if (target.data[i] > 20 && target.data[i] < 235) partial++;
+  }
+  assert.ok(solid > 20, `decal texels ${solid}`);
+  assert.ok(partial >= 4, `edge texels with partial coverage ${partial}`);
+});

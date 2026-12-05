@@ -139,7 +139,7 @@ export function createVehicleMaterials({ THREE, scene, quality = 'MEDIUM', now =
   // A livery for every car of a model (works with batches) or one car (`skin.setLivery`). Returns the paint job; the texture fills
   // in over the next frames through `update`.
   const liveryJobs = new Set();
-  function paintLiveryFor(record, design, { size = tier.wear >= 384 ? 512 : 256 } = {}) {
+  function paintLiveryFor(record, design, { size = tier.livery } = {}) {
     if (!record?.index) return null;
     const target = createLiveryTexture(THREE, size);
     const job = paintLivery(target, record.index, design, { metresPerUV: record.metresPerUV });
