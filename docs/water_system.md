@@ -160,6 +160,7 @@ visuals.beds.apply(lawnBank, { level: 0.05, wetBand: 0.06, swell: pond.exposure 
 const geo = visuals.bedGeometry({ body: 'bay', min: [248, -344], max: [344, -150], step: 4 });
 // per frame, after water.step:
 visuals.setLighting({ sunDirection, sunColor, sky, horizon, sunStrength });
+visuals.keepCameraClear(camera);               // after the camera rig: the camera never straddles the surface
 visuals.update(dt);
 visuals.applyFog(scene.fog);                   // after the game's own fog: under water it becomes the water's fog
 ```
@@ -192,6 +193,11 @@ The effects:
   ray that misses every mesh shows the sky colour. The surface seen from below
   shows Snell's window, and `applyFog` swaps in the water's fog. `water:camera { underwater, depth, body }` is the
   muffled-audio hook.
+- **Waterline.** `keepCameraClear(camera, band = 0.3)` keeps the camera out of the band around the moving surface. A
+  camera a few centimetres from the surface has it cut by the near plane, so half the view is sky and half underwater
+  fog with a seam between. Inside the band the camera keeps to the side it came from and crosses once the rig takes it
+  past the band. Only y moves, and the rig's own position is remembered, so a rig that skips frames never inherits
+  the offset.
 
 ## Host extension and capabilities
 

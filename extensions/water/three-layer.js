@@ -3,7 +3,8 @@
 //   const visuals = createWaterVisuals({ THREE, scene, camera, renderer, world });
 //   await visuals.prewarm();                     // during loading: compiles every water program
 //   visuals.beds.apply(sandMaterial, { level }); // before the first render of each bed / shore material
-//   each frame (after world.step):  visuals.update(dt)
+//   each frame (after world.step):  visuals.keepCameraClear()   // after the camera rig: never straddle the surface
+//                                   visuals.update(dt)
 //                                   visuals.applyFog(scene.fog)   // after the game's own fog: underwater fog
 //   visuals.setLighting({ sunDirection, sunColor, sky, horizon })  // after the game's time-of-day lighting
 // Events (world.emit): water:camera { underwater, depth, body } when the camera crosses the surface (audio lowpass hook).
@@ -22,6 +23,9 @@ export function createWaterVisuals({ THREE, scene = null, camera, renderer = nul
   group.add(surface.group, splashes.mesh, overlay.mesh, backdrop.mesh);
   scene?.add(group);
   let underwater = false, cameraDepth = 0, cameraBody = null;
+  // keepCameraClear: where the rig put the camera, where it was moved to, and which side of the surface it keeps to
+  const intended = new THREE.Vector3(), applied = new THREE.Vector3();
+  let clearSide = 0, clearApplied = false;
   const fogSaved = { color: new THREE.Color(), near: 0, far: 0, density: 0 };
   const tint = new THREE.Color(), fogColor = new THREE.Color(), shallow = new THREE.Color();
   const lookOf = (body) => ({ ...(WATER_LOOK[body?.style] ?? WATER_LOOK.sea), ...(looks[body?.style] ?? {}) });
@@ -32,6 +36,32 @@ export function createWaterVisuals({ THREE, scene = null, camera, renderer = nul
     splashes.setQuality();
   }
   setQuality();
+
+  /**
+   * Keeps the camera out of the waterline band. A camera a few centimetres under (or over) the moving surface has the
+   * surface cut by its near plane: half the view shows the sky, half the underwater fog, with a seam between them.
+   * Within `band` metres of the surface the camera moves to the side it was on (hysteresis, so it never flickers); it
+   * crosses once the rig takes it past the band on the other side. Only y changes. The rig's own position is
+   * remembered, so a rig that does not rewrite the camera every frame never inherits the offset. Returns the shift.
+   */
+  function keepCameraClear(cam = camera, band = 0.3) {
+    if (!cam) return 0;
+    const p = cam.position;
+    if (!(clearApplied && p.equals(applied))) intended.copy(p);
+    const depth = world.immersion([intended.x, intended.y, intended.z]);
+    let y = intended.y;
+    if (!Number.isFinite(depth)) clearSide = 0;
+    else if (depth > band) clearSide = -1;
+    else if (depth < -band) clearSide = 1;
+    else {
+      if (!clearSide) clearSide = depth > 0 ? -1 : 1;
+      y = intended.y + (clearSide < 0 ? depth - band : depth + band);
+    }
+    if (p.y !== y) { p.y = y; cam.updateMatrixWorld(); }
+    applied.copy(p);
+    clearApplied = true;
+    return y - intended.y;
+  }
 
   function update(dt = 0, cam = camera) {
     surface.update(cam, dt);
@@ -62,7 +92,7 @@ export function createWaterVisuals({ THREE, scene = null, camera, renderer = nul
     group, surface, beds, splashes, overlay, backdrop,
     get underwater() { return underwater; },
     get cameraDepth() { return cameraDepth; },
-    update, setQuality,
+    update, setQuality, keepCameraClear,
     setLighting: (options) => {
       surface.setLighting(options);
       if (options?.sunColor !== undefined) beds.setSun(options.sunStrength ?? 1, options.sunColor);

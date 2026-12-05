@@ -82,6 +82,26 @@ test('visuals: splashes, rings, underwater camera event, fog and bed material ho
   visuals.update(0.016);
   assert.equal(visuals.overlay.mesh.visible, false);
   assert.equal(visuals.backdrop.mesh.visible, false);
+  // The camera never straddles the surface: inside the band it keeps to the side it came from, and the rig's own
+  // position is remembered, so the offset never sticks once the rig moves it clear again.
+  const surfaceY = () => world.getSurfaceHeight(cam.position.x, cam.position.z);
+  assert.equal(visuals.keepCameraClear(cam), 0, 'well above: untouched');
+  cam.position.y = surfaceY() + 0.05;
+  visuals.keepCameraClear(cam);
+  assert.ok(Math.abs(cam.position.y - (surfaceY() + 0.3)) < 1e-9, 'just over the surface: lifted clear');
+  visuals.keepCameraClear(cam);
+  assert.ok(Math.abs(cam.position.y - (surfaceY() + 0.3)) < 1e-9, 'a rig that did not move: still clear, no drift');
+  cam.position.y = surfaceY() - 0.1;
+  visuals.keepCameraClear(cam);
+  assert.ok(Math.abs(cam.position.y - (surfaceY() + 0.3)) < 1e-9, 'within the band it keeps to the side it was on');
+  cam.position.y = surfaceY() - 0.8;
+  assert.equal(visuals.keepCameraClear(cam), 0, 'past the band: it crosses');
+  cam.position.y = surfaceY() - 0.05;
+  visuals.keepCameraClear(cam);
+  assert.ok(Math.abs(cam.position.y - (surfaceY() - 0.3)) < 1e-9, 'now it keeps under');
+  cam.position.y = 5;
+  assert.equal(visuals.keepCameraClear(cam), 0);
+  assert.equal(cam.position.y, 5, 'the rig moved it clear: no offset left');
   // Bed hook: patches a standard material's shader once and shares one program key.
   const a = visuals.beds.apply(new THREE.MeshStandardMaterial(), { level: -2 });
   const b = visuals.beds.apply(new THREE.MeshStandardMaterial({ color: '#c2b280' }), { level: 0.1 });
