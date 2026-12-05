@@ -27,7 +27,7 @@ export const materialTier = quality => MATERIAL_TIERS[quality] ?? MATERIAL_TIERS
 // whether a job may run now; a job that does not fit waits for the next frame, except that one job always runs per frame so work
 // never stalls behind a budget smaller than its cheapest job.
 export function createFrameBudget({ now = () => performance.now(), ms = 1.5 } = {}) {
-  let frame = -1, started = 0, used = 0, jobs = 0, limit = ms;
+  let frame = -1, started = 0, used = 0, jobs = 0, limit = ms, running = false, runStart = 0;
   const stats = { frames: 0, jobs: 0, deferred: 0, overruns: 0, maxMs: 0 };
   return {
     // Call once per rendered frame before any job.
@@ -39,8 +39,10 @@ export function createFrameBudget({ now = () => performance.now(), ms = 1.5 } = 
       jobs = 0;
       stats.frames++;
     },
-    // Whether a job of about `estimateMs` may run in this frame.
+    // Whether a job of about `estimateMs` may run in this frame. Asked from inside a running job (a stroke or a livery painted a
+    // slice at a time), whether it may go on: its own time so far counts.
     allows(estimateMs = 0) {
+      if (running) return used + (now() - runStart) + estimateMs <= limit;
       if (jobs === 0) return true;
       if (used + estimateMs <= limit) return true;
       stats.deferred++;
@@ -49,7 +51,10 @@ export function createFrameBudget({ now = () => performance.now(), ms = 1.5 } = 
     // Time a job: returns its result and books its cost.
     run(job) {
       const start = now();
-      const result = job();
+      running = true;
+      runStart = start;
+      let result;
+      try { result = job(); } finally { running = false; }
       const cost = now() - start;
       used += cost;
       jobs++;

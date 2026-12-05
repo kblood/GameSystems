@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import {
   FINISHES, FINISH_NAMES, FINISH_PROGRAMS, MATERIAL_TIERS, TIER_NAMES, createFrameBudget, materialTier, programsFor, resolveFinish,
   resolvePaint, validatePaint, analyseUV1, generateBoxUV1, createSurfaceIndex, createField, paintStroke, isWearMaterial,
-  relayoutGeometry, installGlass, crackGlass, clearGlass, glassKind, GLASS_KINDS, createVehicleMaterials, paintLivery,
+  startStroke, relayoutGeometry, installGlass, crackGlass, clearGlass, glassKind, GLASS_KINDS, createVehicleMaterials, paintLivery,
   syncFollowers, markCarMaterial, isBodyPaint, isBodyPaintName,
   createLiveryTexture, installPaint, paintUniformsOf, isPaintPatched, createPaintShared, applyFinish, applyTint,
 } from '../../extensions/vehicle-materials/index.js';
@@ -106,6 +106,35 @@ test('a scrape marks the flank it runs along and nothing a metre away', () => {
   const empty = createField(256);
   paintStroke(empty, index, makeStroke(STROKE_KINDS.scrape, [1.9, 0.6, -1.2], [1.9, 0.6, 1.1], [1, 0, 0], 0.05, 0.7, 78));
   assert.equal(markedTexels(empty), 0);
+});
+
+test('a stroke painted a few triangles per frame ends with the same field as one painted in one go', () => {
+  const { index } = slab();
+  const gash = makeStroke(STROKE_KINDS.gash, [0.9, 0.6, 0.4], [0.9, 0.6, 0.4], [1, 0, 0], 0.3, 0.9, 41);
+  const whole = createField(256), sliced = createField(256);
+  const written = paintStroke(whole, index, gash);
+  const job = startStroke(sliced, index, gash);
+  let steps = 0, calls = 0;
+  while (!job.step(() => ++calls % 3 !== 0)) steps++;
+  assert.ok(steps > 2, `stopped ${steps} times`);
+  assert.equal(job.written, written);
+  assert.deepEqual(sliced.data, whole.data);
+  // A cancelled stroke frees its buffers and paints nothing more.
+  const dropped = startStroke(createField(256), index, gash);
+  dropped.step(() => false);
+  dropped.cancel();
+  assert.equal(dropped.done, true);
+  assert.equal(dropped.step(), true);
+});
+
+test('inside a running job the budget counts the time the job has taken so far', () => {
+  let clock = 0;
+  const budget = createFrameBudget({ now: () => clock, ms: 1 });
+  budget.begin(1);
+  let slices = 0;
+  budget.run(() => { while (budget.allows(0.1)) { clock += 0.25; slices++; } });
+  assert.equal(slices, 4, 'it stops once its own time fills the frame');
+  assert.equal(budget.allows(0.5), false, 'the frame is full for the next job');
 });
 
 test('a double-sided panel wound inwards still takes a mark from outside; a one-sided one does not', () => {

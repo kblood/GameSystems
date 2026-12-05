@@ -13,7 +13,7 @@ import { classifyMesh } from '../vehicle-damage/crumple.js';
 import { createMaskPool } from '../vehicle-damage/scratch-gpu.js';
 import { pushStrokes, sanitizeStrokes } from '../vehicle-damage/scratch-model.js';
 import { analyseUV1, generateBoxUV1, modelPositions } from './uv1.js';
-import { clearField, createSurfaceIndex, paintStroke } from './wear-paint.js';
+import { clearField, createSurfaceIndex, startStroke } from './wear-paint.js';
 import { PAINT_KINDS, createPaintShared, installPaint, isPaintPatched, markCarMaterial, paintUniformsOf, retierFinish, syncFollowers }
   from './paint-material.js';
 import { createFrameBudget, materialTier } from './tiers.js';
@@ -37,6 +37,8 @@ const materialsOf = node => Array.isArray(node.material) ? node.material : node.
 const UPLOAD_INTERVAL_MS = 90;
 const EVICT_RETRY_MS = 2500;
 const STROKE_ESTIMATE_MS = 2;
+const SLICE_ESTIMATE_MS = 0.3;   // a stroke that stopped for the frame goes on when this much room is left
+const TRIANGLE_ESTIMATE_MS = 0.02;
 const UPLOAD_ESTIMATE_MS = 0.4;
 
 // Raw component of an attribute (no normalisation), for re-laying out a geometry without changing its stored values.
@@ -121,7 +123,7 @@ export function createWearSystem({ THREE, shared, quality = 'MEDIUM', budget, no
   const pool = createMaskPool({ make, clear: clearField });
   const skins = new Set();
   const records = new Set();         // every prepared model (strong: a renderer keeps its sources for its lifetime)
-  const stats = { prepared: 0, generatedUV1: 0, authoredUV1: 0, prepareMs: 0, strokePaints: 0, strokeMs: 0, uploads: 0, deferred: 0 };
+  const stats = { prepared: 0, generatedUV1: 0, authoredUV1: 0, prepareMs: 0, strokePaints: 0, strokeSlices: 0, strokeMs: 0, uploads: 0, deferred: 0 };
   const beginFrame = () => budget.begin(frame ? frame() : Math.floor(now() / 8));
 
   // ---- models -------------------------------------------------------------------------------------------------------------------
@@ -227,6 +229,7 @@ export function createWearSystem({ THREE, shared, quality = 'MEDIUM', budget, no
     const origin = new Map();          // this car's copy -> source material
     const swaps = new Map();           // mesh -> material(s) before the swap
     let field = null, active = false, dirty = false, uploaded = -Infinity, retryAt = 0, disposed = false;
+    let job = null;                    // the stroke being painted, when it did not fit one frame
     let dirt = null, mud = null, livery = null, liveryOn = 0;
     const wearMeshes = [];
 
@@ -287,6 +290,7 @@ export function createWearSystem({ THREE, shared, quality = 'MEDIUM', budget, no
     function take() {
       if (field || disposed || !record?.index) return;
       field = pool.acquire(skin, carTier.wear, carTier.wearFields);
+      dropJob();
       queue.length = 0;
       queue.push(...strokes);
       dirty = true;
@@ -295,21 +299,29 @@ export function createWearSystem({ THREE, shared, quality = 'MEDIUM', budget, no
     }
     skin.evicted = () => {
       field = null;
+      dropJob();
       queue.length = 0;
       retryAt = now() + EVICT_RETRY_MS;
       sync();
     };
-    // Paint queued strokes inside the frame budget.
+    // Paint queued strokes inside the frame budget. A stroke stops between triangles when the frame is full and goes on next frame.
     function drain() {
-      while (queue.length && field) {
-        if (!budget.allows(STROKE_ESTIMATE_MS)) { stats.deferred++; return; }
-        const stroke = queue.shift();
+      while ((job || queue.length) && field) {
+        if (!budget.allows(job ? SLICE_ESTIMATE_MS : STROKE_ESTIMATE_MS)) { stats.deferred++; return; }
+        if (!job) job = startStroke(field, record.index, queue.shift());
         const start = now();
-        budget.run(() => paintStroke(field, record.index, stroke));
-        stats.strokePaints++;
+        const finished = budget.run(() => job.step(() => budget.allows(TRIANGLE_ESTIMATE_MS)));
         stats.strokeMs += now() - start;
         dirty = true;
+        if (!finished) { stats.strokeSlices++; return; }
+        stats.strokePaints++;
+        job = null;
       }
+    }
+    // The field went away or is repainted from the stroke list: an unfinished stroke is dropped (take() queues every stroke again).
+    function dropJob() {
+      job?.cancel();
+      job = null;
     }
 
     Object.defineProperties(skin, {
@@ -318,15 +330,16 @@ export function createWearSystem({ THREE, shared, quality = 'MEDIUM', budget, no
       masked: { get: () => Boolean(field) },
       field: { get: () => field },
       record: { get: () => record },
-      pending: { get: () => queue.length },
-      // Strokes queued or a painted field not yet uploaded: the host should draw another frame.
-      busy: { get: () => active && Boolean(field) && (queue.length > 0 || dirty) },
+      pending: { get: () => queue.length + (job ? 1 : 0) },
+      // Strokes queued or half painted, or a painted field not yet uploaded: the host should draw another frame.
+      busy: { get: () => active && Boolean(field) && (queue.length > 0 || job !== null || dirty) },
       grime: { get: () => ({ dirt: dirt ?? fleet.dirt, mud: mud ?? fleet.mud }) },
     });
     Object.assign(skin, {
       set(list) {
         strokes.length = 0;
         pushStrokes(strokes, sanitizeStrokes(list, carTier.strokes), carTier.strokes);
+        dropJob();
         queue.length = 0;
         if (!strokes.length) {
           if (field) { pool.release(skin); field = null; sync(); }
@@ -388,7 +401,7 @@ export function createWearSystem({ THREE, shared, quality = 'MEDIUM', budget, no
       },
       setQuality(next) {
         carTier = materialTier(next);
-        if (field && field.size !== carTier.wear) { pool.release(skin); field = null; take(); }
+        if (field && field.size !== carTier.wear) { dropJob(); pool.release(skin); field = null; take(); }
         if (active) sync();
       },
       // The damage layer's paint() copies a patched material: the copy re-installs the patch itself (paint-material.js clone()).
@@ -407,6 +420,7 @@ export function createWearSystem({ THREE, shared, quality = 'MEDIUM', budget, no
         for (const copy of clones.values()) copy.dispose();
         clones.clear();
         origin.clear();
+        dropJob();
         pool.release(skin);
         skins.delete(skin);
         field = null;

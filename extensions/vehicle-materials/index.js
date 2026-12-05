@@ -23,7 +23,7 @@ export { applyFinish, retierFinish, syncFollowers, markCarMaterial, installPaint
 export { createWearSystem, isWearMaterial, isBodyPaintName, wearKind, relayoutGeometry } from './wear.js';
 // A source material (or a copy of one) that takes the car's finish and colour (marked by `prepare`).
 export const isBodyPaint = material => material?.userData?.ocBodyPaint === true;
-export { createSurfaceIndex, createField, paintStroke, strokeReach } from './wear-paint.js';
+export { createSurfaceIndex, createField, paintStroke, startStroke, strokeReach } from './wear-paint.js';
 export { createGrimeBaker, bakeDirections, wheelSpheres } from './ao-bake.js';
 export { installGlass, crackGlass, clearGlass, applyTint, glassKind, createGlassBursts, createGlassSkin, GLASS_KINDS, GLASS_PROGRAM_KEY } from './glass.js';
 export { createLiveryTexture, paintLivery, compileLivery, makeDecalImage } from './livery.js';

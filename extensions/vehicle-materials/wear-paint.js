@@ -272,14 +272,14 @@ const sample = { scuff: 0, gouge: 0, angle: 0, coherence: 0 };
 // its brush (a crash paints several strokes inside one frame). A triangle clipped by the 4 sides of a rectangle has at most 7
 // vertices; MAX_VERTS leaves room.
 const VERT = 6, MAX_VERTS = 16;
-const triangles = [];                                   // query output
 const polyIn = new Float64Array(MAX_VERTS * VERT);      // the triangle in the stroke frame
 const pingA = new Float64Array(MAX_VERTS * VERT), pingB = new Float64Array(MAX_VERTS * VERT);
 const binA = new Float64Array(MAX_VERTS * VERT), binB = new Float64Array(MAX_VERTS * VERT);
-let topBins = new Float64Array(64);
-// Footprint polygons kept for the raster pass: `found` holds (triangle, start, count) and `kept` their vertices.
-const found = [];
-let kept = new Float64Array(1024 * VERT);
+// Footprint polygons kept for the raster pass: `found` holds (triangle, start, count), `kept` their vertices and `top` the contact
+// plane per bin. A stroke that stops between frames keeps its own set; a free set is reused, so strokes make no garbage.
+const spare = [];
+const takeBuffers = () => spare.pop() ?? { tris: [], found: [], kept: new Float64Array(1024 * VERT), top: new Float64Array(64) };
+const giveBuffers = buffers => { buffers.tris.length = 0; buffers.found.length = 0; if (spare.length < 4) spare.push(buffers); };
 
 // Clip the convex polygon src[0..n) to x >= lo (sign 1) or x <= lo (sign -1) on coordinate `axis`, into dst. Returns the count.
 function clip(src, n, axis, lo, sign, dst) {
@@ -305,8 +305,11 @@ function clipRect(src, n, x0, x1, y0, y1, a, b) {
   return n;
 }
 
-// Paint one stroke into `field` against the model's `index`. Returns the number of texels written.
-export function paintStroke(field, index, stroke) {
+// Paint one stroke into `field` against the model's `index`, a few triangles at a time (A7: a gash on a dense front can take
+// several ms, more than a frame's budget). The first step gathers the footprint (query, clip, contact plane); each step then
+// rasterises triangles while `allows()` says the frame has room, at least one per step.
+export function startStroke(field, index, stroke) {
+  let buffers = null, begun = false, clipAt = 0, next = 0, row = -1, written = 0, done = false;
   const frame = strokeFrame(stroke);
   const { n, d, t, length } = frame;
   const brush = stroke.k === STROKE_KINDS.scrape ? scrapeBrush(stroke, length) : impactBrush(stroke, frame.slid);
@@ -314,7 +317,21 @@ export function paintStroke(field, index, stroke) {
   // The footprint in the stroke's frame: x along d, y along t.
   const fx0 = -brush.reach, fx1 = length + brush.reach, fy = brush.radius + 0.02;
   const reach = strokeReach(stroke);
-  // Triangles in the oriented box round the footprint.
+  const bins = Math.max(1, Math.ceil((fx1 - fx0) / BIN_M));
+  const { P, U, N, S } = index;
+  const size = field.size;
+  let top = null, found = null;
+  // The contact height at x along the stroke, linear between bin centres.
+  const topAt = x => {
+    const f = Math.min(bins - 1, Math.max(0, (x - fx0) / BIN_M - 0.5)), i = Math.floor(f), j = Math.min(bins - 1, i + 1);
+    const u = f - i;
+    if (top[i] === -Infinity) return top[j];
+    if (top[j] === -Infinity) return top[i];
+    return top[i] + (top[j] - top[i]) * u;
+  };
+  let used = 0;
+  // Triangles in the oriented box round the footprint (into the stroke's own list, so the clip can stop between frames).
+  function begin() {
   const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
   for (let corner = 0; corner < 8; corner++) {
     const x = corner & 1 ? fx1 : fx0, y = corner & 2 ? fy : -fy, h = corner & 4 ? SLAB_M : -SLAB_M - reach;
@@ -324,18 +341,19 @@ export function paintStroke(field, index, stroke) {
       if (value > hi[i]) hi[i] = value;
     }
   }
-  const { P, U, N, S } = index;
   // Facing triangles clipped to the footprint (projected along n), and the contact plane per bin along the stroke: the outermost
   // surface there. A wall rubbing along a flank marks the wheel-arch lip and the door's crease, not the hollow between them.
-  const bins = Math.max(1, Math.ceil((fx1 - fx0) / BIN_M));
-  if (topBins.length < bins) topBins = new Float64Array(Math.max(bins, topBins.length * 2));
-  const top = topBins;
+  buffers = takeBuffers();
+  if (buffers.top.length < bins) buffers.top = new Float64Array(Math.max(bins, buffers.top.length * 2));
+  top = buffers.top;
   top.fill(-Infinity, 0, bins);
+  found = buffers.found;
   found.length = 0;
-  let used = 0;
-  for (const tri of query(index, lo, hi, triangles)) {
+  query(index, lo, hi, buffers.tris);
+  }
+  function clipOne(tri) {
     const facing = N[tri * 3] * n[0] + N[tri * 3 + 1] * n[1] + N[tri * 3 + 2] * n[2];
-    if ((S?.[tri] ? Math.abs(facing) : facing) < FACING_MIN) continue;
+    if ((S?.[tri] ? Math.abs(facing) : facing) < FACING_MIN) return;
     for (let c = 0; c < 3; c++) {
       const o = tri * 9 + c * 3, v = c * VERT;
       const rx = P[o] - a[0], ry = P[o + 1] - a[1], rz = P[o + 2] - a[2];
@@ -347,7 +365,7 @@ export function paintStroke(field, index, stroke) {
       polyIn[v + 5] = c === 2 ? 1 : 0;
     }
     const count = clipRect(polyIn, 3, fx0, fx1, -fy, fy, pingA, pingB);
-    if (count < 3) continue;
+    if (count < 3) return;
     let minX = Infinity, maxX = -Infinity;
     for (let i = 0; i < count; i++) { const x = pingA[i * VERT]; if (x < minX) minX = x; if (x > maxX) maxX = x; }
     const b0 = Math.max(0, Math.floor((minX - fx0) / BIN_M)), b1 = Math.min(bins - 1, Math.floor((maxX - fx0) / BIN_M));
@@ -356,37 +374,30 @@ export function paintStroke(field, index, stroke) {
       const part = b0 === b1 ? pingA : binA;
       for (let i = 0; i < partCount; i++) if (part[i * VERT + 2] > top[b]) top[b] = part[i * VERT + 2];
     }
+    let kept = buffers.kept;
     if ((used + count) * VERT > kept.length) {
       const grown = new Float64Array(Math.max(kept.length * 2, (used + count) * VERT));
       grown.set(kept.subarray(0, used * VERT));
-      kept = grown;
+      kept = buffers.kept = grown;
     }
     kept.set(pingA.subarray(0, count * VERT), used * VERT);
     found.push(tri, used, count);
     used += count;
   }
-  if (!found.length) return 0;
-  // The contact height at x along the stroke, linear between bin centres.
-  const topAt = x => {
-    const f = Math.min(bins - 1, Math.max(0, (x - fx0) / BIN_M - 0.5)), i = Math.floor(f), j = Math.min(bins - 1, i + 1);
-    const u = f - i;
-    if (top[i] === -Infinity) return top[j];
-    if (top[j] === -Infinity) return top[i];
-    return top[i] + (top[j] - top[i]) * u;
-  };
-  const size = field.size;
-  let written = 0;
-  for (let k = 0; k < found.length; k += 3) {
+  // Rasterise one gathered triangle (k indexes `found`) from texel row `from`. Returns -1 when the triangle is done, or the row to
+  // go on from when `allows()` stopped it (a big flat panel can be one triangle over thousands of texels).
+  function raster(k, from, allows) {
+    const kept = buffers.kept;
     const tri = found[k], first = found[k + 1], count = found[k + 2];
     let highest = -Infinity;
     for (let i = first; i < first + count; i++) highest = Math.max(highest, kept[i * VERT + 2] - topAt(kept[i * VERT]));
-    if (highest < -reach) continue;
+    if (highest < -reach) return -1;
     const o = tri * 9, q = tri * 6;
     // UV direction of a surface direction on this triangle: dir = alpha e1 + beta e2 -> uv = alpha f1 + beta f2.
     const e1 = [P[o + 3] - P[o], P[o + 4] - P[o + 1], P[o + 5] - P[o + 2]], e2 = [P[o + 6] - P[o], P[o + 7] - P[o + 1], P[o + 8] - P[o + 2]];
     const f1 = [U[q + 2] - U[q], U[q + 3] - U[q + 1]], f2 = [U[q + 4] - U[q], U[q + 5] - U[q + 1]];
     const g11 = dot3(e1, e1), g12 = dot3(e1, e2), g22 = dot3(e2, e2), det3 = g11 * g22 - g12 * g12;
-    if (!(Math.abs(det3) > 1e-14)) continue;
+    if (!(Math.abs(det3) > 1e-14)) return -1;
     // UV direction (du, dv) of the surface direction x d + y t.
     const toUV = (x, y) => {
       const dir0 = d[0] * x + t[0] * y, dir1 = d[1] * x + t[1] * y, dir2 = d[2] * x + t[2] * y;
@@ -402,7 +413,7 @@ export function paintStroke(field, index, stroke) {
     const X0 = U[q] * size - 0.5, Y0 = U[q + 1] * size - 0.5, X1 = U[q + 2] * size - 0.5, Y1 = U[q + 3] * size - 0.5;
     const X2 = U[q + 4] * size - 0.5, Y2 = U[q + 5] * size - 0.5;
     const det = (X1 - X0) * (Y2 - Y0) - (X2 - X0) * (Y1 - Y0);
-    if (Math.abs(det) < 1e-9) continue;
+    if (Math.abs(det) < 1e-9) return -1;
     let minU = Infinity, maxU = -Infinity, minV = Infinity, maxV = -Infinity;
     for (let i = first; i < first + count; i++) {
       const w0 = kept[i * VERT + 3], w1 = kept[i * VERT + 4], w2 = kept[i * VERT + 5];
@@ -415,7 +426,9 @@ export function paintStroke(field, index, stroke) {
     const slack0 = Math.hypot(X2 - X1, Y2 - Y1) / Math.abs(det), slack1 = Math.hypot(X2 - X0, Y2 - Y0) / Math.abs(det);
     const slack2 = Math.hypot(X1 - X0, Y1 - Y0) / Math.abs(det);
     let cachedAngle = NaN, du = 1, dv = 0;
-    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+    for (let y = Math.max(y0, from); y <= y1; y++) {
+      if (y > from && y > y0 && !allows()) return y;
+      for (let x = x0; x <= x1; x++) {
       let l1 = ((x - X0) * (Y2 - Y0) - (X2 - X0) * (y - Y0)) / det;
       let l2 = ((X1 - X0) * (y - Y0) - (x - X0) * (Y1 - Y0)) / det;
       let l0 = 1 - l1 - l2;
@@ -437,9 +450,53 @@ export function paintStroke(field, index, stroke) {
       }
       put(field, x, y, sample.scuff * proud, sample.gouge * proud, du, dv, sample.coherence);
       written++;
+      }
     }
+    return -1;
   }
-  return written;
+  const finish = () => {
+    done = true;
+    if (buffers) giveBuffers(buffers);
+    buffers = null;
+    return true;
+  };
+  return {
+    get done() { return done; },
+    get written() { return written; },
+    // Paints until `allows()` says the frame is full (always at least one triangle). Returns true when the stroke is done.
+    step(allows = () => true) {
+      if (done) return true;
+      if (!begun) {
+        begun = true;
+        begin();
+      }
+      const tris = buffers.tris;
+      if (clipAt < tris.length) {
+        while (clipAt < tris.length) {
+          clipOne(tris[clipAt++]);
+          if ((clipAt & 7) === 0 && clipAt < tris.length && !allows()) return false;
+        }
+        if (!found.length) return finish();
+        if (!allows()) return false;
+      }
+      while (next < found.length) {
+        row = raster(next, row, allows);
+        if (row >= 0) return false;
+        next += 3;
+        if (next < found.length && !allows()) return false;
+      }
+      return finish();
+    },
+    // Drop the stroke unfinished (its field went away).
+    cancel() { if (!done) finish(); },
+  };
+}
+
+// Paint one stroke into `field` against the model's `index`, in one go. Returns the number of texels written.
+export function paintStroke(field, index, stroke) {
+  const job = startStroke(field, index, stroke);
+  job.step();
+  return job.written;
 }
 
 export function paintStrokes(field, index, strokes) {
