@@ -306,3 +306,17 @@ test('system: an external run that changes leg finds itself on the new leg', () 
   assert.ok(legs >= 1);
   assert.ok(run.s < 30, `s on the return leg is near its start (${run.s})`);
 });
+
+test('system: a run that is dwelling always knows which stop event it is at, however it got there', () => {
+  const transit = createTransit(compile(demo()), { seed: 9 });
+  for (let t = 0; t < 600; t += 0.5) {
+    // the observer comes and goes, so runs are promoted (synced from the timetable) while mid-dwell
+    transit.update(0.5, { hour: 13, observers: Math.floor(t / 40) % 2 ? [{ x: 400, z: 0 }] : [] });
+    for (const run of transit.runs) if (run.phase === 'dwell' && run.level !== 'schedule') assert.ok(run.cur && run.cur.id, `${run.id} dwelling at t=${t} without cur (level ${run.level})`);
+  }
+  const run = transit.runs.find(r => r.phase !== 'dwell') ?? transit.runs[0];
+  transit.ensureNear?.(run);
+  transit.skipTo(run, transit.line('M1').profile.stops.find(ev => ev.id === 'e' && ev.leg === 0).global);
+  transit.update(0.1, { hour: 13 });
+  if (run.phase === 'dwell') assert.ok(run.cur);
+});

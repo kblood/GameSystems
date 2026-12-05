@@ -75,6 +75,7 @@ export function createTransit(net, options = {}) {
     if (scratch.kind === 'dwell') {
       const ev = profile.stops[scratch.stop];
       run.phase = 'dwell';
+      run.cur = ev;
       run.next = scratch.stop + 1;
       run.dwellLeft = Math.max(0, ev.depart - e);
     } else if (scratch.kind === 'transfer') {
