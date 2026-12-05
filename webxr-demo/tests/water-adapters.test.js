@@ -1,0 +1,90 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as THREE from 'three';
+import { createWaterWorld } from '../../extensions/water/core.js';
+import { createWaterVisuals } from '../../extensions/water/three-layer.js';
+import { createWaterSurface } from '../../extensions/water/three-surface.js';
+
+const bodies = () => [
+  { id: 'sea', kind: 'sea', level: -2, shape: { type: 'rect', min: [0, -100], max: [300, 100] },
+    bed: { type: 'regions', regions: [{ shape: { type: 'rect', min: [0, -100], max: [40, 100] }, bed: { type: 'flat', depth: -3 } }],
+      fallback: { type: 'plane', origin: [40, 0], height: -2.5, slope: [-0.05, 0] } } },
+  { id: 'pond', kind: 'lake', style: 'pond', level: 0.1, shape: { type: 'ellipse', center: [-50, 0], radius: [10, 7] }, bed: { type: 'bowl', depth: 1.5 } },
+];
+const camera = (x = 60, y = 4, z = 0) => { const c = new THREE.PerspectiveCamera(60, 16 / 9, 0.1, 400); c.position.set(x, y, z); c.lookAt(x + 10, -2, z); c.updateMatrixWorld(); return c; };
+
+test('surface: tiles skip dry land, vertices carry the bed and the same modulation the physics uses', () => {
+  const world = createWaterWorld({ seed: 2, wind: [7, 1], bodies: bodies() });
+  const surface = createWaterSurface({ THREE, world, tile: 96 });
+  assert.ok(surface.tiles.every(t => t.x1 > 40 || t.body.id === 'pond'), 'the all-land strip (bed above the level) has no tile');
+  surface.update(camera(), 0);
+  const tile = surface.tiles.find(t => t.body.id === 'sea' && t.lod === 0) ?? surface.tiles[0];
+  const g = tile.mesh.geometry;
+  const pos = g.getAttribute('position'), mod = g.getAttribute('aMod'), bed = g.getAttribute('aBed');
+  for (let i = 0; i < pos.count; i += 97) {
+    const x = pos.getX(i), z = pos.getZ(i);
+    assert.ok(Math.abs(mod.getX(i) - world.modulation(x, z, tile.body.id)) < 1e-6);
+    assert.ok(Math.abs(bed.getX(i) - world.getBedHeight(x, z)) < 1e-5 || !tile.body.shape.contains(x, z));
+  }
+  // The uniforms carry the world's waves with phases already reduced.
+  const A = surface.uniforms.uWaveA.value, B = surface.uniforms.uWaveB.value;
+  assert.ok(A[3] >= 0 && A[3] < Math.PI * 2 && B[0] > 0);
+  assert.equal(surface.materials.size, 2, 'one material per style');
+  const keys = new Set([...surface.materials.values()].map(m => m.customProgramCacheKey()));
+  assert.equal(keys.size, 1, 'one program for every style');
+});
+
+test('surface: LODs follow the camera within a build budget; a tier change rebuilds geometry, never materials', () => {
+  const world = createWaterWorld({ seed: 2, wind: [7, 1], bodies: bodies(), quality: 'high' });
+  const surface = createWaterSurface({ THREE, world, tile: 48 });
+  const before = [...surface.materials.values()];
+  for (let i = 0; i < 30; i++) surface.update(camera(60, 4, 0));
+  const near = surface.tiles.filter(t => t.lod === 0).length;
+  assert.ok(near >= 1, 'a fine tile under the camera');
+  const v1 = surface.stats().vertices;
+  world.setQuality('minimal');
+  surface.setQuality('minimal');
+  for (let i = 0; i < 30; i++) surface.update(camera(60, 4, 0));
+  assert.ok(surface.stats().vertices < v1, 'coarser on minimal');
+  assert.deepEqual([...surface.materials.values()], before);
+  assert.equal(surface.uniforms.uTier.value.x, 0, 'no detail normals on minimal');
+  assert.equal(surface.uniforms.uTier.value.w, 0, 'no refraction copy on minimal');
+  surface.dispose();
+});
+
+test('visuals: splashes, rings, underwater camera event, fog and bed material hook', async () => {
+  const events = [];
+  const world = createWaterWorld({ seed: 3, wind: [5, 0], bodies: bodies(), quality: 'high', emit: (n, d) => events.push([n, d]) });
+  const scene = new THREE.Scene();
+  scene.fog = new THREE.Fog(0xffffff, 10, 200);
+  const cam = camera(100, 3, 0);
+  const visuals = createWaterVisuals({ THREE, scene, camera: cam, world });
+  world.disturb({ x: 104, z: 1, radius: 1, strength: 2, kind: 'splash' });
+  visuals.update(0.016);
+  assert.ok(visuals.splashes.spawned > 0, 'droplets spawned');
+  assert.equal(visuals.surface.uniforms.uRingCount.value, 1, 'one ring in the shader');
+  assert.equal(visuals.underwater, false);
+  cam.position.y = -4;
+  visuals.update(0.016);
+  assert.equal(visuals.underwater, true);
+  assert.ok(events.some(([n, d]) => n === 'water:camera' && d.underwater && d.body === 'sea'));
+  assert.ok(visuals.overlay.mesh.visible);
+  assert.ok(visuals.applyFog(scene.fog) && scene.fog.far < 40, 'underwater fog');
+  cam.position.y = 5;
+  visuals.update(0.016);
+  assert.equal(visuals.overlay.mesh.visible, false);
+  // Bed hook: patches a standard material's shader once and shares one program key.
+  const a = visuals.beds.apply(new THREE.MeshStandardMaterial(), { level: -2 });
+  const b = visuals.beds.apply(new THREE.MeshStandardMaterial({ color: '#c2b280' }), { level: 0.1 });
+  assert.equal(a.customProgramCacheKey(), b.customProgramCacheKey());
+  const shader = { uniforms: {}, vertexShader: '#include <common>\n#include <project_vertex>', fragmentShader: '#include <common>\n#include <color_fragment>\n#include <roughnessmap_fragment>\n#include <emissivemap_fragment>' };
+  a.onBeforeCompile(shader);
+  assert.ok(shader.fragmentShader.includes('bedWet') && shader.uniforms.uBedLevel.value === -2);
+  const geo = visuals.bedGeometry({ body: 'pond', min: [-60, -7], max: [-40, 7], step: 1 });
+  assert.ok(geo.getAttribute('position').count === 21 * 15);
+  // Minimal: no particles at all.
+  world.setQuality('minimal');
+  visuals.setQuality('minimal');
+  assert.equal(visuals.splashes.mesh.visible, false);
+  visuals.dispose();
+});

@@ -1,0 +1,370 @@
+// vehicle-render kit: the dent queue, the instanced batches, the render flags, part rigs and glass preparation.
+// The batch and queue cases were extracted unchanged from OpenCity's tests when the code moved into this extension.
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import * as THREE from 'three';
+import { createDentBacklog, createDentQueue, createVehicleBatches, DEFAULT_RENDER_FLAGS, partRig, prepareVehicleSource,
+  renderFlagsFromSearch, WHEEL_LABELS } from '../src/vendor/extensions/vehicle-render/index.js';
+
+
+const hit = (x, deltaV, { zone = 'front', crash = 1 } = {}) => ({ zone, crash, localPoint: [x, 0.5, 2], localNormal: [0, 0, 1], deltaV });
+
+test('reports of one crash at one 0.5 m spot merge into the latest one with the largest delta-v', () => {
+  const backlog = createDentBacklog();
+  backlog.push(hit(0.0, 3));
+  backlog.push(hit(0.1, 5));
+  backlog.push(hit(0.2, 4));
+  backlog.push(hit(1.2, 2));
+  assert.equal(backlog.size, 2);
+  const first = backlog.shift();
+  assert.equal(first.deltaV, 5);
+  assert.deepEqual(first.localPoint, [0.2, 0.5, 2]);
+  assert.equal(backlog.shift().deltaV, 2);
+  assert.equal(backlog.shift(), undefined);
+});
+
+test('a crumple report with a delta-v and no damage is queued; reports that cannot crush are not', () => {
+  const backlog = createDentBacklog();
+  backlog.push({ zone: 'front', crash: 3, localPoint: [0, 0.5, 2], localNormal: [0, 0, 1], deltaV: 1.4 });
+  assert.equal(backlog.size, 1);
+  backlog.clear();
+  backlog.push({ zone: 'front', damage: 0.5 });
+  backlog.push({ zone: 'front', localPoint: [0, 0, 0], damage: 0 });
+  backlog.push({ zone: 'front', localPoint: [0, 0, 0], deltaV: 0 });
+  assert.equal(backlog.size, 0);
+});
+
+test('crush and health reports share a spot while different crashes and crash-less hits stay separate', () => {
+  const backlog = createDentBacklog();
+  backlog.push({ ...hit(0, 3), zone: undefined });
+  backlog.push({ ...hit(0, 3), damage: 0.01 });
+  backlog.push(hit(0, 3, { crash: 2 }));
+  backlog.push({ zone: 'left', localPoint: [0.9, 0.6, 0], damage: 0.1 });
+  backlog.push({ zone: 'left', localPoint: [0.9, 0.6, 0], damage: 0.1 });
+  assert.equal(backlog.size, 4);
+  assert.equal(backlog.shift().damage, 0.01);
+});
+
+function owner(count, log, name = 'car') {
+  let left = count;
+  return { runDent() { if (!left) return false; left--; log.push(name); return true; } };
+}
+
+test('a pump spends its budget, always runs one cell, and keeps owners with work left', () => {
+  let clock = 0;
+  const queue = createDentQueue({ now: () => clock, budgetMs: 3 });
+  const log = [];
+  const slow = { left: 5, runDent() { if (!this.left) return false; this.left--; clock += 2; log.push('slow'); return true; } };
+  queue.add(slow);
+  assert.equal(queue.pump(), 2);
+  assert.equal(queue.owners, 1);
+  assert.equal(queue.pump(), 2);
+  assert.equal(queue.pump(), 1);
+  assert.equal(queue.pump(), 0);
+  assert.equal(queue.owners, 0);
+  assert.equal(log.length, 5);
+});
+
+test('a pump moves on to the next owner once one drains, and a removed owner never runs', () => {
+  const queue = createDentQueue({ now: () => 0, budgetMs: 3 });
+  const log = [];
+  const a = owner(2, log, 'a'), b = owner(1, log, 'b'), c = owner(1, log, 'c');
+  queue.add(a);
+  queue.add(b);
+  queue.add(c);
+  queue.delete(b);
+  assert.equal(queue.pump(), 3);
+  assert.deepEqual(log, ['a', 'a', 'c']);
+  assert.equal(queue.owners, 0);
+});
+
+test('pristine full-detail cars batch opaque parts and restore the shared originals before damage', () => {
+  const scene = new THREE.Scene();
+  const source = new THREE.Group();
+  const wheel = new THREE.Group();
+  wheel.name = 'Wheel_FL';
+  source.add(wheel);
+  const geometry = new THREE.BoxGeometry();
+  geometry.clearGroups();
+  const paint = new THREE.MeshStandardMaterial({ name: 'Paint' });
+  const glass = new THREE.MeshStandardMaterial({ transparent: true });
+  const lamp = new THREE.MeshStandardMaterial({ name: 'Lamp_Atlas' });
+  const trim = new THREE.MeshStandardMaterial({ name: 'Black_Trim' });
+  const housingGeometry = new THREE.BoxGeometry(1, 1, 1, 2, 1, 1);
+  housingGeometry.clearGroups();
+  const lampGroup = new THREE.Group();
+  lampGroup.name = 'Lamp_Tail_L';
+  source.add(lampGroup);
+  for (const [name, parent, material] of [
+    ['Body', source, paint], ['Door_Shell', source, paint], ['Glass_Door', source, glass], ['Glass_Mirror', source, glass],
+    ['Lamp_Head_L', source, paint], ['Tire_FL', wheel, paint],
+    ['Sign', source, lamp], ['Caster', source, paint], ['Receiver', source, paint], ['Housing', lampGroup, trim],
+  ]) {
+    const node = new THREE.Mesh(name === 'Housing' ? housingGeometry : geometry, material);
+    node.name = name;
+    node.castShadow = name === 'Caster';
+    node.receiveShadow = name === 'Receiver';
+    if (name === 'Glass_Mirror') {
+      node.scale.x = -1;
+      node.position.x = 3;
+    }
+    parent.add(node);
+  }
+  const batches = createVehicleBatches(scene, { sharedPivots: false, sharedLamps: false });
+  const warmRoot = batches.warm(source, false, true);
+  const warmed = [...warmRoot.children];
+  const cars = [-1.5, 1.5].map(x => {
+    const root = source.clone();
+    root.position.set(x, 0, -6);
+    scene.add(root);
+    const setBatched = batches.bind(root, source, '#1144aa', false, true);
+    setBatched(true);
+    return { root, setBatched };
+  });
+  const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 100);
+  const draw = () => {
+    scene.updateMatrixWorld();
+    camera.updateMatrixWorld();
+    scene.onBeforeRender(null, scene, camera, null);
+    return scene.children.filter(object => object.isInstancedMesh && object.visible);
+  };
+  try {
+    cars[0].root.getObjectByName('Wheel_FL').position.y = 0.25;
+    const meshes = draw();
+    assert.deepEqual(meshes, warmed, 'use the staged instance buffers in the live scene');
+    assert.equal(warmRoot.children.length, 0);
+    assert.deepEqual(meshes.map(mesh => mesh.count), [2, 2, 2]);
+    // The dull trim inside a lamp assembly batches too; the lamp assembly's own meshes stay per car.
+    assert.deepEqual(meshes.map(mesh => mesh.geometry.index.count / 3).sort((a, b) => a - b), [12, 20, 24]);
+    const color = new THREE.Color();
+    meshes[0].getColorAt(0, color);
+    assert.equal(color.getHexString(), '1144aa');
+    const wheelMesh = meshes.find(mesh => mesh.geometry.index.count === 36);
+    const matrix = new THREE.Matrix4();
+    wheelMesh.getMatrixAt(0, matrix);
+    assert.equal(matrix.elements[13], 0.25);
+    wheelMesh.getMatrixAt(1, matrix);
+    assert.equal(matrix.elements[13], 0);
+    const uploads = () => meshes.map(mesh => [mesh.instanceMatrix.version, mesh.instanceColor?.version]);
+    const uploaded = uploads();
+    draw();
+    assert.deepEqual(uploads(), uploaded, 'stationary cars need no new matrix or paint uploads');
+    cars[0].root.getObjectByName('Wheel_FL').position.y = 0.5;
+    draw();
+    assert.equal(wheelMesh.instanceMatrix.version, uploaded[meshes.indexOf(wheelMesh)][0] + 1);
+    assert.deepEqual(uploads().map(([, paint]) => paint), uploaded.map(([, paint]) => paint));
+    const { root, setBatched } = cars[0];
+    assert.equal(root.getObjectByName('Body').layers.mask, 0);
+    for (const name of ['Lamp_Head_L', 'Sign', 'Caster', 'Receiver']) {
+      assert.equal(root.getObjectByName(name).layers.mask, 1);
+    }
+    // Both panes (one mirrored) hide behind a single merged transparent mesh that keeps the shared material.
+    for (const name of ['Glass_Door', 'Glass_Mirror']) assert.equal(root.getObjectByName(name).layers.mask, 0);
+    const panes = root.children.filter(node => node.name === 'Vehicle glass');
+    assert.equal(panes.length, 1);
+    assert.equal(panes[0].material, glass);
+    assert.equal(panes[0].geometry.index.count / 3, 24);
+    const position = panes[0].geometry.attributes.position, normal = panes[0].geometry.attributes.normal, index = panes[0].geometry.index;
+    const [a, b, c, face] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+    for (let i = 0; i < index.count; i += 3) {
+      a.fromBufferAttribute(position, index.getX(i));
+      b.fromBufferAttribute(position, index.getX(i + 1));
+      c.fromBufferAttribute(position, index.getX(i + 2));
+      face.subVectors(c, b).cross(a.clone().sub(b));
+      const outward = new THREE.Vector3().fromBufferAttribute(normal, index.getX(i));
+      assert.ok(face.dot(outward) > 0, 'baked mirrored triangles keep their outward winding');
+    }
+    setBatched(false);
+    assert.equal(root.getObjectByName('Glass_Door').layers.mask, 1);
+    assert.equal(root.children.filter(node => node.name === 'Vehicle glass').length, 0);
+    assert.equal(root.getObjectByName('Body').layers.mask, 1);
+    assert.equal(root.getObjectByName('Body').geometry, geometry);
+    assert.deepEqual(draw().map(mesh => mesh.count), [1, 1, 1]);
+    cars[1].root.position.x = 100;
+    assert.deepEqual(draw(), []);
+  } finally {
+    batches.dispose();
+    lamp.dispose();
+    trim.dispose();
+    housingGeometry.dispose();
+    glass.dispose();
+    paint.dispose();
+    geometry.dispose();
+  }
+});
+
+test('one material draw keeps each wheel pivot and each car lamp value independent', () => {
+  const scene = new THREE.Scene();
+  const source = new THREE.Group();
+  const geometry = new THREE.BoxGeometry();
+  geometry.clearGroups();
+  const body = new THREE.MeshStandardMaterial({ name: 'Paint' });
+  const lens = new THREE.MeshStandardMaterial({ emissive: 'red' });
+  const node = (name, parent, material) => {
+    const mesh = material ? new THREE.Mesh(geometry, material) : new THREE.Group();
+    mesh.name = name;
+    parent.add(mesh);
+    return mesh;
+  };
+  node('Body', source, body);
+  node('TireFL', node('Wheel_FL', source), body);
+  node('TireFR', node('Wheel_FR', source), body);
+  node('Lamp_Tail_L', source, lens);
+  node('Lamp_Tail_R', source, lens);
+  const batches = createVehicleBatches(scene, { sharedPivots: true, sharedLamps: true });
+  try {
+    const stage = batches.warm(source, false);
+    const [paint, lamp] = stage.children;
+    const shader = { uniforms: {}, vertexShader: '' };
+    paint.material.onBeforeCompile(shader);
+    const pivots = shader.uniforms.vehiclePivots.value;
+    const cars = [-1.5, 1.5].map((x, i) => {
+      const root = source.clone();
+      root.position.set(x, 0, -6);
+      root.getObjectByName('Wheel_FL').position.y = i + 0.25;
+      root.getObjectByName('Wheel_FR').position.y = i + 0.5;
+      const material = lens.clone();
+      material.emissiveIntensity = i * 3;
+      root.getObjectByName('Lamp_Tail_L').material = material;
+      root.getObjectByName('Lamp_Tail_R').material = material;
+      scene.add(root);
+      const toggle = batches.bind(root, source, '#1144aa', false);
+      toggle(true);
+      return { root, toggle, material };
+    });
+    const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 100);
+    const draw = () => {
+      scene.updateMatrixWorld();
+      camera.updateMatrixWorld();
+      scene.onBeforeRender(null, scene, camera);
+      return scene.children.filter(object => object.isInstancedMesh && object.visible);
+    };
+    assert.deepEqual(draw(), [paint, lamp]);
+    assert.deepEqual([paint.count, lamp.count], [2, 2]);
+    assert.equal(paint.geometry.index.count, 3 * geometry.index.count);
+    assert.equal(lamp.geometry.index.count, 2 * geometry.index.count);
+    assert.deepEqual([13, 29, 45, 61].map(i => pivots.image.data[i]), [0.25, 0.5, 1.25, 1.5]);
+    const emission = new THREE.Color();
+    lamp.getColorAt(0, emission);
+    assert.equal(emission.r, 0);
+    lamp.getColorAt(1, emission);
+    assert.equal(emission.r, 3);
+    const version = pivots.version;
+    draw();
+    assert.equal(pivots.version, version);
+    cars[0].material.emissiveIntensity = 3;
+    cars[0].root.position.z = -9;
+    const lampVersion = lamp.instanceColor.version;
+    draw();
+    assert.equal(lamp.instanceColor.version, lampVersion + 1);
+    assert.equal(pivots.version, version);
+    const lensPosition = cars[0].root.getObjectByName('Lamp_Tail_L').getWorldPosition(new THREE.Vector3());
+    assert.equal(lensPosition.z, -9, 'vehicle light effects still see the moving lens in world space');
+    cars[0].toggle(false);
+    assert.equal(cars[0].root.getObjectByName('Lamp_Tail_L').layers.mask, 1);
+    assert.equal(cars[0].root.getObjectByName('TireFL').layers.mask, 1);
+    draw();
+    assert.deepEqual([paint.count, lamp.count], [1, 1]);
+    for (const { material } of cars) material.dispose();
+  } finally {
+    batches.dispose();
+    body.dispose();
+    lens.dispose();
+    geometry.dispose();
+  }
+});
+
+test('render flags default to the shipped behaviour and the test-only opt-outs need test=1', () => {
+  assert.deepEqual(renderFlagsFromSearch(''), { ...DEFAULT_RENDER_FLAGS, carVisual: null });
+  const gated = renderFlagsFromSearch('?vehicleBatch=off&vehiclePivots=off&vehicleLamps=off&nearGlass=off&damageWarmup=off');
+  assert.deepEqual(gated, renderFlagsFromSearch(''), 'comparison switches are ignored without test=1');
+  const off = renderFlagsFromSearch('?test=1&vehicleBatch=off&vehiclePivots=off&vehicleLamps=off&nearGlass=off&damageWarmup=off');
+  assert.deepEqual([off.batches, off.mergePivots, off.mergeLamps, off.nearGlass, off.warmDamage], [false, false, false, false, false]);
+  const open = renderFlagsFromSearch('?damageRig=off&carVisual=box&farGlass=off&scratches=off');
+  assert.deepEqual([open.damageRigs, open.carVisual, open.farGlass, open.scratches], [false, 'box', false, false]);
+  assert.ok(Object.isFrozen(renderFlagsFromSearch('')));
+});
+
+test('partRig describes wheels, bumpers, doors, bonnet, load opening, panes and lamps with side-signed door angles', () => {
+  const rig = partRig({ doors: ['FL', 'FR'], rear: 'Trunk', panes: [['Glass_Front', 'front']], lamps: [['Lamp_Head_L', 'front']] });
+  const byNode = Object.fromEntries(rig.parts.map(part => [part.node, part]));
+  assert.deepEqual(WHEEL_LABELS.map(wheel => byNode[`Wheel_${wheel}`].kind), ['wheel', 'wheel', 'wheel', 'wheel']);
+  assert.equal(byNode.Door_FL.angle, 0.75);
+  assert.equal(byNode.Door_FR.angle, -0.75);
+  assert.equal(byNode.Door_FL.zone, 'left');
+  assert.equal(byNode.Door_FR.zone, 'right');
+  assert.deepEqual([byNode.Hood.zone, byNode.Trunk.zone], ['front', 'rear']);
+  assert.equal(byNode.Glass_Front.kind, 'glass');
+  assert.equal(byNode.Lamp_Head_L.kind, 'light');
+  assert.ok(byNode.Bumper_Front.detach > byNode.Bumper_Front.open);
+});
+
+test('prepareVehicleSource turns transmission into tinted alpha glass, caps paint metalness and reports what the file owns', () => {
+  const scene = new THREE.Group();
+  const paint = new THREE.MeshPhysicalMaterial({ name: 'Paint', metalness: 1 });
+  const glass = new THREE.MeshPhysicalMaterial({ name: 'Glass', transmission: 1 });
+  const bodyGeometry = new THREE.BoxGeometry();
+  const body = new THREE.Mesh(bodyGeometry, paint);
+  body.name = 'Body';
+  const pane = new THREE.Mesh(bodyGeometry, glass);
+  pane.name = 'Glass_Door';
+  scene.add(body, pane);
+  const owned = prepareVehicleSource(scene, { distant: false, flags: DEFAULT_RENDER_FLAGS, batched: false });
+  assert.equal(paint.metalness, 0.52);
+  assert.equal(glass.transmission, 0);
+  assert.equal(glass.transparent, true);
+  assert.equal(glass.opacity, 0.55);
+  assert.ok(owned.has(bodyGeometry) && owned.has(paint) && owned.has(glass));
+  // A distant file drops shadows when batched and, with the switch on, swaps opaque windows for the see-through far pane.
+  const far = new THREE.Group();
+  const opaque = new THREE.MeshStandardMaterial({ name: 'Glass_Dark' });
+  const farPane = new THREE.Mesh(bodyGeometry, opaque);
+  farPane.name = 'Glass_Far_Test';
+  farPane.castShadow = true;
+  far.add(farPane);
+  prepareVehicleSource(far, { distant: true, flags: DEFAULT_RENDER_FLAGS, batched: true });
+  assert.equal(farPane.castShadow, false);
+  assert.equal(farPane.material.name, 'Glass_Far');
+  assert.equal(farPane.material.transparent, true);
+  const keep = new THREE.Mesh(bodyGeometry, opaque);
+  keep.name = 'Glass_Far_Test';
+  const off = new THREE.Group();
+  off.add(keep);
+  prepareVehicleSource(off, { distant: true, flags: { ...DEFAULT_RENDER_FLAGS, farGlass: false }, batched: false });
+  assert.equal(keep.material, opaque);
+});
+
+test('the renderer loads each model file once through the injected loader, runs the material hooks and disposes what it owns', async () => {
+  const { createVehicleRenderer } = await import('../src/vendor/extensions/vehicle-render/index.js');
+  const { vehicleDefinition } = await import('../src/vendor/extensions/vehicle/index.js');
+  const { readFileSync } = await import('node:fs');
+  const raw = JSON.parse(readFileSync(new URL('../../export/vehicles/halden_suv.vehicle.json', import.meta.url), 'utf8'));
+  const seats = JSON.parse(readFileSync(new URL('../../export/vehicles/halden_suv.seats.json', import.meta.url), 'utf8'));
+  const { loadVehicleDefinition } = await import('../src/vendor/extensions/vehicle/index.js');
+  const definition = vehicleDefinition(loadVehicleDefinition(raw, seats));
+  const requested = [], disposed = [], hooked = [];
+  const loader = { loadAsync: url => {
+    requested.push(url.split('/').pop());
+    const scene = new THREE.Group();
+    const material = new THREE.MeshStandardMaterial({ name: 'Paint' });
+    material.dispose = () => disposed.push(material);
+    const body = new THREE.Mesh(new THREE.BoxGeometry(), material);
+    body.name = 'Body';
+    scene.add(body);
+    return Promise.resolve({ scene });
+  } };
+  const scene = new THREE.Scene();
+  const renderer = createVehicleRenderer('http://localhost/vehicles/', () => {}, {
+    scene, loader, emit() {}, compile: async () => {}, resolveModel: () => ({ definition }), warmModelIds: () => [definition.id],
+    flags: { ...DEFAULT_RENDER_FLAGS, warmDamage: false, scratches: false },
+    materialHooks: { onSourceLoaded(root, info) { hooked.push(info); return []; } },
+  });
+  const staged = [];
+  for await (const root of renderer.warmRoots('MINIMAL', new AbortController().signal)) staged.push(root);
+  assert.ok(staged.length >= 2, 'one staged root per loaded LOD at least');
+  assert.deepEqual([...new Set(requested)].sort(), requested.slice().sort(), 'each file loads once');
+  assert.deepEqual(hooked.map(info => info.lod).sort(), [1, 2]);
+  assert.ok(hooked.every(info => info.distant));
+  renderer.dispose();
+  assert.equal(disposed.length, requested.length, 'the renderer disposes the materials of every file it loaded');
+});
