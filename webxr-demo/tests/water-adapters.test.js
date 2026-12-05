@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { createWaterWorld } from '../../extensions/water/core.js';
 import { createWaterVisuals } from '../../extensions/water/three-layer.js';
-import { createWaterSurface } from '../../extensions/water/three-surface.js';
+import { createWaterSurface, WATER_LOOK } from '../../extensions/water/three-surface.js';
 import { waveWeight, WAVES_GLSL, FILTER_PIXEL, FILTER_SPACING } from '../../extensions/water/waves.js';
 
 const bodies = () => [
@@ -33,6 +33,11 @@ test('surface: tiles skip dry land, vertices carry the bed and the same modulati
   assert.equal(surface.materials.size, 2, 'one material per style');
   const keys = new Set([...surface.materials.values()].map(m => m.customProgramCacheKey()));
   assert.equal(keys.size, 1, 'one program for every style');
+  // Every style knows its bed's colour (the non-refracting tiers tint the bed seen through with it); a game's own wins.
+  for (const [style, look] of Object.entries(WATER_LOOK)) assert.match(look.bed, /^#[0-9a-f]{6}$/, `${style} bed`);
+  for (const [style, material] of surface.materials) {
+    assert.equal(`#${material.uniforms.uBed.value.getHexString()}`, (WATER_LOOK[style] ?? WATER_LOOK.lake).bed);
+  }
 });
 
 test('surface: LODs follow the camera within a build budget; a tier change rebuilds geometry, never materials', () => {

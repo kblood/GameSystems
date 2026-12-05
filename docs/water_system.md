@@ -13,7 +13,7 @@ clips, and a three.js renderer with quality tiers. The core is engine-free and d
 | `bathymetry.js` | shapes (rect, ellipse, polygon), beds (flat, plane, bowl, grid, regions, custom), `bakeGrid`, `gridHeight` |
 | `buoyancy.js` | `createBuoyancy` (many-point buoyancy and drag), `createFlooding`, `boxPoints`, `capsulePoints` |
 | `swim.js` | `createSwimmer`: dry, wading, swimming, diving, drowning; breath; per-region soaking |
-| `swim-clips.js` | `SWIM_CLIPS` (swim, tread, dive) in the avatar clip format, `WATERLINE` |
+| `swim-clips.js` | `SWIM_CLIPS` (swim, tread, dive, climb) in the avatar clip format, `WATERLINE` |
 | `three-surface.js` | the surface: one program, tiles with distance LODs, tier features as uniforms |
 | `three-bed.js` | bed / shore material hook (wet-sand band, depth tint, caustics) and bed geometry |
 | `three-effects.js` | pooled splash droplets, the underwater overlay |
@@ -147,7 +147,8 @@ Its events are:
 
 `SWIM_CLIPS` are procedural fallbacks in the avatar clip format (`{ name, loop, duration, timing, sample, contacts }`,
 canonical Pose). `swim` is a prone front crawl with body roll and a six-beat kick. `tread` is upright, sculling with an
-egg-beater kick. `dive` is an underwater pull and glide with a dolphin kick. Place the character origin so the waterline
+egg-beater kick. `dive` is an underwater pull and glide with a dolphin kick. `climb` hauls out over an edge: both hands
+planted in front, the chest over the edge, one knee coming up onto it. Place the character origin so the waterline
 sits `WATERLINE[clip] × hipHeight` above it. Authored or anim-graph clips can replace them by name.
 
 ## Rendering (`createWaterVisuals`)
@@ -172,7 +173,10 @@ The surface:
 - **Program.** One `ShaderMaterial` program for every style; styles only change uniforms (`WATER_LOOK`: sea, harbour,
   canal, river, lake, pond, pool, swamp).
 - **Colour.** Depth colour runs from the shallow colour to the deep one. Light is absorbed per channel along the view
-  ray to the bed. Reflection is Fresnel (Schlick) against an analytic sky, with a sun highlight.
+  ray to the bed. Reflection is Fresnel (Schlick) against an analytic sky, with a sun highlight. Without refraction
+  (minimal, low) blending can only scale the frame behind by one number, so the bed passes at the weakest channel and
+  the rest of its tint comes from the style's `bed` colour: pass the bed you draw through `looks` (`{ pool: { bed } }`)
+  and the low tiers keep the refracting tiers' colour.
 - **Foam.** Per style: `shoreFoam` (swash on a sloping shore) and `edgeFoam` (the lip at obstacle edges) in
   `WATER_LOOK`, so a pool, pond or fen has none and a canal a little. Whitecaps follow the local wave energy (the
   modulation), so a sheltered harbour has fewer than the sea beside it. Up to 12 obstacle edges nearest the camera
