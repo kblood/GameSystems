@@ -1,0 +1,112 @@
+"""Build weapon GLBs from the design modules in scripts/bpy/weapons/designs/.
+
+    C:/Tools/Blender/blender.exe -b --factory-startup -P scripts/bpy/weapons/build.py -- --only kestrel,pipit
+    ... -- --only corvid --views three-quarter,side --samples 48       (previews into export/weapons/previews)
+    ... -- --only corvid --look-target docs/evidence                   (renders only, no export: visual gate step 1)
+
+Each design module defines SPEC and build(L):
+    SPEC = {"id": "kestrel", "name": "Kestrel Service", "kind": "firearm" | "melee" | "throwable" | "attachments",
+            "budget": 12000, "hands": 2, "pistol": True, "magazine": True, "lod1_ratio": 0.32,
+            "file": "kestrel.glb" (optional; default <id>.glb), "lod1": "kestrel_lod1.glb" (optional)}
+Outputs: export/weapons/<file>, export/weapons/<lod1>, src/weapons/<id>.blend, export/weapons/reports/<id>.json and the
+previews. Then run `node extensions/weapons/tools/collect-reports.mjs` to rebuild export/weapons/validation.json.
+The exit code is 1 when any design fails its budget or the W1 socket checklist.
+"""
+import argparse
+import importlib.util
+import json
+import sys
+import traceback
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import wlib as L  # noqa: E402
+
+parser = argparse.ArgumentParser()
+parser.add_argument("--only", default="", help="comma-separated design ids (default: all)")
+parser.add_argument("--no-render", action="store_true")
+parser.add_argument("--no-blend", action="store_true")
+parser.add_argument("--views", default="three-quarter,side")
+parser.add_argument("--samples", type=int, default=32)
+parser.add_argument("--look-target", default="", help="render only, into this directory (relative to the repo)")
+ARGS = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
+ONLY = {name for name in ARGS.only.split(",") if name}
+
+
+def load(path):
+    spec = importlib.util.spec_from_file_location(f"weapon_design_{path.stem}", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+failed = []
+for path in sorted((HERE / "designs").glob("*.py")):
+    if path.stem.startswith("_"):
+        continue
+    module = load(path)
+    specs = getattr(module, "SPECS", None) or [module.SPEC]
+    for spec in specs:
+        weapon_id = spec["id"]
+        if ONLY and weapon_id not in ONLY:
+            continue
+        try:
+            L.prepare()
+            L.begin(weapon_id if spec["kind"] != "attachments" else "attachment_library",
+                    {"original_asset_name": spec["name"], "licence": spec.get("licence", "MIT")})
+            builder = getattr(module, "build_" + weapon_id, None) or module.build
+            builder(L)
+            L.consolidate()
+            L.strip_uvs()
+            views = [v for v in ARGS.views.split(",") if v]
+            if ARGS.look_target:
+                for view in views:
+                    L.render_preview(L.REPO / ARGS.look_target / f"{weapon_id}_{view}.png", view, ARGS.samples)
+                print("WEAPON_LOOK_TARGET " + weapon_id, flush=True)
+                continue
+            if spec["kind"] == "attachments":
+                # The library root is a grouping node only; each att_<id> is a direct child and exports as its own root.
+                library = bpy_root = L.MODEL_ROOT
+                for child in list(library.children):
+                    world = child.matrix_world.copy()
+                    child.parent = None
+                    child.matrix_world = world
+                import bpy  # noqa: E402
+                bpy.data.objects.remove(bpy_root, do_unlink=True)
+            if not ARGS.no_blend:
+                L.save_blend(L.BLENDS / f"{weapon_id}.blend")
+            file = spec.get("file", f"{weapon_id}.glb")
+            lod0 = L.export_glb(L.EXPORT / file)
+            roots = None
+            if spec["kind"] == "attachments":
+                import bpy  # noqa: E402
+                roots = [o.name for o in bpy.context.scene.objects if o.parent is None and o.name.startswith("att_")]
+            report0 = L.inspect(lod0, spec.get("budget"), roots)
+            problems = list(report0["problems"])
+            if spec["kind"] in ("firearm", "melee", "throwable"):
+                problems += L.check_w1(report0, spec["kind"], spec.get("hands", 2), spec.get("pistol", False), spec.get("magazine", True))
+            if not ARGS.no_render:
+                for view in views:
+                    L.render_preview(L.PREVIEWS / f"{weapon_id}_{view}.png", view, ARGS.samples)
+            report = {"id": weapon_id, "name": spec["name"], "kind": spec["kind"], "source": f"scripts/bpy/weapons/designs/{path.name}",
+                      "blend": None if ARGS.no_blend else f"src/weapons/{weapon_id}.blend", "lod0": report0}
+            if spec["kind"] != "attachments":
+                L.make_lod1(spec.get("lod1_ratio", .32))
+                lod1 = L.export_glb(L.EXPORT / spec.get("lod1", f"{weapon_id}_lod1.glb"))
+                report["lod1"] = L.inspect(lod1, None)
+                report["lod1"].pop("positions", None)
+            report["problems"] = problems
+            L.write_report(weapon_id, report)
+            print("WEAPON_ASSET " + json.dumps({"id": weapon_id, "triangles": report0["triangles"], "bytes": report0["bytes"],
+                                                 "length": report0.get("bounds", {}).get("length"), "problems": problems}), flush=True)
+            if problems:
+                failed.append(weapon_id)
+        except Exception:  # noqa: BLE001 - report every design, then fail
+            traceback.print_exc()
+            failed.append(weapon_id)
+
+if failed:
+    print("WEAPON_BUILD_FAILED " + ",".join(failed), flush=True)
+    sys.exit(1)
+print("WEAPON_BUILD_COMPLETE", flush=True)

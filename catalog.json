@@ -1900,6 +1900,17 @@
       "script": "scripts/car_tolvan_box.py",
       "desc": "Original Tolvan T75 cab-over 7.5 t box truck (7.62 m, 4.2 m wheelbase): 2 doors, 2 seats, front service flap, overhead roll-up rear door over a lined 25 m3 cargo box with Cargo volume, diesel filler, rear duals (visual), separate bumper/mirror/lamp/glass nodes, three LODs",
       "license": "MIT"
+    },
+    {
+      "id": "morrow",
+      "family": "weapon",
+      "class": "pistol",
+      "file": "export/weapons/morrow.glb",
+      "lod1": "export/weapons/morrow_lod1.glb",
+      "blend": "src/weapons/morrow.blend",
+      "length_m": 0.2766,
+      "license": "MIT",
+      "catalog": "extensions/weapons/catalog.json"
     }
   ]
 }
