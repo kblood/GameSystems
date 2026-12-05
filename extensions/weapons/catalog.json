@@ -708,8 +708,8 @@
       },
       "dimensions": {
         "length": 0.6,
-        "height": 0.23,
-        "width": 0.05,
+        "height": 0.279,
+        "width": 0.083,
         "barrel": 0.25,
         "mass": 2.9
       },
@@ -796,7 +796,7 @@
       "provenance": {
         "origin": "original",
         "author": "Nightfall Contracts (owner)",
-        "source": "scripts/bpy/weapons/nightfall_pack.py#tern",
+        "source": "scripts/bpy/weapons/designs/tern.py",
         "derivedFrom": "NightfallContractsGodot tools/build_weapon_assets.py (MIT)",
         "blend": "src/weapons/tern.blend"
       },
@@ -1039,8 +1039,8 @@
       },
       "dimensions": {
         "length": 0.87,
-        "height": 0.2,
-        "width": 0.052,
+        "height": 0.241,
+        "width": 0.0875,
         "barrel": 0.33,
         "mass": 3.6
       },
@@ -1125,7 +1125,7 @@
       "provenance": {
         "origin": "original",
         "author": "Nightfall Contracts (owner)",
-        "source": "scripts/bpy/weapons/nightfall_pack.py#rook",
+        "source": "scripts/bpy/weapons/designs/rook.py",
         "derivedFrom": "NightfallContractsGodot tools/build_weapon_assets.py (MIT)",
         "blend": "src/weapons/rook.blend"
       },
@@ -1336,9 +1336,9 @@
         "lod1": "pip_lod1.glb"
       },
       "dimensions": {
-        "length": 0.06,
+        "length": 0.061,
         "height": 0.11,
-        "width": 0.06,
+        "width": 0.063,
         "mass": 0.4
       },
       "throwable": {
@@ -1353,7 +1353,7 @@
       "provenance": {
         "origin": "original",
         "author": "GameSystems W2 lane",
-        "source": "scripts/bpy/weapons/arsenal.py#pip",
+        "source": "scripts/bpy/weapons/designs/pip.py",
         "blend": "src/weapons/pip.blend"
       },
       "licence": "MIT"
@@ -1371,9 +1371,9 @@
         "lod1": "shear_lod1.glb"
       },
       "dimensions": {
-        "length": 0.285,
-        "height": 0.042,
-        "width": 0.026,
+        "length": 0.277,
+        "height": 0.055,
+        "width": 0.029,
         "mass": 0.22
       },
       "melee": {
@@ -1391,7 +1391,7 @@
       "provenance": {
         "origin": "original",
         "author": "Nightfall Contracts (owner)",
-        "source": "scripts/bpy/weapons/nightfall_pack.py#shear",
+        "source": "scripts/bpy/weapons/designs/shear.py",
         "derivedFrom": "NightfallContractsGodot tools/build_weapon_assets.py (MIT)",
         "blend": "src/weapons/shear.blend"
       },
@@ -1412,7 +1412,7 @@
       "dimensions": {
         "length": 0.84,
         "height": 0.066,
-        "width": 0.066,
+        "width": 0.067,
         "mass": 0.9
       },
       "melee": {
@@ -1430,7 +1430,7 @@
       "provenance": {
         "origin": "original",
         "author": "GameSystems W2 lane",
-        "source": "scripts/bpy/weapons/arsenal.py#bat",
+        "source": "scripts/bpy/weapons/designs/bat.py",
         "blend": "src/weapons/bat.blend"
       },
       "licence": "MIT"
@@ -1449,8 +1449,8 @@
       },
       "dimensions": {
         "length": 0.6,
-        "height": 0.11,
-        "width": 0.022,
+        "height": 0.109,
+        "width": 0.032,
         "mass": 1.4
       },
       "melee": {
@@ -1468,7 +1468,7 @@
       "provenance": {
         "origin": "original",
         "author": "GameSystems W2 lane",
-        "source": "scripts/bpy/weapons/arsenal.py#crowbar",
+        "source": "scripts/bpy/weapons/designs/crowbar.py",
         "blend": "src/weapons/crowbar.blend"
       },
       "licence": "MIT"
@@ -1487,8 +1487,8 @@
       },
       "dimensions": {
         "length": 0.56,
-        "height": 0.06,
-        "width": 0.034,
+        "height": 0.062,
+        "width": 0.036,
         "mass": 1.2
       },
       "melee": {
@@ -1506,7 +1506,7 @@
       "provenance": {
         "origin": "original",
         "author": "GameSystems W2 lane",
-        "source": "scripts/bpy/weapons/arsenal.py#pipe",
+        "source": "scripts/bpy/weapons/designs/pipe.py",
         "blend": "src/weapons/pipe.blend"
       },
       "licence": "MIT"

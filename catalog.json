@@ -1913,6 +1913,83 @@
       "catalog": "extensions/weapons/catalog.json"
     },
     {
+      "id": "tern",
+      "family": "weapon",
+      "class": "carbine",
+      "file": "export/weapons/tern.glb",
+      "lod1": "export/weapons/tern_lod1.glb",
+      "blend": "src/weapons/tern.blend",
+      "length_m": 0.6,
+      "license": "MIT",
+      "catalog": "extensions/weapons/catalog.json"
+    },
+    {
+      "id": "rook",
+      "family": "weapon",
+      "class": "marksman",
+      "file": "export/weapons/rook.glb",
+      "lod1": "export/weapons/rook_lod1.glb",
+      "blend": "src/weapons/rook.blend",
+      "length_m": 0.87,
+      "license": "MIT",
+      "catalog": "extensions/weapons/catalog.json"
+    },
+    {
+      "id": "pip",
+      "family": "weapon",
+      "class": "throwable",
+      "file": "export/weapons/pip.glb",
+      "lod1": "export/weapons/pip_lod1.glb",
+      "blend": "src/weapons/pip.blend",
+      "length_m": 0.0609,
+      "license": "MIT",
+      "catalog": "extensions/weapons/catalog.json"
+    },
+    {
+      "id": "shear",
+      "family": "weapon",
+      "class": "melee-blade",
+      "file": "export/weapons/shear.glb",
+      "lod1": "export/weapons/shear_lod1.glb",
+      "blend": "src/weapons/shear.blend",
+      "length_m": 0.2769,
+      "license": "MIT",
+      "catalog": "extensions/weapons/catalog.json"
+    },
+    {
+      "id": "bat",
+      "family": "weapon",
+      "class": "melee-blunt",
+      "file": "export/weapons/bat.glb",
+      "lod1": "export/weapons/bat_lod1.glb",
+      "blend": "src/weapons/bat.blend",
+      "length_m": 0.84,
+      "license": "MIT",
+      "catalog": "extensions/weapons/catalog.json"
+    },
+    {
+      "id": "crowbar",
+      "family": "weapon",
+      "class": "melee-blunt",
+      "file": "export/weapons/crowbar.glb",
+      "lod1": "export/weapons/crowbar_lod1.glb",
+      "blend": "src/weapons/crowbar.blend",
+      "length_m": 0.5994,
+      "license": "MIT",
+      "catalog": "extensions/weapons/catalog.json"
+    },
+    {
+      "id": "pipe",
+      "family": "weapon",
+      "class": "melee-blunt",
+      "file": "export/weapons/pipe.glb",
+      "lod1": "export/weapons/pipe_lod1.glb",
+      "blend": "src/weapons/pipe.blend",
+      "length_m": 0.5599,
+      "license": "MIT",
+      "catalog": "extensions/weapons/catalog.json"
+    },
+    {
       "id": "dagger",
       "family": "weapon",
       "class": "melee-blade",

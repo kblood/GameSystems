@@ -400,8 +400,28 @@
       "kind": "rifle",
       "source_kind": "blender_glb",
       "scene": "res://assets/weapons/tern.glb",
-      "attachments": [],
-      "moving_parts": [],
+      "attachments": [
+        "attach_grip_primary",
+        "attach_grip_support",
+        "attach_holster",
+        "attach_magazine_insert",
+        "attach_magazine_well",
+        "attach_mechanism",
+        "attach_muzzle",
+        "attach_optic",
+        "attach_side",
+        "attach_sight_front",
+        "attach_sight_rear",
+        "attach_stock",
+        "attach_under"
+      ],
+      "moving_parts": [
+        "part_magazine",
+        "part_mechanism",
+        "part_selector",
+        "part_sight_folding",
+        "part_trigger"
+      ],
       "capacity": 30,
       "fire_modes": [
         "semi",
@@ -425,8 +445,8 @@
         "lod1": "res://assets/weapons/tern_lod1.glb",
         "dimensions": {
           "length": 0.6,
-          "height": 0.23,
-          "width": 0.05,
+          "height": 0.279,
+          "width": 0.083,
           "barrel": 0.25,
           "mass": 2.9
         },
@@ -618,8 +638,28 @@
       "kind": "rifle",
       "source_kind": "blender_glb",
       "scene": "res://assets/weapons/rook.glb",
-      "attachments": [],
-      "moving_parts": [],
+      "attachments": [
+        "attach_grip_primary",
+        "attach_grip_support",
+        "attach_holster",
+        "attach_magazine_insert",
+        "attach_magazine_well",
+        "attach_mechanism",
+        "attach_muzzle",
+        "attach_optic",
+        "attach_side",
+        "attach_sight_front",
+        "attach_sight_rear",
+        "attach_stock",
+        "attach_under"
+      ],
+      "moving_parts": [
+        "part_magazine",
+        "part_mechanism",
+        "part_selector",
+        "part_sight_folding",
+        "part_trigger"
+      ],
       "capacity": 12,
       "fire_modes": [
         "semi"
@@ -642,8 +682,8 @@
         "lod1": "res://assets/weapons/rook_lod1.glb",
         "dimensions": {
           "length": 0.87,
-          "height": 0.2,
-          "width": 0.052,
+          "height": 0.241,
+          "width": 0.0875,
           "barrel": 0.33,
           "mass": 3.6
         },
@@ -799,16 +839,23 @@
       "kind": "melee",
       "source_kind": "blender_glb",
       "scene": "res://assets/weapons/shear.glb",
-      "attachments": [],
+      "attachments": [
+        "attach_contact_base",
+        "attach_contact_edge",
+        "attach_contact_tip",
+        "attach_grip_primary",
+        "attach_grip_reverse",
+        "attach_holster"
+      ],
       "moving_parts": [],
       "fire_modes": [],
       "gamesystems": {
         "class": "melee-blade",
         "lod1": "res://assets/weapons/shear_lod1.glb",
         "dimensions": {
-          "length": 0.285,
-          "height": 0.042,
-          "width": 0.026,
+          "length": 0.277,
+          "height": 0.055,
+          "width": 0.029,
           "mass": 0.22
         },
         "melee": {
@@ -832,7 +879,13 @@
       "kind": "melee",
       "source_kind": "blender_glb",
       "scene": "res://assets/weapons/bat.glb",
-      "attachments": [],
+      "attachments": [
+        "attach_contact_base",
+        "attach_contact_tip",
+        "attach_grip_primary",
+        "attach_grip_support",
+        "attach_holster"
+      ],
       "moving_parts": [],
       "fire_modes": [],
       "gamesystems": {
@@ -841,7 +894,7 @@
         "dimensions": {
           "length": 0.84,
           "height": 0.066,
-          "width": 0.066,
+          "width": 0.067,
           "mass": 0.9
         },
         "melee": {
@@ -865,7 +918,12 @@
       "kind": "melee",
       "source_kind": "blender_glb",
       "scene": "res://assets/weapons/crowbar.glb",
-      "attachments": [],
+      "attachments": [
+        "attach_contact_base",
+        "attach_contact_tip",
+        "attach_grip_primary",
+        "attach_holster"
+      ],
       "moving_parts": [],
       "fire_modes": [],
       "gamesystems": {
@@ -873,8 +931,8 @@
         "lod1": "res://assets/weapons/crowbar_lod1.glb",
         "dimensions": {
           "length": 0.6,
-          "height": 0.11,
-          "width": 0.022,
+          "height": 0.109,
+          "width": 0.032,
           "mass": 1.4
         },
         "melee": {
@@ -898,7 +956,13 @@
       "kind": "melee",
       "source_kind": "blender_glb",
       "scene": "res://assets/weapons/pipe.glb",
-      "attachments": [],
+      "attachments": [
+        "attach_contact_base",
+        "attach_contact_tip",
+        "attach_grip_primary",
+        "attach_grip_support",
+        "attach_holster"
+      ],
       "moving_parts": [],
       "fire_modes": [],
       "gamesystems": {
@@ -906,8 +970,8 @@
         "lod1": "res://assets/weapons/pipe_lod1.glb",
         "dimensions": {
           "length": 0.56,
-          "height": 0.06,
-          "width": 0.034,
+          "height": 0.062,
+          "width": 0.036,
           "mass": 1.2
         },
         "melee": {
