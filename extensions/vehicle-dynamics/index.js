@@ -66,6 +66,41 @@ export function createVehicleDynamicsSystem({
   let unsubscribe = null;
   let surfaceGrip = 1;
 
+  // Idle path: a car nobody drives (engine off, no throttle, nobody seated, no tire damage in progress) that has stood still for
+  // REST_TICKS skips the driver step, the chassis solver and the tire probes, and its body is put to sleep. It wakes at once on a
+  // contact, a seat taken, a tier change or a tier-less external wake, and is looked at every REST_CHECK ticks for engine, throttle,
+  // mass and a body woken from outside (a push, a teleport). A parked street of 90 cars then costs a Map walk, not 90 chassis solves.
+  const REST_TICKS = 90, REST_SPEED = 0.06, REST_SPIN = 0.08, REST_CHECK = 12;
+  let restSerial = 0;
+
+  function wakeCar(car) {
+    if (!car.resting && !car.idleTicks) return;
+    const sleeping = car.resting;
+    car.resting = false;
+    car.idleTicks = 0;
+    if (sleeping && car.body != null) physics.wake?.(car.body);
+  }
+
+  const canSleepBody = () => typeof physics.sleep === 'function' && typeof physics.isSleeping === 'function';
+
+  // True while the car should stay at rest (checked every REST_CHECK ticks while resting).
+  function stillResting(car) {
+    const core = car.driver.state();
+    if (core.running || core.controls.throttle || car.occupants.size || car.activeTires) return false;
+    if (car.body != null && physics.isSleeping && !physics.isSleeping(car.body)) return false;
+    return car.massKg === car.tuning.massKg + car.driver.cargoMassKg();
+  }
+
+  function noteIdle(car, core, linear, angular) {
+    const idle = !core.running && !core.controls.throttle && car.occupants.size === 0 && !car.activeTires &&
+      norm(linear) < REST_SPEED && norm(angular) < REST_SPIN && (car.body == null || canSleepBody());
+    if (!idle) { car.idleTicks = 0; return; }
+    if (++car.idleTicks < REST_TICKS) return;
+    car.resting = true;
+    car.idleTicks = 0;
+    if (car.body != null) physics.sleep(car.body);
+  }
+
   function mutable() {
     if (disposed || stepping) throw new Error(disposed ? 'Vehicle dynamics is disposed' : 'Vehicle dynamics is stepping');
   }
@@ -89,6 +124,8 @@ export function createVehicleDynamicsSystem({
       if (!stepping) return;
       const car = bodies.get(contact.a);
       if (!car) return;
+      car.resting = false;
+      car.idleTicks = 0;
       if (contact.b != null && (bodies.has(contact.b) || contact.b.userData?.vehicleId !== undefined)) car.tiltGuardUntil = tick + tiltHoldTicks;
       const { impactSpeedMps, impactRadiusScale } = car.tuning.tireDamage;
       if (impactSpeedMps && contact.speed >= impactSpeedMps) {
@@ -132,6 +169,8 @@ export function createVehicleDynamicsSystem({
 
   function bindBody(car, body) {
     car.crashes = new Map();
+    car.resting = false;
+    car.idleTicks = 0;
     if (car.body != null) {
       bodies.delete(car.body);
       physics.remove(car.body);
@@ -254,6 +293,10 @@ export function createVehicleDynamicsSystem({
   function advance(events, reportObserverError) {
     // All cars share the world, so each car applies forces before the single world tick.
     for (const car of cars.entries.values()) {
+      if (car.resting) {
+        if ((tick + car.restPhase) % REST_CHECK !== 0 || stillResting(car)) continue;
+        wakeCar(car);
+      }
       updateMass(car);
       stopDestroyed(car, reportObserverError);
       const kinematic = car.body == null;
@@ -267,6 +310,7 @@ export function createVehicleDynamicsSystem({
       if (kinematic) {
         moveMinimal(car, before, traction?.rideDropM ?? 0);
         if (car.activeTires) advanceTires(car, H, events);
+        noteIdle(car, car.driver.state(), car.motion.linear, car.motion.angular);
       }
       else {
         const pose = physics.pose(car.body), velocity = physics.velocity(car.body);
@@ -275,10 +319,12 @@ export function createVehicleDynamicsSystem({
         if (car.tuning.tireDamage.impactSpeedMps) {
           tireImpactProbes(car, pose, velocity, physics, H)?.forEach((hit, index) => queueTireImpact(car, index, hit));
         }
+        noteIdle(car, car.driver.state(), velocity.linear, velocity.angular);
       }
     }
     stepPhysics?.(H);
     for (const car of bodies.values()) {
+      if (car.resting) continue;
       if (car.tiltGuardUntil >= tick) limitTilt(car);
       car.motion = readBody(car);
       const old = car.driver.state();
@@ -482,7 +528,7 @@ export function createVehicleDynamicsSystem({
       const car = {
         id, definition, tier: 'minimal', pinned: tier === null ? null : validateTier(tier), lod: 3, tuning: t,
         motion: initial, body: null, wheels: [], treadSpeed: [0, 0, 0, 0], gear: 0, rpm: 0, steerRad: 0,
-        signedSpeed: 0, driveN: 0, minimalYawRate: 0, minimalRideM: 0, resampleTires: false,
+        signedSpeed: 0, driveN: 0, minimalYawRate: 0, minimalRideM: 0, resampleTires: false, resting: false, idleTicks: 0, restPhase: restSerial++ % REST_CHECK,
         damage: newDamage(), seats: layout, frontSeats, occupants: new Map(), massKg: t.massKg,
         bodyOptions: { group: filterBits(group, 'group'), mask: filterBits(mask, 'mask'), userData: { ...userData, vehicleId: id },
           linearDamping: 0, angularDamping: 0.25 },
@@ -518,6 +564,7 @@ export function createVehicleDynamicsSystem({
     damageBody(id, { amount, point, localPoint, cause = 'damage', destroy = false } = {}) {
       mutable();
       const car = cars.get(id);
+      wakeCar(car);
       amount = positive(amount, 'body damage', true);
       if (amount > 1) throw new RangeError('Body damage must be within [0, 1]');
       if (typeof destroy !== 'boolean') throw new TypeError('Invalid destroy flag');
@@ -541,6 +588,7 @@ export function createVehicleDynamicsSystem({
     setBodyDamage(id, damage) {
       mutable();
       const car = cars.get(id);
+      wakeCar(car);
       car.damage = jsonState(validateDamage(damage));
       stopDestroyed(car, error => { throw error; });
       return state(car);
@@ -567,6 +615,7 @@ export function createVehicleDynamicsSystem({
       mutable();
       const car = cars.get(id), index = WHEEL_NAMES.indexOf(wheel);
       if (index < 0) throw new RangeError(`Unknown vehicle wheel: ${wheel}`);
+      wakeCar(car);
       amount = positive(amount === undefined ? car.tuning.tireDamage.punctureAmount : amount, 'tire damage', true);
       if (amount > 1) throw new RangeError('Tire damage must be within [0, 1]');
       if (point !== null) point = vector(point, 'tire hit point');
@@ -688,6 +737,7 @@ export function createVehicleDynamicsSystem({
       if (car.occupants.has(foldedFrontSeat)) return { ok: false, reason: 'front-seat-occupied' };
       const rolling = norm(motion.linear) > STOPPED_SPEED;
       if (rolling ? vehicle.state(id).parts[anchor.door].locked : !vehicle.setPart(id, anchor.door, 1)) return { ok: false, reason: 'door' };
+      wakeCar(car);
       car.occupants.set(seat, occupantId);
       occupants.set(occupantId, { id, seat });
       const detail = { vehicleId: id, occupantId, seat, ...seatWorld(car, anchor),
