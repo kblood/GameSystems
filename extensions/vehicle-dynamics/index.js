@@ -44,7 +44,7 @@ export function createVehicleDynamicsSystem({
   vehicle, physics = null, stepPhysics = physics?.stepFixed?.bind(physics), emit = () => {},
   quality = 'high', lodDistances = DEFAULT_DISTANCE_LOD, lodHysteresisM = 5, maxFrameDt = 0.25,
   isPedestrian = () => false, enginePowerMultiplier = () => 1, scrapeEvents = false,
-  crashTiltRate = CRASH_TILT_RATE, crashTiltHoldS = CRASH_TILT_HOLD_S,
+  crashTiltRate = CRASH_TILT_RATE, crashTiltHoldS = CRASH_TILT_HOLD_S, restAfterTicks = 90,
 } = {}) {
   if (typeof vehicle?.attachMotion !== 'function') throw new TypeError('Vehicle dynamics requires the vehicle core');
   if ([emit, isPedestrian, enginePowerMultiplier].some(callback => typeof callback !== 'function')) {
@@ -66,11 +66,11 @@ export function createVehicleDynamicsSystem({
   let unsubscribe = null;
   let surfaceGrip = 1;
 
-  // Idle path: a car nobody drives (engine off, no throttle, nobody seated, no tire damage in progress) that has stood still for
+  // Idle path (restAfterTicks, default 90; 0 turns it off): a car nobody drives (engine off, no throttle, nobody seated, no tire damage in progress) that has stood still for
   // REST_TICKS skips the driver step, the chassis solver and the tire probes, and its body is put to sleep. It wakes at once on a
   // contact, a seat taken, a tier change or a tier-less external wake, and is looked at every REST_CHECK ticks for engine, throttle,
   // mass and a body woken from outside (a push, a teleport). A parked street of 90 cars then costs a Map walk, not 90 chassis solves.
-  const REST_TICKS = 90, REST_SPEED = 0.06, REST_SPIN = 0.08, REST_CHECK = 12;
+  const REST_TICKS = restAfterTicks, REST_SPEED = 0.06, REST_SPIN = 0.08, REST_CHECK = 12;
   let restSerial = 0;
 
   function wakeCar(car) {
@@ -94,7 +94,7 @@ export function createVehicleDynamicsSystem({
   function noteIdle(car, core, linear, angular) {
     const idle = !core.running && !core.controls.throttle && car.occupants.size === 0 && !car.activeTires &&
       norm(linear) < REST_SPEED && norm(angular) < REST_SPIN && (car.body == null || canSleepBody());
-    if (!idle) { car.idleTicks = 0; return; }
+    if (!idle || !REST_TICKS) { car.idleTicks = 0; return; }
     if (++car.idleTicks < REST_TICKS) return;
     car.resting = true;
     car.idleTicks = 0;
