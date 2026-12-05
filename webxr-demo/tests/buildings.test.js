@@ -36,6 +36,10 @@ test('namer never emits denied words and keeps names unique', () => {
   assert.equal(names.size, 60);
   for (const name of names) for (const word of DENIED) assert.ok(!name.toLowerCase().includes(word), `${name} contains ${word}`);
   assert.equal(isAllowed('Quick Shell Fuel'), false);
+  // The first dozen names in a city use a dozen different place words.
+  const fresh = createNamer(seeded(11));
+  const places = Array.from({ length: 12 }, (_, i) => fresh.name(BUSINESS_TYPES[i]).split(' ')[0]);
+  assert.equal(new Set(places).size, 12);
 });
 
 test('walls split around openings into piers, sills and lintels', () => {
