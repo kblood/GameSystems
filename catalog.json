@@ -1911,6 +1911,94 @@
       "length_m": 0.2766,
       "license": "MIT",
       "catalog": "extensions/weapons/catalog.json"
+    },
+    {
+      "id": "dagger",
+      "family": "weapon",
+      "class": "melee-blade",
+      "file": "export/weapons/dagger.glb",
+      "lod1": "export/weapons/dagger_lod1.glb",
+      "blend": "src/weapons/dagger.blend",
+      "length_m": 0.4638,
+      "license": "MIT",
+      "catalog": "extensions/weapons/catalog.json"
+    },
+    {
+      "id": "gladius",
+      "family": "weapon",
+      "class": "melee-blade",
+      "file": "export/weapons/gladius.glb",
+      "lod1": "export/weapons/gladius_lod1.glb",
+      "blend": "src/weapons/gladius.blend",
+      "length_m": 0.721,
+      "license": "MIT",
+      "catalog": "extensions/weapons/catalog.json"
+    },
+    {
+      "id": "short_sword",
+      "family": "weapon",
+      "class": "melee-blade",
+      "file": "export/weapons/short_sword.glb",
+      "lod1": "export/weapons/short_sword_lod1.glb",
+      "blend": "src/weapons/short_sword.blend",
+      "length_m": 1.2182,
+      "license": "MIT",
+      "catalog": "extensions/weapons/catalog.json"
+    },
+    {
+      "id": "arming_sword",
+      "family": "weapon",
+      "class": "melee-blade",
+      "file": "export/weapons/arming_sword.glb",
+      "lod1": "export/weapons/arming_sword_lod1.glb",
+      "blend": "src/weapons/arming_sword.blend",
+      "length_m": 1.2182,
+      "license": "MIT",
+      "catalog": "extensions/weapons/catalog.json"
+    },
+    {
+      "id": "longsword",
+      "family": "weapon",
+      "class": "melee-blade",
+      "file": "export/weapons/longsword.glb",
+      "lod1": "export/weapons/longsword_lod1.glb",
+      "blend": "src/weapons/longsword.blend",
+      "length_m": 1.1522,
+      "license": "MIT",
+      "catalog": "extensions/weapons/catalog.json"
+    },
+    {
+      "id": "saber",
+      "family": "weapon",
+      "class": "melee-blade",
+      "file": "export/weapons/saber.glb",
+      "lod1": "export/weapons/saber_lod1.glb",
+      "blend": "src/weapons/saber.blend",
+      "length_m": 0.9827,
+      "license": "MIT",
+      "catalog": "extensions/weapons/catalog.json"
+    },
+    {
+      "id": "rapier",
+      "family": "weapon",
+      "class": "melee-blade",
+      "file": "export/weapons/rapier.glb",
+      "lod1": "export/weapons/rapier_lod1.glb",
+      "blend": "src/weapons/rapier.blend",
+      "length_m": 1.2062,
+      "license": "MIT",
+      "catalog": "extensions/weapons/catalog.json"
+    },
+    {
+      "id": "falchion",
+      "family": "weapon",
+      "class": "melee-blade",
+      "file": "export/weapons/falchion.glb",
+      "lod1": "export/weapons/falchion_lod1.glb",
+      "blend": "src/weapons/falchion.blend",
+      "length_m": 0.8459,
+      "license": "MIT",
+      "catalog": "extensions/weapons/catalog.json"
     }
   ]
 }
