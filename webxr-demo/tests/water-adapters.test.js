@@ -134,9 +134,16 @@ test('visuals: splashes, rings, underwater camera event, fog and bed material ho
   const bank = visuals.beds.apply(new THREE.MeshStandardMaterial(), { level: 0.05, swell: 0.04 });
   assert.equal(bank.userData.waterBed.uBedSwellScale.value, 0.04);
   assert.equal(a.userData.waterBed.uBedSwellScale.value, 1);
+  // a park bed turns to its lawn above the waterline, per pixel (uniforms only: the same program)
+  const lawn = visuals.beds.apply(new THREE.MeshStandardMaterial(), { level: 0.05, bank: '#718658' });
+  assert.equal(lawn.userData.waterBed.uBedBankOn.value, 1);
+  assert.equal(`#${lawn.userData.waterBed.uBedBank.value.getHexString()}`, '#718658');
+  assert.equal(a.userData.waterBed.uBedBankOn.value, 0);
+  assert.equal(lawn.customProgramCacheKey(), a.customProgramCacheKey());
   const shader = { uniforms: {}, vertexShader: '#include <common>\n#include <project_vertex>', fragmentShader: '#include <common>\n#include <color_fragment>\n#include <roughnessmap_fragment>\n#include <emissivemap_fragment>' };
   a.onBeforeCompile(shader);
   assert.ok(shader.fragmentShader.includes('bedWet') && shader.uniforms.uBedLevel.value === -2);
+  assert.ok(shader.fragmentShader.includes('uBedBankOn') && shader.uniforms.uBedBankOn.value === 0);
   const geo = visuals.bedGeometry({ body: 'pond', min: [-60, -7], max: [-40, 7], step: 1 });
   assert.ok(geo.getAttribute('position').count === 21 * 15);
   // Minimal: no particles at all.

@@ -157,7 +157,7 @@ sits `WATERLINE[clip] × hipHeight` above it. Authored or anim-graph clips can r
 const visuals = createWaterVisuals({ THREE, scene, camera, renderer, world: water, looks });
 await visuals.prewarm();                       // loading: every water program compiled (A7g)
 visuals.beds.apply(sandMaterial, { level: -2 }); // shore / bed materials (MeshStandardMaterial)
-visuals.beds.apply(lawnBank, { level: 0.05, wetBand: 0.06, swell: pond.exposure }); // a pond's bank: no sea swell
+visuals.beds.apply(pondBed, { level: 0.05, wetBand: 0.06, swell: pond.exposure, bank: '#718658' }); // no sea swell; lawn above the water
 const geo = visuals.bedGeometry({ body: 'bay', min: [248, -344], max: [344, -150], step: 4 });
 // per frame, after water.step:
 visuals.setLighting({ sunDirection, sunColor, sky, horizon, sunStrength });
@@ -188,6 +188,9 @@ The surface:
   rings at mid distance), and rain greys the reflection. Refraction (a framebuffer copy by the first tile drawn
   in a frame) is on mid and high. Caustics on the bed are high only.
 - **No recompiles.** Every tier feature is a uniform, so changing tier or weather never compiles a program.
+- **Beds.** `beds.apply` adds a wet band above the waterline that moves with the swash, a tint under water, and
+  caustics on high. With `bank` set, the bed turns to that colour just above the waterline, per pixel, so the edge of a
+  lawn round a pond follows the bed's contour rather than the mesh's triangles.
 
 The effects:
 - **Splashes.** Pooled instanced droplets with ballistic motion on the GPU, spawned from `splash` and strong `wake`
