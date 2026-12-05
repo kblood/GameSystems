@@ -115,7 +115,7 @@ const WRAP_SECONDS = 600; // the particle field is statistically uniform, so the
 
 export function createPrecipitation({
   THREE, scene = null, camera, weather, volume = [38, 26, 38], groundY = 0, rainFall = 11, snowFall = 1.6,
-  rainStreakM = 1.1, rainWidthM = 0.024, snowSizeM = 0.075, rainColor = '#c4d4e2', snowColor = '#f2f6fb',
+  rainStreakM = 1.1, rainWidthM = 0.03, snowSizeM = 0.075, rainColor = '#c4d4e2', snowColor = '#f2f6fb',
   splashRadiusM = 0.11, viewportHeight = 1080, maxRain, maxSnow, maxSplashes, parent = null, seed = 1234,
 } = {}) {
   if (!THREE?.Mesh || !THREE.InstancedBufferGeometry || !camera || !weather) throw new TypeError('Precipitation needs THREE, a camera and a weather system');
@@ -249,7 +249,7 @@ export function createPrecipitation({
         u.uStreakDir.value.y = Math.min(u.uStreakDir.value.y, -rainFall * 0.6);
         u.uSize.value.set(rainWidthM, rainStreakM * (0.8 + 0.4 * intensityRain));
         u.uPixel.value = pixel;
-        u.uAlpha.value = (0.4 + 0.4 * intensityRain) * (0.5 + 0.5 * light);
+        u.uAlpha.value = (0.5 + 0.4 * intensityRain) * (0.55 + 0.45 * light);
         u.uColor.value.copy(tint.set(rainColor)).multiplyScalar(0.25 + 0.75 * light);
       }
       if (snowCount > 0) {
