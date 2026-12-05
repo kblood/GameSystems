@@ -19,6 +19,14 @@ export const PIGEON_MORPHS = Object.freeze([
   { name: 'dark', tint: [0.5, 0.5, 0.55], share: 0.05 },
 ]);
 
+/** The mesh data's colours are sRGB; three's vertex colours are linear (working colour space). */
+const toLinear = c => c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+export function linearColours(srgb) {
+  const out = new Float32Array(srgb.length);
+  for (let i = 0; i < srgb.length; i++) out[i] = toLinear(srgb[i]);
+  return out;
+}
+
 const hash = n => { let h = (n * 2654435761) >>> 0; h ^= h >>> 15; h = Math.imul(h, 2246822519) >>> 0; h ^= h >>> 13; return (h >>> 0) / 4294967296; };
 
 export function morphFor(id) {
@@ -92,7 +100,7 @@ ${VERTEX_POSE}`);
       geometry.setAttribute('aFold', new THREE.BufferAttribute(data.fold, 3));
       geometry.setAttribute('aPart', new THREE.BufferAttribute(data.part, 4));
       geometry.setAttribute('aPivot', new THREE.BufferAttribute(data.pivot, 3));
-      geometry.setAttribute('color', new THREE.BufferAttribute(data.color, 3));
+      geometry.setAttribute('color', new THREE.BufferAttribute(linearColours(data.color), 3));
       geometry.computeVertexNormals();
       const pose = new THREE.InstancedBufferAttribute(new Float32Array(capacity[kind] * 4), 4);
       pose.setUsage(THREE.DynamicDrawUsage);
