@@ -278,6 +278,33 @@ export function createTransit(net, options = {}) {
     emit('level', { run, level: 'schedule' });
   }
 
+  /**
+   * Near slots go to the runs closest to an observer: candidates are taken nearest first, and when the budget is full a candidate
+   * that is clearly nearer than the farthest evictable near run takes its slot (that run drops back to the timetable).
+   */
+  const EVICT_MARGIN = 40;
+  function promoteNearest(list) {
+    let candidates = null;
+    for (const run of list) {
+      if (run.retired || run.level !== 'schedule' || !(run.distance < near) || run.refused > time - 4) continue;
+      (candidates ??= []).push(run);
+    }
+    if (!candidates) return;
+    candidates.sort((a, b) => a.distance - b.distance);
+    for (const run of candidates) {
+      if (nearCount >= maxNear) {
+        let victim = null;
+        for (const other of list) {
+          if (other.retired || other.level === 'schedule' || other.pinned || other.riders.size > 0 || other.driver === 'player') continue;
+          if (other.distance > run.distance + EVICT_MARGIN && (!victim || other.distance > victim.distance)) victim = other;
+        }
+        if (!victim) break; // candidates are sorted: nothing farther down the list can do better
+        demote(victim, states.get(victim.line));
+      }
+      promote(run, states.get(run.line));
+    }
+  }
+
   // ---- per-level stepping ----------------------------------------------------------------------------------------------
   function stepSchedule(run, state, dt) {
     const { line } = state;
@@ -390,16 +417,16 @@ export function createTransit(net, options = {}) {
         }
       }
       // work on a copy: stepping can retire runs
-      for (const run of runs.slice()) {
-        if (run.retired) continue;
-        const state = states.get(run.line);
+      const snapshot = runs.slice();
+      for (const run of snapshot) {
         run.distance = Infinity;
         for (const o of observers) { const d = Math.hypot(run.pose.x - o.x, run.pose.z - o.z); if (d < run.distance) run.distance = d; }
-        if (run.level === 'schedule') {
-          if (observers.length && run.distance < near && nearCount < maxNear && !(run.refused > time - 4)) promote(run, state);
-        } else if (!run.pinned && run.riders.size === 0 && run.distance > near * hysteresis) {
-          demote(run, state);
-        }
+      }
+      if (observers.length) promoteNearest(snapshot);
+      for (const run of snapshot) {
+        if (run.retired) continue;
+        const state = states.get(run.line);
+        if (run.level !== 'schedule' && !run.pinned && run.riders.size === 0 && run.distance > near * hysteresis) demote(run, state);
         if (run.level === 'schedule') stepSchedule(run, state, dt);
         else if (run.level === 'sim') stepSim(run, state, dt);
         else stepExternal(run, state, dt);

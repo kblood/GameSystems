@@ -320,3 +320,20 @@ test('system: a run that is dwelling always knows which stop event it is at, how
   transit.update(0.1, { hour: 13 });
   if (run.phase === 'dwell') assert.ok(run.cur);
 });
+
+test('system: near slots go to the runs closest to the observer, and a nearer run takes the slot of a farther one', () => {
+  const data = { schema: 'gamesystems.transit.v1', stops: [{ id: 'a', at: [0, 0] }, { id: 'b', at: [2000, 0] }], lines: [{ id: 'B', mode: 'bus', service: { day: 40 }, stops: ['a', 'b'], path: [[0, 0], [2000, 0]] }] };
+  const transit = createTransit(compile(data), { seed: 3, near: 1500, maxNear: 2, hooks: { attach: () => true, detach: () => {} } });
+  const nearest = (x, count) => transit.runs.filter(r => !r.retired).sort((p, q) => Math.abs(p.pose.x - x) - Math.abs(q.pose.x - x)).slice(0, count);
+  const held = () => transit.runs.filter(r => r.level !== 'schedule');
+  for (let t = 0; t < 400; t += 0.25) transit.update(0.25, { hour: 13, observers: [{ x: 100, z: 0 }] });
+  assert.equal(held().length, 2);
+  // the two held are among the three nearest (movement can reorder neighbours, never leave the closest out)
+  const closest = nearest(100, 3);
+  for (const run of held()) assert.ok(closest.includes(run), `${run.id} at ${run.pose.x} is not among the nearest`);
+  // the observer jumps to the far end: the slots follow within a moment, even though the old holders are still inside the radius
+  for (let t = 0; t < 4; t += 0.25) transit.update(0.25, { hour: 13, observers: [{ x: 1900, z: 0 }] });
+  const far = nearest(1900, 3);
+  assert.equal(held().length, 2);
+  for (const run of held()) assert.ok(far.includes(run), `${run.id} at ${run.pose.x} kept a slot while ${far.map(r => r.pose.x | 0)} were nearer`);
+});
