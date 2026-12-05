@@ -1,0 +1,102 @@
+{
+  "id": "pip",
+  "name": "Pip Fragmentation Grenade",
+  "kind": "throwable",
+  "source": "scripts/bpy/weapons/designs/pip.py",
+  "blend": "src/weapons/pip.blend",
+  "lod0": {
+    "file": "pip.glb",
+    "bytes": 59644,
+    "sha256": "5b3e27381ea13e9cf2c1b740c89552f433fe5237aa07b41567def8ab5ccc1d30",
+    "triangles": 2916,
+    "budget": 3000,
+    "nodes": 8,
+    "meshes": 3,
+    "materials": [
+      "Ceramic_oxide",
+      "Paint_ivory",
+      "Steel_bead_blast",
+      "Steel_machined"
+    ],
+    "images": 0,
+    "problems": [],
+    "bounds": {
+      "min": [
+        -0.0306,
+        0.0,
+        -0.03043
+      ],
+      "max": [
+        0.0328,
+        0.11,
+        0.03043
+      ],
+      "length": 0.0609,
+      "height": 0.11,
+      "width": 0.0634
+    },
+    "markers": [
+      "attach_grip_primary",
+      "attach_holster"
+    ],
+    "positions": {
+      "attach_grip_primary": [
+        0.003,
+        0.04,
+        0.0
+      ],
+      "attach_holster": [
+        0.0,
+        0.074,
+        0.0
+      ]
+    },
+    "rotations": {},
+    "parts": [
+      "part_pin",
+      "part_spoon"
+    ]
+  },
+  "lod1": {
+    "file": "pip_lod1.glb",
+    "bytes": 20416,
+    "sha256": "b468ff17cc65591a505e8a6f535f784c51e34110105bc7f9fec23fff21e9d5e2",
+    "triangles": 800,
+    "budget": null,
+    "nodes": 8,
+    "meshes": 3,
+    "materials": [
+      "Ceramic_oxide",
+      "Paint_ivory",
+      "Steel_bead_blast",
+      "Steel_machined"
+    ],
+    "images": 0,
+    "problems": [],
+    "bounds": {
+      "min": [
+        -0.0306,
+        0.0,
+        -0.0306
+      ],
+      "max": [
+        0.0328,
+        0.11,
+        0.0306
+      ],
+      "length": 0.0612,
+      "height": 0.11,
+      "width": 0.0634
+    },
+    "markers": [
+      "attach_grip_primary",
+      "attach_holster"
+    ],
+    "rotations": {},
+    "parts": [
+      "part_pin",
+      "part_spoon"
+    ]
+  },
+  "problems": []
+}
