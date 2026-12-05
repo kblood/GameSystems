@@ -1,0 +1,88 @@
+{
+  "weapon": "kestrel",
+  "builds": {
+    "fit_kestrel_stock-brace_reddot_supp-pistol_light": {
+      "attachments": [
+        "stock-brace",
+        "reddot",
+        "supp-pistol",
+        "light"
+      ],
+      "hidden": [],
+      "images": [
+        "docs/evidence/w2/fit_kestrel_stock-brace_reddot_supp-pistol_light.png"
+      ],
+      "parts": [
+        {
+          "attachment": "stock-brace",
+          "slot": "stock",
+          "problems": [],
+          "socket": "stock_mount",
+          "socket_rotated": false,
+          "socket_gap_mm": -0.1,
+          "seat_gap_mm": 0.0,
+          "part_samples_inside_weapon": 0,
+          "part_inside_depth_mm": 0.0,
+          "weapon_samples_inside_part": 0,
+          "weapon_inside_depth_mm": 0.0,
+          "part_sockets": [
+            "attach_stock"
+          ]
+        },
+        {
+          "attachment": "reddot",
+          "slot": "optic",
+          "problems": [],
+          "socket": "optic",
+          "socket_rotated": false,
+          "socket_gap_mm": 0.0,
+          "seat_gap_mm": 0.0,
+          "part_samples_inside_weapon": 0,
+          "part_inside_depth_mm": 0.0,
+          "weapon_samples_inside_part": 0,
+          "weapon_inside_depth_mm": 0.0,
+          "part_sockets": [
+            "attach_sight_front",
+            "attach_sight_rear"
+          ],
+          "sight_over_bore_mm": 34.7
+        },
+        {
+          "attachment": "supp-pistol",
+          "slot": "muzzle",
+          "problems": [],
+          "socket": "muzzle",
+          "socket_rotated": false,
+          "socket_gap_mm": -0.0,
+          "seat_gap_mm": -0.0,
+          "part_samples_inside_weapon": 0,
+          "part_inside_depth_mm": 0.0,
+          "weapon_samples_inside_part": 0,
+          "weapon_inside_depth_mm": 0.0,
+          "part_sockets": [
+            "attach_muzzle"
+          ]
+        },
+        {
+          "attachment": "light",
+          "slot": "side",
+          "problems": [],
+          "socket": "side",
+          "socket_rotated": true,
+          "socket_gap_mm": -0.0,
+          "seat_gap_mm": -0.0,
+          "part_samples_inside_weapon": 0,
+          "part_inside_depth_mm": 0.0,
+          "weapon_samples_inside_part": 0,
+          "weapon_inside_depth_mm": 0.0,
+          "part_sockets": [
+            "attach_emit"
+          ]
+        }
+      ]
+    }
+  },
+  "before": [
+    "docs/evidence/w2/fit_kestrel_before.png"
+  ]
+}

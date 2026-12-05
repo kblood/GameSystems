@@ -1,6 +1,6 @@
 """Harrier SMG: an original compact 9 mm submachine gun for the shared library (lane W2-B2).
 
-0.47 m overall with the stock as modelled (collapsed), 200 mm barrel, closed bolt, straight 30-round magazine ahead of
+0.57 m overall with the stock one position out (0.47 m collapsed), 200 mm barrel, closed bolt, straight 30-round magazine ahead of
 an integral trigger guard. Design language: a chamfered steel upper with one continuous top rail over a hollow, windowed
 handguard, a polymer lower with a flared magwell and a raked grip, a non-reciprocating charging paddle on the left, and a
 collapsible stock built from a flat telescoping bar over a guide rod with a hooked butt.
@@ -160,26 +160,34 @@ def sights(L):
     L.empty("attach_sight_front", (0, SIGHT_Y, front_z), L.MODEL_ROOT, "sight_front")
 
 
+# The telescoping stock is modelled at its first extended position: 100 mm out from collapsed, which gives a length of
+# pull of about 0.30 m (0.57 m overall). Collapsed (0.47 m) the gun cannot be shouldered by an adult.
+STOCK_OUT = .100
+
+
 def stock(L):
-    """Collapsed telescoping stock: flat bar over a guide rod, hooked butt with a cheek plate."""
+    """Telescoping stock, extended one position: flat bar over a guide rod, hooked butt with a cheek plate."""
     mount = (0, .000, UPPER_REAR + .006)
+    e = STOCK_OUT
     part = L.empty("part_stock", mount, L.MODEL_ROOT, "fixed_stock")
-    L.box("Stock_bar", (0, .008, .168), (.020, .010, .110), "steel", part, bevel=.001)
+    L.box("Stock_bar", (0, .008, .168 + e / 2), (.020, .010, .110 + e), "steel", part, bevel=.001)
     for i in range(4):
-        L.box("Stock_bar_detent", (0, .0131, .132 + i * .016), (.008, .0012, .005), "polymer", part, bevel=0)
-    L.rod("Stock_guide_rod", (0, -.014, .114), (0, -.014, .214), .0045, "edge", part, vertices=14)
-    L.box("Stock_latch", (0, -.022, .122), (.010, .008, .012), "polymer", part, bevel=.001)
+        L.box("Stock_bar_detent", (0, .0131, .132 + i * .016 + e), (.008, .0012, .005), "polymer", part, bevel=0)
+    L.rod("Stock_guide_rod", (0, -.014, .114), (0, -.014, .214 + e), .0045, "edge", part, vertices=14)
+    L.box("Stock_latch", (0, -.022, .122 + e), (.010, .008, .012), "polymer", part, bevel=.001)
     butt = [(.170, .028), (.226, .028), (.232, .022), (.232, -.080), (.226, -.088), (.212, -.088), (.204, -.076),
             (.206, -.030), (.200, -.010), (.188, .010), (.170, .014)]
-    body = B.raw_profile("Butt", butt, .040, r=[.004, .004, .002, .002, .004, .004, .004, .010, .010, .006, .004])
-    cut = B.raw_profile("Butt_window", B.fillet([(.214, .008), (.222, .008), (.222, -.068), (.214, -.060)], .003), .060)
+    body = B.raw_profile("Butt", [(z + e, y) for z, y in butt], .040,
+                         r=[.004, .004, .002, .002, .004, .004, .004, .010, .010, .006, .004])
+    window = [(.214, .008), (.222, .008), (.222, -.068), (.214, -.060)]
+    cut = B.raw_profile("Butt_window", B.fillet([(z + e, y) for z, y in window], .003), .060)
     B.carve("Butt", body, [cut], "polymer", part, bevel=.0018)
-    B.shape("Butt_pad", [(.232, .026), (.238, .024), (.240, .016), (.240, -.080), (.238, -.088), (.232, -.088)], .041,
-            "rubber", parent=part, bevel=.0015, r=.003)
-    B.shape("Cheek_plate", [(.172, .028), (.224, .028), (.224, .034), (.176, .032)], .034, "rubber", parent=part, bevel=.001,
-            r=.002)
-    L.ring("Sling_loop", (0, -.092, .214), .006, .0035, .006, "edge", part, segments=14)
-    L.empty("attach_stock", (0, -.030, .240), L.MODEL_ROOT, "stock")
+    pad = [(.232, .026), (.238, .024), (.240, .016), (.240, -.080), (.238, -.088), (.232, -.088)]
+    B.shape("Butt_pad", [(z + e, y) for z, y in pad], .041, "rubber", parent=part, bevel=.0015, r=.003)
+    cheek = [(.172, .028), (.224, .028), (.224, .034), (.176, .032)]
+    B.shape("Cheek_plate", [(z + e, y) for z, y in cheek], .034, "rubber", parent=part, bevel=.001, r=.002)
+    L.ring("Sling_loop", (0, -.092, .214 + e), .006, .0035, .006, "edge", part, segments=14)
+    L.empty("attach_stock", (0, -.030, .240 + e), L.MODEL_ROOT, "stock")
     L.empty("attach_stock_mount", mount, L.MODEL_ROOT, "stock_mount")
 
 

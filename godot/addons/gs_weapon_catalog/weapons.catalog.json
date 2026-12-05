@@ -15,8 +15,25 @@
       "kind": "pistol",
       "source_kind": "blender_glb",
       "scene": "res://assets/weapons/kestrel.glb",
-      "attachments": [],
-      "moving_parts": [],
+      "attachments": [
+        "attach_grip_primary",
+        "attach_grip_support",
+        "attach_holster",
+        "attach_magazine_insert",
+        "attach_magazine_well",
+        "attach_mechanism",
+        "attach_muzzle",
+        "attach_optic",
+        "attach_side",
+        "attach_sight_front",
+        "attach_sight_rear",
+        "attach_stock_mount"
+      ],
+      "moving_parts": [
+        "part_magazine",
+        "part_mechanism",
+        "part_trigger"
+      ],
       "capacity": 15,
       "fire_modes": [
         "semi"
@@ -80,8 +97,24 @@
       "kind": "pistol",
       "source_kind": "blender_glb",
       "scene": "res://assets/weapons/pipit.glb",
-      "attachments": [],
-      "moving_parts": [],
+      "attachments": [
+        "attach_grip_primary",
+        "attach_grip_support",
+        "attach_holster",
+        "attach_magazine_insert",
+        "attach_magazine_well",
+        "attach_mechanism",
+        "attach_muzzle",
+        "attach_optic",
+        "attach_side",
+        "attach_sight_front",
+        "attach_sight_rear"
+      ],
+      "moving_parts": [
+        "part_magazine",
+        "part_mechanism",
+        "part_trigger"
+      ],
       "capacity": 10,
       "fire_modes": [
         "semi"
@@ -105,7 +138,7 @@
         "dimensions": {
           "length": 0.162,
           "height": 0.114,
-          "width": 0.028,
+          "width": 0.029,
           "barrel": 0.084,
           "mass": 0.56
         },
@@ -217,8 +250,23 @@
       "kind": "pistol",
       "source_kind": "blender_glb",
       "scene": "res://assets/weapons/vesper.glb",
-      "attachments": [],
-      "moving_parts": [],
+      "attachments": [
+        "attach_grip_primary",
+        "attach_grip_support",
+        "attach_holster",
+        "attach_mechanism",
+        "attach_muzzle",
+        "attach_optic",
+        "attach_side",
+        "attach_sight_front",
+        "attach_sight_rear"
+      ],
+      "moving_parts": [
+        "part_cylinder",
+        "part_hammer",
+        "part_mechanism",
+        "part_trigger"
+      ],
       "capacity": 6,
       "fire_modes": [
         "semi"
@@ -270,8 +318,29 @@
       "kind": "rifle",
       "source_kind": "blender_glb",
       "scene": "res://assets/weapons/harrier.glb",
-      "attachments": [],
-      "moving_parts": [],
+      "attachments": [
+        "attach_grip_primary",
+        "attach_grip_support",
+        "attach_holster",
+        "attach_magazine_insert",
+        "attach_magazine_well",
+        "attach_mechanism",
+        "attach_muzzle",
+        "attach_optic",
+        "attach_side",
+        "attach_sight_front",
+        "attach_sight_rear",
+        "attach_stock",
+        "attach_stock_mount",
+        "attach_under"
+      ],
+      "moving_parts": [
+        "part_magazine",
+        "part_mechanism",
+        "part_sight_folding",
+        "part_stock",
+        "part_trigger"
+      ],
       "capacity": 30,
       "fire_modes": [
         "semi",
@@ -294,9 +363,9 @@
         "class": "smg",
         "lod1": "res://assets/weapons/harrier_lod1.glb",
         "dimensions": {
-          "length": 0.47,
+          "length": 0.57,
           "height": 0.23,
-          "width": 0.052,
+          "width": 0.061,
           "barrel": 0.2,
           "mass": 2.5
         },
@@ -343,8 +412,22 @@
       "kind": "rifle",
       "source_kind": "blender_glb",
       "scene": "res://assets/weapons/brant.glb",
-      "attachments": [],
-      "moving_parts": [],
+      "attachments": [
+        "attach_grip_primary",
+        "attach_grip_support",
+        "attach_holster",
+        "attach_mechanism",
+        "attach_muzzle",
+        "attach_optic",
+        "attach_side",
+        "attach_sight_front",
+        "attach_sight_rear",
+        "attach_stock"
+      ],
+      "moving_parts": [
+        "part_mechanism",
+        "part_trigger"
+      ],
       "capacity": 6,
       "fire_modes": [
         "semi"
@@ -368,7 +451,7 @@
         "dimensions": {
           "length": 0.99,
           "height": 0.19,
-          "width": 0.048,
+          "width": 0.066,
           "barrel": 0.47,
           "mass": 3.3
         },
@@ -843,8 +926,26 @@
       "kind": "rifle",
       "source_kind": "blender_glb",
       "scene": "res://assets/weapons/auk.glb",
-      "attachments": [],
-      "moving_parts": [],
+      "attachments": [
+        "attach_grip_primary",
+        "attach_grip_support",
+        "attach_holster",
+        "attach_magazine_insert",
+        "attach_magazine_well",
+        "attach_mechanism",
+        "attach_muzzle",
+        "attach_optic",
+        "attach_side",
+        "attach_sight_front",
+        "attach_sight_rear",
+        "attach_stock"
+      ],
+      "moving_parts": [
+        "part_magazine",
+        "part_mechanism",
+        "part_sight_folding",
+        "part_trigger"
+      ],
       "capacity": 100,
       "fire_modes": [
         "auto"

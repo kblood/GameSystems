@@ -6,9 +6,9 @@
   "blend": "src/weapons/harrier.blend",
   "lod0": {
     "file": "harrier.glb",
-    "bytes": 339848,
-    "sha256": "6e464718cf111ce4227db5488727372320a1ff9e6aeec61960d80fd2f029b1b0",
-    "triangles": 17934,
+    "bytes": 340704,
+    "sha256": "6159d85e83b9cee4cbaf35453dd9a94a0941b643328096cb37707988f36569e7",
+    "triangles": 17982,
     "budget": 20000,
     "nodes": 26,
     "meshes": 6,
@@ -29,9 +29,9 @@
       "max": [
         0.031,
         0.053,
-        0.24
+        0.34
       ],
-      "length": 0.472,
+      "length": 0.572,
       "height": 0.233,
       "width": 0.061
     },
@@ -110,7 +110,7 @@
       "attach_stock": [
         0.0,
         -0.03,
-        0.24
+        0.34
       ],
       "attach_stock_mount": [
         0.0,
@@ -134,9 +134,9 @@
   },
   "lod1": {
     "file": "harrier_lod1.glb",
-    "bytes": 115248,
-    "sha256": "8f95e0f95bcab794c3ac9d703908f3d4bfc0e07e271456cf87c53fc9a3218204",
-    "triangles": 5374,
+    "bytes": 115492,
+    "sha256": "e525df4d3774e3472248a09ed42918bba243c6d43c3d6776e99b4229bb255332",
+    "triangles": 5388,
     "budget": null,
     "nodes": 26,
     "meshes": 6,
@@ -157,9 +157,9 @@
       "max": [
         0.03089,
         0.05287,
-        0.23999
+        0.33999
       ],
-      "length": 0.472,
+      "length": 0.572,
       "height": 0.2329,
       "width": 0.0609
     },

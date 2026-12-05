@@ -1,0 +1,123 @@
+{
+  "weapon": "osprey",
+  "builds": {
+    "fit_osprey_stock-brace_scope4_supp-rifle_vgrip": {
+      "attachments": [
+        "stock-brace",
+        "scope4",
+        "supp-rifle",
+        "vgrip"
+      ],
+      "hidden": [
+        "part_stock",
+        "part_sight_folding"
+      ],
+      "images": [
+        "docs/evidence/w2/fit_osprey_stock-brace_scope4_supp-rifle_vgrip.png"
+      ],
+      "parts": [
+        {
+          "attachment": "stock-brace",
+          "slot": "stock",
+          "problems": [],
+          "notes": [
+            "osprey does not offer stock-brace in its catalog slots (checked anyway)"
+          ],
+          "socket": "stock_mount",
+          "socket_rotated": false,
+          "socket_gap_mm": 0.0,
+          "seat_gap_mm": 0.0,
+          "part_samples_inside_weapon": 0,
+          "part_inside_depth_mm": 0.0,
+          "weapon_samples_inside_part": 0,
+          "weapon_inside_depth_mm": 0.0,
+          "part_sockets": [
+            "attach_stock"
+          ]
+        },
+        {
+          "attachment": "scope4",
+          "slot": "optic",
+          "problems": [],
+          "socket": "optic",
+          "socket_rotated": false,
+          "socket_gap_mm": 0.0,
+          "seat_gap_mm": 0.0,
+          "part_samples_inside_weapon": 0,
+          "part_inside_depth_mm": 0.0,
+          "weapon_samples_inside_part": 0,
+          "weapon_inside_depth_mm": 0.0,
+          "part_sockets": [
+            "attach_sight_front",
+            "attach_sight_rear"
+          ],
+          "sight_over_bore_mm": 75.0
+        },
+        {
+          "attachment": "supp-rifle",
+          "slot": "muzzle",
+          "problems": [],
+          "socket": "muzzle",
+          "socket_rotated": false,
+          "socket_gap_mm": 0.0,
+          "seat_gap_mm": 0.0,
+          "part_samples_inside_weapon": 0,
+          "part_inside_depth_mm": 0.0,
+          "weapon_samples_inside_part": 0,
+          "weapon_inside_depth_mm": 0.0,
+          "part_sockets": [
+            "attach_muzzle"
+          ]
+        },
+        {
+          "attachment": "vgrip",
+          "slot": "under",
+          "problems": [],
+          "socket": "under",
+          "socket_rotated": false,
+          "socket_gap_mm": 0.06,
+          "seat_gap_mm": 0.0,
+          "part_samples_inside_weapon": 0,
+          "part_inside_depth_mm": 0.0,
+          "weapon_samples_inside_part": 0,
+          "weapon_inside_depth_mm": 0.0,
+          "part_sockets": [
+            "attach_grip_support"
+          ]
+        }
+      ]
+    },
+    "fit_osprey_stock-precision": {
+      "attachments": [
+        "stock-precision"
+      ],
+      "hidden": [
+        "part_stock"
+      ],
+      "images": [
+        "docs/evidence/w2/fit_osprey_stock-precision.png"
+      ],
+      "parts": [
+        {
+          "attachment": "stock-precision",
+          "slot": "stock",
+          "problems": [],
+          "socket": "stock_mount",
+          "socket_rotated": false,
+          "socket_gap_mm": 0.0,
+          "seat_gap_mm": 0.0,
+          "part_samples_inside_weapon": 0,
+          "part_inside_depth_mm": 0.0,
+          "weapon_samples_inside_part": 0,
+          "weapon_inside_depth_mm": 0.0,
+          "part_sockets": [
+            "attach_stock"
+          ]
+        }
+      ]
+    }
+  },
+  "before": [
+    "docs/evidence/w2/fit_osprey_before.png"
+  ]
+}

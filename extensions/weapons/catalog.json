@@ -138,8 +138,8 @@
         ],
         "magazine_insertion_axis_local": [
           0,
-          1,
-          0
+          0.946,
+          -0.326
         ],
         "modes": [
           "semi"
@@ -204,7 +204,7 @@
       "provenance": {
         "origin": "original",
         "author": "Nightfall Contracts (owner), re-authored for the GameSystems library",
-        "source": "scripts/bpy/weapons/arsenal.py#kestrel",
+        "source": "scripts/bpy/weapons/designs/kestrel.py",
         "derivedFrom": "NightfallContracts src/weapons/model.js Kestrel Service (MIT)",
         "blend": "src/weapons/kestrel.blend"
       },
@@ -225,7 +225,7 @@
       "dimensions": {
         "length": 0.162,
         "height": 0.114,
-        "width": 0.028,
+        "width": 0.029,
         "barrel": 0.084,
         "mass": 0.56
       },
@@ -242,8 +242,8 @@
         ],
         "magazine_insertion_axis_local": [
           0,
-          1,
-          0
+          0.951,
+          -0.309
         ],
         "modes": [
           "semi"
@@ -302,7 +302,7 @@
       "provenance": {
         "origin": "original",
         "author": "GameSystems W2 lane",
-        "source": "scripts/bpy/weapons/arsenal.py#pipit",
+        "source": "scripts/bpy/weapons/designs/pipit.py",
         "blend": "src/weapons/pipit.blend"
       },
       "licence": "MIT"
@@ -488,7 +488,7 @@
       "provenance": {
         "origin": "original",
         "author": "GameSystems W2 lane",
-        "source": "scripts/bpy/weapons/arsenal.py#vesper",
+        "source": "scripts/bpy/weapons/designs/vesper.py",
         "blend": "src/weapons/vesper.blend"
       },
       "licence": "MIT"
@@ -506,9 +506,9 @@
         "lod1": "harrier_lod1.glb"
       },
       "dimensions": {
-        "length": 0.47,
+        "length": 0.57,
         "height": 0.23,
-        "width": 0.052,
+        "width": 0.061,
         "barrel": 0.2,
         "mass": 2.5
       },
@@ -599,7 +599,7 @@
       "provenance": {
         "origin": "original",
         "author": "GameSystems W2 lane",
-        "source": "scripts/bpy/weapons/arsenal.py#harrier",
+        "source": "scripts/bpy/weapons/designs/harrier.py",
         "blend": "src/weapons/harrier.blend"
       },
       "licence": "MIT"
@@ -619,7 +619,7 @@
       "dimensions": {
         "length": 0.99,
         "height": 0.19,
-        "width": 0.048,
+        "width": 0.066,
         "barrel": 0.47,
         "mass": 3.3
       },
@@ -689,7 +689,7 @@
       "provenance": {
         "origin": "original",
         "author": "GameSystems W2 lane",
-        "source": "scripts/bpy/weapons/arsenal.py#brant",
+        "source": "scripts/bpy/weapons/designs/brant.py",
         "blend": "src/weapons/brant.blend"
       },
       "licence": "MIT"
@@ -1318,7 +1318,7 @@
       "provenance": {
         "origin": "original",
         "author": "GameSystems W2 lane",
-        "source": "scripts/bpy/weapons/arsenal.py#auk",
+        "source": "scripts/bpy/weapons/designs/auk.py",
         "blend": "src/weapons/auk.blend"
       },
       "licence": "MIT"
