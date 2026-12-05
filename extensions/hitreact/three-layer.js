@@ -12,6 +12,8 @@
 //   const r = reactor.update(dt, animatedPose)            after the animator: applies the pose, returns
 //                                                          { state, events: [{ from, to }], ragdoll, blend }
 //   reactor.kill()  dead -> 'inert';  reactor.reset();  reactor.takeRecenter() -> world [dx, 0, dz] | null;  dispose()
+//   reactor.setRagdollMask(mask)                         what the ragdoll collides with from now on (live and later
+//                                                          bodies), e.g. a car's layer once a body thrown from it is clear
 //
 // character: the humanoid contract (root, restHeads(), applyPose(); onRestChange optional). The character frame is
 // character.root (its local space is where restHeads and canonical poses live). physics: a physics adapter; the ragdoll
@@ -72,6 +74,8 @@ export function createHitReactor(THREE, { character, config = {}, physics = null
   const api = {
     reaction, driver, get config() { return cfg; }, get state() { return reaction.state; }, get ragdollEnabled() { return ragdollOn; },
     get ragdollActive() { return !!driver?.active; },
+    /** The ragdoll's collision mask from now on; false without a ragdoll or when the adapter cannot change live bodies. */
+    setRagdollMask(mask) { return driver ? driver.setMask(mask) : false; },
 
     /** A hit in world space. impulse N·s (the ai hit hook's value). */
     hit({ region = 'chest', point = null, direction = null, impulse = 0, velocity = null } = {}) {
