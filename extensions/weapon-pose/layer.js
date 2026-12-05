@@ -25,7 +25,7 @@ const NECK_MAX = 0.75;
 const OFF_GUARD_FRAME = Object.freeze({ palm: [0.5, 0.03] });
 const POCKET = Object.freeze([0.05, 0.012, 0.075]);  // shoulder pocket from the shoulder joint (torso frame, neutral body)
 const POLE_FOLLOW = 0.25;                      // share of the elbow pole that keeps the forearm in line with the hand
-const HAND_SLACK = 0.12;                       // rad the grip may turn in the hand before the weapon follows the hand's turn                          // rad, the neck's swing from its incoming pose during the weld
+const HAND_SLACK = 0.12;                       // rad the grip may turn in the hand before the weapon follows the hand's turn
 const MODES = Object.freeze(['carry', 'hip', 'ads']);
 
 // ---- small vector / transform helpers on Float64Array scratch (transform = [px, py, pz, qx, qy, qz, qw]) ----

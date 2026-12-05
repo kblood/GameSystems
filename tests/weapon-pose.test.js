@@ -257,6 +257,20 @@ test('melee guards: blade forward with the free hand up, bat up over the right s
   assert.ok(bat.muzzle.direction[1] > 0.6, 'bat tip up');
 });
 
+test('every GameSystems weapons catalog entry gets a pose class and poses finite', () => {
+  const catalog = JSON.parse(readFileSync(new URL('../extensions/weapons/catalog.json', import.meta.url), 'utf8'));
+  assert.ok(catalog.weapons.length > 10);
+  for (const entry of catalog.weapons) {
+    const d = weaponDescriptor(entry);
+    assert.ok(classOf(entry.animClass ?? entry.class), `${entry.id}: animClass ${entry.animClass} has a pose class`);
+    assert.equal(d.holsterMount, entry.holster);
+    if (entry.firearm?.reload) assert.equal(d.reload, entry.firearm.reload);
+    const o = settle(createWeaponPose(rig, { weapon: d, tier: 'LOW' }), { mode: d.melee ? 'guard' : 'ads', aim: TARGETS[0] }, 30);
+    assert.ok(allFinite(o), entry.id);
+    assert.ok(o.stats.palmGap[0] <= 0.02, `${entry.id} palm ${o.stats.palmGap[0]}`);
+  }
+});
+
 test('every tier and class stays finite through all modes', () => {
   for (const tierName of Object.keys(WEAPON_TIERS)) {
     for (const weapon of [PISTOL, RIFLE, KNIFE, SWORD, BAT]) {

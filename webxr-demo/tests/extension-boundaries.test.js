@@ -18,13 +18,13 @@ const DEPS = {
   'character-cc': ['humanoid'], 'character-vrm': ['humanoid'], checkpoint: ['host', 'supply'], coatings: ['host'],
   electricity: ['host'], 'fire-fx': [], flamethrower: [], flow: ['host'], furniture: ['host', 'mechanics', 'audio', 'backpack', 'grasp'], gore: ['host', 'humanoid'], grasp: [], hitreact: ['humanoid'], host: [], humanoid: [], materials: ['host'], mechanics: ['host'],
   melee: ['anim-graph', 'hitreact'], missions: ['host'], 'pool-interest': ['host', 'pools'], pools: ['host', 'thermal'], smoke: ['host'], sprinklers: ['host'],
-  supply: ['host'], thermal: ['host'], tools: ['host'], vehicle: ['host'], 'vehicle-dynamics': ['host', 'vehicle', 'vehicle-damage'], 'vehicle-damage': [], weapons: [], workshop: [],
+  supply: ['host'], thermal: ['host'], tools: ['host'], vehicle: ['host'], 'vehicle-dynamics': ['host', 'vehicle', 'vehicle-damage'], 'vehicle-damage': [], 'weapon-pose': ['anim-graph'], weapons: [], workshop: [],
 };
 /** Packages beyond three (three and three/addons/* are allowed everywhere except PURE). */
 const PACKAGES = { adapters: ['cannon-es'], 'character-vrm': ['@pixiv/three-vrm'] };
 /** Extensions that must stay engine-free: no three.js import at all. */
 // fire-fx and flamethrower take THREE as a parameter, so they never import it.
-const PURE = ['humanoid', 'grasp', 'host', 'ai', 'anim-graph', 'hitreact', 'audio', 'backpack', 'fire-fx', 'flamethrower', 'vehicle-dynamics', 'weapons'];
+const PURE = ['humanoid', 'grasp', 'host', 'ai', 'anim-graph', 'hitreact', 'audio', 'backpack', 'fire-fx', 'flamethrower', 'vehicle-dynamics', 'weapon-pose', 'weapons'];
 
 const extensions = readdirSync(root, { withFileTypes: true }).filter(e => e.isDirectory()).map(e => e.name).sort();
 
