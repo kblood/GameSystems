@@ -1,0 +1,525 @@
+{
+  "id": "attachments",
+  "name": "Attachment Library",
+  "kind": "attachments",
+  "source": "scripts/bpy/weapons/designs/attachments.py",
+  "blend": "src/weapons/attachments.blend",
+  "lod0": {
+    "file": "attachments.glb",
+    "bytes": 593908,
+    "sha256": "b977464f2f4eea8b81b57335bce9e2ba012b5ed5325f65f2c8d4535898c026e5",
+    "triangles": 31732,
+    "budget": 60000,
+    "nodes": 56,
+    "meshes": 18,
+    "materials": [
+      "Emitter_lens",
+      "Glass_lens",
+      "Paint_ivory",
+      "Polymer_graphite",
+      "Rubber_grip",
+      "Steel_bead_blast",
+      "Steel_machined"
+    ],
+    "images": 0,
+    "problems": [],
+    "roots": {
+      "att_agrip": {
+        "bounds": {
+          "min": [
+            -0.2169,
+            -0.03933,
+            0.23511
+          ],
+          "max": [
+            -0.1823,
+            0.009,
+            0.313
+          ],
+          "length": 0.0779,
+          "height": 0.0483,
+          "width": 0.0346
+        },
+        "markers": [
+          "attach_grip_support"
+        ],
+        "positions": {
+          "attach_grip_support": [
+            -0.2,
+            -0.018,
+            0.275
+          ]
+        },
+        "rotations": {},
+        "parts": []
+      },
+      "att_brake": {
+        "bounds": {
+          "min": [
+            -0.111,
+            -0.011,
+            -0.298
+          ],
+          "max": [
+            -0.089,
+            0.011,
+            -0.24
+          ],
+          "length": 0.058,
+          "height": 0.022,
+          "width": 0.022
+        },
+        "markers": [
+          "attach_muzzle"
+        ],
+        "positions": {
+          "attach_muzzle": [
+            -0.1,
+            0.0,
+            -0.298
+          ]
+        },
+        "rotations": {},
+        "parts": []
+      },
+      "att_choke": {
+        "bounds": {
+          "min": [
+            0.027,
+            -0.013,
+            -0.284
+          ],
+          "max": [
+            0.053,
+            0.013,
+            -0.24
+          ],
+          "length": 0.044,
+          "height": 0.026,
+          "width": 0.026
+        },
+        "markers": [
+          "attach_muzzle"
+        ],
+        "positions": {
+          "attach_muzzle": [
+            0.04,
+            0.0,
+            -0.284
+          ]
+        },
+        "rotations": {},
+        "parts": []
+      },
+      "att_combo": {
+        "bounds": {
+          "min": [
+            0.031,
+            -0.017,
+            0.232
+          ],
+          "max": [
+            0.078,
+            0.0177,
+            0.3045
+          ],
+          "length": 0.0725,
+          "height": 0.0347,
+          "width": 0.047
+        },
+        "markers": [
+          "attach_emit",
+          "attach_emit_laser"
+        ],
+        "positions": {
+          "attach_emit": [
+            0.064,
+            -0.003,
+            0.2334
+          ],
+          "attach_emit_laser": [
+            0.0505,
+            0.0115,
+            0.2418
+          ]
+        },
+        "rotations": {},
+        "parts": []
+      },
+      "att_comp": {
+        "bounds": {
+          "min": [
+            -0.041,
+            -0.011,
+            -0.29
+          ],
+          "max": [
+            -0.019,
+            0.011,
+            -0.24
+          ],
+          "length": 0.05,
+          "height": 0.022,
+          "width": 0.022
+        },
+        "markers": [
+          "attach_muzzle"
+        ],
+        "positions": {
+          "attach_muzzle": [
+            -0.03,
+            0.0,
+            -0.29
+          ]
+        },
+        "rotations": {},
+        "parts": []
+      },
+      "att_extmag": null,
+      "att_holo": {
+        "bounds": {
+          "min": [
+            -0.2273,
+            -0.009,
+            -0.0375
+          ],
+          "max": [
+            -0.1812,
+            0.05195,
+            0.0379
+          ],
+          "length": 0.0754,
+          "height": 0.0609,
+          "width": 0.0461
+        },
+        "markers": [
+          "attach_sight_front",
+          "attach_sight_rear"
+        ],
+        "positions": {
+          "attach_sight_front": [
+            -0.2,
+            0.0283,
+            -0.024
+          ],
+          "attach_sight_rear": [
+            -0.2,
+            0.0283,
+            0.0365
+          ]
+        },
+        "rotations": {},
+        "parts": []
+      },
+      "att_laser": {
+        "bounds": {
+          "min": [
+            -0.049,
+            -0.0169,
+            0.246
+          ],
+          "max": [
+            -0.0128,
+            0.0177,
+            0.3002
+          ],
+          "length": 0.0542,
+          "height": 0.0346,
+          "width": 0.0362
+        },
+        "markers": [
+          "attach_emit"
+        ],
+        "positions": {
+          "attach_emit": [
+            -0.023,
+            0.003,
+            0.2471
+          ]
+        },
+        "rotations": {},
+        "parts": []
+      },
+      "att_light": {
+        "bounds": {
+          "min": [
+            -0.129,
+            -0.0169,
+            0.2295
+          ],
+          "max": [
+            -0.0835,
+            0.0177,
+            0.3185
+          ],
+          "length": 0.089,
+          "height": 0.0346,
+          "width": 0.0455
+        },
+        "markers": [
+          "attach_emit"
+        ],
+        "positions": {
+          "attach_emit": [
+            -0.099,
+            0.0,
+            0.2314
+          ]
+        },
+        "rotations": {},
+        "parts": []
+      },
+      "att_reddot": {
+        "bounds": {
+          "min": [
+            -0.3155,
+            -0.009,
+            -0.023
+          ],
+          "max": [
+            -0.2845,
+            0.03,
+            0.019
+          ],
+          "length": 0.042,
+          "height": 0.039,
+          "width": 0.031
+        },
+        "markers": [
+          "attach_sight_front",
+          "attach_sight_rear"
+        ],
+        "positions": {
+          "attach_sight_front": [
+            -0.3,
+            0.0178,
+            -0.015
+          ],
+          "attach_sight_rear": [
+            -0.3,
+            0.0178,
+            0.019
+          ]
+        },
+        "rotations": {},
+        "parts": []
+      },
+      "att_scope4": {
+        "bounds": {
+          "min": [
+            -0.0911,
+            -0.009,
+            -0.135
+          ],
+          "max": [
+            -0.0427,
+            0.0593,
+            0.135
+          ],
+          "length": 0.27,
+          "height": 0.0683,
+          "width": 0.0484
+        },
+        "markers": [
+          "attach_sight_front",
+          "attach_sight_rear"
+        ],
+        "positions": {
+          "attach_sight_front": [
+            -0.07,
+            0.032,
+            -0.135
+          ],
+          "attach_sight_rear": [
+            -0.07,
+            0.032,
+            0.135
+          ]
+        },
+        "rotations": {},
+        "parts": []
+      },
+      "att_scope8": {
+        "bounds": {
+          "min": [
+            0.0505,
+            -0.009,
+            -0.17
+          ],
+          "max": [
+            0.117,
+            0.077,
+            0.16
+          ],
+          "length": 0.33,
+          "height": 0.086,
+          "width": 0.0665
+        },
+        "markers": [
+          "attach_sight_front",
+          "attach_sight_rear"
+        ],
+        "positions": {
+          "attach_sight_front": [
+            0.08,
+            0.04,
+            -0.17
+          ],
+          "attach_sight_rear": [
+            0.08,
+            0.04,
+            0.16
+          ]
+        },
+        "rotations": {},
+        "parts": []
+      },
+      "att_stock_brace": {
+        "bounds": {
+          "min": [
+            -0.276,
+            -0.07,
+            0.38
+          ],
+          "max": [
+            -0.244,
+            0.01643,
+            0.609
+          ],
+          "length": 0.229,
+          "height": 0.0864,
+          "width": 0.032
+        },
+        "markers": [
+          "attach_stock"
+        ],
+        "positions": {
+          "attach_stock": [
+            -0.26,
+            -0.027,
+            0.609
+          ]
+        },
+        "rotations": {},
+        "parts": []
+      },
+      "att_stock_precision": {
+        "bounds": {
+          "min": [
+            -0.147,
+            -0.10386,
+            0.38
+          ],
+          "max": [
+            -0.097,
+            0.04,
+            0.71
+          ],
+          "length": 0.33,
+          "height": 0.1439,
+          "width": 0.05
+        },
+        "markers": [
+          "attach_stock"
+        ],
+        "positions": {
+          "attach_stock": [
+            -0.12,
+            -0.04,
+            0.71
+          ]
+        },
+        "rotations": {},
+        "parts": []
+      },
+      "att_supp_pistol": {
+        "bounds": {
+          "min": [
+            -0.3174,
+            -0.0174,
+            -0.398
+          ],
+          "max": [
+            -0.2826,
+            0.0174,
+            -0.24
+          ],
+          "length": 0.158,
+          "height": 0.0348,
+          "width": 0.0348
+        },
+        "markers": [
+          "attach_muzzle"
+        ],
+        "positions": {
+          "attach_muzzle": [
+            -0.3,
+            0.0,
+            -0.398
+          ]
+        },
+        "rotations": {},
+        "parts": []
+      },
+      "att_supp_rifle": {
+        "bounds": {
+          "min": [
+            -0.2215,
+            -0.02128,
+            -0.42
+          ],
+          "max": [
+            -0.1785,
+            0.02128,
+            -0.24
+          ],
+          "length": 0.18,
+          "height": 0.0426,
+          "width": 0.043
+        },
+        "markers": [
+          "attach_muzzle"
+        ],
+        "positions": {
+          "attach_muzzle": [
+            -0.2,
+            0.0,
+            -0.42
+          ]
+        },
+        "rotations": {},
+        "parts": []
+      },
+      "att_vgrip": {
+        "bounds": {
+          "min": [
+            -0.3169,
+            -0.1035,
+            0.26
+          ],
+          "max": [
+            -0.2823,
+            0.009,
+            0.3
+          ],
+          "length": 0.04,
+          "height": 0.1125,
+          "width": 0.0346
+        },
+        "markers": [
+          "attach_grip_support"
+        ],
+        "positions": {
+          "attach_grip_support": [
+            -0.3,
+            -0.045,
+            0.28
+          ]
+        },
+        "rotations": {},
+        "parts": []
+      }
+    }
+  },
+  "problems": []
+}
