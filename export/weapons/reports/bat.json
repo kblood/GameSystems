@@ -1,0 +1,113 @@
+{
+  "id": "bat",
+  "name": "Ash Bat",
+  "kind": "melee",
+  "source": "scripts/bpy/weapons/designs/bat.py",
+  "blend": "src/weapons/bat.blend",
+  "lod0": {
+    "file": "bat.glb",
+    "bytes": 67156,
+    "sha256": "cbdec440473e0226897e201dc62b8957f84d6003cda4cb84e05457eefa9d7d14",
+    "triangles": 2722,
+    "budget": 4000,
+    "nodes": 7,
+    "meshes": 1,
+    "materials": [
+      "Rubber_grip",
+      "Wood_walnut"
+    ],
+    "images": 0,
+    "problems": [],
+    "bounds": {
+      "min": [
+        -0.0335,
+        -0.03316,
+        -0.84
+      ],
+      "max": [
+        0.0335,
+        0.03316,
+        0.0
+      ],
+      "length": 0.84,
+      "height": 0.0663,
+      "width": 0.067
+    },
+    "markers": [
+      "attach_contact_base",
+      "attach_contact_tip",
+      "attach_grip_primary",
+      "attach_grip_support",
+      "attach_holster"
+    ],
+    "positions": {
+      "attach_contact_base": [
+        0.0,
+        0.0,
+        -0.56
+      ],
+      "attach_contact_tip": [
+        0.0,
+        0.0,
+        -0.76
+      ],
+      "attach_grip_primary": [
+        0.0,
+        0.0,
+        -0.095
+      ],
+      "attach_grip_support": [
+        0.0,
+        0.0,
+        -0.205
+      ],
+      "attach_holster": [
+        0.0,
+        0.0,
+        -0.42
+      ]
+    },
+    "rotations": {},
+    "parts": []
+  },
+  "lod1": {
+    "file": "bat_lod1.glb",
+    "bytes": 12520,
+    "sha256": "309a451b2be453524f000edf6927eb3d2291b0092c679f5481fada6c97c11c43",
+    "triangles": 540,
+    "budget": null,
+    "nodes": 7,
+    "meshes": 1,
+    "materials": [
+      "Rubber_grip",
+      "Wood_walnut"
+    ],
+    "images": 0,
+    "problems": [],
+    "bounds": {
+      "min": [
+        -0.0335,
+        -0.03186,
+        -0.84
+      ],
+      "max": [
+        0.0335,
+        0.03186,
+        0.0
+      ],
+      "length": 0.84,
+      "height": 0.0637,
+      "width": 0.067
+    },
+    "markers": [
+      "attach_contact_base",
+      "attach_contact_tip",
+      "attach_grip_primary",
+      "attach_grip_support",
+      "attach_holster"
+    ],
+    "rotations": {},
+    "parts": []
+  },
+  "problems": []
+}
