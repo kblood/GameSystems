@@ -309,6 +309,8 @@ export function createWearSystem({ THREE, shared, quality = 'MEDIUM', budget, no
       field: { get: () => field },
       record: { get: () => record },
       pending: { get: () => queue.length },
+      // Strokes queued or a painted field not yet uploaded: the host should draw another frame.
+      busy: { get: () => active && Boolean(field) && (queue.length > 0 || dirty) },
       grime: { get: () => ({ dirt: dirt ?? fleet.dirt, mud: mud ?? fleet.mud }) },
     });
     Object.assign(skin, {
@@ -445,6 +447,7 @@ export function createWearSystem({ THREE, shared, quality = 'MEDIUM', budget, no
       models.delete(scene);
     },
     get skins() { return skins.size; },
+    get busy() { for (const skin of skins) if (skin.busy) return true; return false; },
     get stats() { return { ...stats, live: pool.live, idle: pool.idle, created: pool.created, evictions: pool.evictions, skins: skins.size }; },
     dispose() {
       for (const skin of [...skins]) skin.dispose();

@@ -250,6 +250,13 @@ export function createVehicleMaterials({ THREE, scene, quality = 'MEDIUM', now =
       wear.setQuality(next);
     },
     get baking() { return baking ? { progress: baking.progress, queued: bakes.length } : bakes.length ? { progress: 0, queued: bakes.length } : null; },
+    // True while a bake, a livery paint, a queued scratch, an upload or a glass burst still needs frames. Hosts that draw on
+    // demand keep drawing while it holds; it is false at rest, so a parked city costs nothing.
+    get busy() {
+      if (baking || bakes.length || liveryJobs.size || bursts.alive || wear.busy) return true;
+      for (const glass of glassSkins) if (glass.pending) return true;
+      return false;
+    },
     get stats() { return { ...stats, wear: wear.stats, budget: budget.stats, bursts: bursts.alive, glassSkins: glassSkins.size, bakesQueued: bakes.length }; },
     dispose() {
       baking?.dispose();

@@ -207,9 +207,12 @@ test('createVehicleMaterials: a source is prepared once, cars share its programs
   const damage = createDamageVisual({ THREE, root: car, rig: {}, quality: 'HIGH', scratches: materials.hooks.scratches() });
   const skin = damage.scratch;
   assert.equal(skin.record, record, 'a car finds its model by geometry');
+  assert.equal(materials.busy, false, 'a pristine car needs no frames');
   skin.add([makeStroke(STROKE_KINDS.scrape, [0.9, 0.7, -1.2], [0.9, 0.72, 1.0], [1, 0, 0], 0.05, 0.7, 5)]);
+  assert.equal(materials.busy, true, 'a painted field waits for its upload');
   for (let i = 0; i < 20; i++) { clock += 16; materials.update(null, 0.016); damage.enforce(); }
   assert.ok(markedTexels(skin.field) > 20, 'the scrape is in the field');
+  assert.equal(materials.busy, false, 'uploaded: back to rest');
   assert.notEqual(car.getObjectByName('Body').material, source.getObjectByName('Body').material, 'the car paints its own copy');
   // Laminated: cracked in place, its own copy, no burst.
   const screen = car.getObjectByName('Glass_Windshield');
@@ -223,8 +226,10 @@ test('createVehicleMaterials: a source is prepared once, cars share its programs
   damage.enforce();
   assert.equal(side.visible, false);
   assert.ok(materials.bursts.alive > 0);
+  assert.equal(materials.busy, true, 'falling cubes need frames');
   for (let i = 0; i < 400 && materials.bursts.alive; i++) materials.update(null, 0.02);
   assert.equal(materials.bursts.alive, 0, 'the cubes settle and go');
+  assert.equal(materials.busy, false);
   // Not glass: the default tint handles it.
   assert.equal(skin.paintPart(car.getObjectByName('Body'), { crack: false, kind: 'wreck' }), false);
   damage.dispose();
