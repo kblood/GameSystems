@@ -185,6 +185,17 @@ test('loadout: grant, buy, mount, finish, serialize and tolerant restore', () =>
   assert.throws(() => createLoadout(index, { version: 99, weapons: {} }), /Unsupported/);
   for (const slot of Object.keys(restored.attachments('heron'))) assert.ok(SLOTS.includes(slot));
 
+  // A factory part taken off (the Heron's scope) stays off after a save and load; the part is still owned.
+  assert.ok(restored.unmount('heron', 'optic'));
+  const stripped = JSON.parse(JSON.stringify(restored.serialize()));
+  assert.equal(stripped.weapons.heron.attachments.optic, null);
+  const reloaded = createLoadout(index, stripped);
+  assert.deepEqual(reloaded.attachments('heron'), {});
+  assert.ok(reloaded.ownsPart('heron', 'scope8'));
+  assert.deepEqual(reloaded.warnings, []);
+  reloaded.mount('heron', 'scope8');
+  assert.deepEqual(createLoadout(index, JSON.parse(JSON.stringify(reloaded.serialize()))).attachments('heron'), { optic: 'scope8' });
+
   // Weapons without a finish set (melee, throwables) round-trip their implicit 'factory' without a warning.
   const plain = createLoadout(index);
   plain.grant('bat');

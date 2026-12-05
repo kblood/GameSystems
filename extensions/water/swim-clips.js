@@ -1,5 +1,5 @@
-// Procedural swim clips in the avatar clip format (a fallback until authored clips exist): front crawl, treading water and
-// an underwater glide-and-kick. Pure, deterministic functions of time that return a canonical Pose:
+// Procedural swim clips in the avatar clip format (a fallback until authored clips exist): front crawl, treading water,
+// an underwater glide-and-kick and hauling out over an edge. Pure, deterministic functions of time that return a canonical Pose:
 //   Pose = { joints: { <canonicalJoint>: [x, y, z, w] }, root: [x, y, z] }   (parent-relative rest deltas,
 //   character frame +X left, +Y up, +Z forward).
 // Clip context: { rig, speedScale } as made by the avatar extension's makeContext (rig = humanoid restGeometry). Only the
@@ -18,7 +18,7 @@ const phaseOf = (t, T) => (((t % T) + T) % T) / T;
 const smooth = x => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };
 
 /** Waterline height above the character origin, in hip heights, per clip. */
-export const WATERLINE = Object.freeze({ swim: 1.12, tread: 1.55, dive: 3 });
+export const WATERLINE = Object.freeze({ swim: 1.12, tread: 1.55, dive: 3, climb: 1.3 });
 
 function arm(ctx, side, { swing = 0, out = 10 * DEG, bend = 15 * DEG, wrist = 0 }) {
   const rig = ctx.rig;
@@ -118,4 +118,27 @@ const dive = {
   },
 };
 
-export const SWIM_CLIPS = Object.freeze({ swim, tread, dive });
+// Hauling out over a wall or a pool edge: both hands planted on the edge in front, the chest over it, one knee coming up
+// onto it and the other leg trailing. The game moves the body; the arms press and the knee works in a short effort cycle.
+const climb = {
+  name: 'climb', loop: true, duration: 0.9,
+  timing: ctx => ({ duration: 0.9 / (ctx.speedScale ?? 1), speed: 0, stride: 0, velocity: [0, 0, 0] }),
+  contacts: () => ({ left: 0, right: 0 }),
+  sample(t, ctx) {
+    const p = phaseOf(t, climb.timing(ctx).duration);
+    const push = 0.5 - 0.5 * Math.cos(p * TAU);   // 0 -> 1 -> 0: the press and the knee drive
+    const armPose = { swing: (-62 + 14 * push) * DEG, out: 16 * DEG, bend: (48 - 30 * push) * DEG, wrist: -48 * DEG };
+    return {
+      root: [0, 0, 0.12],
+      joints: {
+        hips: rx((34 - 8 * push) * DEG), spine: rx(10 * DEG), chest: rx(6 * DEG), upperChest: rx(2 * DEG),
+        neck: rx(-22 * DEG), head: rx(-10 * DEG),
+        ...arm(ctx, 'left', armPose), ...arm(ctx, 'right', armPose),
+        ...leg('left', { thigh: (-88 + 10 * push) * DEG, knee: (108 - 14 * push) * DEG, foot: 18 * DEG, spread: 6 * DEG }),
+        ...leg('right', { thigh: (18 - 6 * push) * DEG, knee: (28 + 10 * push) * DEG, foot: 42 * DEG, spread: 4 * DEG }),
+      },
+    };
+  },
+};
+
+export const SWIM_CLIPS = Object.freeze({ swim, tread, dive, climb });
