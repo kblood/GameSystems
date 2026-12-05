@@ -155,15 +155,26 @@ export function createWeaponPose(rig, opts = {}) {
     state.support.x = desc && state.C.hands === 2 ? 1 : 0; state.support.v = 0;
     return api;
   }
+  // A call that starts motion marks the output at once: a host that spends frames only on a busy layer (out.busy) would
+  // otherwise never run the update that sets it, and a draw on an idle body would wait at u = 0 forever.
+  function pending() { out.ready = false; out.busy = true; }
   /** Switch weapons with a holster of the current one and a draw of the next (null = holster only). */
   function select(desc) {
     desc = desc || null;
-    if (desc === state.weapon && state.draw !== 'holstering') { if (desc && state.draw === 'none') { state.draw = 'drawing'; state.u = 0; } return api; }
-    if (!state.weapon || state.draw === 'none') { setWeapon(desc); state.draw = desc ? 'drawing' : 'none'; state.u = 0; state.next = undefined; return api; }
+    if (desc === state.weapon && state.draw !== 'holstering') {
+      if (desc && state.draw === 'none') { state.draw = 'drawing'; state.u = 0; pending(); }
+      return api;
+    }
+    if (!state.weapon || state.draw === 'none') {
+      setWeapon(desc); state.draw = desc ? 'drawing' : 'none'; state.u = 0; state.next = undefined;
+      if (desc) pending();
+      return api;
+    }
     state.next = desc;
     if (state.draw !== 'holstering') state.draw = 'holstering';
     state.reload.on = false;
     state.swing.on = false;
+    pending();
     return api;
   }
   function fire(scale = 1) {
@@ -177,6 +188,7 @@ export function createWeaponPose(rig, opts = {}) {
     const r = state.reload, set = RELOADS[desc.long ? 'rifle' : 'pistol'];
     r.on = true; r.u = 0; r.empty = Boolean(empty); r.dur = duration > 0 ? duration : desc.reload; r.keys = empty ? set.empty : set.full;
     r.ins = null; for (const key of r.keys) if (key.ev === 'magIn') r.ins = key;
+    pending();
     return true;
   }
   /**
@@ -197,6 +209,7 @@ export function createWeaponPose(rig, opts = {}) {
     sw.contact = 1; sw.contactEnd = 1;
     for (const key of def.keys) { if (key.ev === 'contact') sw.contact = key.u; else if (key.ev === 'contactEnd') sw.contactEnd = key.u; }
     if (sw.contactEnd < sw.contact) sw.contactEnd = sw.contact;
+    pending();
     return { kind: name, duration: sw.dur, contact: [sw.contact * sw.dur, sw.contactEnd * sw.dur] };
   }
   // keyed swing: per key [u, at x, y, z, pitch, yaw, roll, twist, lean, hips, tangent x 9], guard at both ends (the last

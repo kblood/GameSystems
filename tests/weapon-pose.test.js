@@ -244,6 +244,29 @@ test('draw and holster: weapon starts on its mount, reaches the hand, holsters b
   assert.notEqual(o.weapon.state, 'hand');
 });
 
+test('select, reload and swing mark the output busy before the next update (hosts that only animate a busy layer)', () => {
+  const wp = createWeaponPose(rig, { weapon: null, tier: 'LOW' });
+  let o = wp.update(null, { mode: 'carry' }, 1 / 60);
+  assert.equal(o.busy, false);
+  wp.select(PISTOL);
+  assert.equal(wp.out.busy, true, 'a draw on an idle body must ask for frames');
+  assert.equal(wp.out.ready, false);
+  for (let i = 0; i < 120 && !o.ready; i++) o = wp.update(null, { mode: 'carry' }, 1 / 60);
+  assert.equal(o.ready, true);
+  assert.equal(o.busy, false);
+  assert.equal(wp.reload({}), true);
+  assert.equal(wp.out.busy, true, 'a reload asks for frames');
+  for (let i = 0; i < 400 && !o.ready; i++) o = wp.update(null, { mode: 'carry' }, 1 / 60);
+  assert.equal(o.busy, false);
+  wp.select(null);
+  assert.equal(wp.out.busy, true, 'a holster asks for frames');
+  const knife = createWeaponPose(rig, { weapon: KNIFE, tier: 'LOW' });
+  knife.update(null, { mode: 'guard' }, 1 / 60);
+  assert.equal(knife.out.busy, false);
+  assert.ok(knife.swing());
+  assert.equal(knife.out.busy, true, 'a swing asks for frames');
+});
+
 test('melee guards: blade forward with the free hand up, bat up over the right shoulder', () => {
   for (const weapon of [KNIFE, SWORD]) {
     const o = settle(createWeaponPose(rig, { weapon, tier: 'HIGH' }), { mode: 'guard', aim: TARGETS[0] });
