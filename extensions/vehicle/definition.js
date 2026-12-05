@@ -1,7 +1,7 @@
 import { booleanState, jsonState, stateId } from '../host/state.js';
 import { finite, positive, unit, vector } from '../host/system.js';
 import { ASTER_DYNAMICS, dynamicsTuning } from './dynamics-tuning.js';
-import { CLASS_PART_KINDS, PART_META_KEYS, SEAT_META_KEYS, describeSchema3Errors, validateSchema3Structure } from './schema3.js';
+import { CLASS_PART_KINDS, CLASS_PART_SIDES, PART_META_KEYS, SEAT_META_KEYS, describeSchema3Errors, validateSchema3Structure } from './schema3.js';
 
 const ASTER_ID = 'aster_sedan';
 const OPEN_RATE = 1.4;
@@ -57,13 +57,14 @@ function partDefinition(raw, id, legacy, side, schema = 2) {
   record(raw, id);
   const kind = legacy ? (DOORS.includes(id) ? 'door' : id) : raw.kind;
   side = legacy ? side : raw.side;
-  if (!(PART_KINDS.includes(kind) || schema === 3 && CLASS_PART_KINDS.includes(kind)) || !SIDES.includes(side))
+  if (!(PART_KINDS.includes(kind) || schema === 3 && CLASS_PART_KINDS.includes(kind)) || !(SIDES.includes(side) || schema === 3 && CLASS_PART_SIDES.includes(side)))
     throw new RangeError(`Invalid kind or side for vehicle part ${id}`);
   if (legacy && (raw.node !== legacy.node || raw.openAngleRad !== legacy.angle ||
       raw.axis?.length !== 3 || legacy.axis.some((axis, i) => axis !== raw.axis[i]))) {
     throw new Error(`Invalid Aster part ${id}`);
   }
-  const pivot = raw.pivot === undefined && legacy ? undefined : vector(raw.pivot, `${id}.pivot`);
+  // Schema 3 parts may leave the pivot out: the platform's hard points place it (a consumer resolves it from `platform`).
+  const pivot = raw.pivot === undefined && (legacy || schema === 3) ? undefined : vector(raw.pivot, `${id}.pivot`);
   const openSeconds = raw.openSeconds === undefined || legacy ? 1 / OPEN_RATE : positive(raw.openSeconds, `${id}.openSeconds`);
   const openRate = raw.openSeconds === undefined || legacy ? OPEN_RATE : finite(1 / openSeconds, `${id}.openRate`);
   const lockable = raw.lockable === undefined || legacy ? true : booleanState(raw.lockable, `${id}.lockable`);
@@ -98,7 +99,7 @@ function cargoDefinition(raw, parts) {
 const ASTER_CARGO = freeze({ node: null, part: 'trunk', offsetM: [0, 0.635, -1.71],
   sizeM: [1.35, 0.31, 0.77], maxItemM: [1.35, 0.31, 0.77], capacityL: 300, accessFraction: 0.6 });
 
-export function vehicleSeatLayout(layout, parts, { requireDoor = true } = {}) {
+export function vehicleSeatLayout(layout, parts, { requireDoor = true, classSeats = false } = {}) {
   if (layout == null) return null;
   layout = readJson(layout);
   if (layout.schema !== SEAT_SCHEMA || !Array.isArray(layout.seats)) throw new TypeError('Invalid vehicle seat layout');
@@ -109,10 +110,11 @@ export function vehicleSeatLayout(layout, parts, { requireDoor = true } = {}) {
     // A seat of a class without doors (a bike, a boat) has none; the door checks apply to the seats that name one.
     const hasDoor = requireDoor || raw.door !== undefined;
     if (hasDoor) stateId(raw.door, 'seat door');
-    if (byId.has(id) || hasDoor && (!Object.hasOwn(parts, raw.door) || parts[raw.door].kind !== 'door'))
+    if (byId.has(id) || hasDoor && (!Object.hasOwn(parts, raw.door) || !(parts[raw.door].kind === 'door' || classSeats && parts[raw.door].kind === 'cab_door')))
       throw new Error('Duplicate seat or unknown seat door');
     const entry = vector(raw.entry, 'door entry'), exit = vector(raw.exit, 'door exit');
-    if (Math.hypot(entry[0] - exit[0], entry[2] - exit[2]) < 0.05) throw new RangeError('Entry and exit anchors must be separated');
+    // A bike or a boat is boarded where it stands: only a car's doors need separate entry and exit anchors.
+    if (!classSeats && Math.hypot(entry[0] - exit[0], entry[2] - exit[2]) < 0.05) throw new RangeError('Entry and exit anchors must be separated');
     const q = raw.quaternion;
     if (!Array.isArray(q) || q.length !== 4 || !q.every(Number.isFinite) || Math.abs(Math.hypot(...q) - 1) > 1e-5)
       throw new TypeError('Expected a unit seat quaternion [x, y, z, w]');
@@ -203,8 +205,8 @@ export function loadVehicleDefinition(json, seatsJson, options = {}) {
       (raw.wheelRadiusM !== undefined && Math.abs(finite(raw.wheelRadiusM) - dynamics.radiusM) > 1e-6)))
     throw new Error('Vehicle wheel dimensions differ from dynamics tuning');
   const dimensionsM = raw.dimensionsM === undefined ? undefined : vehicleBox(raw.dimensionsM, 'dimensionsM');
-  const seats = vehicleSeatLayout(seatsJson ?? raw.seats, parts, { requireDoor: isCar });
-  const cargo = schema === 1 ? ASTER_CARGO : !isCar && raw.cargo === undefined ? null : cargoDefinition(raw.cargo, parts);
+  const seats = vehicleSeatLayout(seatsJson ?? raw.seats, parts, { requireDoor: isCar, classSeats: schema === 3 });
+  const cargo = schema === 1 ? ASTER_CARGO : (schema === 3 || !isCar) && raw.cargo === undefined ? null : cargoDefinition(raw.cargo, parts);
   const definition = freeze({ schema, class: vehicleClass, id, asset: id, parts, dynamics, seats, fuelFlap: flaps[0] ?? null,
     ...(dimensionsM ? { dimensionsM } : {}),
     ...(schema === 3 && raw.platform !== undefined ? { platform: raw.platform } : {}),

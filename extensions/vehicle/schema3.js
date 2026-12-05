@@ -6,14 +6,17 @@
 export const VEHICLE_CLASSES = Object.freeze(['car', 'motorcycle', 'bicycle', 'boat', 'helicopter', 'plane', 'bus', 'rail']);
 /** Part kinds schema 3 allows besides the schema 2 closures (door, hood, trunk, hatch, tailgate, fuel_flap). */
 export const CLASS_PART_KINDS = Object.freeze(['canopy', 'fork', 'swingarm', 'chain', 'handlebar', 'hull_section', 'propeller',
-  'rudder', 'rotor_main', 'rotor_tail', 'aileron', 'elevator', 'flap', 'gear', 'kickstand', 'mirror', 'bumper', 'glass', 'lamp', 'fixed']);
+  'rudder', 'rotor_main', 'rotor_tail', 'aileron', 'elevator', 'flap', 'gear', 'kickstand', 'mirror', 'bumper', 'glass', 'lamp', 'fixed',
+  'bogie', 'cab_door', 'coupler', 'current_collector', 'fairing', 'panel', 'ramp', 'spoiler', 'wing']);
+/** Sides schema 3 parts may name besides schema 2's left, right, front, rear and null. */
+export const CLASS_PART_SIDES = Object.freeze(['centre', 'top']);
 export const JOINT_TYPES = Object.freeze(['hinge', 'slide', 'spin', 'fixed', 'bolted']);
 export const GLASS_TYPES = Object.freeze(['laminated', 'tempered', 'acrylic']);
 /** Optional per-part keys schema 3 adds. The loader carries them through unchanged once they validate. */
 export const PART_META_KEYS = Object.freeze(['slot', 'joint', 'massKg', 'attach', 'zone', 'deform', 'glass', 'component', 'material',
   'repair', 'collider']);
 /** Optional per-seat keys schema 3 adds to `gamesystems.vehicle-seats.v1`. */
-export const SEAT_META_KEYS = Object.freeze(['pose', 'hPoint', 'mountSide', 'ik', 'helmet', 'ejectable', 'carjack']);
+export const SEAT_META_KEYS = Object.freeze(['pose', 'hPoint', 'mountSide', 'ik', 'helmet', 'ejectable', 'carjack', 'role', 'group', 'facing', 'priority', 'doorSet', 'standingHold']);
 
 const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const number = value => typeof value === 'number' && Number.isFinite(value);
