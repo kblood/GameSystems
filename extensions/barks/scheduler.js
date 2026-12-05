@@ -106,7 +106,11 @@ export function createBarkScheduler({ categories = {}, resolve = null, random = 
     }
     if (speaking) end(speaking, 'interrupted');
     const priority = req.priority ?? spec.priority;
-    if (active.length >= limit) {
+    // The listener's own lines (self) are captions for the player, not NPC voices: they never take a concurrency slot,
+    // so on the 1-slot minimal tier a reply can still follow the player's line.
+    let voices = 0;
+    for (const b of active) if (!b.self) voices++;
+    if (!req.self && voices >= limit) {
       let lowest = null;
       for (const b of active) if (!b.self && b.priority < priority && (!lowest || b.priority < lowest.priority || (b.priority === lowest.priority && b.distance > lowest.distance))) lowest = b;
       if (!lowest) return reject('busy');

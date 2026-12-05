@@ -278,6 +278,15 @@ test('scheduler: cooldowns, per-speaker cooldown, range, concurrency with priori
   assert.equal(s.speaking('p')?.category, 'greeting');
 });
 
+test('scheduler: the player own lines never take a voice slot (a reply follows them on the 1-slot tier)', () => {
+  const s = createBarkScheduler({ quality: 'minimal', random: () => 0 });
+  s.setListener(0, 0, 0);
+  assert.equal(s.request({ speakerId: 'player', category: 'greeting', self: true, force: true }).ok, true);
+  assert.equal(s.request({ speakerId: 'npc', category: 'insult_reply', x: 2, y: 0, z: 0, force: true }).ok, true, 'reply while the player speaks');
+  assert.equal(s.request({ speakerId: 'npc2', category: 'insult_reply', x: 2, y: 0, z: 0, force: true }).reason, 'busy', 'the one voice slot is used');
+  assert.equal(s.request({ speakerId: 'player', category: 'insult', self: true, force: true, interrupt: true }).ok, true, 'the player can always speak');
+});
+
 test('scheduler: no repeats from the same voice and category until the pool is used up; fallbacks resolve', () => {
   const m = parseVoiceManifest({ voices: [{ id: 'v', lines: { greeting: ['1.opus', '2.opus', '3.opus', '4.opus'] } }] });
   const s = createBarkScheduler({ random: rng(7), noRepeat: 3, resolve: (voice, chain) => voiceLines(m, voice, chain) });
