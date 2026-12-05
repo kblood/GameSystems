@@ -22,6 +22,7 @@ const isBody = material => (baseline || isPaintPatched(material)) && /paint/i.te
 const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: params.has('shots') });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.12; // the city's (OpenCity main.js)
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 document.body.append(renderer.domElement);
@@ -36,14 +37,16 @@ function resize() {
 resize();
 addEventListener('resize', resize);
 
-const hemisphere = new THREE.HemisphereLight('#dce8f3', '#4b4540', 1.3);
+// The city's light (OpenCity main.js): its hemisphere, sun colour and shadow bias. The sun keeps the lab's direction for the cameras.
+const hemisphere = new THREE.HemisphereLight('#e0eef0', '#8f7e68', 2.15);
 scene.add(hemisphere);
-const sun = new THREE.DirectionalLight('#fff1dc', 2.7);
+const sun = new THREE.DirectionalLight('#fff0d6', 2.5);
 sun.position.set(6, 9, 5);
 sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
 Object.assign(sun.shadow.camera, { left: -4, right: 4, top: 4, bottom: -4, near: 1, far: 30 });
-sun.shadow.bias = -0.0004;
+sun.shadow.normalBias = 0.024;
+sun.shadow.bias = -0.00015;
 scene.add(sun);
 const ground = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), new THREE.MeshStandardMaterial({ color: '#56595b', roughness: 0.92 }));
 ground.rotation.x = -Math.PI / 2;

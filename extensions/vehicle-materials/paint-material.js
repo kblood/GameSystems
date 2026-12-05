@@ -146,12 +146,16 @@ const FRAGMENT_DECLARE = `
     float scale = det == 0.0 ? 0.0 : inversesqrt(det);
     T *= scale; B *= scale;
   }
-  // The analytic sky a reflection sees when the scene has no environment map: ground, a bright horizon band and the zenith, blurred
-  // by roughness. World-space direction.
+  // The analytic sky a reflection sees when the scene has no environment map: the zenith, a bright horizon, then just below it
+  // the dark band of distant ground and buildings, and the near ground towards the nadir, all blurred by roughness. The sharp
+  // horizon over the dark band is what makes chrome read as chrome. World-space direction.
   vec3 ocSky(vec3 d, float roughness) {
-    float w = 0.02 + roughness * 0.9;
+    float w = 0.015 + roughness * 0.9;
     vec3 above = mix(uOcSkyHorizon, uOcSkyZenith.rgb, smoothstep(0.0, 0.55 + roughness, d.y));
-    vec3 below = mix(uOcSkyHorizon * 0.55, uOcSkyGround, smoothstep(0.0, 0.2 + roughness, -d.y));
+    float down = -d.y;
+    vec3 band = uOcSkyGround * 0.45;
+    vec3 below = mix(mix(uOcSkyHorizon * 0.5, band, smoothstep(0.0, 0.06 + roughness, down)), uOcSkyGround,
+      smoothstep(0.12, 0.5 + roughness, down));
     return mix(below, above, smoothstep(-w, w, d.y));
   }`;
 
@@ -253,12 +257,14 @@ const CLEARCOAT_NORMAL = `
   #include <clearcoat_normal_fragment_maps>
   #ifdef USE_CLEARCOAT
     if (uOcFinish.z > 0.0 && ocHasUv > 0.5) {
-      float ocWave = 0.0045;
+      // Long-wave peel (wave-scan "long wave", several mm) with a slope of a few tenths of a degree: a slight waviness in the
+      // horizon's reflection, never a grain on the panel (0.012 rad at 4.5 mm read as hammered paint in the HIGH close-up).
+      float ocWave = 0.0075;
       float ocFwP = max(length(ocDpx), length(ocDpy));
       float ocVisP = 1.0 - smoothstep(0.08 * ocWave, 0.6 * ocWave, ocFwP);
       if (ocVisP > 0.0) {
-        vec2 ocG = ocNoiseGrad(ocP / ocWave, 83u).yz + 0.5 * ocNoiseGrad(ocP / (ocWave * 0.43), 89u).yz;
-        clearcoatNormal = normalize(clearcoatNormal - (ocT * ocG.x + ocB * ocG.y) * 0.012 * uOcFinish.z * ocVisP);
+        vec2 ocG = ocNoiseGrad(ocP / ocWave, 83u).yz + 0.3 * ocNoiseGrad(ocP / (ocWave * 0.5), 89u).yz;
+        clearcoatNormal = normalize(clearcoatNormal - (ocT * ocG.x + ocB * ocG.y) * 0.0045 * uOcFinish.z * ocVisP);
       }
     }
   #endif`;
@@ -343,10 +349,14 @@ export function createPaintShared(THREE) {
       shared.uOcSkyGround.value.fromArray(ground);
     },
     // The sky from a HemisphereLight: three's hemisphere irradiance is colour x intensity, so the radiance is that over pi.
-    setSkyFromHemisphere(light, { fill = 1, horizonLift = 1.25 } = {}) {
+    // A hemisphere's ground colour is bounce light, tinted to warm the shading. What a mirror sees down there is mostly grey road,
+    // so the reflected ground keeps only `groundTint` of that hue (chrome read as tan paint with the full tint).
+    setSkyFromHemisphere(light, { fill = 1, horizonLift = 1.25, groundTint = 0.3 } = {}) {
       const k = light.intensity / Math.PI;
       const sky = [light.color.r * k, light.color.g * k, light.color.b * k];
-      const ground = [light.groundColor.r * k, light.groundColor.g * k, light.groundColor.b * k];
+      const { r, g, b } = light.groundColor;
+      const grey = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      const ground = [r, g, b].map(value => (grey + (value - grey) * groundTint) * k);
       shared.setSky({ zenith: sky, ground, horizon: sky.map((value, i) => (value * 0.7 + ground[i] * 0.3) * horizonLift), fill });
     },
     dispose() { shared.blankField.dispose(); shared.blankGrime.dispose(); shared.blankLivery.dispose(); },
