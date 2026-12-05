@@ -50,7 +50,8 @@ export function createLoadout(index, saved = null) {
         if (finishes.includes(finish)) own.finishes.add(finish);
         else warnings.push(`dropped finish ${finish} on ${id}`);
       }
-      if (data.finish && !own.finishes.has(data.finish)) warnings.push(`dropped selected finish ${data.finish} on ${id}`);
+      // 'factory' is the implicit finish, also for weapons without a finish set (melee, throwables).
+      if (data.finish && data.finish !== 'factory' && !own.finishes.has(data.finish)) warnings.push(`dropped selected finish ${data.finish} on ${id}`);
       own.finish = own.finishes.has(data.finish) ? data.finish : 'factory';
     }
   }
