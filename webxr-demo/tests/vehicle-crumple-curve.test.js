@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { CRUMPLE_CURVE, createCrumple, crumpleCurve, crumpleDepth, crumpleEnergy, crumpleRadius, crumpleSoftness }
+import { CRUMPLE_CURVE, CRUMPLE_TIERS, createCrumple, crumpleCurve, crumpleDepth, crumpleEnergy, crumpleRadius, crumpleSoftness }
   from '../../extensions/vehicle-damage/deformation.js';
 
 const KMH = 1 / 3.6;
@@ -117,5 +117,62 @@ test('the dent footprint is wider along the ground than it is tall (a bumper or 
   }
   assert.ok(along > up * 1.3, `crushed ${along.toFixed(2)} m along the door, ${up.toFixed(2)} m up and down`);
   assert.ok(along <= crumpleRadius(crumpleDepth(5.5, CRUMPLE_CURVE, [1, 0, 0])) * CRUMPLE_CURVE.widthRatio + 1e-6);
+  crumple.dispose();
+});
+
+// A box car 1.8 m wide, 4.4 m long: a physics host reports a front-corner contact with the normal of one box face.
+function cornerCar() {
+  const root = new THREE.Group();
+  const geometry = new THREE.BoxGeometry(1.8, 1.0, 4.4, 24, 12, 48);
+  geometry.translate(0, 0.8, 0);
+  const mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial());
+  mesh.name = 'Body';
+  root.add(mesh);
+  return { root, mesh, geometry };
+}
+function pushed(geometry, mesh, test) {
+  const before = geometry.attributes.position, after = mesh.geometry.attributes.position;
+  let peak = 0;
+  for (let i = 0; i < before.count; i++) {
+    if (!test(before.getX(i), before.getY(i), before.getZ(i))) continue;
+    peak = Math.max(peak, Math.hypot(after.getX(i) - before.getX(i), after.getZ(i) - before.getZ(i)));
+  }
+  return peak;
+}
+
+test('a corner contact crumples the nose and the flank together, whichever face normal the host reports', () => {
+  const nose = (x, y, z) => z > 2.1 && x < -0.3;
+  const wing = (x, y, z) => x < -0.85 && z > 1.4;
+  for (const [label, normal] of [['flank normal', [-1, 0, 0]], ['nose normal', [0, 0, 1]]]) {
+    const { root, mesh, geometry } = cornerCar();
+    const crumple = createCrumple({ THREE, root, quality: 'MEDIUM' });
+    const result = crumple.hit({ localPoint: [-0.9, 0.9, 2.2], localNormal: normal, deltaV: 5, crash: 1 });
+    const dent = crumple.dents[0];
+    assert.ok(Math.abs(dent.normal[0]) > 0.4 && dent.normal[2] > 0.4, `${label}: dent normal ${dent.normal.map(v => v.toFixed(2))}`);
+    assert.ok(close(Math.hypot(...dent.normal), 1));
+    assert.ok(pushed(geometry, mesh, nose) > 0.1, `${label}: the bumper corner moved ${pushed(geometry, mesh, nose).toFixed(3)} m`);
+    assert.ok(pushed(geometry, mesh, wing) > 0.1, `${label}: the wing moved ${pushed(geometry, mesh, wing).toFixed(3)} m`);
+    assert.ok(result.depth > crumpleDepth(5, CRUMPLE_CURVE, [0, 0, 1]), `${label}: a corner crushes deeper than the mid-nose, ${result.depth}`);
+    crumple.dispose();
+  }
+});
+
+test('contacts mid-face, on the flank with a lengthwise normal, or from above keep the reported normal', () => {
+  for (const [point, normal] of [[[0, 0.9, 2.2], [0, 0, 1]], [[0.9, 0.9, 0], [1, 0, 0]], [[0.9, 0.9, 0.7], [0, 0, 1]], [[-0.7, 1.3, 1.5], [0, 1, 0]]]) {
+    const { root } = cornerCar();
+    const crumple = createCrumple({ THREE, root, quality: 'MEDIUM' });
+    crumple.hit({ localPoint: point, localNormal: normal, deltaV: 5, crash: 1 });
+    const [dent] = crumple.dents;
+    assert.ok(dent.normal.every((value, i) => close(value, normal[i], 1e-6)), `${point}: ${dent.normal}`);
+    crumple.dispose();
+  }
+});
+
+test('a corner dent stays inside the tier vertex cap', () => {
+  const { root, mesh, geometry } = cornerCar();
+  const crumple = createCrumple({ THREE, root, quality: 'MINIMAL' });
+  const result = crumple.hit({ localPoint: [-0.9, 0.9, 2.2], localNormal: [-1, 0, 0], deltaV: 6, crash: 1 });
+  assert.ok(result.vertices <= CRUMPLE_TIERS.MINIMAL.vertices, `${result.vertices} vertices`);
+  assert.ok(pushed(geometry, mesh, () => true) > 0.15);
   crumple.dispose();
 });

@@ -57,6 +57,10 @@ The effect:
 
 **Depth and radius.** The crash dissipates `e = (Δv − 0.8)² / 2` J per kg above the elastic threshold (`crumpleEnergy`). A crush zone of constant stiffness `k` per kg stores `k·x² / 2`, so the crush is `x = √(2e / k)`, linear in Δv: `0.052 · (Δv − 0.8)` m for a nose or tail. A flank (doors, sills, B-pillar) is far softer: a normal straight across the car crushes `sideSoftness` = 1.5 times deeper, blended by `n.x²` (`crumpleSoftness`), so a corner gets part of it.
 
+**Corners.** A physics host reports a contact with the normal of one box face, so a hit on the front corner arrives as a flank normal or as a nose normal. A plane along either one crushes the wing, or the bumper, and slides along the other, which reads as a folded wing seen straight on and not at all from the chase or a 3/4 view. `cornerNormal` turns the normal towards the neighbouring face by how near the contact is to that face (`cornerZone` = 0.22 of the car's extent along it, smoothstep, up to 45� at the corner), but only when the contact is also near the face the normal points at; a flank contact reported with a lengthwise normal, a mid-face hit and a hit from above are left alone. A corner is also the softest part of the structure, so the depth grows by `cornerGain` (0.6) at the corner (still capped). The wing, the bumper corner and the lamp then cave in along the diagonal and read from every side.
+
+When a hit has to shrink to fit the tier's vertex cap and the first fit leaves the cap less than 70 % used, one more pass tries a radius half way back up to the one that was too big.
+
 - `D = 0.052 · softness · (Δv − 0.8)` m. It is capped at 0.7 m, and at 36 % of the car's extent along `n` (about 0.65 m into the side of a 1.8 m wide car).
 - `R = 0.4 + 0.9·D` m (vertically; 1.5 R along the ground).
 
