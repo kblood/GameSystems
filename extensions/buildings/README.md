@@ -5,7 +5,7 @@ output into meshes and colliders.
 
 ```
 catalog (archetypes, business types, light kinds, tier rules)
-  → grammar (createShell: box, trim, detail, lit, pane, sign, wall-with-openings, slab-with-holes, ramp, stairs, rail,
+  → grammar (createShell: box, trim, detail, lit, pool, pane, sign, wall-with-openings, slab-with-holes, ramp, stairs, rail,
              door, ladder, cell, spawn, slot, light, business)
   → generators (one per archetype, in lot space)
   → layout (placeDescriptor: lot space → world space)
@@ -46,6 +46,7 @@ city of shells in one instanced draw and collide with the same boxes. Rotation i
 | `details` | interior furnishing, dropped by distance per tier. `solid` ones still collide; `tag` names it (register, bed, …) |
 | `glass` | panes with `id`, `smashable`, and an optional `light` group they glow with |
 | `lit` | emissive panels in light group `light`, at a `level` share of the group |
+| `pools` | light pools: the floor disc a downlight throws (`size` [2r, 0.02, 2r], `at` a few cm above the floor), in light group `light` at a `level` share. Hosts draw them as one additive decal batch, so a lit garage or forecourt reads lit at night with no real light |
 | `signs` | `{ id, text, at, size, style: box/neon/glyph, color, background, light }`, packed into one atlas by `layoutAtlas` |
 | `doors` | `{ id, kind: hinge/slide/roller, lock: never/always/hours/owner, business?, property?, auto, radius, vehicle? }` |
 | `cells` | interior volumes `{ id, center, size, yaw, portals: [doorId] }` for enter/leave events |

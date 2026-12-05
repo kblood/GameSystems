@@ -4,6 +4,7 @@ import { createShell, emptyDescriptor } from './grammar.js';
 import { hoursFor } from './catalog.js';
 
 const pick = (random, list) => list[Math.floor(random() * list.length)];
+const FLAT_GLASS = '#c9a57a', CURTAIN = '#3a3532'; // warm glass (glows when lit) over a dark curtain
 const PI = Math.PI;
 const STUCCO = ['#e8d9c0', '#d9e4de', '#efd2c4', '#e4dcc2', '#cfdde6', '#f0e3cf'];
 const TRIM = ['#2f6f7a', '#b7543f', '#3d5f8a', '#c9873d', '#4f7d5a', '#8a4f6d'];
@@ -59,7 +60,10 @@ export function gasStation(id, { random, name, kerb = 0.16, edge = 18 }) {
   s.door(`${id}:staff-door`, { kind: 'hinge', at: [x0 + 13.55, 1.1, zb], size: [1.0, 2.2, 0.06], hinge: -1, lock: 'always', auto: false, color: '#5d6266' });
   // Interior.
   s.detail([-5, 0.012, -9.5], [15.6, 0.02, 8.6], '#d8d4c8');
-  for (const x of [-10, -5, 0]) s.lit([x, h - 0.04, -9.5], [2.4, 0.05, 0.6], '#fff6e4', L.store);
+  for (const x of [-10, -5, 0]) {
+    s.lit([x, h - 0.04, -9.5], [2.4, 0.05, 0.6], '#fff6e4', L.store);
+    s.pool([x, 0.035, -9.5], 2.8, '#fff1da', L.store, { level: 0.6 });
+  }
   s.detail([0.9, 0.52, -8], [3.2, 1.04, 0.75], '#7a5a44', { solid: true });
   s.detail([0.9, 1.07, -8], [3.3, 0.06, 0.85], '#2f3638');
   s.detail([0.4, 1.25, -8.1], [0.45, 0.3, 0.35], '#20262a', { tag: 'register' });
@@ -81,7 +85,10 @@ export function gasStation(id, { random, name, kerb = 0.16, edge = 18 }) {
   }
   s.sign(`${id}:canopy-name`, name, [0, 5.3, 11.14], [7.5, 0.7, 0.06], { light: L.sign, background: brand });
   for (const x of [-9, 9]) for (const z of [0.5, 9.5]) s.box([x, 2.5, z], [0.5, 5, 0.5], '#d9d9d4');
-  for (const x of [-5, 0, 5]) for (const z of [2.5, 7.5]) s.lit([x, 4.97, z], [1.6, 0.04, 1.0], '#fff8ea', L.canopy);
+  for (const x of [-5, 0, 5]) for (const z of [2.5, 7.5]) {
+    s.lit([x, 4.97, z], [1.6, 0.04, 1.0], '#fff8ea', L.canopy);
+    s.pool([x, 0.03, z], 3.6, '#e4ecff', L.canopy, { level: 0.55 });
+  }
   let pump = 0;
   for (const x of [-4.5, 4.5]) {
     s.box([x, 0.09, 5], [1.3, 0.18, 6.4], CONCRETE);
@@ -168,7 +175,10 @@ export function motel(id, { random, name, kerb = 0.16, edge = 18 }) {
       s.trim([rx + 1.1, y + 2.3, z + 0.06], [0.5, 0.18, 0.04], '#d8c58f');
       s.pane(`${id}:window-${floor}-${room}`, [rx + 2.9, y + 1.6, zf], [1.32, 1.22, 0.05],
         { light: enterable ? L.room : L.rooms, level: 0.5 + 0.5 * random() });
+      // Rooms you cannot enter are hollow: a drawn curtain behind the glass keeps the opening dark by day.
+      if (!enterable) s.trim([rx + 2.9, y + 1.6, zf - 0.4], [1.4, 1.3, 0.04], '#3a3532');
       s.lit([rx + 2, y + 2.75, zf + 0.12], [0.3, 0.12, 0.12], '#ffe2b0', L.walk);
+      s.pool([rx + 2, floor === 0 ? 0.17 : storey + 0.27, -5.15], 0.95, '#ffe2b0', L.walk, { level: 0.7 });
     }
     s.wall(x0, zf, x1, zf, y, storey, 0.25, wall, openings);
   }
@@ -193,6 +203,7 @@ export function motel(id, { random, name, kerb = 0.16, edge = 18 }) {
   s.detail([-13.4, 0.45, -12.9], [0.8, 0.9, 0.55], '#e8eef0', { solid: true });
   s.detail([-11.1, 0.4, -13.3], [0.5, 0.8, 0.6], '#e8eef0', { solid: true });
   s.lit([-12, storey - 0.08, -8.5], [0.8, 0.05, 0.8], '#ffe9c8', L.room);
+  s.pool([-12, 0.035, -8.8], 2.2, '#ffe2bc', L.room, { level: 0.6 });
   s.door(`${id}:room-1-door`, { kind: 'hinge', at: [x0 + 1.1, 1.07, zf], size: [0.95, 2.12, 0.05], hinge: -1, lock: 'owner',
     property: `${id}:room-1`, radius: 1.8, color: doorColor });
   s.cell(`${id}:room-1`, [-12, storey / 2, -10], [3.8, storey, 7.8], [`${id}:room-1-door`]);
@@ -216,6 +227,7 @@ export function motel(id, { random, name, kerb = 0.16, edge = 18 }) {
   s.detail([-12.8, 0.45, 9.6], [1.6, 0.9, 0.7], '#4c6b78', { solid: true, tag: 'sofa' });
   s.detail([-10.5, 1.4, 4.4], [2.6, 1.5, 0.3], '#5a4b43', { tag: 'key-board' });
   s.lit([-10.5, oh - 0.04, 7.5], [1.6, 0.05, 0.6], '#fff1d8', L.office);
+  s.pool([-10.5, 0.035, 7.6], 3.0, '#fff1d8', L.office, { level: 0.6 });
   s.cell(`${id}:office`, [-10.5, oh / 2, 7.5], [6.6, oh, 6.6], [`${id}:office-door`]);
   // Pool courtyard.
   s.trim([1.5, 0.03, 10.2], [12, 0.04, 7.6], '#d9d3c4');
@@ -280,10 +292,16 @@ export function parkingGarage(id, { random, name, kerb = 0.16, edge = 18 }) {
     // Stall lines either side of the centre aisle and the level marker on a column.
     for (const side of [-1, 1]) for (let z = rz0; z <= rz1 + 0.01; z += 2.6) s.trim([side * 6, y + 0.006, z], [6, 0.012, 0.1], PAINT);
     s.sign(`${id}:level-${i}`, i === 3 ? 'ROOF' : `LEVEL ${i}`, [-9, y + 1.9, -15 + 0.36], [1.6, 0.5, 0.02], { background: accent });
-    if (i < 3) for (const z of [-11, -3, 5, 12]) s.lit([0, levels[i + 1] - 0.33, z], [0.25, 0.05, 2.4], '#e8f2ff', L.deck);
+    if (i < 3) for (const z of [-11, -3, 5, 12]) {
+      s.lit([0, levels[i + 1] - 0.33, z], [0.25, 0.05, 2.4], '#e8f2ff', L.deck);
+      s.pool([0, y + 0.03, z], 4.4, '#e8f2ff', L.deck, { level: 0.45 });
+    }
   }
   for (const side of [-1, 1]) for (let z = rz0; z <= rz1 + 0.01; z += 2.6) s.trim([side * 6, 0.016, z], [6, 0.012, 0.1], PAINT);
-  for (const z of [-11, -3, 5, 12]) s.lit([0, 3.2 - 0.33, z], [0.25, 0.05, 2.4], '#e8f2ff', L.deck);
+  for (const z of [-11, -3, 5, 12]) {
+    s.lit([0, 3.2 - 0.33, z], [0.25, 0.05, 2.4], '#e8f2ff', L.deck);
+    s.pool([0, 0.035, z], 4.4, '#e8f2ff', L.deck, { level: 0.45 });
+  }
   // Ramps: up the east band northbound, the west band southbound, the east band again to the roof.
   s.ramp(rampX, rampW, rz1, levels[0], rz0, levels[1], 0.3, '#a9a59b');
   s.ramp(-rampX, rampW, rz0, levels[1], rz1, levels[2], 0.3, '#a9a59b');
@@ -320,6 +338,7 @@ export function parkingGarage(id, { random, name, kerb = 0.16, edge = 18 }) {
   for (const [x, z] of [[-8, -13], [8, -13], [-8, 13], [8, 13]]) {
     s.box([x, levels[3] + 2.5, z], [0.18, 5, 0.18], '#5d6266');
     s.lit([x, levels[3] + 5.05, z], [0.7, 0.12, 0.35], '#fff1d8', L.deck);
+    s.pool([x, levels[3] + 0.03, z], 3.6, '#fff1d8', L.deck, { level: 0.5 });
   }
   // Hooks: parking slots per level for parked cars, cells per level, the attendant.
   const stalls = [];
@@ -358,6 +377,7 @@ export function lockupGarage(id, { random, name, units = 2, slotsPerUnit = 2, pr
     if (u > 0) s.wall(ux, zb, ux, zf, 0, h, 0.2, wall);
     s.light(unit, 'interior', { property: unit });
     s.lit([cx, h - 0.05, zb + depth / 2], [2.6, 0.05, 0.3], '#f3f7ff', unit);
+    s.pool([cx, 0.035, zb + depth / 2], 3.0, '#eef3ff', unit, { level: 0.55 });
     s.detail([cx, 0.012, zb + depth / 2], [unitW - 0.4, 0.02, depth - 0.3], '#7c7f80');
     s.detail([ux + 0.45, 1.0, zb + 2.5], [0.5, 2.0, 3.6], '#6b6f72', { solid: true, tag: 'shelving' });
     for (const y of [0.5, 1.1, 1.7]) s.detail([ux + 0.45, y, zb + 2.5], [0.55, 0.05, 3.6], '#9a9da0');
@@ -410,7 +430,10 @@ export function garageWarehouse(id, { random, name, tiers = [{ slots: 4, price: 
     s.detail([side * 5.15, 0.024, z], [5.2, 0.012, 2.5], '#6a7276');
     s.detail([side * 2.6, 0.03, z], [0.08, 0.012, 2.5], '#e0b13f');
   }
-  for (const z of [-5, -1, 3]) s.lit([0, h - 0.06, z], [6, 0.06, 0.25], '#f3f7ff', L);
+  for (const z of [-5, -1, 3]) {
+    s.lit([0, h - 0.06, z], [6, 0.06, 0.25], '#f3f7ff', L);
+    s.pool([0, 0.045, z], 4.2, '#eef3ff', L, { level: 0.45 });
+  }
   s.detail([6.6, 1.1, -6.9], [2.2, 2.2, 0.8], '#3a4044', { solid: true, tag: 'tool-wall' });
   s.cell(id, [0, h / 2, (zb + zf) / 2], [15.4, h, 13.2], [`${id}:door`]);
   d.garages.push({ id, kind: 'warehouse', label: name, slots: order, tiers, door: `${id}:door`, entry: [0, 0, zf + 2.5], cell: id });
@@ -429,29 +452,45 @@ export function safehouseGarage(id, { random, name, label = name }) {
   s.light(L.flat, 'window');
   s.wall(x0, zf, x1, zf, 0, storey, 0.25, wall, [{ from: 0.7, to: 6.1, bottom: 0, top: 2.5 }, { from: 8.2, to: 9.2, bottom: 0, top: 2.15 },
     { from: 10.2, to: 12.6, bottom: 0.9, top: 2.3 }]);
-  s.pane(`${id}:hall-window`, [x0 + 11.4, 1.6, zf], [2.3, 1.3, 0.05], { light: L.flat, level: 0.6 });
+  s.pane(`${id}:hall-window`, [x0 + 11.4, 1.6, zf], [2.3, 1.3, 0.05], { light: L.flat, level: 0.6, color: FLAT_GLASS });
+  s.trim([x0 + 11.4, 1.6, zf - 0.45], [2.4, 1.4, 0.04], CURTAIN);
   s.trim([x0 + 8.7, 1.07, zf + 0.08], [0.95, 2.12, 0.06], accent);
   s.sign(`${id}:plaque`, label.toUpperCase(), [x0 + 8.7, 2.5, zf + 0.15], [1.4, 0.3, 0.02], { background: accent });
   s.wall(x0, zb, x1, zb, 0, storey * 2, 0.25, wall);
   s.wall(x0, zb, x0, zf, 0, storey * 2, 0.25, wall);
   s.wall(x1, zb, x1, zf, 0, storey * 2, 0.25, wall, [{ from: 4, to: 6, bottom: storey + 0.9, top: storey + 2.3 }]);
-  s.pane(`${id}:side-window`, [x1, storey + 1.6, zb + 5], [0.05, 1.3, 1.9], { light: L.flat, level: 0.7 });
+  s.pane(`${id}:side-window`, [x1, storey + 1.6, zb + 5], [0.05, 1.3, 1.9], { light: L.flat, level: 0.7, color: FLAT_GLASS });
+  s.trim([x1 - 0.45, storey + 1.6, zb + 5], [0.04, 1.4, 2.0], CURTAIN);
   s.wall(-0.2, zb, -0.2, zf, 0, storey, 0.2, wall);
   s.slab(x0, x1, zb, zf, storey, 0.25, '#e9e3d6');
   const upper = [];
   for (let i = 0; i < 4; i++) upper.push({ from: 0.9 + i * 3.25, to: 2.6 + i * 3.25, bottom: 0.9, top: 2.4 });
   s.wall(x0, zf, x1, zf, storey, storey, 0.25, wall, upper);
-  for (let i = 0; i < 4; i++) s.pane(`${id}:upper-${i}`, [x0 + 1.75 + i * 3.25, storey + 1.65, zf], [1.62, 1.42, 0.05], { light: L.flat, level: 0.4 + 0.6 * random() });
+  // The flat is not enterable: a curtain behind each pane keeps it dark by day; the warm glass glows when a resident is in.
+  for (let i = 0; i < 4; i++) {
+    s.pane(`${id}:upper-${i}`, [x0 + 1.75 + i * 3.25, storey + 1.65, zf], [1.62, 1.42, 0.05],
+      { light: L.flat, level: 0.4 + 0.6 * random(), color: FLAT_GLASS });
+    s.trim([x0 + 1.75 + i * 3.25, storey + 1.65, zf - 0.45], [1.72, 1.52, 0.04], CURTAIN);
+  }
   s.slab(x0 - 0.3, x1 + 0.3, zb - 0.3, zf + 1.6, storey * 2 + 0.3, 0.3, '#d6cfc0');
   s.rail(x0 - 0.3, zf + 1.6, x1 + 0.3, zf + 1.6, storey * 2 + 0.3, 0.9, wall, 0.18);
   s.box([0, storey + 0.06, zf + 0.75], [x1 - x0, 0.12, 1.5], '#d6cfc0');
   s.rail(x0, zf + 1.5, x1, zf + 1.5, storey + 0.12, 1.0, accent, 0.06);
   s.trim([(x0 - 0.2) / 2 + 0.05, 2.75, zf + 0.15], [6.4, 0.3, 0.06], accent);
   s.door(`${id}:garage-door`, { kind: 'roller', at: [x0 + 3.4, 1.25, zf], size: [5.4, 2.5, 0.08], lock: 'owner', property: id, radius: 7,
-    vehicle: true, color: '#e4e1d8' });
+    vehicle: true, color: '#8e9aa2' });
+  // Garage cell: concrete floor with a painted bay line, shelving and a workbench at the back, three downlights.
   s.detail([x0 + 3.3, 0.012, 0], [6.5, 0.02, 12.6], '#8a8d8e');
+  s.detail([x0 + 3.375, 0.028, 1.6], [0.1, 0.012, 5.2], '#e0b13f');
   s.detail([x0 + 0.45, 1, -3.5], [0.5, 2, 4], '#6b6f72', { solid: true, tag: 'shelving' });
-  s.lit([x0 + 3.3, storey - 0.06, 0], [2.4, 0.05, 0.3], '#f3f7ff', L.garage);
+  for (const y of [0.55, 1.15, 1.75]) s.detail([x0 + 0.45, y, -3.5], [0.56, 0.05, 4], '#9a9da0');
+  s.detail([x0 + 3.3, 0.45, zb + 0.55], [2.4, 0.9, 0.75], '#7a5a44', { solid: true, tag: 'workbench' });
+  s.detail([x0 + 3.3, 1.65, zb + 0.16], [2.2, 1.0, 0.04], '#4f5d55', { tag: 'tool-board' });
+  s.detail([x0 + 5.8, 0.4, zb + 0.6], [0.75, 0.8, 0.75], '#2b2d2f', { solid: true, tag: 'tyres' });
+  for (const z of [-4, 0, 4]) {
+    s.lit([x0 + 3.3, storey - 0.06, z], [2.4, 0.05, 0.3], '#f3f7ff', L.garage);
+    s.pool([x0 + 3.3, 0.04, z], 3.0, '#eef3ff', L.garage, { level: 0.55 });
+  }
   s.cell(`${id}:garage`, [x0 + 3.3, storey / 2, 0], [6.5, storey, 12.6], [`${id}:garage-door`]);
   // Stored cars stand nose to the door (yaw 0 faces the street), so a retrieved car drives straight out.
   d.garages.push({ id, kind: 'safehouse', label, slots: [

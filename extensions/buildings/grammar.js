@@ -4,7 +4,7 @@
 
 /** An empty descriptor. Generators fill it through `createShell`. */
 export function emptyDescriptor(id, archetype) {
-  return { id, archetype, name: null, boxes: [], details: [], glass: [], lit: [], signs: [], doors: [], ladders: [], cells: [],
+  return { id, archetype, name: null, boxes: [], details: [], glass: [], lit: [], pools: [], signs: [], doors: [], ladders: [], cells: [],
     spawns: [], slots: [], businesses: [], lights: [], properties: [], garages: [], footprint: null, height: 0 };
 }
 
@@ -33,6 +33,12 @@ export function createShell(descriptor) {
     detail: (at, size, color, extra) => part(d.details, at, size, color, { solid: false, ...extra }),
     /** Emissive panel in light group `light` (`level` is its share of the group's light). */
     lit: (at, size, color, light, extra) => part(d.lit, at, size, color, { light, level: 1, ...extra }),
+    /**
+     * A light pool: the soft disc a downlight throws on the floor (`at` is its centre, a few centimetres above the floor), in
+     * light group `light`. Hosts draw pools as one additive decal batch, so a lit garage or forecourt reads lit at night
+     * without a real light. `size` is [2r, 0.02, 2r].
+     */
+    pool: (at, radius, color, light, extra) => part(d.pools, at, [radius * 2, 0.02, radius * 2], color, { light, level: 1, ...extra }),
     /** A glass pane. Panes are smashable by default; `light` makes it glow with an interior. */
     pane: (id, at, size, extra) => part(d.glass, at, size, '#6f8f9b', { id, smashable: true, light: null, ...extra }),
     sign(id, text, at, size, { style = 'box', color = '#f2e6c8', background = '#24343c', light = null, facing = 0 } = {}) {

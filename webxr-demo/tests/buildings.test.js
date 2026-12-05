@@ -21,7 +21,12 @@ test('every archetype generates deterministically with finite geometry and origi
     assert.deepEqual(a, b, `${archetype} is deterministic`);
     assert.ok(a.boxes.length > 5, `${archetype} has a shell`);
     for (const p of allPoints(a)) assert.ok(p.every(Number.isFinite), `${archetype} finite`);
-    for (const box of [...a.boxes, ...a.details, ...a.glass, ...a.lit]) assert.ok(box.size.every(v => v > 0), `${archetype} positive sizes`);
+    for (const box of [...a.boxes, ...a.details, ...a.glass, ...a.lit, ...a.pools]) assert.ok(box.size.every(v => v > 0), `${archetype} positive sizes`);
+    // Every glowing part belongs to a declared light group, and every downlit room has its floor pool.
+    const groups = new Set(a.lights.map(light => light.id));
+    for (const part of [...a.lit, ...a.glass, ...a.pools]) if (part.light) assert.ok(groups.has(part.light), `${archetype}: ${part.light} declared`);
+    assert.ok(a.pools.length > 0, `${archetype} has light pools`);
+    for (const pool of a.pools) assert.ok(pool.light && pool.level > 0 && pool.level <= 1, `${archetype} pool light and level`);
     assert.ok(isAllowed(a.name), `${a.name} passes the deny-list`);
     for (const sign of a.signs) assert.ok(isAllowed(sign.text), `sign ${sign.text}`);
     const c = buildSite({ archetype, id: `t-${archetype}`, lot: LOT, seed: 8 });
