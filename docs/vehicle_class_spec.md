@@ -133,9 +133,11 @@ battery and mileage survive.
 
 ### Mismatches with B9's garages registry (`docs/B9_BUILDINGS_PLAN.md` section 7 and `extensions/garages`)
 
-1. `extensions/garages` default `resetCondition` removes the build's required `condition`; inject `builds.resetCondition` from here.
-2. Slot kinds per class (`classes.json garageSlotKinds`): car `car`; motorcycle and bicycle `car`, `bike`; boat `berth`; helicopter `pad`, `hangar`; plane `hangar`; bus `depot`; rail none (`ownable: false`). B9 needs the kinds it does not have yet (`berth`, `pad`, `hangar`, `depot`).
-3. Event name: B9 emits `garages:build`; this spec names `vehicle:build-changed` (plan 9a). Either rename or have garages re-emit.
+Checked against B9 plan section 7 and `extensions/garages/index.js` (commit of 2026-12-05). The build record is compatible: garages stores it opaquely and only reads `class` and `model`, and B9 already names `gamesystems.vehicle-build.v1`. Slot kinds and what fits (`car` for car, motorcycle, bicycle; `bike`; `berth`; `pad`; `hangar`) match `classes.json garageSlotKinds`. The differences:
+
+1. **Default `resetCondition`.** garages drops a top-level `condition` key (`{ condition, ...rest }`), but `condition` is required by `build.schema.json`, so a claimed vehicle's build would stop validating. Pass `resetCondition: (build) => builds.resetCondition(build)` when creating the registry. The second argument garages passes is the vehicle record, which `builds.resetCondition` ignores.
+2. **Classes.** `VEHICLE_CLASSES` is the six personal classes. Bus and rail are not in it. Bus is ownable here (slot kind `depot`, `GARAGE_KINDS` would need a depot kind and `SLOT_FITS` a `depot: ['bus']` entry); rail is `ownable: false` and never enters a garage. If buses stay operator-owned, nothing changes in garages.
+3. **Event.** garages emits `garages:build { id }` from `updateBuild(id, build)` (no build in the payload). This spec's `vehicle:build-changed { id, build, reason }` comes from the runtime and carries the build. Wiring: the host listens to `vehicle:build-changed`, maps the runtime vehicle id to the garage record id (`byWorld`), and calls `garages.updateBuild(recordId, build)`; `garages:build` then follows as before. Nothing needs renaming.
 
 ## 7. Dynamics interface
 
