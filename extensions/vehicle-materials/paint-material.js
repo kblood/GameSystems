@@ -170,15 +170,19 @@ const FRAGMENT_DECLARE = `
     float scale = det == 0.0 ? 0.0 : inversesqrt(det);
     T *= scale; B *= scale;
   }
-  // The analytic sky a reflection sees when the scene has no environment map: the zenith, a bright horizon, then just below it
-  // the dark band of distant ground and buildings, and the near ground towards the nadir, all blurred by roughness. The sharp
-  // horizon over the dark band is what makes chrome read as chrome. World-space direction.
+  // The analytic sky a reflection sees when the scene has no environment map. From the zenith down: the sky, brightest towards
+  // the horizon; a skyline of buildings and trees, darker than the sky, up to ~9 degrees; then the dark band of far ground and
+  // the near ground towards the nadir, all blurred by roughness. The sharp edge where the sky meets the skyline is the highlight
+  // line a clear coat draws across a curved panel and what makes chrome read as chrome; a side panel mirrors the skyline, so it
+  // keeps a deep colour instead of mirroring a bright horizon all over (a milky veil). World-space direction.
   vec3 ocSky(vec3 d, float roughness) {
     float w = 0.015 + roughness * 0.9;
-    vec3 above = mix(uOcSkyHorizon, uOcSkyZenith.rgb, smoothstep(0.0, 0.55 + roughness, d.y));
+    vec3 sky = mix(uOcSkyHorizon, uOcSkyZenith.rgb, smoothstep(0.16, 0.6 + roughness, d.y));
+    vec3 skyline = mix(uOcSkyGround, uOcSkyHorizon, 0.35) * 0.75;
+    vec3 above = mix(skyline, sky, smoothstep(0.16 - w, 0.16 + w, d.y));
     float down = -d.y;
     vec3 band = uOcSkyGround * 0.45;
-    vec3 below = mix(mix(uOcSkyHorizon * 0.5, band, smoothstep(0.0, 0.06 + roughness, down)), uOcSkyGround,
+    vec3 below = mix(mix(skyline, band, smoothstep(0.0, 0.06 + roughness, down)), uOcSkyGround,
       smoothstep(0.12, 0.5 + roughness, down));
     return mix(below, above, smoothstep(-w, w, d.y));
   }`;
