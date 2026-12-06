@@ -7,8 +7,9 @@ Each lamp is
   * a housing tub (Lamp_Housing_Black): walls turned in along the lens edge plus a back offset to the tub depth;
   * internals placed in the lens's wrap-view coordinates (s, z), the same coordinates the design's GW_ graphics use,
     from the design property 'lamps' (so a new car is new data, not new code):
-      head: projector modules (chrome bezel, black barrel, Lamp_Projector_Lens dome, emitter disc), a DRL light
-            guide in a black channel, an amber indicator bar;
+      head: round projector modules ('proj': chrome bezel, black barrel, Lamp_Projector_Lens dome, emitter disc)
+            and / or rectangular LED modules ('mod': black bezel, chrome reflector cavity, flat lens, emitter), a
+            DRL light guide in a black channel, an amber indicator bar;
       tail: a contour light guide, brake blades on a chrome backdrop, an amber indicator blade, reverse blades
             behind the clear section, and a light guide across the boot lid.
 
@@ -128,6 +129,35 @@ class WrapMap:
         return P, N
 
 
+class SheetMap:
+    """(s, z) -> point on a smooth sheet fitted through an opening on the nose or tail face, where s is about x.
+    A WrapMap cannot invert (s, z) on the seam row that crosses such an opening (the surface folds there, the
+    Newton solve lands on either side of it, and a bar laid along the seam zigzags). The sheet is the opening's
+    own skin refitted as y = c0 + c1 x^2 + c2 z + c3 z^2: the plan bow and the face rake, without the fold.
+    Normals are the fixed outward direction (0, -1, 0) for the nose, (0, 1, 0) for the tail."""
+
+    def __init__(self, sh, parts, s_max=None, out=(0., -1., 0.)):
+        parts = set(parts)
+        verts = [v for v in sh.bm.verts if any(f[sh.PL] in parts for f in v.link_faces)]
+        _, V = sh.attrs(verts, normals=False)
+        co = np.stack([V['X'], V['Y'], V['Z']], 1)
+        k = V['sd'] > 0
+        if s_max is not None:
+            k &= V['s'] < s_max
+        co = co[k]
+        A = np.stack([np.ones(len(co)), co[:, 0] ** 2, co[:, 2], co[:, 2] ** 2], 1)
+        self.c = np.linalg.lstsq(A, co[:, 1], rcond=None)[0]
+        self.out = np.asarray(out, float)
+
+    def at(self, s, z, side=1):
+        s = np.atleast_1d(np.asarray(s, float))
+        z = np.atleast_1d(np.asarray(z, float))
+        c = self.c
+        y = c[0] + c[1] * s * s + c[2] * z + c[3] * z * z
+        P = np.stack([s * side, y, z], 1)
+        return P, np.broadcast_to(self.out, P.shape).copy()
+
+
 # ---------------------------------------------------------------- small geometry helpers
 def chaikin(pts, n=2):
     P = np.asarray(pts, float)
@@ -161,9 +191,11 @@ def _flip_to(o, ref):
         bm.free()
 
 
-def strip(wm, name, pts, prof, depth, mat, side, step=.004, smooth=0, closed=False):
+def strip(wm, name, pts, prof, depth, mat, side, step=.004, smooth=0, closed=False, ndir=None):
     """Loft a profile [(dz, dd), ...] along a wrap-view path: each profile point sits dz off the path (across it, in
-    the wrap view) on the lens, pushed in by depth + dd along the lens normal. Open profiles are sheets turned to face out of the lamp."""
+    the wrap view) on the lens, pushed in by depth + dd along the lens normal (or along -ndir, a fixed outward
+    direction, where the normals fold: across the nose seam). Open profiles are sheets turned to face out of the
+    lamp."""
     P2 = resample(chaikin(pts, smooth) if smooth else pts, step)
     s, z = P2[:, 0], P2[:, 1]
     n, m = len(s), len(prof)
@@ -173,6 +205,8 @@ def strip(wm, name, pts, prof, depth, mat, side, step=.004, smooth=0, closed=Fal
     rings = []
     for dz, dd in prof:
         P, N = wm.at(s + ns * dz, z + nz * dz, side)
+        if ndir is not None:
+            N = np.broadcast_to(np.asarray(ndir, float), P.shape)
         rings.append(P - N * (depth + dd))
     verts = np.concatenate(rings)
     faces = []
@@ -210,10 +244,12 @@ def blade(wm, name, s0, s1, z, h, depth, mat, side, th=.004):
     return strip(wm, name, [(s0, z), (s1, z)], prof, depth, mat, side, closed=True)
 
 
-def panel(wm, name, s0, s1, z0, z1, depth, mat, side):
-    """A flat sheet following the lens shape `depth` behind it (a reflector backdrop)."""
-    return strip(wm, name, [(s0, (z0 + z1) / 2), (s1, (z0 + z1) / 2)], [((z1 - z0) / 2, 0.), (-(z1 - z0) / 2, 0.)],
-                 depth, mat, side)
+def panel(wm, name, s0, s1, z0, z1, depth, mat, side, cove=0.):
+    """A sheet following the lens shape `depth` behind it (a reflector backdrop or a bezel mask the modules pass
+    through), dished `cove` deeper along its middle, so it does not read as a flat plate."""
+    h = (z1 - z0) / 2
+    prof = [(h, 0.), (h * .5, cove * .75), (0., cove), (-h * .5, cove * .75), (-h, 0.)] if cove else [(h, 0.), (-h, 0.)]
+    return strip(wm, name, [(s0, (z0 + z1) / 2), (s1, (z0 + z1) / 2)], prof, depth, mat, side, step=.003)
 
 
 def frame(C, a):
@@ -262,6 +298,62 @@ def projector(tag, C, a, rl, rb, P, cup=.006):
         parts.append(_revolve(tag + '_Cup', [(rb + cup, .0040), (rb + cup * .80, .0018), (rb + cup * .45, .0004),
                                              (rb + cup * .15, -.0002), (rb, 0.)], P['chrome'], m, inward))
     return parts, emit
+
+
+def _rrect(hw, hh, r, n=4):
+    """A rounded rectangle (half width, half height, corner radius) as a closed loop of 4 (n + 1) points."""
+    r = min(r, .8 * hw, .8 * hh)
+    pts = []
+    for cx, cy, a0 in ((hw - r, hh - r, 0.), (r - hw, hh - r, 90.), (r - hw, r - hh, 180.), (hw - r, r - hh, 270.)):
+        for k in range(n + 1):
+            a = math.radians(a0 + 90. * k / n)
+            pts.append((cx + r * math.cos(a), cy + r * math.sin(a)))
+    return pts
+
+
+def _loft(name, rings, mat, m, ref, cap=False):
+    """Loft rounded-rectangle rings [(hw, hh, r, z), ...] about local z (optionally capping the last one), face each
+    polygon along ref(centre), then place by m."""
+    loops = [[(x, y, z) for x, y in _rrect(hw, hh, r)] for hw, hh, r, z in rings]
+    n = len(loops[0])
+    faces = [(j * n + i, j * n + (i + 1) % n, (j + 1) * n + (i + 1) % n, (j + 1) * n + i)
+             for j in range(len(loops) - 1) for i in range(n)]
+    if cap:
+        faces.append(tuple((len(loops) - 1) * n + i for i in range(n)))
+    o = K.mesh_obj(name, [v for L in loops for v in L], faces, mat)
+    bm = bmesh.new()
+    bm.from_mesh(o.data)
+    bm.normal_update()
+    flip = [f for f in bm.faces if f.normal.dot(ref(f.calc_center_median())) < 0]
+    if flip:
+        bmesh.ops.reverse_faces(bm, faces=flip)
+    bm.to_mesh(o.data)
+    bm.free()
+    o.data.transform(m)
+    o.data.update()
+    return o
+
+
+def module(tag, C, a, hw, hh, P, depth=.045):
+    """A rectangular LED headlamp module (hw x hh half size): a black bezel whose front is on the plane through C normal
+    to the beam axis a, a chrome reflector cavity narrowing to the emitter, a flat Lamp_Projector_Lens over it and a
+    black box behind. Returns (static parts, emitter)."""
+    m = frame(C, a)
+    r = .35 * min(hw, hh)
+    fwd = lambda c: Vector((0, 0, 1))  # noqa: E731
+    inward = lambda c: (Vector((-c.x / max(hw, 1e-6), -c.y / max(hh, 1e-6), 0)).normalized()  # noqa: E731
+                        + Vector((0, 0, 1.2)))
+    out = lambda c: Vector((c.x / max(hw, 1e-6), c.y / max(hh, 1e-6), 0))  # noqa: E731
+    b = .005
+    bezel = _loft(tag + '_Bezel', [(hw + b, hh + b, r + b, 0.), (hw + .001, hh + .001, r + .001, -.0015),
+                                   (hw, hh, r, -.0040)], P['housing'], m, fwd)
+    refl = _loft(tag + '_Reflector', [(hw, hh, r, -.0040), (hw * .86, hh * .80, r * .8, -.0140),
+                                      (hw * .74, hh * .64, r * .6, -.0240)], P['chrome'], m, inward)
+    box = _loft(tag + '_Box', [(hw + b, hh + b, r + b, 0.), (hw + b, hh + b, r + b, -depth)], P['housing'], m, out,
+                cap=True)
+    lens = _loft(tag + '_Lens', [(hw * .97, hh * .95, r, -.0075)], P['proj_lens'], m, fwd, cap=True)
+    emit = _loft(tag + '_Emit', [(hw * .70, hh * .60, r * .5, -.0235)], P['head'], m, fwd, cap=True)
+    return [bezel, refl, box, lens], emit
 
 
 def seat(bvh, C0, a, rad, clr):
@@ -337,14 +429,15 @@ def grille_slats(D, sh, part, mat, body, objs):
     return o
 
 
-def grille_mesh(D, sh, part, M, body, objs):
-    """A deep mesh insert in an opening (the main intake): horizontal gloss bars in front of vertical satin fins,
-    filling the part's faces on the front face. Layout from the design property 'intake_mesh': pitch_z, pitch_s, bar
-    [h, th, depth], fin [w, th, depth], margin, s_max (faces beyond s_max, the corner vents, are left out)."""
-    lay = D.props.get('intake_mesh')
+def grille_mesh(D, sh, part, M, body, objs, key='intake_mesh', tag='Intake'):
+    """A deep mesh insert in an opening on the nose face: horizontal gloss bars in front of vertical satin fins,
+    filling the part's faces. Layout from the design property `key`: pitch_z, pitch_s, bar [h, th, depth], fin
+    [w, th, depth], margin, s_max (faces beyond s_max, round the corner, are left out). The bars sit on a smooth
+    sheet through the opening (SheetMap), set straight back: the opening may span the nose seam."""
+    lay = D.props.get(key)
     if not lay or not sh.faces((part,)):
         return None
-    wm = WrapMap(sh, (part,))
+    wm = SheetMap(sh, (part,), lay.get('s_max', .6))
     verts = [v for v in sh.bm.verts if any(f[sh.PL] == part for f in v.link_faces)]
     _, V = sh.attrs(verts, normals=False)
     k = (V['sd'] > 0) & (V['s'] < lay.get('s_max', .6))
@@ -352,6 +445,7 @@ def grille_mesh(D, sh, part, M, body, objs):
     if not len(S):
         return None
     mg = lay.get('margin', .012)
+    fwd = (0., -1., 0.)
     bh, bth, bd = lay['bar']
     fw, fth, fd = lay['fin']
     out = []
@@ -365,22 +459,22 @@ def grille_mesh(D, sh, part, M, body, objs):
                 continue
             s1 = S[near].max() - mg
             if s1 > .02:
-                out.append(strip(wm, 'Intake_Bar_%s%d' % (lab, i), [(0., z), (s1, z)],
+                out.append(strip(wm, '%s_Bar_%s%d' % (tag, lab, i), [(0., z), (s1, z)],
                                  [(bh / 2, 0.), (-bh / 2, 0.), (-bh / 2, bth), (bh / 2, bth)], bd, M['gloss'], sd,
-                                 step=.02, closed=True))
+                                 step=.02, closed=True, ndir=fwd))
         sf, j = lay['pitch_s'] / 2, 0
         while sf < S.max() - mg:
             near = np.abs(S - sf) < .006
             if near.any() and Z[near].max() - Z[near].min() > 2 * mg + .01:
                 za, zb = Z[near].min() + mg, Z[near].max() - mg
-                out.append(strip(wm, 'Intake_Fin_%s%d' % (lab, j), [(sf, za), (sf, zb)],
+                out.append(strip(wm, '%s_Fin_%s%d' % (tag, lab, j), [(sf, za), (sf, zb)],
                                  [(fw / 2, 0.), (-fw / 2, 0.), (-fw / 2, fth), (fw / 2, fth)], fd, M['satin'], sd,
-                                 step=.02, closed=True))
+                                 step=.02, closed=True, ndir=fwd))
                 j += 1
             sf += lay['pitch_s']
     if not out:
         return None
-    o = K.join(out, 'Intake_Mesh')
+    o = K.join(out, '%s_Mesh' % tag)
     o.parent = body
     objs[o.name] = o
     return o
@@ -427,6 +521,14 @@ def build_lamps(D, sh, M, body, objs, parts, lit=('drl', 'tail')):
                 st, em = projector('Lamp_Head_%s_P%d' % (lab, i), C, a, rl, rb, P, cup)
                 unit += st
                 emit.append(em)
+            for i, (s, z, hw, hh, yaw) in enumerate(hl.get('mod', [])):
+                C0, _ = wm_h.at([s], [z], sd)
+                y = math.radians(yaw)
+                a = Vector((math.sin(y) * sd, -math.cos(y), 0.))
+                C = seat(bvh, Vector(C0[0]), a, math.hypot(hw, hh) + .006, hl.get('seat_clr', .006))
+                st, em = module('Lamp_Head_%s_M%d' % (lab, i), C, a, hw, hh, P, hl.get('mod_depth', .045))
+                unit += st
+                emit.append(em)
             drl = hl.get('drl')
             drl_o = None
             if drl:
@@ -445,8 +547,9 @@ def build_lamps(D, sh, M, body, objs, parts, lit=('drl', 'tail')):
                 w = h / 2 + .004
                 unit.append(strip(wm_h, 'Lamp_Head_%s_IndReflector' % lab, path,
                                   [(w, -.003), (w, .006), (-w, .006), (-w, -.003)], d, P['chrome'], sd))
-            for i, (s0, s1, z0, z1, dep) in enumerate(hl.get('chrome', [])):
-                unit.append(panel(wm_h, 'Lamp_Head_%s_Chrome%d' % (lab, i), s0, s1, z0, z1, dep, P['chrome'], sd))
+            for i, (s0, s1, z0, z1, dep, *cv) in enumerate(hl.get('chrome', [])):
+                unit.append(panel(wm_h, 'Lamp_Head_%s_Chrome%d' % (lab, i), s0, s1, z0, z1, dep, P['chrome'], sd,
+                                  cv[0] if cv else 0.))
             keep(K.join(unit, 'Lamp_Head_%s_Unit' % lab))
             for nm, ob, en in (('Lamp_Head_%s' % lab, emit, 'Lamp_Head_%s_Emit' % lab),
                                ('Lamp_DRL_%s' % lab, [drl_o], 'Lamp_DRL_%s_Guide' % lab),
@@ -482,8 +585,9 @@ def build_lamps(D, sh, M, body, objs, parts, lit=('drl', 'tail')):
                      for i, (s0, s1, z, h) in enumerate(tl.get('ind', []))]
             rev = [blade(wm_t, 'Lamp_Reverse_%s_B%d' % (lab, i), s0, s1, z, h, bd, P['reverse'], sd)
                    for i, (s0, s1, z, h) in enumerate(tl.get('rev', []))]
-            for i, (s0, s1, z0, z1, dep) in enumerate(tl.get('chrome', [])):
-                unit.append(panel(wm_t, 'Lamp_Tail_%s_Chrome%d' % (lab, i), s0, s1, z0, z1, dep, P['chrome'], sd))
+            for i, (s0, s1, z0, z1, dep, *cv) in enumerate(tl.get('chrome', [])):
+                unit.append(panel(wm_t, 'Lamp_Tail_%s_Chrome%d' % (lab, i), s0, s1, z0, z1, dep, P['chrome'], sd,
+                                  cv[0] if cv else 0.))
             keep(K.join(unit, 'Lamp_Tail_%s_Unit' % lab))
             for nm, ob, en in (('Lamp_Tail_%s' % lab, tail, 'Lamp_Tail_%s_Guide' % lab),
                                ('Lamp_Brake_%s' % lab, brake, 'Lamp_Brake_%s_LED' % lab),

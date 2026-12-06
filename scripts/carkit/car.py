@@ -133,7 +133,10 @@ def cut_body(D, sh):
         def f_hood(V):
             f = isect(g('GT_Hood').sdf(V), m_above(V, Lb, -.10))
             if g('GW_HoodF'):
-                f = isect(f, g('GW_HoodF').sdf(V))
+                # the plan edge along the wing and the front edge over the lamps meet at the lamp tip in one corner,
+                # rounded over 1 cm (where the two edges ran close together along the wing, a wider blend or the
+                # switch from one to the other showed as a jog)
+                f = isect(f, g('GW_HoodF').sdf(V), r=.01)
             return f
         cut(sh, f_hood, (BODY,), HOOD)
     if g('GT_Windshield'):
@@ -195,10 +198,10 @@ def make_parts(sh, M, body, flange=((.0015, .6), (.006, 0.), (.010, 0.))):
     objs = {}
     IM = interior.mats()
 
-    def mk(name, parts, mat, side=None, fl=flange, fmat=M['cavity'], inset=0., own=None):
+    def mk(name, parts, mat, side=None, fl=flange, fmat=M['cavity'], inset=0., own=None, inset_dir=None):
         own = (2 if fl is flange else 1) if own is None else own
         o = sh.to_object(name, parts, mat, body, side=side, inset=inset, flange=fl, flange_mat=fmat if fl else None,
-                         flange_own=own)
+                         flange_own=own, inset_dir=inset_dir)
         if o is not None:
             objs[name] = o
         return o
@@ -222,9 +225,11 @@ def make_parts(sh, M, body, flange=((.0015, .6), (.006, 0.), (.010, 0.))):
         mk(name, parts, M['glass'], fl=None, inset=.002)
     # cowl: a black panel sunk 8 mm under the hood's trailing edge and the foot of the screen
     mk('Cowl', (COWL,), M['satin'], fl=((.002, .3), (.03, 0.)), fmat=M['cavity'], inset=.008)
-    # grille and intake: open holes with a deep dark return and a recessed mesh backing
-    mk('Grille_Backing', (GRILLE,), M['gloss'], fl=None, inset=.035)
-    mk('Intake_Backing', (INTAKE,), M['satin'], fl=None, inset=.05)
+    # grille and intake: open holes with a deep dark return and a recessed mesh backing. The backings are pushed
+    # straight back (+y): an opening may span the nose seam, where the surface normals fold and an inset along them
+    # crumples the backing
+    mk('Grille_Backing', (GRILLE,), M['gloss'], fl=None, inset=.035, inset_dir=(0, 1, 0))
+    mk('Intake_Backing', (INTAKE,), M['satin'], fl=None, inset=.05, inset_dir=(0, 1, 0))
     mk('Underbody', (UNDER,), M['cavity'], fl=None)
     for lab, sd in SIDES:
         mk('Reflector_R_%s' % lab, (REFL,), M['lens_red'], sd, fl=((.001, .6), (.006, 0.)))
@@ -255,7 +260,7 @@ def add_kits(D, bvh, M, body, objs):
         hit, nrm = kits.surface_hit(bvh, origin, direction)
         if hit is not None:
             n = nrm if nrm.dot(__import__('mathutils').Vector(direction)) < 0 else -nrm
-            for o in kits.plate(name, hit + n * .012, n, M, body):
+            for o in kits.plate(name, hit + n * .005, n, M, body):   # (12 mm proud read as a stuck-on edge)
                 objs[o.name] = o
 
 
@@ -291,7 +296,8 @@ def build(D, stage='clay', quality='lod0', paint=None):
         lamp_nodes = lamps.build_lamps(D, sh, M, body, objs,
                                        dict(HEAD=HEAD, TAIL=TAIL, TAIL_IN=TAIL_IN, REV=REV))
         lamps.grille_slats(D, sh, GRILLE, M['gloss'], body, objs)
-        lamps.grille_mesh(D, sh, INTAKE, M, body, objs)
+        lamps.grille_mesh(D, sh, GRILLE, M, body, objs, 'grille_mesh', 'Grille')
+        lamps.grille_mesh(D, sh, INTAKE, M, body, objs, 'intake_mesh', 'Intake')
         if stage == 'full':
             inside = interior.build_interior(root, hp)
             pivots = closures.rig_closures(objs, root)

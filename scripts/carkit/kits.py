@@ -76,22 +76,24 @@ def _hull2(P):
     return lo[:-1] + hi[:-1]
 
 
-def mirror(label, side, M, parent, root_pt):
-    """Door mirror: a lofted aero head (body-colour cap, black rim round a flat glass) on a slim black foot that
-    rises from a pad on the door skin. root_pt: (x, y, z) on the door skin at the DLO's front-bottom corner, +x side;
-    side = -1 builds the left one. Local frame: lx outward from the skin, +y rearward, z up."""
+def mirror(label, side, M, parent, root_pt, w=.22, h=.14, stalk=.035):
+    """Door mirror: a lofted aero head (body-colour cap, black rim round a flat glass) on a short black foot that
+    rises from a pad on the door skin. root_pt: (x, y, z) on the door skin under the DLO's front corner, +x side;
+    side = -1 builds the left one. The head is w wide and h tall at its inboard end, a trapezoid in rear view (its
+    lower edge rises outboard), and stands `stalk` off the skin. Local frame: lx outward from the skin, +y
+    rearward, z up."""
     x0, y0, z0 = root_pt
-    xa, xb = .050, .252                 # head: inboard and outboard ends, outward from the skin
-    zh, yg = .074, .030                 # head centre above the root; glass plane behind the root
+    xa, xb = stalk, stalk + w           # head: inboard and outboard ends, outward from the skin
+    zh, yg = h / 2 + .015, .030         # head centre above the root; glass plane behind the root
     NR, NP = 32, 36
 
     def W(lx, ly, lz):
         return (side * (x0 + lx), y0 + ly, z0 + lz)
 
     def head_ring(t):
-        f = (1 - abs(2 * t - 1) ** 3.0) ** (1 / 3.0)          # rounded ends in plan and in rear view
+        f = (1 - abs(2 * t - 1) ** 6.0) ** (1 / 6.0)          # ends rounded off only at the very tips
         D = .054 + .022 * math.sin(math.pi * min(1., t * 1.15))  # depth ahead of the glass, fullest outboard
-        zt, zb = zh + .052 - .006 * t * t, zh - .042 - .014 * t  # bottom edge drops outboard
+        zt, zb = zh + h / 2 - .004 * t * t, zh - h / 2 + .030 * t ** 1.5  # lower edge rises outboard
         zc, cz = (zt + zb) / 2, (zt - zb) / 2
         yc, by = yg - .30 * D, .70 * D
         ring = []
@@ -146,8 +148,8 @@ def mirror(label, side, M, parent, root_pt):
     for i in range(15):
         u = i / 14
         k = K.smoothstep(0., 1., u)
-        lx = -.006 + u * .101
-        cy, cz = K.lerp(.006, -.008, k), K.lerp(.014, zh - .024, k)
+        lx = -.006 + u * (xa + .051)
+        cy, cz = K.lerp(.006, -.008, k), K.lerp(.014, zh - h / 2 + .022, k)
         ay, az = K.lerp(.048, .028, k), K.lerp(.024, .014, k)
         ring = []
         for j in range(24):

@@ -79,6 +79,12 @@ def section_ctrl(D, y, P):
         def zmid(x):                                 # straight, so both sides of the closed section coincide
             return zs + (zw - zs) * np.clip(x / xw, 0, 1)
         a = (w[zone] / wr)[:, None]
+        # end_shrink: the copies also narrow as they close (to 1 - end_shrink of the reference width at the seam);
+        # unshrunk, every copy's widest point sits on the seam end and the face corners pinch into a pole there
+        sh = P.get('end_shrink', 0.)
+        if sh:
+            c = np.clip(1 - H[zone] / max(ztr - zbr, 1e-9), 0, 1)[:, None]
+            a = a * (1 - sh * c * c * (3 - 2 * c))
         bu = ((zt[zone] - zs) / max(ztr - zs, 1e-9))[:, None]
         bd = ((zs - zb[zone]) / max(zs - zbr, 1e-9))[:, None]
         xr, zr = Cr[None, :, 0], Cr[None, :, 1]
@@ -191,18 +197,44 @@ def _section_raw(D, y, P):
     pts.append(V(xs + .008, zs + P['sill_face'] * hsat(H, .4)))
     pts.append(V(w - P['tuck'], zs + .62 * (zw - zs)))
     pts.append(V(w, zw))
+    sf = P.get('sill_fade')
+    if sf:
+        # sill_fade (front none, front full, rear full, rear none): the rocker edge is a feature of the sides between
+        # the wheels. Ahead of and behind them its five points relax onto one smooth turn from the floor up to the
+        # widest point (a quadratic through the sill-face corner, evenly spaced), so the edge does not climb the
+        # bumper corners to the seams as a diagonal crease (rings and a bullseye on the lower corners in the zebra).
+        k = (sstep2(sf[0], sf[1], y) * (1 - sstep2(sf[2], sf[3], y)))[:, None]
+        A, B = pts[1], pts[7]
+        Q = V(xs + .008, zb)
+        for i in range(5):
+            s_ = (i + 1) / 6.
+            arc = (1 - s_) ** 2 * A + 2 * s_ * (1 - s_) * Q + s_ * s_ * B
+            pts[2 + i] = arc + (pts[2 + i] - arc) * k
     # door_crown: the body side between the widest point and the shoulder bows outward (a flat slab reads boxy)
     pts.append(V(w - .002 + P['door_crown'] * hsat(H, .5), zw + .45 * (zsh - zw)))
-    pts.append(V(xsh + .004, zsh - P['shoulder_drop'] * hsat(H, .5)))
-    pts.append(V(xsh + .0012, zsh - .008 * hsat(H, .5)))
-    pts.append(V(xsh - P['shoulder_r'], zsh + .003 * hsat(H, .5)))
+    crease = [V(xsh + .004, zsh - P['shoulder_drop'] * hsat(H, .5)), V(xsh + .0012, zsh - .008 * hsat(H, .5)),
+              V(xsh - P['shoulder_r'], zsh + .003 * hsat(H, .5))]
     sht = V(xsh - .016, zsh + .010 * hsat(H, .5))
-    pts.append(sht)
+    crease.append(sht)
     bl = V(xbl, zbl)
     mid = .5 * (sht + bl)
     d = bl - sht
     nrm = np.stack([d[:, 1], -d[:, 0]], 1) / np.maximum(np.linalg.norm(d, axis=1), 1e-9)[:, None]
-    pts.append(mid + nrm * P['upper_bulge'] * hsat(H, .5)[:, None])
+    crease.append(mid + nrm * P['upper_bulge'] * hsat(H, .5)[:, None])
+    cf = P.get('crease_fade')
+    if cf:
+        # crease_fade (front none, front full, rear full, rear none): the shoulder crease ends where the lamps take
+        # it over. Past them its five points relax onto one smooth arc from the door-crown point through the
+        # shoulder to the belt (a quadratic through the shoulder at its middle, evenly spaced), so the crease does
+        # not run on round the corner and down the bumper to the seam.
+        k = (sstep2(cf[0], cf[1], y) * (1 - sstep2(cf[2], cf[3], y)))[:, None]
+        A, S = pts[-1], V(xsh, zsh)
+        Bq = 2 * S - .5 * (A + bl)
+        for i in range(5):
+            s_ = (i + 1) / 6.
+            arc = (1 - s_) ** 2 * A + 2 * s_ * (1 - s_) * Bq + s_ * s_ * bl
+            crease[i] = arc + (crease[i] - arc) * k
+    pts.extend(crease)
     pts.append(bl)
     rrp = V(xrr, zrr)
     # greenhouse side (tumblehome) and roof fillet, blended into a plain hood/deck crown where there is no cabin
@@ -364,10 +396,15 @@ class Surface:
             b = cfg.get(key)
             if not b:
                 continue
-            amt, xb, y_full, y_none = b
+            # (amt, xb, y_full, y_none[, p]): the end face bows out by amt at the centre, falling off as
+            # (1 - (x / xb)^2)^p. p = 2 (the default) is a bell: it turns concave past xb / sqrt(3), a valley between
+            # the crowned middle and the rounded corner. p = 1 is a plain parabola, convex across the face; give it an
+            # xb past the body side, or its slope ends in a crease at xb.
+            amt, xb, y_full, y_none = b[:4]
+            p = b[4] if len(b) > 4 else 2.
             fade = sstep(y_none, y_full, y)
             lat = np.clip(1 - (x / xb) ** 2, 0, 1)
-            Y = Y + sgn * amt * lat * lat * fade
+            Y = Y + sgn * amt * lat ** p * fade
         for (y0, z0, y1, z1, depth, width, ramp) in cfg.get('swages', []):
             # a character line on the body side: below the line the surface steps in by `depth` through a crease
             # `width` wide, fading in and out over `ramp` at the ends
@@ -628,9 +665,11 @@ class Shell:
         return [f for f in self.bm.faces if f[self.PL] in parts]
 
     def to_object(self, name, parts=None, mat=None, parent=None, exact_normals=True, side=None, inset=0.,
-                  flange=None, flange_mat=None, flange_own=1):
+                  flange=None, flange_mat=None, flange_own=1, inset_dir=None):
         """A mesh object of the faces in `parts` (all when None), with exact custom normals from the surface.
-        side: +1 / -1 keeps only that half (left = +x). inset: move the skin along -normal (flush glass).
+        side: +1 / -1 keeps only that half (left = +x). inset: move the skin along -normal (flush glass), or along the
+        fixed direction inset_dir when given (a backing across the nose or tail seam, where the normals fold: it is
+        set onto a smooth sheet that far behind the skin).
         flange: [(dist, outward), ...] extrusion stages turned in along -normal at every open edge (a rolled hem
         then the return flange that gives a shut line its depth); the first `flange_own` stages keep the panel's
         material (a painted return, as on a real pressed panel), later ones use flange_mat."""
@@ -675,7 +714,19 @@ class Shell:
         bm.normal_update()
         N = guard_normals(N, np.array([v.normal[:] for v in verts]))
         nrm = {v: Vector(n) for v, n in zip(verts, N)}
-        if inset:
+        if inset and inset_dir is not None:
+            # straight back onto a smooth sheet: the depth along inset_dir is refitted as c0 + c1 x^2 + c2 z + c3 z^2
+            # (the plan bow and the face rake), so the fold where the nose seam crosses the opening does not show
+            # as a ridge; the sheet stays behind every skin point, by at most `inset` more
+            dn = Vector(inset_dir).normalized()
+            co = np.array([v.co[:] for v in verts])
+            dep = co @ np.array(dn[:])
+            A = np.stack([np.ones(len(co)), co[:, 0] ** 2, co[:, 2], co[:, 2] ** 2], 1)
+            fit = A @ np.linalg.lstsq(A, dep, rcond=None)[0]
+            new = fit + inset + min(max(float((dep - fit).max()), 0.), inset)
+            for v, a, b in zip(verts, dep, new):
+                v.co += dn * float(b - a)
+        elif inset:
             for v in verts:
                 v.co -= nrm[v] * inset
         skin = set(bm.faces)
@@ -747,6 +798,9 @@ class Shell:
             has = gl > 1e-9
             G[has] /= gl[has][:, None]
             vn[has] = guard_normals(vn[has], G[has])
+            if inset and inset_dir is not None:
+                # a backing set straight back shades as one flat sheet: across a seam the surface normals fold
+                vn[:] = -np.asarray(inset_dir, float) / np.linalg.norm(inset_dir)
             ln = vn[loop_v]
             ln[~skin_idx[loop_f]] = 0.
             me.normals_split_custom_set([tuple(v) for v in ln])

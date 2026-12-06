@@ -3,9 +3,9 @@
   "schema": 2,
   "name": "P1 sedan",
   "dimensionsM": [
-    2.144,
+    2.187,
     1.416,
-    4.805
+    4.765
   ],
   "forward": [
     0,
@@ -25,9 +25,9 @@
       "kind": "door",
       "side": "left",
       "pivot": [
-        -0.8256,
-        0.7975,
-        0.8928
+        -0.8233,
+        0.7965,
+        0.8888
       ],
       "axis": [
         0,
@@ -43,9 +43,9 @@
       "kind": "door",
       "side": "right",
       "pivot": [
-        0.8256,
-        0.7975,
-        0.8928
+        0.8233,
+        0.7965,
+        0.8888
       ],
       "axis": [
         0,
@@ -61,9 +61,9 @@
       "kind": "door",
       "side": "left",
       "pivot": [
-        -0.7777,
-        0.8097,
-        -0.1835
+        -0.7889,
+        0.8091,
+        -0.184
       ],
       "axis": [
         0,
@@ -79,9 +79,9 @@
       "kind": "door",
       "side": "right",
       "pivot": [
-        0.7777,
-        0.8097,
-        -0.1835
+        0.7889,
+        0.8091,
+        -0.184
       ],
       "axis": [
         0,
@@ -97,9 +97,9 @@
       "kind": "fuel_flap",
       "side": "right",
       "pivot": [
-        0.9013,
-        0.7659,
-        -1.5886
+        0.8975,
+        0.7661,
+        -1.5892
       ],
       "axis": [
         0,
@@ -116,8 +116,8 @@
       "side": "front",
       "pivot": [
         0.0,
-        0.917,
-        0.9559
+        0.9206,
+        0.9565
       ],
       "axis": [
         1,
@@ -134,8 +134,8 @@
       "side": "rear",
       "pivot": [
         0.0,
-        1.0588,
-        -1.9241
+        1.02,
+        -1.9225
       ],
       "axis": [
         1,
@@ -243,17 +243,17 @@
     "shiftUpRpm": 6000,
     "shiftDownRpm": 2600,
     "wheelbaseM": 2.72,
-    "trackM": 1.57,
+    "trackM": 1.6,
     "radiusM": 0.3298,
     "chassisSizeM": [
-      1.984,
+      2.027,
       0.92,
-      4.685
+      4.645
     ],
     "chassisOffsetM": [
       0,
       0.7,
-      -0.013
+      -0.007
     ]
   },
   "source": "vehicles/p1_sedan/design.blend",
@@ -265,17 +265,17 @@
   ],
   "lodStats": {
     "0": {
-      "triangles": 196976,
+      "triangles": 188808,
       "materials": 32,
       "textures": 0
     },
     "1": {
-      "triangles": 58195,
+      "triangles": 58198,
       "materials": 32,
       "textures": 0
     },
     "2": {
-      "triangles": 8853,
+      "triangles": 8852,
       "materials": 21,
       "textures": 0
     }
