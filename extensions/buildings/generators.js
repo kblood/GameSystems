@@ -6,7 +6,7 @@
 // does not take full sun on a tier without shadow maps.
 import { createShell, emptyDescriptor } from './grammar.js';
 import {
-  ASPHALT, CONCRETE, COOL, DARK_METAL, GLASS_FRAME, LENS, METAL, MOTEL_TRIM, OFF_WHITE, PAINT, PI, PLAQUE, ROOM_DARK, STOCK, STUCCO,
+  ASPHALT, CONCRETE, COOL, DARK_METAL, GLASS_FRAME, LENS, METAL, MOTEL_TRIM, NAVY, OFF_WHITE, PAINT, PI, PLAQUE, ROOM_DARK, STOCK, STUCCO,
   TRIM, breezeScreen, driveways, faceFrame, glaze, hollowWindow, paved, pick, rollerFrame, slot, wallPack,
 } from './parts.js';
 import { storefrontRow } from './storefronts.js';
@@ -35,7 +35,7 @@ export function gasStation(id, { random, name, kerb = 0.16, edge = 18 }) {
   for (const [a, b, c, e] of [[x0, zb, x1, zb], [x0, zf, x1, zf], [x0, zb, x0, zf], [x1, zb, x1, zf]]) s.rail(a, b, c, e, h + 0.3, 0.8, wall, 0.22);
   // The box sign sits on the fascia band under the canopy line, so it reads from the road between the canopy columns.
   s.trim([(x0 + x1) / 2, 3.6, zf + 0.16], [x1 - x0 + 0.1, 1.2, 0.06], brand);
-  s.sign(`${id}:name`, name, [-4.2, 3.6, zf + 0.21], [7.6, 0.9, 0.06], { light: L.sign, background: '#1d2a36', color: '#f3ead6' });
+  s.sign(`${id}:name`, name, [-4.2, 3.6, zf + 0.21], [7.6, 0.9, 0.06], { light: L.sign, background: NAVY, color: '#f3ead6' });
   s.door(`${id}:store-door`, { kind: 'slide', leaves: 2, at: [-3.2, 1.3, zf], size: [2.4, 2.6, 0.06], lock: 'hours',
     business: `${id}:store`, radius: 2.6, color: '#9fc0cc', glass: true });
   for (const side of [-1, 1]) s.trim([-3.2 + side * 1.24, 1.3, zf + 0.1], [0.08, 2.6, 0.1], GLASS_FRAME);
@@ -86,7 +86,7 @@ export function gasStation(id, { random, name, kerb = 0.16, edge = 18 }) {
   // Fascia: a brand band under a backlit white band, and a lit edge strip, so the canopy reads against a night sky.
   for (const [cx, cz, w, dd] of [[0, 11.05, 20.2, 0.12], [0, -1.05, 20.2, 0.12], [10.05, 5, 0.12, 12.2], [-10.05, 5, 0.12, 12.2]]) {
     s.trim([cx, 5.1, cz], [w, 0.55, dd], brand);
-    s.lit([cx, 5.575, cz], [w, 0.4, dd], '#f4f1ea', L.canopy, { level: 0.35 });
+    s.lit([cx, 5.575, cz], [w, 0.4, dd], '#e9e5db', L.canopy, { level: 0.22 });
     s.lit([cx, 4.84, cz], [w + 0.02, 0.04, dd + 0.02], '#fff8ea', L.canopy, { level: 0.9 });
   }
   s.sign(`${id}:canopy-name`, name, [0, 5.3, 11.14], [13, 0.92, 0.06], { light: L.sign, background: brand });
@@ -126,8 +126,8 @@ export function gasStation(id, { random, name, kerb = 0.16, edge = 18 }) {
   s.trim([px, 7.5, pz], [4.4, 5.0, 0.5], brand);
   s.sign(`${id}:pylon`, name, [px, 9.3, pz + 0.27], [4.1, 1.1, 0.04], { light: L.sign, background: brand });
   [['REGULAR 3.29', 8.3], ['PLUS 3.49', 7.4], ['DIESEL 3.89', 6.5]].forEach(([text, y], i) =>
-    s.sign(`${id}:price-${i + 1}`, text, [px, y, pz + 0.27], [4.0, 0.8, 0.04], { light: L.sign, background: '#1d2a36', color: '#ffd27a' }));
-  s.sign(`${id}:pylon-fuel`, 'OPEN 24 HRS', [px, 5.6, pz + 0.27], [4.0, 0.55, 0.04], { light: L.sign, background: '#1d2a36', color: '#ff6a5a' });
+    s.sign(`${id}:price-${i + 1}`, text, [px, y, pz + 0.27], [4.0, 0.8, 0.04], { light: L.sign, background: NAVY, color: '#ffd27a' }));
+  s.sign(`${id}:pylon-fuel`, 'OPEN 24 HRS', [px, 5.6, pz + 0.27], [4.0, 0.55, 0.04], { light: L.sign, background: NAVY, color: '#ff6a5a' });
   s.box([-12.2, 0.55, -4.3], [1.6, 1.1, 0.8], '#e8eef2');
   s.sign(`${id}:ice`, 'ICE', [-12.2, 0.7, -3.88], [1.2, 0.45, 0.02], { background: '#2d6fa6', light: L.sign });
   s.box([4.2, 0.7, -4.4], [0.7, 1.4, 0.6], '#c0433b');
@@ -488,7 +488,7 @@ export function parkingGarage(id, { random, name, kerb = 0.16, edge = 18 }) {
   }
   // The name band runs as deep as the fins; the name is cream on a navy panel, readable whatever the accent.
   s.trim([2, 11.2, finZ], [26.5, 1.6, finD], accent);
-  s.sign(`${id}:name`, name, [2, 11.2, finZ + finD / 2 + 0.02], [19.5, 1.32, 0.04], { light: L.sign, background: '#1d2a36', color: '#f3ead6' });
+  s.sign(`${id}:name`, name, [2, 11.2, finZ + finD / 2 + 0.02], [19.5, 1.32, 0.04], { light: L.sign, background: NAVY, color: '#f3ead6' });
   for (const [x, z] of [[-8, -11], [8, -11], [-8, 11], [8, 11]]) {
     s.box([x, levels[3] + 2.5, z], [0.18, 5, 0.18], '#5d6266');
     s.lit([x, levels[3] + 5.05, z], [0.7, 0.12, 0.35], '#fff1d8', L.deck);
@@ -567,7 +567,7 @@ export function lockupGarage(id, { random, name, units = 4, slotsPerUnit = 1, pr
   s.trim([0, h + 0.25, zf + 0.2], [width + 0.3, 0.9, 0.5], fascia);
   s.trim([0, h + 0.73, zf + 0.15], [width + 0.4, 0.08, 0.66], OFF_WHITE);
   const signW = Math.min(8, width - 2);
-  s.sign(`${id}:name`, name, [0, h + 0.25, zf + 0.47], [signW, 0.76, 0.04], { background: '#1d2a36', color: '#f3ead6', light: yard });
+  s.sign(`${id}:name`, name, [0, h + 0.25, zf + 0.47], [signW, 0.76, 0.04], { background: NAVY, color: '#f3ead6', light: yard });
   // Two gooseneck lamps on the coping light the name panel: a post, an arm out over the panel and a shade with a lens.
   for (const side of [-1, 1]) {
     const gx = side * signW * 0.3;

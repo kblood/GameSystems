@@ -11,6 +11,8 @@ export const MOTEL_TRIM = ['#2f8f8a', '#e07a5f', '#e8a93a', '#2b4a72'];
 export const CONCRETE = '#a9a69d', ASPHALT = '#3a4044', PAINT = '#e8e2cf', GLASS_FRAME = '#3c464b';
 export const OFF_WHITE = '#efe8d8', METAL = '#7f8c94', DARK_METAL = '#4a5258', LENS = '#f1f5ff', COOL = '#e6eeff';
 export const CURTAIN = '#b4896a', ROOM_DARK = '#2b2826', PLAQUE = '#efe6cf';
+/** Sign plaque navy: deep enough for cream letters to carry at night, never a black hole by day. */
+export const NAVY = '#2a4566';
 export const STOCK = ['#c9584a', '#d9a441', '#4f86b8', '#6f9e72', '#e0d2b0', '#8a6fb0', '#d07a4a', '#3f6f7a', '#b9b3a4'];
 
 export function slot(id, building, type, name, extra) {

@@ -25,6 +25,9 @@ export const LIGHT_KINDS = Object.freeze({
   sign: { day: 0, night: 1, closed: 0.12 },       // neon and light boxes: on at night while trading, a faint glow when shut
   canopy: { day: 0.15, night: 1, closed: 1 },     // forecourt canopies and deck lights: night lighting, not tied to trade
   interior: { day: 0.55, night: 1, closed: 0 },   // ceiling panels: on while trading
+  shop: { day: 0.55, night: 1, closed: 0.2 },     // a shop's ceiling panels: on while trading, a few night lights when shut
+  fascia: { day: 0, night: 1, closed: 0.85 },     // a shop's name sign: lit through the evening, trading or not
+  open: { day: 0.5, night: 1, closed: 0 },        // an OPEN placard: lit only while trading
   walkway: { day: 0, night: 1, closed: 1 },
   pool: { day: 0.1, night: 1, closed: 1 },
   window: { day: 0, night: 0.85, closed: 0.85 },  // residential windows: a resident's light at night
