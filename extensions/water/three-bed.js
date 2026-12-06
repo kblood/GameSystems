@@ -16,6 +16,8 @@ uniform float uBedSwellScale;
 uniform float uBedWetBand;
 uniform float uBedWetDarken;
 uniform float uBedCaustics;
+uniform float uBedCausticScale;
+uniform float uBedTintDepth;
 uniform vec3 uBedSun;
 uniform float uBedTint;
 uniform vec3 uBedWaterTint;
@@ -43,24 +45,26 @@ float bedUnder = clamp(-bedAbove, 0.0, 40.0);
 // the bank turns to its own colour per pixel just above the waterline, so the edge follows the bed's contour, not the mesh
 diffuseColor.rgb = mix(diffuseColor.rgb, uBedBank, uBedBankOn * smoothstep(0.0, 0.08, bedAbove));
 diffuseColor.rgb *= mix(1.0, uBedWetDarken, bedWet);
-diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * uBedWaterTint, uBedTint * smoothstep(0.0, 3.0, bedUnder));
+diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * uBedWaterTint, uBedTint * smoothstep(0.0, uBedTintDepth, bedUnder));
 `;
 const FRAGMENT_ROUGH = /* glsl */`
 roughnessFactor = mix(roughnessFactor, 0.28, bedWet * step(0.0, bedAbove + 0.05));
 `;
 const FRAGMENT_EMISSIVE = /* glsl */`
-if (uBedCaustics > 0.0 && bedAbove < 0.0) {
+if (uBedCaustics * uBedCausticScale > 0.0 && bedAbove < 0.0) {
   vec2 cp = vBedWorld.xz * 0.55;
   float c = pow(1.0 - bedCells(cp), 6.0) + 0.6 * pow(1.0 - bedCells(cp * 1.7 + 3.1), 6.0);
-  totalEmissiveRadiance += uBedSun * c * uBedCaustics * exp(-bedUnder * 0.22) * smoothstep(0.0, 0.3, bedUnder);
+  totalEmissiveRadiance += uBedSun * c * uBedCaustics * uBedCausticScale * exp(-bedUnder * 0.22) * smoothstep(0.0, 0.3, bedUnder);
 }
 `;
 
 /**
  * Patches a MeshStandardMaterial (or Physical) into a bed / shore material for a body with still level `level`.
  * Shared uniforms (time, swell, caustics, sun) are updated by update(world); per-material: level, tints and `swell`, the
- * share of the sea's swell that reaches this shore (1 on a beach, a body's exposure for a pond: its bank stays dry), and
- * `bank`, a colour the bed turns to just above the waterline (a lawn round a pond; null keeps the bed's own colour).
+ * share of the sea's swell that reaches this shore (1 on a beach, a body's exposure for a pond: its bank stays dry),
+ * `bank`, a colour the bed turns to just above the waterline (a lawn round a pond; null keeps the bed's own colour),
+ * `caustics`, this bed's share of the tier's caustics (murky water lets little sunlight pattern through), and
+ * `tintDepth`, the depth (m) at which the bed has taken the water's tint in full (less for a murky pond).
  */
 export function createBedMaterials({ THREE, world }) {
   const shared = {
@@ -68,13 +72,15 @@ export function createBedMaterials({ THREE, world }) {
   };
   const made = [];
   let caustics = 0, sunStrength = 1;
-  function apply(material, { level, wetBand = 0.45, wetDarken = 0.58, tint = 0.35, waterTint = '#7fb2a8', swell = 1, bank = null } = {}) {
+  function apply(material, { level, wetBand = 0.45, wetDarken = 0.58, tint = 0.35, waterTint = '#7fb2a8', swell = 1, bank = null,
+    caustics: causticScale = 1, tintDepth = 3 } = {}) {
     if (!Number.isFinite(level)) throw new RangeError('bed material needs the still level');
     const own = {
       uBedLevel: { value: level }, uBedWetBand: { value: wetBand }, uBedWetDarken: { value: wetDarken },
       uBedSwellScale: { value: Math.min(1, Math.max(0, swell)) },
       uBedTint: { value: tint }, uBedWaterTint: { value: new THREE.Color(waterTint) },
       uBedBank: { value: new THREE.Color(bank ?? '#000000') }, uBedBankOn: { value: bank === null ? 0 : 1 },
+      uBedCausticScale: { value: Math.min(1, Math.max(0, causticScale)) }, uBedTintDepth: { value: Math.max(0.1, tintDepth) },
     };
     material.userData.waterBed = own;
     const previous = material.onBeforeCompile;

@@ -13,7 +13,7 @@ clips, and a three.js renderer with quality tiers. The core is engine-free and d
 | `bathymetry.js` | shapes (rect, ellipse, polygon), beds (flat, plane, bowl, grid, regions, custom), `bakeGrid`, `gridHeight` |
 | `buoyancy.js` | `createBuoyancy` (many-point buoyancy and drag), `createFlooding`, `boxPoints`, `capsulePoints` |
 | `swim.js` | `createSwimmer`: dry, wading, swimming, diving, drowning; breath; per-region soaking |
-| `swim-clips.js` | `SWIM_CLIPS` (swim, tread, dive, climb) in the avatar clip format, `WATERLINE` |
+| `swim-clips.js` | `SWIM_CLIPS` (swim, tread, dive, climb, ladder) in the avatar clip format, `WATERLINE`, `CLIMB_PHASES` |
 | `three-surface.js` | the surface: one program, tiles with distance LODs, tier features as uniforms |
 | `three-bed.js` | bed / shore material hook (wet-sand band, depth tint, caustics) and bed geometry |
 | `three-effects.js` | pooled splash droplets, the underwater overlay |
@@ -147,9 +147,14 @@ Its events are:
 
 `SWIM_CLIPS` are procedural fallbacks in the avatar clip format (`{ name, loop, duration, timing, sample, contacts }`,
 canonical Pose). `swim` is a prone front crawl with body roll and a six-beat kick. `tread` is upright, sculling with an
-egg-beater kick. `dive` is an underwater pull and glide with a dolphin kick. `climb` hauls out over an edge: both hands
-planted in front, the chest over the edge, one knee coming up onto it. Place the character origin so the waterline
-sits `WATERLINE[clip] × hipHeight` above it. Authored or anim-graph clips can replace them by name.
+egg-beater kick, shoulders clear. `dive` is an underwater pull and glide with a dolphin kick. `ladder` climbs a ladder
+hand over hand (left hand with right knee). `climb` is a one-shot that hauls out over an edge on the fixed timeline
+`CLIMB_PHASES` (`reach` 0.25 s, `press` 0.45 s, `knee` 0.25 s, `stand` 0.3 s): the hands go up onto the edge while
+the body stays in the water, the body presses up past them until the shoulders are about 0.6 m over the edge, a knee
+comes up onto it, and the body stands. Move the body on the same timeline (hold it for `reach`, raise it to about
+0.85 m under the edge during `press`, onto the edge during `knee`, forward during `stand`) and the hands stay on the
+edge. A swimmer leaves a wake: a ring of froth every arm stroke (`strokeS`, 0.31 s). Place the character origin so
+the waterline sits `WATERLINE[clip] × hipHeight` above it. Authored or anim-graph clips can replace them by name.
 
 ## Rendering (`createWaterVisuals`)
 
@@ -185,21 +190,27 @@ The surface:
   visibility through the column.
 - **Tiers.** Detail normals: 0 on minimal, 3 on high. Shoreline swash foam, crest foam in a fresh wind, foam lips and
   foam rings around objects are on from low. Rain ripples are on from mid (fine rings close up, larger and sparser
-  rings at mid distance), and rain greys the reflection. Refraction (a framebuffer copy by the first tile drawn
+  rings at mid distance), and rain greys the reflection; the rings also lighten towards the sky, so they show on
+  water whose reflection is weak (a dark pond, a bright pool). Refraction (a framebuffer copy by the first tile drawn
   in a frame) is on mid and high. Caustics on the bed are high only.
 - **No recompiles.** Every tier feature is a uniform, so changing tier or weather never compiles a program.
 - **Beds.** `beds.apply` adds a wet band above the waterline that moves with the swash, a tint under water, and
   caustics on high. With `bank` set, the bed turns to that colour just above the waterline, per pixel, so the edge of a
-  lawn round a pond follows the bed's contour rather than the mesh's triangles.
+  lawn round a pond follows the bed's contour rather than the mesh's triangles. `caustics` (0..1) is the bed's share
+  of the tier's caustics (little sunlight pattern reaches a murky pond's bed) and `tintDepth` the depth at which it
+  has taken the water's tint in full (3 m; less for murky water).
+- **Depth colour.** Shallow turns to deep over several metres of clear sea, faster in murky water (the rate scales with
+  the look's `clarity` and `murk`), so a 1.6 m pond is darker in the middle than at its edge.
 
 The effects:
 - **Splashes.** Pooled instanced droplets with ballistic motion on the GPU, spawned from `splash` and strong `wake`
-  disturbances. The budget is 0 on minimal and 256 on high.
+  disturbances. The budget is 0 on minimal and low (they show the rings only), 128 on mid and 256 on high.
 - **Underwater.** A full-screen tint and vignette while the camera is under the surface (a raw shader, so the program
   prewarm compiles serves every light, shadow and tone-mapping state), and a fog-coloured backdrop drawn first so no
   ray that misses every mesh shows the sky colour (encoded for the target it draws into, like three's fog, so it
   matches fully fogged geometry with no band at the horizon). The surface seen from below
-  shows Snell's window, and `applyFog` swaps in the water's fog. `water:camera { underwater, depth, body }` is the
+  shows Snell's window; outside it the surface mirrors the water (total internal reflection) in the fog's colour, so
+  the underside meets the fogged far water without a seam. `applyFog` swaps in the water's fog. `water:camera { underwater, depth, body }` is the
   muffled-audio hook.
 - **Waterline.** `keepCameraClear(camera, band = 0.3, prefer = 0)` keeps the camera out of the band around the moving
   surface. A camera a few centimetres from the surface has it cut by the near plane, so half the view is sky and half

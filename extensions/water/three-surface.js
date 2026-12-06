@@ -152,7 +152,9 @@ void main() {
     float th = k * dot(dir, p) - w * uTime + fi * 1.7;
     N.xz -= dir * (slope * cos(th));
   }
-  // Rain ripples: one expanding ring per cell, random phase (rings 0.11 m apart: only near the camera).
+  // Rain ripples: one expanding ring per cell, random phase (rings 0.11 m apart: only near the camera). rainMark keeps how
+  // much ring is under the pixel, so the rings also show on water whose reflection is weak (a dark pond, a bright pool).
+  float rainMark = 0.0;
   float rippleFade = 1.0 - smoothstep(0.025, 0.06, fw);
   if (uTier.z > 0.5 && uRain > 0.02 && rippleFade > 0.0) {
     vec2 cell = floor(p / 0.7);
@@ -163,6 +165,7 @@ void main() {
     float r = length(local - c);
     float ring = sin((r - age * 0.38) * 55.0) * exp(-abs(r - age * 0.38) * 32.0) * (1.0 - age) * step(h, uRain * 1.1);
     N.xz += normalize(local - c + 1e-4) * ring * 0.35 * rippleFade;
+    rainMark += abs(ring) * rippleFade;
   }
   // Farther out the same rain reads as fewer, larger rings (cells of 2.4 m, rings 0.35 m apart), until those are a few
   // pixels too.
@@ -176,6 +179,7 @@ void main() {
     float r = length(local - c);
     float ring = sin((r - age * 1.1) * 18.0) * exp(-abs(r - age * 1.1) * 7.0) * (1.0 - age) * step(h, uRain * 1.1);
     N.xz += normalize(local - c + 1e-4) * ring * 0.3 * rippleFar;
+    rainMark += abs(ring) * rippleFar;
   }
   // Disturbance rings (wakes, splashes): foam and a little normal kick.
   float ringFoam = 0.0;
@@ -200,12 +204,17 @@ void main() {
     // Looking up from under the surface: Snell's window to the sky, total internal reflection outside it.
     vec3 Nb = -N;
     float c = abs(dot(Nb, V));
-    float window = smoothstep(0.62, 0.72, c);
+    float window = smoothstep(0.645, 0.685, c);
     vec3 deep = uDeep * 0.55 + uScatter * 0.25;
     // the window is the brightest thing under water: the sky squeezed into a cone, lightest at its rim (the horizon)
     vec3 sky = mix(uHorizon, uSky, smoothstep(0.66, 0.75, c)) * 1.25;
     vec3 col = mix(deep * 0.8, sky + uSunColor * pow(max(dot(-V, uSunDir), 0.0), 40.0) * 0.8, window);
     gl_FragColor = vec4(outColor(col), 1.0);
+    #ifdef USE_FOG
+    // Outside the window the surface mirrors the water below it (total internal reflection): the colour the fog gives
+    // the far water, so the underside meets it without a seam (a grey underside once ended in a hard line at the horizon).
+    gl_FragColor.rgb = mix(fogColor, gl_FragColor.rgb, window);
+    #endif
     #include <fog_fragment>
     return;
   }
@@ -227,7 +236,10 @@ void main() {
   float path = column / max(0.14, V.y) * (1.0 + murk * 2.5);
   vec3 T = exp(-uAbsorb * path * uClarity);
   float transmit = clamp(dot(T, vec3(0.299, 0.587, 0.114)), 0.0, 1.0);
-  vec3 scatter = mix(uDeep, uShallow, exp(-depthStill * 0.28)) * mix(vec3(1.0), uScatter, uTier2.z);
+  // Shallow turns to deep over several metres of clear sea, but within a metre or two of a murky pond or canal (water
+  // clearer than the sea never stretches it: a pool's colour comes from its bed).
+  float deepRate = 0.28 * max(uClarity, 1.0) * (1.0 + 2.5 * uTier2.z);
+  vec3 scatter = mix(uDeep, uShallow, exp(-depthStill * deepRate)) * mix(vec3(1.0), uScatter, uTier2.z);
   scatter = mix(scatter, uSilt * (0.7 + 0.3 * exp(-depthStill * 0.2)), vMurk * 0.75);
   // Foam: shoreline swash, crests in a fresh wind, and around objects.
   float foam = 0.0;
@@ -286,6 +298,8 @@ void main() {
     alpha = max(1.0 - tMin * (1.0 - F), max(lit.r, max(lit.g, lit.b)));
     col = lit / max(alpha, 0.001);
   }
+  // rain rings catch the overcast sky
+  col = mix(col, reflectD, clamp(rainMark, 0.0, 1.0) * 0.4);
   col = mix(col, foamD, foam * 0.85);
   alpha = max(alpha, foam * 0.85);
   // Fade the waterline a touch so the shore is never a hard seam; still water thins out over a wider band, so the bed's

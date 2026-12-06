@@ -4,7 +4,7 @@ import { createWaterWorld, WATER_BUDGETS } from '../../extensions/water/core.js'
 import { gridHeight, bakeGrid, createShape } from '../../extensions/water/bathymetry.js';
 import { createBuoyancy, createFlooding, boxPoints } from '../../extensions/water/buoyancy.js';
 import { createSwimmer } from '../../extensions/water/swim.js';
-import { SWIM_CLIPS } from '../../extensions/water/swim-clips.js';
+import { SWIM_CLIPS, CLIMB_PHASES } from '../../extensions/water/swim-clips.js';
 import { terrainMesh } from '../../extensions/host/physics-shapes.js';
 import { createHost } from '../../extensions/host/index.js';
 import waterExtension, { capabilities } from '../../extensions/water/index.js';
@@ -242,7 +242,7 @@ test('swimmer: wade, swim, dive spends breath, surfacing recovers it, drowning t
   assert.equal(s.state.soaked.head, 1);
 });
 
-test('swim clips: every joint is a unit quaternion, loops are seamless', () => {
+test('swim clips: every joint is a unit quaternion, loops are seamless, the haul-out is a one-shot on CLIMB_PHASES', () => {
   const ctx = { rig: null, speedScale: 1 };
   for (const clip of Object.values(SWIM_CLIPS)) {
     const T = clip.timing(ctx).duration;
@@ -254,13 +254,22 @@ test('swim clips: every joint is a unit quaternion, loops are seamless', () => {
         close(Math.hypot(...q), 1, 1e-6, `${clip.name}.${name} unit`);
       }
     }
+    if (clip.loop === false) continue;
     const a = clip.sample(0, ctx), b = clip.sample(T, ctx);
     for (const name of Object.keys(a.joints)) a.joints[name].forEach((v, i) => close(Math.abs(v), Math.abs(b.joints[name][i]), 1e-6, `${clip.name} loop ${name}`));
   }
+  const { reach, press, knee, stand } = CLIMB_PHASES;
+  assert.equal(SWIM_CLIPS.climb.loop, false);
+  close(SWIM_CLIPS.climb.timing(ctx).duration, reach + press + knee + stand, 1e-9, 'climb duration is its phases');
+  // the arms point up at the edge when the reach ends and down past it when the press ends
+  const armAt = t => SWIM_CLIPS.climb.sample(t, ctx).joints.leftUpperArm;
+  assert.ok(Math.abs(armAt(reach)[0]) > Math.abs(armAt(reach + press)[0]), 'arm swings down through the press');
+  assert.ok(SWIM_CLIPS.ladder.loop !== false);
 });
 
 test('water: budgets per tier and the host extension with capabilities', async () => {
   assert.equal(WATER_BUDGETS.minimal.splashes, 0);
+  assert.ok(WATER_BUDGETS.low.splashes === 0 && WATER_BUDGETS.low.wakes > 0, 'droplets from mid, rings from low');
   assert.ok(WATER_BUDGETS.high.caustics === 1 && WATER_BUDGETS.low.caustics === 0);
   assert.ok(capabilities.sampleSurface && capabilities.buoyancyPoints && capabilities.tierIndependentSurface);
   const host = createHost({ quality: 1 });
