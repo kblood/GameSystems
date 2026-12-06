@@ -280,8 +280,8 @@ test('render flags default to the shipped behaviour and the test-only opt-outs n
   assert.deepEqual(gated, renderFlagsFromSearch(''), 'comparison switches are ignored without test=1');
   const off = renderFlagsFromSearch('?test=1&vehicleBatch=off&vehiclePivots=off&vehicleLamps=off&nearGlass=off&damageWarmup=off');
   assert.deepEqual([off.batches, off.mergePivots, off.mergeLamps, off.nearGlass, off.warmDamage], [false, false, false, false, false]);
-  const open = renderFlagsFromSearch('?damageRig=off&carVisual=box&farGlass=off&scratches=off');
-  assert.deepEqual([open.damageRigs, open.carVisual, open.farGlass, open.scratches], [false, 'box', false, false]);
+  const open = renderFlagsFromSearch('?damageRig=off&carVisual=raw&farGlass=off&scratches=off');
+  assert.deepEqual([open.damageRigs, open.carVisual, open.farGlass, open.scratches], [false, 'raw', false, false]);
   assert.ok(Object.isFrozen(renderFlagsFromSearch('')));
 });
 

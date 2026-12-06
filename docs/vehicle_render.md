@@ -25,10 +25,10 @@ renderer.pumpDamage(); renderer.stepDebris(dt); renderer.dispose();
 `renderer.js` (loading, LOD, per-car visuals, warm-up) · `batches.js` (one `InstancedMesh` per material, paint through `instanceColor`,
 glass merged per material, `scene.onBeforeRender` refresh) · `pivots.js` (moving parts through one DataTexture) · `lamp-batches.js`
 (emission channels) · `dent-queue.js` (3 ms/frame dent backlog and pump) · `glass.js` (`prepareVehicleSource`: far pane, tinted sky glass,
-metalness cap) · `warm.js` (scratch and cracked-glass shader stages) · `dents.js` · `rig.js` (`partRig`) · `flags.js` · `primitive-car.js`.
+metalness cap) · `warm.js` (scratch and cracked-glass shader stages) · `dents.js` · `rig.js` (`partRig`) · `flags.js`.
 
 ## Flags (`DEFAULT_RENDER_FLAGS`)
-`batches`, `mergePivots`, `mergeLamps`, `damageRigs`, `carVisual` (`'box'` | `'raw'` | null), `farGlass`, `nearGlass`, `warmDamage`,
+`batches`, `mergePivots`, `mergeLamps`, `damageRigs`, `carVisual` (`'raw'` | null), `farGlass`, `nearGlass`, `warmDamage`,
 `scratches`. `renderFlagsFromSearch(search)` maps the old query switches; the comparison-only opt-outs need `test=1`.
 
 ## Material hooks (all optional, no-ops by default)

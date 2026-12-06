@@ -5,7 +5,7 @@ export const DEFAULT_RENDER_FLAGS = Object.freeze({
   mergePivots: true,    // several moving parts of a car share one draw through the pivot texture
   mergeLamps: true,     // lamp channels share one emission per car
   damageRigs: true,     // false: no per-model part descriptors, every car crumples through the generic path only
-  carVisual: null,      // 'box' draws every car as a primitive box-car, 'raw' loads the unsplit `raw-vehicles/<id>.glb`
+  carVisual: null,      // 'raw' loads the unsplit `raw-vehicles/<id>.glb` (comparison only)
   farGlass: true,       // far-LOD windows become a see-through dark pane so occupants show
   nearGlass: true,      // tinted, sky-mirroring near glass
   warmDamage: true,     // pre-compile the scratch and cracked-glass shader variants while loading

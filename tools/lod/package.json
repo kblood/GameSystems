@@ -1,0 +1,22 @@
+{
+  "name": "@gamesystems/lod",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Generated LODs: the same model with fewer triangles (meshoptimizer attribute-aware simplification). Port of IWSDK assetctl lod/optimize.",
+  "license": "MIT",
+  "bin": {
+    "gs-lod": "lod.mjs"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "vehicles": "node lod.mjs --manifest vehicles"
+  },
+  "dependencies": {
+    "@gltf-transform/core": "4.4.1",
+    "@gltf-transform/extensions": "4.4.1",
+    "@gltf-transform/functions": "4.4.1",
+    "meshoptimizer": "0.25.0",
+    "sharp": "0.35.2"
+  }
+}
