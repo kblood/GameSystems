@@ -12,14 +12,16 @@
 import { classifyMesh } from '../vehicle-damage/crumple.js';
 import { createMaskPool } from '../vehicle-damage/scratch-gpu.js';
 import { pushStrokes, sanitizeStrokes } from '../vehicle-damage/scratch-model.js';
-import { analyseUV1, generateBoxUV1, modelPositions } from './uv1.js';
+import { UV1_COVERAGE_MIN, analyseUV1, generateBoxUV1, modelPositions } from './uv1.js';
 import { clearField, createSurfaceIndex, fieldPeriod, startStroke } from './wear-paint.js';
 import { PAINT_KINDS, createPaintShared, installPaint, isPaintPatched, markCarMaterial, paintUniformsOf, retierFinish, syncFollowers }
   from './paint-material.js';
 import { createFrameBudget, materialTier } from './tiers.js';
 
 // Which body materials take wear, and which of them are plastic. Anything else on the body (cavities, chassis, chrome, lettering)
-// keeps its own look. Black trim (a rub strip, an arch lip, a window surround) is plastic: a scrape along a flank marks it too.
+// keeps its own look. Black trim (a rub strip, an arch lip, a window surround) is plastic: it takes grime and AO but no scratches (a
+// grey wash over a rub strip and a pale patch on an arch liner read as mask bleed in the blind review), and it still stands proud
+// in the stroke's contact plane, so the paint behind a rub strip stays clean.
 export const WEAR_MATERIAL = /paint|plastic|skin|bumper|body|panel|wrap|livery|trim/i;
 export const NOT_WEAR_MATERIAL = /cavity|chassis|engine|lettering|plate|reservoir|chrome|glass|lamp|light|interior|tyre|tire|rubber|carpet/i;
 export const PLASTIC_MATERIAL = /plastic|cladding|trim/i;
@@ -44,7 +46,13 @@ const EVICT_RETRY_MS = 2500;
 const STROKE_ESTIMATE_MS = 2;
 const SLICE_ESTIMATE_MS = 0.3;   // a stroke that stopped for the frame goes on when this much room is left
 const TRIANGLE_ESTIMATE_MS = 0.02;
-const UPLOAD_ESTIMATE_MS = 0.4;
+const UPLOAD_ESTIMATE_MS = 0.4;  // a whole 512 x 512 field; it scales with the field's texels
+// Unpainted plastic packs into the generated UV1 at this share of the paint's linear density (uv1.js `density`).
+const PLASTIC_DENSITY = 1 / 3;
+// The inside of a load box (a van's cargo bay) is wear-kind paint nobody sees from outside: it takes no UV1 (it was a sixth of the
+// Tolvan's atlas) and keeps the facing-based grime.
+const HIDDEN_PART = /cargo/i;
+const hidden = (node, root) => { for (let at = node; at && at !== root; at = at.parent) if (HIDDEN_PART.test(at.name ?? '')) return true; return false; };
 
 // Raw component of an attribute (no normalisation), for re-laying out a geometry without changing its stored values.
 function rawReader(attribute) {
@@ -57,7 +65,7 @@ function rawReader(attribute) {
 }
 
 // Rebuild a geometry on the generated vertex layout: every attribute gathered through `remap` (new -> old vertex), the new index and
-// uv1. Triangle order is kept, so groups stay valid.
+// uv1. Triangle order is kept, so groups stay valid. An authored uv1 moves to uv2 (`keepAuthoredUV1` points its textures there).
 export function relayoutGeometry(THREE, geometry, { index, remap, uv1 }) {
   const gather = (attribute) => {
     const read = rawReader(attribute);
@@ -69,10 +77,41 @@ export function relayoutGeometry(THREE, geometry, { index, remap, uv1 }) {
   };
   for (const [name, attribute] of Object.entries(geometry.attributes)) geometry.setAttribute(name, gather(attribute));
   for (const [name, list] of Object.entries(geometry.morphAttributes ?? {})) geometry.morphAttributes[name] = list.map(gather);
+  if (geometry.attributes.uv1 && !geometry.attributes.uv2) geometry.setAttribute('uv2', geometry.attributes.uv1);
   geometry.setAttribute('uv1', new THREE.BufferAttribute(uv1, 2));
   const vertices = remap.length;
   geometry.setIndex(new THREE.BufferAttribute(vertices > 65535 ? index : Uint16Array.from(index), 1));
   return geometry;
+}
+
+// A generated atlas takes UV1, but an authored model may bake its own maps into it (the Mote's occlusion map reads texCoord 1).
+// Those textures move to channel 2, where relayoutGeometry left the authored UV1, as copies sharing the image (one upload). Any
+// other mesh wearing such a material gets uv2 too, as the same attribute as its uv1. A mesh outside the atlas that wears a wear
+// material (the Mote's wheel trim) loses its authored uv1 altogether: it would read the wear field and the grime bake at texels
+// that belong to the body. Runs at load, before the programs compile. `relaid` maps each relaid geometry to its mesh's materials.
+export function keepAuthoredUV1(scene, relaid, wearMaterials = new Set()) {
+  const readsUV1 = material => Object.values(material).some(value => value?.isTexture && value.channel === 1);
+  const follows = new Set();
+  for (const list of relaid.values()) for (const material of list) if (readsUV1(material)) follows.add(material);
+  scene.traverse(node => {
+    const geometry = node.geometry;
+    if (!node.isMesh || relaid.has(geometry) || !geometry.attributes.uv1) return;
+    const list = materialsOf(node);
+    const needs = list.some(material => follows.has(material));
+    if (needs && !geometry.attributes.uv2) geometry.setAttribute('uv2', geometry.attributes.uv1);
+    const stuck = list.some(material => !follows.has(material) && readsUV1(material));
+    if (!stuck && list.some(material => wearMaterials.has(material))) geometry.deleteAttribute('uv1');
+  });
+  const moved = new Map();
+  for (const material of follows) {
+    for (const [key, value] of Object.entries(material)) {
+      if (!value?.isTexture || value.channel !== 1) continue;
+      if (!moved.has(value)) moved.set(value, Object.assign(value.clone(), { channel: 2 }));
+      material[key] = moved.get(value);
+    }
+    material.needsUpdate = true;
+  }
+  return moved.size;
 }
 
 function positionsOf(geometry) {
@@ -128,7 +167,7 @@ export function createWearSystem({ THREE, shared, quality = 'MEDIUM', budget, no
   const pool = createMaskPool({ make, clear: clearField });
   const skins = new Set();
   const records = new Set();         // every prepared model (strong: a renderer keeps its sources for its lifetime)
-  const stats = { prepared: 0, generatedUV1: 0, authoredUV1: 0, prepareMs: 0, strokePaints: 0, strokeSlices: 0, strokeMs: 0, uploads: 0, deferred: 0 };
+  const stats = { prepared: 0, generatedUV1: 0, authoredUV1: 0, movedTextures: 0, prepareMs: 0, strokePaints: 0, strokeSlices: 0, strokeMs: 0, uploads: 0, deferred: 0 };
   const beginFrame = () => budget.begin(frame ? frame() : Math.floor(now() / 8));
 
   // ---- models -------------------------------------------------------------------------------------------------------------------
@@ -144,7 +183,7 @@ export function createWearSystem({ THREE, shared, quality = 'MEDIUM', budget, no
     scene.traverse(node => {
       if (!node.isMesh || node.isInstancedMesh) return;
       const wear = materialsOf(node).filter(material => isWearMaterial(material) && supported(material));
-      if (!wear.length || classifyMesh(node, scene, { wheels }) !== 'body') return;
+      if (!wear.length || classifyMesh(node, scene, { wheels }) !== 'body' || hidden(node, scene)) return;
       for (const material of wear) {
         installPaint(material, { THREE, shared, kind: wearKind(material) });
         materials.add(material);
@@ -168,29 +207,42 @@ export function createWearSystem({ THREE, shared, quality = 'MEDIUM', budget, no
       seen.add(mesh.geometry);
     }
     const matrix = new THREE.Matrix4();
+    // A mesh whose wear materials are all plastic packs sparser, unless one of them is also on a mesh with paint (a material's
+    // charts must share one density: the shader turns its UV1 into metres with one number per material).
+    const wearOf = mesh => materialsOf(mesh).filter(material => materials.has(material));
+    const onPaint = new Set();
+    for (const mesh of meshes) {
+      const list = wearOf(mesh);
+      if (list.some(material => wearKind(material) !== PAINT_KINDS.plastic)) for (const material of list) onPaint.add(material);
+    }
+    const densityOf = mesh => wearOf(mesh).every(material => wearKind(material) === PAINT_KINDS.plastic && !onPaint.has(material))
+      ? PLASTIC_DENSITY : 1;
     const parts = meshes.map(mesh => {
       const geometry = mesh.geometry;
       matrix.multiplyMatrices(inverse, mesh.matrixWorld);
       return {
-        mesh, geometry, matrix: matrix.elements.slice(),
+        mesh, geometry, matrix: matrix.elements.slice(), density: densityOf(mesh),
         positions: positionsOf(geometry), index: geometry.index ? geometry.index.array : null,
         uv1: geometry.attributes.uv1 ? Float32Array.from({ length: geometry.attributes.uv1.count * 2 },
           (_, k) => k % 2 ? geometry.attributes.uv1.getY(k >> 1) : geometry.attributes.uv1.getX(k >> 1)) : null,
       };
     });
-    const authored = parts.every(part => part.uv1) ? analyseUV1(parts) : null;
+    const authored = parts.every(part => part.uv1) ? analyseUV1(parts, { minCoverage: UV1_COVERAGE_MIN }) : null;
     let metresPerUV;
     if (authored?.ok) {
       metresPerUV = authored.metresPerUV;
       stats.authoredUV1++;
     } else {
       const generated = generateBoxUV1(parts);
+      const relaid = new Map();
       parts.forEach((part, i) => {
         relayoutGeometry(THREE, part.geometry, generated.parts[i]);
+        relaid.set(part.geometry, materialsOf(part.mesh));
         part.positions = positionsOf(part.geometry);
         part.index = part.geometry.index.array;
         part.uv1 = generated.parts[i].uv1;
       });
+      stats.movedTextures += keepAuthoredUV1(scene, relaid, materials);
       metresPerUV = generated.metresPerUV;
       stats.generatedUV1++;
     }
@@ -204,7 +256,11 @@ export function createWearSystem({ THREE, shared, quality = 'MEDIUM', budget, no
       byGeometry.set(part.geometry, record);
       byData.set(part.geometry.userData, record);
     }
-    for (const material of materials) paintUniformsOf(material).uOcModel.value.x = metresPerUV;
+    // Metres per UV unit per material (the shader's UV1 -> metres): a sparser plastic chart holds more metres per unit.
+    for (const material of materials) {
+      const sparse = record.uv1 === 'generated' && wearKind(material) === PAINT_KINDS.plastic && !onPaint.has(material);
+      paintUniformsOf(material).uOcModel.value.x = sparse ? metresPerUV / PLASTIC_DENSITY : metresPerUV;
+    }
     stats.prepared++;
     stats.prepareMs += now() - start;
     return record;
@@ -280,7 +336,7 @@ export function createWearSystem({ THREE, shared, quality = 'MEDIUM', budget, no
           if (!uniforms || record?.materials.has(material)) continue;
           markCarMaterial(material);
           uniforms.uOcField.value = texture;
-          uniforms.uOcWear.value.x = field ? 1 : 0;
+          uniforms.uOcWear.value.x = field && uniforms.uOcWear.value.z < 0.5 ? 1 : 0;  // plastic takes no scratches
           uniforms.uOcWear.value.y = carTier.detail;
           uniforms.uOcWear.value.w = field?.period ?? 0.28;
           uniforms.uOcDirt.value.x = dirt ?? fleet.dirt;
@@ -388,7 +444,7 @@ export function createWearSystem({ THREE, shared, quality = 'MEDIUM', budget, no
         pool.touch(skin);
         beginFrame();
         drain();
-        if (dirty && time - uploaded >= UPLOAD_INTERVAL_MS && budget.allows(UPLOAD_ESTIMATE_MS)) {
+        if (dirty && time - uploaded >= UPLOAD_INTERVAL_MS && budget.allows(UPLOAD_ESTIMATE_MS * (field.size / 512) ** 2)) {
           budget.run(() => { field.texture.needsUpdate = true; });
           uploaded = time;
           dirty = false;

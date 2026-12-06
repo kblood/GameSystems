@@ -6,11 +6,12 @@ import {
   FINISHES, FINISH_NAMES, FINISH_PROGRAMS, MATERIAL_TIERS, TIER_NAMES, createFrameBudget, materialTier, programsFor, resolveFinish,
   resolvePaint, validatePaint, analyseUV1, generateBoxUV1, createSurfaceIndex, createField, paintStroke, isWearMaterial,
   startStroke, relayoutGeometry, installGlass, crackGlass, clearGlass, glassKind, GLASS_KINDS, createVehicleMaterials, paintLivery, createGlassBursts,
+  createGlassSkin,
   syncFollowers, markCarMaterial, isBodyPaint, isBodyPaintName, takesLivery,
   createLiveryTexture, installPaint, paintUniformsOf, isPaintPatched, createPaintShared, applyFinish, applyTint,
 } from '../../extensions/vehicle-materials/index.js';
 import { patchPaintShader } from '../../extensions/vehicle-materials/paint-material.js';
-import { patchGlassShader } from '../../extensions/vehicle-materials/glass.js';
+import { patchGlassShader, glassUniformsOf } from '../../extensions/vehicle-materials/glass.js';
 import { modelPositions } from '../../extensions/vehicle-materials/uv1.js';
 import { PHASE_UNIT_M, fieldPeriod, phaseAxis, strokeFrame } from '../../extensions/vehicle-materials/wear-paint.js';
 import { readGLB } from '../../extensions/vehicle-materials/tools/glb-parts.mjs';
@@ -33,11 +34,11 @@ test('every finish resolves to one of three programs, and a build record validat
   assert.equal(fallback.errors.length, 2);
   assert.ok(validatePaint({ primary: { color: '#ffffff', finish: 'pearl' }, secondary: { color: '#000', finish: 'matte', mask: 'roof' } }).ok);
   assert.equal(resolvePaint({ primary: { color: '#fff' }, secondary: { color: '#000', mask: 'lower' } }).mask, 2);
-  assert.equal(validatePaint({ secondary: { color: '#000', mask: 'sideways' } }).ok, false);  // The flop: a metallic darkens edge-on, a pearl turns warm by its pearl amount, solid paint has none.
+  assert.equal(validatePaint({ secondary: { color: '#000', mask: 'sideways' } }).ok, false);  // The flop: a metallic darkens edge-on, a pearl turns cool (lilac) by its pearl amount, solid paint has none.
   assert.ok(metallic.flop[3] > 0 && metallic.flop[2] < 1, 'metallic flop');
   assert.deepEqual(resolveFinish({ finish: 'solid' }).flop, [1, 1, 1, 0]);
   const pearl = resolveFinish({ finish: 'pearl' }), flatPearl = resolveFinish({ finish: 'pearl', pearl: 0 });
-  assert.ok(pearl.flop[3] > 0 && pearl.flop[0] > pearl.flop[2], 'a pearl flops warm');
+  assert.ok(pearl.flop[3] > 0 && pearl.flop[2] > pearl.flop[0] && pearl.flop[2] > pearl.flop[1], 'a pearl flops cool');
   assert.equal(flatPearl.flop[3], 0, 'pearl 0 turns the flop off');
 });
 
@@ -78,6 +79,32 @@ for (const car of ['aster_sedan.glb', 'halden_suv.glb', 'mote_hatch.glb', 'tolva
     assert.ok(report.metresPerUV > 1 && report.metresPerUV < 30, `metres per UV ${report.metresPerUV}`);
   });
 }
+
+test('an authored UV1 that leaves most of the atlas empty fails the contract (the Mote: 16 % covered)', () => {
+  const report = analyseUV1(bodyParts('mote_hatch.glb'), { minCoverage: 0.3 });
+  assert.equal(report.overlap < 0.02 && report.densityCV < 0.35, true, 'it is clean otherwise');
+  assert.equal(report.ok, false);
+  assert.match(report.errors.join(), /covers 16 %/);
+});
+
+test('generateBoxUV1: a part with density 1/3 packs at a third of the scale, the rest gains texels', () => {
+  const box = (x, density) => {
+    const geometry = new THREE.BoxGeometry(1, 1, 1, 2, 2, 2);
+    geometry.translate(x, 0, 0);
+    return { positions: geometry.attributes.position.array, index: geometry.index.array, matrix: null, density };
+  };
+  const scaleOf = (generated, part) => {
+    const { uv1, index, remap } = generated.parts[part];
+    const p = [box(0, 1), box(3, 1)][part].positions;
+    const a = remap[index[0]] * 3, b = remap[index[1]] * 3, ia = index[0] * 2, ib = index[1] * 2;
+    return Math.hypot(uv1[ib] - uv1[ia], uv1[ib + 1] - uv1[ia + 1]) / Math.hypot(p[b] - p[a], p[b + 1] - p[a + 1], p[b + 2] - p[a + 2]);
+  };
+  const even = generateBoxUV1([box(0, 1), box(3, 1)]);
+  const sparse = generateBoxUV1([box(0, 1), box(3, 1 / 3)]);
+  assert.ok(sparse.metresPerUV < even.metresPerUV * 0.85, `${sparse.metresPerUV} vs ${even.metresPerUV}`);
+  assert.ok(Math.abs(scaleOf(sparse, 1) / scaleOf(sparse, 0) - 1 / 3) < 0.01);
+  assert.ok(Math.abs(scaleOf(sparse, 0) * sparse.metresPerUV - 1) < 0.01, 'metresPerUV is the full-density scale');
+});
 
 // ---- the painter ---------------------------------------------------------------------------------------------------------------
 function slab() {
@@ -345,7 +372,7 @@ test('glass kinds: a windscreen is laminated, lamp covers acrylic, the rest temp
   assert.equal(uniforms.uOcGlass.value.y, 0);
 });
 
-test('a crack keeps the face normal it hit, and a tempered pane draws its spokes from the first hit only', () => {
+test('a crack keeps the face normal it hit; a tempered pane crazes evenly (no star) and an opaque lamp keeps its hole dark', () => {
   const screen = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.8), new THREE.MeshPhysicalMaterial({ name: 'Glass' }));
   const uniforms = installGlass(screen.material, { THREE });
   crackGlass(screen.material, { point: [0.2, 0.1, 0], normal: [0, 0, 1], severity: 0.6, seed: 5, kind: GLASS_KINDS.laminated });
@@ -353,12 +380,45 @@ test('a crack keeps the face normal it hit, and a tempered pane draws its spokes
   const door = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.5), new THREE.MeshPhysicalMaterial({ name: 'Glass' }));
   const pane = installGlass(door.material, { THREE });
   crackGlass(door.material, { point: [0.1, 0.2, 0.3], normal: [1, 0, 0], severity: 0.4, seed: 9, kind: GLASS_KINDS.tempered });
-  assert.deepEqual(pane.uOcCrack.value[0].toArray().map(v => Math.round(v * 100) / 100), [0.1, 0.2, 0.3, 0.9]);
-  assert.deepEqual(pane.uOcCrackN.value[0].toArray(), [1, 0, 0, 0]);
-  assert.equal(pane.uOcGlass.value.y, 1);
+  assert.equal(pane.uOcGlass.value.y, 0, 'no star: tempered glass has no partial cracks');
+  assert.ok(Math.abs(pane.uOcGlass.value.z - 0.8) < 1e-6, 'it crazes all over');
   crackGlass(door.material, { point: [-0.3, 0, 0], normal: [1, 0, 0], severity: 0.9, seed: 3, kind: GLASS_KINDS.tempered });
-  assert.ok(Math.abs(pane.uOcCrack.value[0].x - 0.1) < 1e-6, 'the second hit keeps the first spokes');
-  assert.ok(pane.uOcGlass.value.z > 0.99, 'and crazes harder');
+  assert.ok(pane.uOcGlass.value.z > 0.99, 'and harder on the second hit');
+  const lamp = new THREE.Mesh(new THREE.PlaneGeometry(0.3, 0.15), new THREE.MeshStandardMaterial({ name: 'Lamp_Head', emissive: '#ffffff' }));
+  const lit = installGlass(lamp.material, { THREE, kind: GLASS_KINDS.acrylic });
+  crackGlass(lamp.material, { point: [0, 0, 0], normal: [0, 0, 1], severity: 0.85, seed: 2, kind: GLASS_KINDS.acrylic, opaque: true });
+  assert.ok(lit.uOcCrackInfo.value[0].w < 0, "an opaque lamp's hole is drawn dark, not cut out");
+  const cover = new THREE.MeshPhysicalMaterial({ name: 'Lens_Clear', transparent: true });
+  const lens = installGlass(cover, { THREE, kind: GLASS_KINDS.acrylic });
+  crackGlass(cover, { point: [0, 0, 0], normal: [0, 0, 1], severity: 0.85, seed: 2, kind: GLASS_KINDS.acrylic });
+  assert.ok(lens.uOcCrackInfo.value[0].w > 0, "a lens cover's hole is cut out");
+});
+
+test('a pane with a plain name over a lamp is its cover (acrylic); a window, even one over a brake lamp, stays tempered', () => {
+  // A car whose root is named like a body style ("MoteHatch"): only a pane's own name says it is a window.
+  const root = Object.assign(new THREE.Group(), { name: 'MoteHatch' });
+  const glass = () => new THREE.MeshPhysicalMaterial({ name: 'Glass', transparent: true });
+  const add = (mesh, name, [x, y, z], turn = 0) => {
+    Object.assign(mesh, { name });
+    mesh.position.set(x, y, z);
+    mesh.rotation.x = turn;
+    root.add(mesh);
+    return mesh;
+  };
+  add(new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.1, 0.04), new THREE.MeshStandardMaterial({ name: 'Lamp_Head' })), 'Lamp_Head_R', [0.6, 0.7, 1.95]);
+  const cover = add(new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.12, 0.12), glass()), 'Body_Mesh_7', [0.6, 0.7, 1.96]);
+  add(new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.04, 0.03), new THREE.MeshStandardMaterial({ name: 'Lamp_Brake' })), 'Lamp_Brake_C', [0, 1.38, -1.9]);
+  const rear = add(new THREE.Mesh(new THREE.PlaneGeometry(1.2, 0.5), glass()), 'Body_Mesh_9', [0, 1.15, -1.92], -0.3);
+  const hatch = add(new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.12, 0.12), glass()), 'Glass_Hatch', [-0.6, 0.7, 1.96]);
+  add(new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.1, 0.04), new THREE.MeshStandardMaterial({ name: 'Lamp_Head' })), 'Lamp_Head_L', [-0.6, 0.7, 1.95]);
+  for (const pane of [cover, rear, hatch]) installGlass(pane.material, { THREE });
+  root.updateMatrixWorld(true);
+  const skin = createGlassSkin({ THREE, root, tier: { shards: 0 } });
+  for (const pane of [cover, rear, hatch]) assert.equal(skin.paint(pane, { crack: true, kind: 'glass', point: [0, 0, 0], depth: 0.1 }), true);
+  assert.equal(glassUniformsOf(cover.material).uOcGlass.value.x, GLASS_KINDS.acrylic, 'the glass over the headlamp is its cover');
+  assert.equal(glassUniformsOf(rear.material).uOcGlass.value.x, GLASS_KINDS.tempered, 'a small brake lamp at its edge is not under it');
+  assert.equal(glassUniformsOf(hatch.material).uOcGlass.value.x, GLASS_KINDS.tempered, 'named as a window: never a cover');
+  skin.dispose();
 });
 
 test('a burst pane leaves cubes on its sill, in the pane frame, sharing the burst program; dispose takes them away', () => {
@@ -402,6 +462,24 @@ function toyCar() {
   root.updateMatrixWorld(true);
   return root;
 }
+
+test('a generated atlas keeps the authored UV1 for the maps baked into it (an occlusion map on texCoord 1 moves to uv2)', () => {
+  const source = toyCar();
+  const body = source.getObjectByName('Body');
+  body.geometry.setAttribute('uv1', body.geometry.attributes.uv.clone()); // an authored UV1 that fails the contract (overlaps)
+  const ao = Object.assign(new THREE.Texture(), { channel: 1 });
+  body.material.aoMap = ao;
+  const materials = createVehicleMaterials({ THREE, scene: new THREE.Scene(), quality: 'HIGH', bake: false });
+  materials.prepare(source, { file: 'toy.glb' });
+  assert.equal(materials.wear.modelOf(source).uv1, 'generated');
+  const { uv, uv2 } = body.geometry.attributes;
+  assert.ok(uv2, 'the authored UV1 is kept as uv2');
+  for (let i = 0; i < uv.count; i++) assert.ok(uv2.getX(i) === uv.getX(i) && uv2.getY(i) === uv.getY(i), 'on the new vertex layout');
+  assert.equal(body.material.aoMap.channel, 2);
+  assert.equal(body.material.aoMap.source, ao.source, 'the same image');
+  assert.equal(ao.channel, 1, 'the loaded texture is left alone');
+  materials.dispose();
+});
 
 test('createVehicleMaterials: a source is prepared once, cars share its programs, damage paints the wear field and cracks glass', () => {
   let clock = 0;

@@ -6,7 +6,10 @@
 //   - no overlap: two surfaces never share a texel (overlap ratio under 2 %, measured at 256^2);
 //   - near-uniform texel density (area-weighted coefficient of variation under 0.35), so a scratch is as wide everywhere;
 //   - charts split at panel gaps and hard creases, at least 4 texels of gutter at 1024^2;
-//   - its scale is metric: metresPerUV = sqrt(sum of 3D area / sum of UV area), which the shader uses to draw lines in metres.
+//   - its scale is metric: metresPerUV = sqrt(sum of 3D area / sum of UV area), which the shader uses to draw lines in metres;
+//   - the wear surfaces cover at least 30 % of the atlas (`minCoverage`, checked on authored atlases): the Mote's UV1, laid out
+//     for something else, held its paint in 16 % of the square, so its wear field and livery ran at 15 m per UV where a generated
+//     atlas (22-26 % covered, its gutters round ~1000 small charts) gives ~9.
 // Glass, lamps, wheels, tyres and the interior do not need UV1 (glass and lamps draw their cracks in their own frame).
 //
 // A model without a usable UV1 (every car before A8's P1 sedan) gets a generated one: `generateBoxUV1` cuts its triangles into
@@ -17,6 +20,7 @@
 export const UV1_REFERENCE = 512;          // texels the gutters are sized for
 export const UV1_OVERLAP_LIMIT = 0.02;
 export const UV1_DENSITY_CV_LIMIT = 0.35;
+export const UV1_COVERAGE_MIN = 0.3;
 
 // A part: { positions: Float32Array (xyz, the mesh's own frame), index: Uint32Array | Uint16Array | null, matrix: 16 numbers
 // (column-major, mesh frame -> model frame) | null, uv1?: Float32Array }.
@@ -40,7 +44,7 @@ const corner = (part, t, k) => part.index ? part.index[t * 3 + k] : t * 3 + k;
 
 // ---- analysis -------------------------------------------------------------------------------------------------------------------
 // Rasterise every triangle's UV1 at `resolution` and count texel centres claimed twice. Returns null when a part has no UV1.
-export function analyseUV1(parts, { resolution = UV1_REFERENCE } = {}) {
+export function analyseUV1(parts, { resolution = UV1_REFERENCE, minCoverage = 0 } = {}) {
   if (!parts.length || parts.some(part => !part.uv1)) return null;
   const owner = new Int32Array(resolution * resolution).fill(-1);
   let claimed = 0, doubled = 0, outside = 0, area3 = 0, areaUV = 0, triangles = 0;
@@ -89,6 +93,7 @@ export function analyseUV1(parts, { resolution = UV1_REFERENCE } = {}) {
   if (overlap > UV1_OVERLAP_LIMIT) errors.push(`overlap ${(overlap * 100).toFixed(1)} % > ${UV1_OVERLAP_LIMIT * 100} %`);
   if (densityCV > UV1_DENSITY_CV_LIMIT) errors.push(`texel density CV ${densityCV.toFixed(2)} > ${UV1_DENSITY_CV_LIMIT}`);
   if (outside / Math.max(1, triangles) > 0.001) errors.push(`${outside} triangles outside [0, 1]`);
+  if (coverage < minCoverage) errors.push(`covers ${(coverage * 100).toFixed(0)} % of the atlas < ${minCoverage * 100} %`);
   return { ok: errors.length === 0, errors, overlap, densityCV, metresPerUV, coverage, triangles, outside };
 }
 
@@ -135,7 +140,10 @@ function pack(rects, gutter) {
 // Cut `parts` into box charts and pack them into one atlas. Returns, per part, the new vertex layout { index (Uint32Array), remap
 // (new vertex -> old vertex, Uint32Array), uv1 (Float32Array) } and the atlas's { metresPerUV, charts, dust }. Triangle order is
 // unchanged (material groups stay valid); vertices shared by two charts are duplicated. Charts smaller than `dustTexels` at the
-// reference resolution (bolts, lettering, grille slats) share one small dust tile instead of each taking a padded slot.
+// reference resolution (bolts, lettering, grille slats) share one small dust tile instead of each taking a padded slot. A part may
+// carry `density` (0..1]: its charts pack at that share of the atlas's linear density (metresPerUV is the full density's). Unpainted
+// plastic takes no wear lines, only the AO and grime bake, and was 15-55 % of the five cars' wear surface; at a third of the density
+// it gives the paint 1.1-1.4 times more texels per metre.
 export function generateBoxUV1(parts, { reference = UV1_REFERENCE, gutterTexels = 2, dustTexels = 1.5, weldM = 2e-4 } = {}) {
   const charts = [];         // { part, axis, triangles: [] }
   const chartOf = [];        // per part: Int32Array triangle -> chart
@@ -204,8 +212,10 @@ export function generateBoxUV1(parts, { reference = UV1_REFERENCE, gutterTexels 
       if (u < u0) u0 = u; if (u > u1) u1 = u; if (v < v0) v0 = v; if (v > v1) v1 = v;
     }
     const w = Math.max(u1 - u0, 1e-5), h = Math.max(v1 - v0, 1e-5);
-    // A chart taller than wide is turned a quarter (packs tighter); the turn keeps its winding.
-    Object.assign(chart, { u0, v0, cw: w, ch: h, rot: h > w, w: Math.max(w, h), h: Math.min(w, h) });
+    // A chart taller than wide is turned a quarter (packs tighter); the turn keeps its winding. w and h are what it packs as: its
+    // metres times its part's share of the density.
+    const k = Math.min(1, Math.max(0.05, part.density ?? 1));
+    Object.assign(chart, { u0, v0, cw: w, ch: h, rot: h > w, k, w: Math.max(w, h) * k, h: Math.min(w, h) * k });
   }
   // First pass at a provisional density to find dust, then the real pack without it.
   const gutter = gutterTexels / reference;
@@ -225,11 +235,11 @@ export function generateBoxUV1(parts, { reference = UV1_REFERENCE, gutterTexels 
     dustRect.w = dustRect.h = DUST_UV / density;
     density = pack(rects, gutter);
   }
-  big.forEach((i, k) => Object.assign(charts[i], { x: rects[k].x, y: rects[k].y, scale: density }));
+  big.forEach((i, k) => Object.assign(charts[i], { x: rects[k].x, y: rects[k].y, scale: density * charts[i].k }));
   for (const i of dust) {
     const chart = charts[i];
     const fit = DUST_UV / Math.max(chart.w, chart.h, 1e-6);
-    Object.assign(chart, { x: dustRect.x, y: dustRect.y, scale: Math.min(density, fit) });
+    Object.assign(chart, { x: dustRect.x, y: dustRect.y, scale: Math.min(density, fit) * chart.k });
   }
   // Emit split vertices: one copy of a vertex per chart that uses it.
   const out = parts.map((part, pi) => {
@@ -259,5 +269,13 @@ export function generateBoxUV1(parts, { reference = UV1_REFERENCE, gutterTexels 
     }
     return { index, remap: Uint32Array.from(remap), uv1: Float32Array.from(uv1) };
   });
-  return { parts: out, metresPerUV: 1 / density, charts: big.length, dust: dust.length };
+  // Where the atlas goes (diagnostics): the charts' rectangles, the same with their gutters, and the triangles themselves.
+  let rectArea = 0, padded = 0, small = 0;
+  for (const i of big) {
+    const w = charts[i].w * density, h = charts[i].h * density;
+    rectArea += w * h;
+    padded += (w + gutter * 2) * (h + gutter * 2);
+    if (Math.max(w, h) < 8 / reference) small++;
+  }
+  return { parts: out, metresPerUV: 1 / density, charts: big.length, dust: dust.length, use: { rectArea, padded, small } };
 }

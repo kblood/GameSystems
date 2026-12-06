@@ -30,6 +30,7 @@ export { createLiveryTexture, paintLivery, compileLivery, makeDecalImage } from 
 
 const materialsOf = node => Array.isArray(node.material) ? node.material : node.material ? [node.material] : [];
 const GLAZING = /glass|lens|window|windshield|windscreen/i;
+const LAMP_SURFACE = /lamp|light|indicator|beacon|led/i;
 const WHEEL_NAMES = ['Wheel_FL', 'Wheel_FR', 'Wheel_RL', 'Wheel_RR', 'Tire_FL', 'Tire_FR', 'Tire_RL', 'Tire_RR'];
 // Bake view directions drawn per frame: each is a depth pass of the car plus one atlas pass, GPU work the CPU budget cannot see.
 const BAKE_STEPS_PER_FRAME = 2;
@@ -79,8 +80,10 @@ export function createVehicleMaterials({ THREE, scene, quality = 'MEDIUM', now =
       const kind = classifyMesh(node, root, { wheels });
       if (kind !== 'glass' && kind !== 'lamp') return;
       for (const material of materialsOf(node)) {
-        if (!material.transparent && !GLAZING.test(material.name ?? '')) continue;
-        if (kind === 'lamp' && !/lens|glass|cover/i.test(material.name ?? '') && !material.transparent) continue;
+        if (!material.isMeshStandardMaterial) continue;
+        // A pane, a lamp's cover, or a lamp with no cover (an opaque emissive surface: it breaks with a dark hole).
+        const name = material.name ?? '';
+        if (!material.transparent && !GLAZING.test(name) && !(kind === 'lamp' && LAMP_SURFACE.test(name))) continue;
         installGlass(material, { THREE, kind: kind === 'lamp' ? GLASS_KINDS.acrylic : GLASS_KINDS.tempered });
       }
     });

@@ -1,8 +1,9 @@
 // Quality tiers for vehicle materials. Every value here is a uniform, a texture size or a CPU budget: switching a tier never compiles a
 // shader (the A7 rules: prewarm every program, no compile inside a frame, bounded uploads, uncapped frame time as the measure).
 //
-//   wear       per-car wear field edge in texels (UV1 atlas), the most fields alive at once, the strokes one car keeps; 256 is the
-//              floor: at 128 a texel is ~6 cm on a car, and a scrape smears over the whole door
+//   wear       per-car wear field edge in texels (UV1 atlas), the most fields alive at once, the strokes one car keeps. A scrape's
+//              band is 10-18 cm tall and the field's spline filter spreads a mark ~2 texels, so a texel must stay near 2 cm: at
+//              256 on a car at ~12 m per UV a texel was ~5 cm and a scrape's lines spread over the whole door (blind review 6)
 //   livery     livery texture edge in texels (UV1 atlas, one per model or per car); a 0.55 m decal on a car at ~10 m per UV
 //              unit is ~55 texels across at 1024, ~28 at 512; below 512 a decal turns to mush (a texture size, not a shading cost)
 //   detail     1 draws the fine streak octave and the grooves' normal tilt, 0 neither
@@ -13,13 +14,13 @@
 //   shards     tempered-glass fragments per shattered pane; crackRings the spider-web rings a laminated crack can grow
 //   uploadMs   main-thread milliseconds per frame the material system may spend on texture paints and uploads
 export const MATERIAL_TIERS = Object.freeze({
-  HIGH: Object.freeze({ wear: 512, livery: 1024, wearFields: 10, strokes: 192, detail: 1, flake: 1, peel: 1, grime: 1, ao: 512,
+  HIGH: Object.freeze({ wear: 768, livery: 1024, wearFields: 10, strokes: 192, detail: 1, flake: 1, peel: 1, grime: 1, ao: 512,
     aoDirections: 96, shards: 160, crackRings: 6, uploadMs: 2 }),
-  MEDIUM: Object.freeze({ wear: 384, livery: 1024, wearFields: 8, strokes: 160, detail: 1, flake: 0.8, peel: 1, grime: 1, ao: 512,
+  MEDIUM: Object.freeze({ wear: 512, livery: 1024, wearFields: 8, strokes: 160, detail: 1, flake: 0.8, peel: 1, grime: 1, ao: 512,
     aoDirections: 64, shards: 90, crackRings: 5, uploadMs: 1.5 }),
-  LOW: Object.freeze({ wear: 256, livery: 512, wearFields: 6, strokes: 128, detail: 0, flake: 0.5, peel: 0, grime: 1, ao: 256,
+  LOW: Object.freeze({ wear: 512, livery: 512, wearFields: 6, strokes: 128, detail: 0, flake: 0.5, peel: 0, grime: 1, ao: 256,
     aoDirections: 32, shards: 36, crackRings: 4, uploadMs: 1 }),
-  MINIMAL: Object.freeze({ wear: 256, livery: 512, wearFields: 4, strokes: 64, detail: 0, flake: 0, peel: 0, grime: 0, ao: 0,
+  MINIMAL: Object.freeze({ wear: 384, livery: 512, wearFields: 4, strokes: 64, detail: 0, flake: 0, peel: 0, grime: 0, ao: 0,
     aoDirections: 0, shards: 0, crackRings: 3, uploadMs: 0.75 }),
 });
 export const TIER_NAMES = Object.freeze(Object.keys(MATERIAL_TIERS));

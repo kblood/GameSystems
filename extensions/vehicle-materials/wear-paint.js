@@ -193,7 +193,8 @@ function scrapeBrush(stroke, length) {
     weight[i] = (0.7 + 0.3 * noise1(seed ^ 0x51ed, along / (cell * 0.6)))
       * smooth(-taper, taper * 0.6, along) * smooth(length + taper, length - taper * 0.6, along);
   }
-  const gouge = Math.max(0, s - 0.55) * 1.1;
+  // A firm scrape (s ~0.7) already drags a few grooves through to primer and metal; a light one (under 0.45) leaves none.
+  const gouge = Math.max(0, s - 0.45) * 1.3;
   return {
     reach: half * 1.6 + taper,
     radius: Math.max(half * 1.7, 0.05),

@@ -2,10 +2,11 @@
 // cracks are uniforms (so the first crack on a pane compiles nothing):
 //   laminated  windscreens: a PVB interlayer holds the glass, so a hit leaves a crushed white star, radial cracks and, harder, a
 //              spider web of rings, and the pane stays in place
-//   tempered   side, rear and roof glass: no partial cracks. A hard enough hit crazes the whole pane (cracks running out from the
-//              hit, a network of larger plates, and the ~12 mm cubes inside them); it hangs in the frame a moment, then drops out
-//              in a burst of instanced cubes (createGlassBursts), leaving a few cubes on the sill
-//   acrylic    lamp covers: short crazing round the hit, then a broken lens with a jagged hole
+//   tempered   side, rear and roof glass: no partial cracks. A hard enough hit crazes the whole pane evenly (a network of ~5 cm
+//              plates and the ~12 mm cubes inside them, no star); it hangs in the frame a moment, then drops out in a burst of
+//              instanced cubes (createGlassBursts), leaving a few cubes on the sill
+//   acrylic    lamp covers: short crazing round the hit, then a broken lens with a jagged hole. An opaque lamp (an emissive
+//              surface with no cover) breaks the same way, its hole showing the dark housing
 // Cracks are placed in the pane's own frame (the mesh's local position and normal), so they ride on a door that opens. A crack keeps
 // the normal of the pane where it hit, and draws only where the glass faces the same way: a windscreen and the quarter light next
 // to it can share one mesh, and a star must not wrap round onto the side glass.
@@ -17,6 +18,8 @@ const MAX_CRACKS = 4;
 const WINDSCREEN = /windshield|windscreen/i;
 // `(?<!back)light`: a rear window is often called the backlight (A8 carkit Glass_Backlight); it is tempered, not a lamp cover.
 const LENS = /lens|lamp|(?<!back)light|indicator|beacon/i;
+// A pane named for where it sits in the body (door, quarter, rear, hatch, roof...) is a window, never a lamp cover.
+const WINDOW = /door|quarter|rear|hatch|tailgate|roof|backlight|window|vent|windshield|windscreen/i;
 
 // The kind of a glazing mesh: windscreens are laminated, lamp covers acrylic, the rest tempered.
 export function glassKind(mesh, material, root) {
@@ -35,11 +38,13 @@ const VERTEX_BODY = `
 const FRAGMENT_DECLARE = `
   uniform vec4 uOcCrack[${MAX_CRACKS}];     // xyz centre (mesh frame), w radius (m)
   uniform vec4 uOcCrackN[${MAX_CRACKS}];    // xyz the pane's normal at the hit (mesh frame; 0 = any)
-  uniform vec4 uOcCrackInfo[${MAX_CRACKS}]; // x seed, y web (0 star .. 1 dense spider web), z rings, w hole (share of the radius)
-  uniform vec4 uOcGlass;                    // x kind, y crack count, z crazed (tempered, 0..1), w detail
+  uniform vec4 uOcCrackInfo[${MAX_CRACKS}]; // x seed, y web (0 star .. 1 dense spider web), z rings, w hole (share of the radius;
+                                            // negative on an opaque lamp: the hole is the dark housing, not cut out)
+  uniform vec4 uOcGlass;                    // x kind (GLASS_KINDS), y crack count, z crazed (tempered, 0..1), w detail
   varying vec3 vOcGlassP;
   varying vec3 vOcGlassN;
   float ocGlassCrack;
+  float ocGlassHole;
   float ocGH(float a, float b) { return fract(sin(a * 127.1 + b * 311.7) * 43758.5453); }
   float ocGN(float x, float salt) { float i = floor(x), f = x - i; f = f * f * (3.0 - 2.0 * f); return mix(ocGH(i, salt), ocGH(i + 1.0, salt), f); }
   float ocGLine(float d, float w, float fw) { fw = max(fw, 1e-6); return clamp((w * 0.5 + fw * 0.5 - d) / fw, 0.0, 1.0) * min(1.0, w / fw); }
@@ -70,23 +75,29 @@ const FRAGMENT_DECLARE = `
       float fwLat = fwidth(lateral);
       lines = max(lines, ocGLine(lateral, w, fwLat) * (1.0 - smoothstep(len * 0.8, len, dist)));
       // A faint scatter halo along the line, which is what reads from a few metres away.
-      lines = max(lines, 0.3 * ocGLine(lateral, w * 4.0, fwLat) * (1.0 - smoothstep(len * 0.6, len, dist)));
+      // (Not at the centre, where every spoke's halo overlaps into a glowing blob.)
+      lines = max(lines, 0.3 * ocGLine(lateral, w * 4.0, fwLat) * (1.0 - smoothstep(len * 0.6, len, dist)) * smoothstep(R * 0.05, R * 0.2, dist));
     }
+    // The web: straight chords from spoke to spoke (a ring is a polygon, each corner at its own radius), some missing.
     int rings = int(info.z);
+    float ia = mod(i0, k), ib = mod(i0 + 1.0, k);
+    float aa = (i0 / k - 0.5) * 6.2831853, ab = ((i0 + 1.0) / k - 0.5) * 6.2831853;
+    vec2 da = vec2(cos(aa), sin(aa)), db = vec2(cos(ab), sin(ab));
     for (int r = 0; r < 6; r++) {
       if (r >= rings) break;
       float fr = float(r);
-      float ia = mod(i0, k), ib = mod(i0 + 1.0, k);
-      float ra = R * (fr + 0.7) / (info.z + 0.6) * (0.8 + 0.4 * ocGH(ia, seed + fr * 7.0));
-      float rb = R * (fr + 0.7) / (info.z + 0.6) * (0.8 + 0.4 * ocGH(ib, seed + fr * 7.0));
+      float ra = R * (fr + 0.7) / (info.z + 0.6) * (0.65 + 0.7 * ocGH(ia, seed + fr * 7.0));
+      float rb = R * (fr + 0.7) / (info.z + 0.6) * (0.65 + 0.7 * ocGH(ib, seed + fr * 7.0));
+      vec2 pa = da * ra, pb = db * rb, ba = pb - pa;
+      float d = length(q - pa - ba * clamp(dot(q - pa, ba) / max(dot(ba, ba), 1e-8), 0.0, 1.0));
       float present = step(ocGH(ia, seed + fr * 13.0 + 5.0), web * (1.0 - fr / (info.z + 1.0) * 0.5));
-      lines = max(lines, ocGLine(abs(dist - mix(ra, rb, t)), w * 0.8, fwDist) * present);
+      lines = max(lines, ocGLine(d, w * 0.8, fwDist) * present);
     }
-    // The crushed centre: pulverised glass, white and opaque.
-    float crush = 1.0 - smoothstep(R * 0.03 + 0.004, R * 0.07 + 0.012, dist);
-    if (info.w > 0.0) {
-      float jag = info.w * R * (0.8 + 0.4 * ocGN(f * 2.0, seed + 9.0));
-      hole = step(dist, jag);
+    // The crushed centre: pulverised glass, a small white rosette.
+    float crush = 0.8 * (1.0 - smoothstep(R * 0.015 + 0.003, R * 0.035 + 0.008, dist));
+    if (info.w != 0.0) {
+      float jag = abs(info.w) * R * (0.8 + 0.4 * ocGN(f * 2.0, seed + 9.0));
+      hole = step(dist, jag) * sign(info.w);
     }
     return max(lines, crush);
   }
@@ -107,6 +118,7 @@ const FRAGMENT_DECLARE = `
   }
   void ocGlass() {
     ocGlassCrack = 0.0;
+    ocGlassHole = 0.0;
     int count = int(uOcGlass.y);
     vec3 n = normalize(vOcGlassN);
     vec3 t1, t2;
@@ -114,10 +126,12 @@ const FRAGMENT_DECLARE = `
     float hole = 0.0;
     for (int i = 0; i < ${MAX_CRACKS}; i++) {
       if (i >= count) break;
-      // Only glass facing the way the pane faced at the hit (both windings: a double-sided pane's normal can point in).
+      // Only glass facing the way the pane faced at the hit (both windings: a double-sided pane's normal can point in). A lamp
+      // cover (acrylic, uOcGlass.x 2) is small and curves round the corner, so its crack reaches further round it.
       vec3 cn = uOcCrackN[i].xyz;
       bool anyWay = dot(cn, cn) < 0.25;
-      float facing = anyWay ? 1.0 : smoothstep(0.75, 0.9, abs(dot(n, cn)));
+      float facingFrom = uOcGlass.x > 1.5 ? 0.35 : 0.75;
+      float facing = anyWay ? 1.0 : smoothstep(facingFrom, facingFrom + 0.15, abs(dot(n, cn)));
       if (facing <= 0.0) continue;
       vec3 axis = anyWay ? n : normalize(cn);
       vec3 c1, c2;
@@ -127,6 +141,7 @@ const FRAGMENT_DECLARE = `
       float h;
       ocGlassCrack = max(ocGlassCrack, ocGStar(vec2(dot(r, c1), dot(r, c2)), uOcCrack[i].w, uOcCrackInfo[i], uOcGlass.w, h) * facing);
       hole = max(hole, h * facing);
+      ocGlassHole = max(ocGlassHole, -h * facing);
     }
     if (uOcGlass.z > 0.0) {
       // The plates and the cubes inside them, as one loop body (the trip count goes through a uniform, so it is not unrolled).
@@ -141,21 +156,29 @@ const FRAGMENT_DECLARE = `
       ocGlassCrack = max(ocGlassCrack, crazed * uOcGlass.z);
     }
     if (hole > 0.5) discard;
+    ocGlassHole = step(0.5, ocGlassHole);
   }`;
 const COLOR = `
   #include <color_fragment>
   ocGlass();
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.84, 0.88, 0.9), ocGlassCrack * 0.85);
-  diffuseColor.a = mix(diffuseColor.a, 0.96, ocGlassCrack);`;
+  diffuseColor.a = mix(diffuseColor.a, 0.96, ocGlassCrack);
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.012), ocGlassHole);`;
 const ROUGHNESS = `
   #include <roughnessmap_fragment>
-  roughnessFactor = mix(roughnessFactor, 0.55, ocGlassCrack);`;
+  roughnessFactor = mix(roughnessFactor, 0.55, ocGlassCrack);
+  roughnessFactor = mix(roughnessFactor, 0.9, ocGlassHole);`;
+// A broken lamp's glow: out in the hole, dimmed along the cracks (so they read on a lit lamp).
+const EMISSIVE = `
+  #include <emissivemap_fragment>
+  totalEmissiveRadiance *= (1.0 - ocGlassHole) * (1.0 - ocGlassCrack * 0.6);`;
 const LIGHTS = `
   #include <lights_physical_fragment>
   #ifdef USE_TRANSMISSION
     material.transmission *= 1.0 - ocGlassCrack;
   #endif`;
-const HOOKS = [['#include <color_fragment>', COLOR], ['#include <roughnessmap_fragment>', ROUGHNESS]];
+const HOOKS = [['#include <color_fragment>', COLOR], ['#include <roughnessmap_fragment>', ROUGHNESS],
+  ['#include <emissivemap_fragment>', EMISSIVE]];
 
 export function patchGlassShader(shader, uniforms) {
   Object.assign(shader.uniforms, uniforms);
@@ -207,9 +230,10 @@ export function installGlass(material, { THREE, kind = GLASS_KINDS.tempered, fro
 }
 
 // Crack a (car's own) glass material at `point` (mesh frame; `normal` the pane's normal there). `severity` 0..1: a star at 0, a
-// dense web at 1; a laminated pane takes up to four separate hits, the newest replacing the oldest. Tempered panes craze all over
-// instead (they cannot crack partially), with long cracks running out from the hit. Returns the crack index, or -1.
-export function crackGlass(material, { point, normal = null, severity = 0.5, seed = 1, tier, kind } = {}) {
+// dense web at 1; a laminated pane takes up to four separate hits, the newest replacing the oldest. Tempered panes craze all over,
+// evenly, instead (they cannot crack partially; no star, no spokes). `opaque`: an emissive lamp with no cover, whose hole shows the
+// dark housing. Returns the crack index (0 for a tempered pane), or -1.
+export function crackGlass(material, { point, normal = null, severity = 0.5, seed = 1, tier, kind, opaque = false } = {}) {
   const entry = installed.get(material);
   if (!entry || !point) return -1;
   const { uniforms } = entry;
@@ -218,13 +242,6 @@ export function crackGlass(material, { point, normal = null, severity = 0.5, see
   glass.w = tier?.detail ?? 1;
   if (glassKindValue === GLASS_KINDS.tempered) {
     glass.z = Math.max(glass.z, Math.min(1, 0.4 + severity));
-    // The cracks from the hit: spokes only (no rings, no crushed web), long enough to cross the pane.
-    if (glass.y < 1) {
-      uniforms.uOcCrack.value[0].set(point[0], point[1], point[2], 0.9);
-      uniforms.uOcCrackN.value[0].set(normal?.[0] ?? 0, normal?.[1] ?? 0, normal?.[2] ?? 0, 0);
-      uniforms.uOcCrackInfo.value[0].set((seed % 997) + 1, 0.15, 0, 0);
-      glass.y = 1;
-    }
     return 0;
   }
   const at = Math.min(MAX_CRACKS - 1, glass.y | 0);
@@ -233,7 +250,7 @@ export function crackGlass(material, { point, normal = null, severity = 0.5, see
   uniforms.uOcCrack.value[slot].set(point[0], point[1], point[2], radius);
   uniforms.uOcCrackN.value[slot].set(normal?.[0] ?? 0, normal?.[1] ?? 0, normal?.[2] ?? 0, 0);
   const rings = Math.min(tier?.crackRings ?? 5, Math.round(1 + severity * 5));
-  const hole = glassKindValue === GLASS_KINDS.acrylic && severity > 0.6 ? 0.35 : 0;
+  const hole = (glassKindValue === GLASS_KINDS.acrylic && severity > 0.6 ? 0.35 : 0) * (opaque ? -1 : 1);
   uniforms.uOcCrackInfo.value[slot].set((seed % 997) + 1, Math.min(1, 0.15 + severity), rings, hole);
   glass.y = Math.min(MAX_CRACKS, Math.max(glass.y, slot + 1));
   return slot;
@@ -406,7 +423,59 @@ export function createGlassSkin({ THREE, root, tier, bursts, now = () => perform
   const triangle = new THREE.Triangle(), closest = new THREE.Vector3(), best = new THREE.Vector3(), normal = new THREE.Vector3();
   const sillCubes = [];
   const last = new THREE.Vector3(), velocity = new THREE.Vector3();
-  let seed = 1, lastAt = -1, disposed = false;
+  const toRoot = new THREE.Matrix4(), rootInverse = new THREE.Matrix4(), centre = new THREE.Vector3();
+  let seed = 1, lastAt = -1, disposed = false, lampSurface = null;
+
+  // A pane with nothing in its name to go by that lies over a lamp is that lamp's cover (the Mote's headlamps sit behind a mesh
+  // whose only material is "Glass"), so it breaks as acrylic, not tempered: most of its area within ~8 cm of a lamp's surface.
+  // Lamp surfaces go into a hash of 8 cm cells once per car (lamp meshes are often merged across the body, so their bounds say
+  // little). A pane named as a window never counts, and a rear window over a small high brake lamp is mostly clear of it anyway.
+  const LAMP_CELL = 0.08;
+  const cellOf = (x, y, z) => `${Math.floor(x / LAMP_CELL)},${Math.floor(y / LAMP_CELL)},${Math.floor(z / LAMP_CELL)}`;
+  function lampCells() {
+    lampSurface = new Set();
+    root.traverse(node => {
+      if (!node.isMesh || !(LENS.test(node.name ?? '') || [node.material].flat().some(material => LENS.test(material?.name ?? '')))) return;
+      toRoot.multiplyMatrices(rootInverse, node.matrixWorld);
+      const position = node.geometry.attributes.position, index = node.geometry.index;
+      for (let t = 0, count = (index ? index.count : position.count) / 3 | 0; t < count; t++) {
+        triangle.a.fromBufferAttribute(position, index ? index.getX(t * 3) : t * 3).applyMatrix4(toRoot);
+        triangle.b.fromBufferAttribute(position, index ? index.getX(t * 3 + 1) : t * 3 + 1).applyMatrix4(toRoot);
+        triangle.c.fromBufferAttribute(position, index ? index.getX(t * 3 + 2) : t * 3 + 2).applyMatrix4(toRoot);
+        // The whole face, not only its corners: a lamp's big flat faces would leave holes between them.
+        const steps = Math.min(16, Math.ceil(Math.max(triangle.a.distanceTo(triangle.b), triangle.b.distanceTo(triangle.c),
+          triangle.c.distanceTo(triangle.a)) / LAMP_CELL));
+        for (let i = 0; i <= steps; i++) for (let j = 0; i + j <= steps; j++) {
+          const u = steps ? i / steps : 0, v = steps ? j / steps : 0;
+          centre.copy(triangle.a).multiplyScalar(1 - u - v).addScaledVector(triangle.b, u).addScaledVector(triangle.c, v);
+          lampSurface.add(cellOf(centre.x, centre.y, centre.z));
+        }
+      }
+    });
+  }
+  function coversLamp(mesh) {
+    if (WINDOW.test(mesh.name ?? '')) return false;   // its own name only: a car may be called a hatch
+    root.updateWorldMatrix(true, true);
+    rootInverse.copy(root.matrixWorld).invert();
+    if (!lampSurface) lampCells();
+    if (!lampSurface.size) return false;
+    toRoot.multiplyMatrices(rootInverse, mesh.matrixWorld);
+    const position = mesh.geometry.attributes.position, index = mesh.geometry.index;
+    let inside = 0, total = 0;
+    for (let t = 0, count = (index ? index.count : position.count) / 3 | 0; t < count; t++) {
+      triangle.a.fromBufferAttribute(position, index ? index.getX(t * 3) : t * 3).applyMatrix4(toRoot);
+      triangle.b.fromBufferAttribute(position, index ? index.getX(t * 3 + 1) : t * 3 + 1).applyMatrix4(toRoot);
+      triangle.c.fromBufferAttribute(position, index ? index.getX(t * 3 + 2) : t * 3 + 2).applyMatrix4(toRoot);
+      const area = triangle.getArea();
+      triangle.getMidpoint(centre);
+      total += area;
+      const x = Math.floor(centre.x / LAMP_CELL), y = Math.floor(centre.y / LAMP_CELL), z = Math.floor(centre.z / LAMP_CELL);
+      search: for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (let k = -1; k <= 1; k++) {
+        if (lampSurface.has(`${x + i},${y + j},${z + k}`)) { inside += area; break search; }
+      }
+    }
+    return total > 0 && inside > total * 0.5;
+  }
 
   function paint(mesh, { crack = false, kind: hitKind, point, depth = 0.04 } = {}) {
     if (disposed || !mesh?.isMesh || ![mesh.material].flat().some(isGlassPatched)) return false;
@@ -417,7 +486,8 @@ export function createGlassSkin({ THREE, root, tier, bursts, now = () => perform
       const own = material => isGlassPatched(material) ? material.clone() : material;
       mesh.material = Array.isArray(mesh.material) ? mesh.material.map(own) : own(mesh.material);
       const copies = [mesh.material].flat().filter(isGlassPatched);
-      const kind = lamp ? GLASS_KINDS.acrylic : glassKind(mesh, copies[0], root);
+      let kind = lamp ? GLASS_KINDS.acrylic : glassKind(mesh, copies[0], root);
+      if (kind === GLASS_KINDS.tempered && coversLamp(mesh)) kind = GLASS_KINDS.acrylic;
       for (const copy of copies) glassUniformsOf(copy).uOcGlass.value.x = kind;
       pane = { copies, kind, scheduled: false };
       panes.set(mesh, pane);
@@ -448,7 +518,10 @@ export function createGlassSkin({ THREE, root, tier, bursts, now = () => perform
     const severity = lamp ? 0.85 : Math.min(1, Math.max(0.25, depth / 0.12));
     seed = (seed * 1103515245 + 12345) >>> 0;
     for (const copy of pane.copies) {
-      crackGlass(copy, { point: local.toArray(), normal: normal.toArray(), severity, seed: seed % 9973, tier, kind: pane.kind });
+      crackGlass(copy, {
+        point: local.toArray(), normal: normal.toArray(), severity, seed: seed % 9973, tier, kind: pane.kind,
+        opaque: !copy.transparent && !(copy.transmission > 0),
+      });
     }
     if (pane.kind === GLASS_KINDS.tempered && !pane.scheduled && bursts && (tier?.shards ?? 0) > 0) {
       pane.scheduled = true;
