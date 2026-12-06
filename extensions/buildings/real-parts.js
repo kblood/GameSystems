@@ -61,7 +61,7 @@ export function wallPack(s, x, y, face, light, { pool = 2.4, level = 0.35, reach
   s.trim([x, y - 0.1, face + 0.23], [0.4, 0.04, 0.26], C.METAL);                  // visor
   s.lit([x, y - 0.125, face + 0.22], [0.34, 0.02, 0.16], C.LENS, light);          // emissive lens under the visor
   // Three stacked, progressively wider and fainter pools (a warm white) so the edge of the light dissolves instead of ending in one ellipse.
-  for (const [r, wide, lv] of [[1.0, 1.3, 0.3], [0.8, 1.0, 0.32], [0.5, 0.6, 0.32]]) s.pool([x, 0.03, face + reach * r], [pool * wide, pool * wide * 0.8], C.WARMWHITE, light, { level: level * lv });
+  for (const [r, wide, lv] of [[1.0, 1.4, 0.3], [0.8, 1.05, 0.26], [0.5, 0.6, 0.18]]) s.pool([x, 0.03, face + reach * r], [pool * wide, pool * wide * 0.8], C.WARMWHITE, light, { level: level * lv });
 }
 
 /**
