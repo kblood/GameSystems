@@ -205,13 +205,18 @@ const COLOR = `
   ocP = vOcUv1 * uOcModel.x;
   ocDpx = dFdx(ocP); ocDpy = dFdy(ocP);
   ocHasUv = step(1e-12, dot(ocDpx, ocDpx) + dot(ocDpy, ocDpy)) * step(1e-6, uOcModel.x);
-  vec4 ocField = ocFieldAt(vOcUv1);
-  vec4 ocLivery = texture2D(uOcLivery, vOcUv1);
-  vec4 ocGrime = ocCubic(uOcGrime, vOcUv1);
-  {
+  // Most of a fleet has no wear field, no livery and (on MINIMAL, or before its bake lands) no grime map: those reads and the
+  // phase maths sit behind their material's own switch, so a plain car pays for none of them. The switches are uniforms, so the
+  // flow stays uniform and the derivatives inside stay valid.
+  vec4 ocField = vec4(0.0, 0.0, 0.5, 0.5);
+  vec4 ocGrime = vec4(1.0, 0.43, 0.16, 1.0);
+  ocPh = vec2(1.0, 0.0); ocLineOn = 0.0; ocAcross = 0.0; ocAcrossFw = 1.0; ocAcrossDir = vec2(0.0);
+  if (uOcModel.y > 0.5) ocGrime = ocCubic(uOcGrime, vOcUv1);
+  if (uOcWear.x > 0.5) {
+    ocField = ocFieldAt(vOcUv1);
     // The stroke coordinate across the lines, from the field's phase, in [0, period): the period is a whole number of line cells,
     // so the wrap falls between two lines. Its change over a pixel (unwrapped) gives the line filter width, and its gradient in UV1
-    // metres the direction across the lines. Derivatives here, in uniform flow.
+    // metres the direction across the lines.
     float ocPeriod = max(uOcWear.w, 1e-3);
     ocPh = ocField.ba * 2.0 - 1.0;
     // The phase's length is the painter's confidence: 0 where the phase turned too fast per texel to filter; lines need it.
@@ -231,9 +236,12 @@ const COLOR = `
     // The livery texture is premultiplied sRGB, stored raw (livery.js), so filtering at an edge blends towards the paint, not to
     // black. It is decoded here, after the filter: unpremultiply, sRGB to linear, premultiply. A straight mix (and a decode per
     // texel before filtering) darkened every mask edge and decal rim into a grey line.
-    float ocLiveryOn = uOcFinish.w * ocHasUv;
-    vec3 ocLiveryColor = sRGBTransferEOTF(vec4(ocLivery.rgb / max(ocLivery.a, 1e-3), 1.0)).rgb * ocLivery.a;
-    diffuseColor.rgb = diffuseColor.rgb * (1.0 - ocLivery.a * ocLiveryOn) + ocLiveryColor * ocLiveryOn;
+    if (uOcFinish.w > 0.0) {
+      vec4 ocLivery = texture2D(uOcLivery, vOcUv1);
+      float ocLiveryOn = uOcFinish.w * ocHasUv;
+      vec3 ocLiveryColor = sRGBTransferEOTF(vec4(ocLivery.rgb / max(ocLivery.a, 1e-3), 1.0)).rgb * ocLivery.a;
+      diffuseColor.rgb = diffuseColor.rgb * (1.0 - ocLivery.a * ocLiveryOn) + ocLiveryColor * ocLiveryOn;
+    }
     // The flop: aluminium flakes lie flat in the base coat, so a metallic is light face-on and dark edge-on; pearl mica shifts its
     // hue towards the edges. Both are what tells them from a solid colour across a curved panel.
     if (uOcFlop.w > 0.0) {

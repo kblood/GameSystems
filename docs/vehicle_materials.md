@@ -45,6 +45,11 @@ UV unit, and a texture's size costs memory (1 MB at 512, 4 MB at 1024), not shad
 image over its own footprint, so a decal edge is smooth rather than stepped. A livery job is 0.1 to 0.3 s of CPU on the five cars
 (1024), cut into slices of about 0.2 to 0.7 ms.
 
+Most cars in a city carry no wear field, no livery and (on MINIMAL, or until their model's bake lands) no grime map. The paint
+skips each of those reads, and the maths that goes with them, behind its material's own switch (`uOcWear.x`, `uOcFinish.w`,
+`uOcModel.y`). The switches are uniforms, so a plain car pays for none of it, nothing compiles when one turns on, and the
+derivatives inside stay in uniform flow.
+
 ### Compile cost (cold start on Windows)
 On Windows, Chrome draws WebGL through ANGLE's D3D11 back end, and FXC compiles every program from HLSL on a cold start (a fresh
 profile or a new driver). FXC inlines and optimises every function call. With the wear lines, streaks, dirt breakup and peel noise
