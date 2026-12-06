@@ -376,6 +376,12 @@ test('glass kinds: a windscreen is laminated, lamp covers acrylic, the rest temp
   const kitLens = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshPhysicalMaterial({ name: 'Lamp_Lens_Red' }));
   assert.equal(glassKind(kitLens, kitLens.material, root), GLASS_KINDS.acrylic);
   assert.equal(glassKind(Object.assign(kitPane('Tail_Light_L'), {}), carkit, root), GLASS_KINDS.acrylic);
+  // A mirror's glass is bonded to its backing: it cracks in place. A lamp in a mirror cap is still a lens.
+  assert.equal(glassKind(kitPane('Mirror_L_Glass'), carkit, root), GLASS_KINDS.laminated, 'mirror glass cracks in place');
+  const mirrorArm = Object.assign(new THREE.Group(), { name: 'Mirror_R' });
+  const mirrorPane = kitPane('Pane'); mirrorArm.add(mirrorPane); root.add(mirrorArm);
+  assert.equal(glassKind(mirrorPane, carkit, root), GLASS_KINDS.laminated, 'a pane under a mirror node');
+  assert.equal(glassKind(kitPane('Mirror_L_Indicator'), carkit, root), GLASS_KINDS.acrylic);
   const uniforms = installGlass(screen.material, { THREE });
   const version = screen.material.version;
   for (let i = 0; i < 6; i++) crackGlass(screen.material, { point: [0.1 * i, 0, 0], severity: 0.8, seed: i + 1, kind: GLASS_KINDS.laminated });
@@ -501,6 +507,33 @@ test('a burst pane leaves cubes on its sill, in the pane frame, sharing the burs
   }
   bursts.dispose();
   assert.equal(cubes.parent, null);
+});
+
+// MINIMAL throws no cubes, and its crazed side window stayed in the frame for good (blind review 12).
+test('a tempered pane drops out of its frame on a tier without shards, with no cubes', () => {
+  const root = Object.assign(new THREE.Group(), { name: 'Car' });
+  const pane = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.5), new THREE.MeshPhysicalMaterial({ name: 'Glass' }));
+  pane.name = 'Glass_Door_FR';
+  pane.position.set(0.9, 1.2, 0.3);
+  pane.rotation.y = Math.PI / 2;
+  root.add(pane);
+  installGlass(pane.material, { THREE });
+  root.updateMatrixWorld(true);
+  let clock = 0;
+  const bursts = createGlassBursts({ THREE, parent: new THREE.Group(), capacity: 8 });
+  const skin = createGlassSkin({ THREE, root, tier: { shards: 0 }, bursts, now: () => clock });
+  assert.equal(skin.paint(pane, { crack: true, kind: 'glass', point: [0.9, 1.2, 0.3], depth: 0.1 }), true);
+  assert.equal(skin.pending, 1, 'it hangs crazed a moment');
+  skin.tick();
+  assert.equal(pane.visible, true);
+  clock += 1000;
+  skin.tick();
+  assert.equal(skin.pending, 0);
+  assert.equal(pane.visible, false, 'then the frame is empty');
+  assert.equal(bursts.alive, 0, 'no cubes on a tier without shards');
+  skin.dispose();
+  assert.equal(pane.visible, true, 'repair shows it again');
+  bursts.dispose();
 });
 
 // ---- the whole system on a toy car ---------------------------------------------------------------------------------------------
@@ -854,6 +887,36 @@ test('a crash on the corner of one lamp cover of a merged mesh cracks most of th
   assert.ok(crack.x < -0.55, 'on the struck cover');
   // Half the cover's diagonal is 0.18 m: the crack reaches most of it from the centre, not a 14 cm patch at the corner.
   assert.ok(crack.w >= 0.14, `radius ${crack.w.toFixed(3)}`);
+  skin.dispose();
+});
+
+test('a crushed merged lens finds its cover on its rest shape, though the crush tore the cover off its seams', () => {
+  const root = Object.assign(new THREE.Group(), { name: 'Vireo' });
+  const cover = cx => new THREE.PlaneGeometry(0.5, 0.2, 10, 4).toNonIndexed().translate(cx, 0.65, 2).attributes.position.array;
+  const rest = new THREE.BufferGeometry();
+  rest.setAttribute('position', new THREE.BufferAttribute(new Float32Array([...cover(-0.7), ...cover(0.7)]), 3));
+  rest.computeVertexNormals();
+  // The crumple's copy: the corner by the hit pushed in a little further per triangle, so no two of its triangles share a corner.
+  const crushed = rest.clone();
+  crushed.userData = { restGeometry: rest };
+  const position = crushed.attributes.position;
+  for (let t = 0; t < position.count / 3; t++) {
+    const x = (position.getX(t * 3) + position.getX(t * 3 + 1) + position.getX(t * 3 + 2)) / 3;
+    const y = (position.getY(t * 3) + position.getY(t * 3 + 1) + position.getY(t * 3 + 2)) / 3;
+    if (x > -0.86 || y > 0.62) continue;
+    for (let k = 0; k < 3; k++) position.setZ(t * 3 + k, position.getZ(t * 3 + k) - 0.01 * (1 + (t % 3)));
+  }
+  const lens = new THREE.Mesh(crushed, new THREE.MeshStandardMaterial({ name: 'Lamp_Lens_Clear', transparent: true, opacity: 0.3 }));
+  lens.name = 'Vireo__Lamp_Lens_Clear';
+  root.add(lens);
+  installGlass(lens.material, { THREE, kind: GLASS_KINDS.acrylic });
+  root.updateMatrixWorld(true);
+  const skin = createGlassSkin({ THREE, root, tier: { shards: 0 } });
+  assert.equal(skin.paint(lens, { kind: 'lamp', point: [-0.94, 0.56, 1.98], depth: 0.1 }), true);
+  const crack = glassUniformsOf(lens.material).uOcCrack.value[0];
+  // Half the cover's diagonal is 0.27 m: the crack reaches most of it, not a 13 cm patch on a torn scrap in its corner.
+  assert.ok(crack.w >= 0.2, `radius ${crack.w.toFixed(3)}`);
+  assert.ok(crack.x > -0.86 && crack.x < -0.55, `towards the cover's centre (${crack.x.toFixed(3)})`);
   skin.dispose();
 });
 

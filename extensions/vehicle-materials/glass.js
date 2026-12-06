@@ -23,12 +23,17 @@ const WINDSCREEN = /windshield|windscreen/i;
 const LENS = /lens|lamp|(?<!back)light|indicator|beacon/i;
 // A pane named for where it sits in the body (door, quarter, rear, hatch, roof...) is a window, never a lamp cover.
 const WINDOW = /door|quarter|rear|hatch|tailgate|roof|backlight|window|vent|windshield|windscreen/i;
+// A door mirror's glass is bonded to its backing plate: it cracks where it sits and never drops out (A8 carkit Mirror_L_Glass).
+const MIRROR = /mirror/i;
 
-// The kind of a glazing mesh: windscreens are laminated, lamp covers acrylic, the rest tempered.
+// The kind of a glazing mesh: windscreens and mirror glass are laminated (they crack in place), lamp covers acrylic (an indicator
+// in a mirror cap too), the rest tempered.
 export function glassKind(mesh, material, root) {
   for (let at = mesh; at; at = at === root ? null : at.parent) if (WINDSCREEN.test(at.name ?? '')) return GLASS_KINDS.laminated;
   if (LENS.test(material?.name ?? '') || LENS.test(mesh.name ?? '')) return GLASS_KINDS.acrylic;
   if (WINDSCREEN.test(material?.name ?? '')) return GLASS_KINDS.laminated;
+  for (let at = mesh; at; at = at === root ? null : at.parent) if (MIRROR.test(at.name ?? '')) return GLASS_KINDS.laminated;
+  if (MIRROR.test(material?.name ?? '')) return GLASS_KINDS.laminated;
   return GLASS_KINDS.tempered;
 }
 
@@ -531,6 +536,10 @@ export function createGlassSkin({ THREE, root, tier, bursts, now = () => perform
   // sum: a lamp mesh merged across the car holds one cover per piece, a glass mesh a windscreen and a rear screen. Once per geometry,
   // on its first break.
   function islandsOf(geometry) {
+    // From the rest shape a crushed copy names (vehicle-damage's crumple: same triangles), not the crushed one: the crush tore the
+    // Vireo's headlamp lens off its seams, a crack snapped onto a four-triangle scrap took it for the cover, and a 15 cm crack in
+    // its corner read as a whole lamp on LOW and MINIMAL (blind review 13).
+    geometry = geometry.userData?.restGeometry ?? geometry;
     let found = islandCache.get(geometry);
     if (found) return found;
     const position = geometry.attributes.position, index = geometry.index;
@@ -621,8 +630,9 @@ export function createGlassSkin({ THREE, root, tier, bursts, now = () => perform
     if (cover) snapOnto(geometry, local.lerp(cover.getCenter(closest), 0.5));
     // A laminated pane cracks across its face: the crack takes the normal of the piece it broke on, not of the triangle the break
     // snapped to. A windscreen crushed at one corner tilts the triangles there, and a crack drawn only on glass facing their way
-    // stayed in that corner, hidden by the folded wing (gate 19q: the Aster's windscreen read as whole after its crash).
-    if (pane.kind === GLASS_KINDS.laminated && bestTriangle >= 0) {
+    // stayed in that corner, hidden by the folded wing (gate 19q: the Aster's windscreen read as whole after its crash). So does a
+    // lamp cover: snapped onto its rim, a crack faced up and drew a hole but no lines across the lens (gate 26, the Vireo on MINIMAL).
+    if ((pane.kind === GLASS_KINDS.laminated || cover) && bestTriangle >= 0) {
       const islands = islandsOf(geometry), sum = islands.normals.get(islands.of[bestTriangle]);
       if (sum?.lengthSq() > 0) {
         closest.copy(sum).normalize();
@@ -637,7 +647,9 @@ export function createGlassSkin({ THREE, root, tier, bursts, now = () => perform
         opaque: !copy.transparent && !(copy.transmission > 0),
       });
     }
-    if (pane.kind === GLASS_KINDS.tempered && !pane.scheduled && bursts && (tier?.shards ?? 0) > 0) {
+    // Every tier drops a tempered pane; a tier without shards (MINIMAL) drops it without cubes. Left crazed in its frame, MINIMAL's
+    // shatter never read (blind review 12).
+    if (pane.kind === GLASS_KINDS.tempered && !pane.scheduled) {
       pane.scheduled = true;
       pending.push({ mesh, at: now() + BURST_DELAY_MS[0] + Math.random() * (BURST_DELAY_MS[1] - BURST_DELAY_MS[0]) });
     }
@@ -657,10 +669,12 @@ export function createGlassSkin({ THREE, root, tier, bursts, now = () => perform
       if (time < at) continue;
       pending.splice(i, 1);
       if (!mesh.visible || !mesh.parent) continue;
-      const ground = groundY ? groundY(mesh) : box.setFromObject(root).min.y;
-      bursts.burst(mesh, { count: tier.shards, velocity: velocity.toArray(), ground });
-      const cubes = bursts.sill?.(mesh, Math.min(24, Math.round(tier.shards / 6)));
-      if (cubes) sillCubes.push(cubes);
+      if (bursts && (tier?.shards ?? 0) > 0) {
+        const ground = groundY ? groundY(mesh) : box.setFromObject(root).min.y;
+        bursts.burst(mesh, { count: tier.shards, velocity: velocity.toArray(), ground });
+        const cubes = bursts.sill?.(mesh, Math.min(24, Math.round(tier.shards / 6)));
+        if (cubes) sillCubes.push(cubes);
+      }
       mesh.visible = false;
       hidden.add(mesh);
     }
