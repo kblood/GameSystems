@@ -159,8 +159,8 @@ SEED = {
         },
         'deform': {
             # p = 1: a plain parabola across the nose (the bell turned concave past x = .49 and creased the
-            # cheeks under the lamps)
-            'bow_front': [.12, .85, -2.16, -1.66, 1.],
+            # cheeks under the lamps). 16 cm: at 12 the front still read as a straight bar between rounded corners
+            'bow_front': [.16, .85, -2.16, -1.66, 1.],
             # p = 1 (fifth entry): a plain parabola across the tail; the default bell turned concave towards the
             # corners and dished the boot lid
             'bow_rear': [.05, 1.0, 2.30, 1.85, 1.],
@@ -185,14 +185,16 @@ SEED = {
 
 
 # nose in plan: the front was drawn with its tip at y = -2.30. Stations ahead of NOSE_Y0 are pulled back (scaled by
-# NOSE_K, tip at -2.24) and the deform 'bow_front' pushes the centre forward again by 12 cm, so the nose is a curve in
-# plan (about 7 cm of sweep back at x = .5, 19 cm at the corner) instead of a flat wall, and the car does not grow.
+# NOSE_K, tip at -2.24) and the deform 'bow_front' pushes the centre forward again by 16 cm, so the nose is a curve in
+# plan instead of a flat wall (the 4 cm the bow adds over the 12 it first had make the car that much longer).
 # Graphics keep the stations they were drawn at: s_side() and the plan / side outlines remap them.
 NOSE_Y0, NOSE_K = -1.70, .90
 # the front corners were drawn too square in plan (18 cm of set-back at x = .85 where sedans have 30+): every line
 # point and plan graphic ahead of the front wheel is pulled back by up to CORNER_PULL, growing towards the corner
-# (20 cm: at 17 the plan still read as a rounded rectangle)
-CORNER_PULL = .20
+# from x = .50 (26 cm over a 45 cm station window, 54 cm of set-back at x = .87; at 20 cm the plan read as a rounded
+# rectangle). Start the ramp at x = .50: from .40 or .45 it shears the hood / fender crease where it ends and hooks
+# the zebra under the lamp; a longer station window does not help, and 32 cm bunches the crease end
+CORNER_PULL = .26
 
 
 def _ss(e0, e1, v):
@@ -201,7 +203,7 @@ def _ss(e0, e1, v):
 
 
 def corner(x, y):
-    return y + CORNER_PULL * _ss(.50, .90, abs(x)) ** 1.5 * _ss(-1.65, -2.05, y)
+    return y + CORNER_PULL * _ss(.50, .92, abs(x)) ** 1.5 * _ss(-1.65, -2.10, y)
 
 
 def nose(y):

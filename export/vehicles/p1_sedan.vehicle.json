@@ -5,7 +5,7 @@
   "dimensionsM": [
     2.127,
     1.416,
-    4.764
+    4.806
   ],
   "forward": [
     0,
@@ -25,8 +25,8 @@
       "kind": "door",
       "side": "left",
       "pivot": [
-        -0.8267,
-        0.797,
+        -0.8275,
+        0.7971,
         0.8943
       ],
       "axis": [
@@ -43,8 +43,8 @@
       "kind": "door",
       "side": "right",
       "pivot": [
-        0.8267,
-        0.797,
+        0.8275,
+        0.7971,
         0.8943
       ],
       "axis": [
@@ -61,7 +61,7 @@
       "kind": "door",
       "side": "left",
       "pivot": [
-        -0.7828,
+        -0.7827,
         0.8091,
         -0.1835
       ],
@@ -79,7 +79,7 @@
       "kind": "door",
       "side": "right",
       "pivot": [
-        0.7828,
+        0.7827,
         0.8091,
         -0.1835
       ],
@@ -99,7 +99,7 @@
       "pivot": [
         0.9,
         0.7656,
-        -1.5885
+        -1.5887
       ],
       "axis": [
         0,
@@ -116,7 +116,7 @@
       "side": "front",
       "pivot": [
         0.0,
-        0.9191,
+        0.9192,
         0.9565
       ],
       "axis": [
@@ -134,7 +134,7 @@
       "side": "rear",
       "pivot": [
         0.0,
-        1.0186,
+        1.0182,
         -1.9225
       ],
       "axis": [
@@ -248,12 +248,12 @@
     "chassisSizeM": [
       1.967,
       0.92,
-      4.644
+      4.686
     ],
     "chassisOffsetM": [
       0,
       0.7,
-      -0.008
+      0.013
     ]
   },
   "source": "vehicles/p1_sedan/design.blend",
@@ -265,17 +265,17 @@
   ],
   "lodStats": {
     "0": {
-      "triangles": 192714,
+      "triangles": 193014,
       "materials": 32,
       "textures": 0
     },
     "1": {
-      "triangles": 58186,
+      "triangles": 58190,
       "materials": 32,
       "textures": 0
     },
     "2": {
-      "triangles": 8861,
+      "triangles": 8862,
       "materials": 21,
       "textures": 0
     }
