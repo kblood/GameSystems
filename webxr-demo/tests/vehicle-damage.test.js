@@ -458,11 +458,13 @@ test('a pane breaks when the metal around it is crushed, even where its own corn
   assert.equal(broke[0].node, pane);
   assert.equal(broke[0].kind, 'glass');
   assert.ok(broke[0].hit.depth >= FRAME_BREAK_M, `frame crush ${broke[0].hit.depth}`);
-  assert.deepEqual(broke[0].hit.point, [0, 1.15, 2.2]);
+  // The crack starts where the frame was crushed deepest: on the struck nose, by the pane.
+  const [x, y, z] = broke[0].hit.point;
+  assert.ok(Math.abs(z - 2.2) < 1e-3 && Math.abs(x) < 0.85 && y > 0.7 && y < 1.6, `crack origin ${broke[0].hit.point}`);
   assert.equal(run([0, 1.0, -2.2], [0, 0, -1]).broke.length, 0, 'a rear hit leaves the windscreen whole');
 });
 
-// The paint draws crash marks from the "crumple" attribute (vehicle-materials adds it): x the crush facing the hit, y the fold strain.
+// The paint draws crash marks from the "crumple" attribute (vehicle-materials adds it): x the crush facing the hit, y how sharply it is bent.
 test('a crush writes the crash marks into the crumple attribute, the same on both sides of a seam, and only where it exists', () => {
   const { root, mesh, geometry } = boxCar();
   geometry.setAttribute('crumple', new THREE.BufferAttribute(new Uint8Array(geometry.attributes.position.count * 2), 2, true));

@@ -25,8 +25,11 @@
 // Glass and lamps break once, through `onBreak`, when their own vertices are crushed a few centimetres, or (glass) when the metal
 // round the pane is: any vertex the hit moves over FRAME_BREAK_M within FRAME_REACH_M of the pane's box breaks it.
 // Crash marks: a mesh that carries a `crumple` vertex attribute (vec2, normalised, the host adds it: vehicle-materials does) gets x
-// the crush each vertex took facing the hit (over CRUMPLE_MARK_DEPTH_M) and y its fold strain, the largest relative change of length
-// of its edges since the mesh was whole. A material layer draws scrapes and cracked paint from them, so the marks are in the dent.
+// the crush each vertex took facing the hit (over CRUMPLE_MARK_DEPTH_M) and y how sharply the surface there is bent now, beyond its
+// shape at rest (over CRUMPLE_MARK_BEND_RAD): the spread of its triangles' normals round their mean, less that spread when whole, so a
+// panel pushed in flat or turned as one piece is not bent and a fold is. A material layer draws scuffs and cracked paint from them,
+// so the marks are in the dent. (Edge strain was tried first: a crush squeezes most edges of a dent by half or more, so it marked
+// the whole dent as a fold: gate 19q.)
 // `(?<!lamp_?)brake`: a brake disc or drum is a wheel part, a brake lamp (A8 carkit Lamp_Brake_L/R) is not.
 const WHEEL = /wheel|tire|tyre|(^|[^t])rim($|[^a-z])|hub|(?<!lamp_?)brake|caliper|^steer_/i;
 const INTERIOR = /interior|seat|dash|steering|pedal|gauge|cabin_in/i;
@@ -39,6 +42,8 @@ const MAX_FIT_PASSES = 3;
 export const FRAME_BREAK_M = 0.06, FRAME_REACH_M = 0.05;
 // The crush (m) the `crumple` attribute's x reaches 1 at.
 export const CRUMPLE_MARK_DEPTH_M = 0.25;
+// The bend (rad) beyond the rest shape the attribute's y reaches 1 at (~57 degrees: a fold doubled over).
+export const CRUMPLE_MARK_BEND_RAD = 1;
 
 // Per-tier limits. `vertices` caps the vertices one hit may move (the dent shrinks to fit rather than thinning out), `wrinkle` is
 // the amplitude of the folds on the crushed surface, `buckle` how far crushed metal on surfaces along the push folds sideways (as a
@@ -152,6 +157,25 @@ function adjacencyOf(geometry) {
   for (let corner = 0; corner < corners; corner++) triangles[next[vertexAt(corner)]++] = (corner / 3) | 0;
   table = { start, triangles, vertexAt };
   adjacencies.set(key, table);
+  return table;
+}
+
+// The vertices at each rest position (UV and normal seams split one point into several): position key -> vertices, per source
+// geometry, built once on its first crash mark.
+const twinTables = new WeakMap();
+const restKey = (attribute, vertex) =>
+  `${Math.round(attribute.getX(vertex) * 1e4)},${Math.round(attribute.getY(vertex) * 1e4)},${Math.round(attribute.getZ(vertex) * 1e4)}`;
+function twinsOf(geometry) {
+  const rest = geometry.attributes.position;
+  let table = twinTables.get(rest);
+  if (table) return table;
+  table = new Map();
+  for (let vertex = 0; vertex < rest.count; vertex++) {
+    const key = restKey(rest, vertex), list = table.get(key);
+    if (list) list.push(vertex);
+    else table.set(key, [vertex]);
+  }
+  twinTables.set(rest, table);
   return table;
 }
 
@@ -438,16 +462,18 @@ export function createCrumple({ THREE, root, quality = 'HIGH', wheels, skip, cur
     normal.needsUpdate = true;
   }
 
-  function breakSurface(record, amount) {
+  function breakSurface(record, amount, point = hitting) {
     if (record.kind !== 'glass' && record.kind !== 'lamp') return;
     if (broken.has(record.node) || amount < (record.kind === 'glass' ? 0.03 : 0.015)) return;
     broken.add(record.node);
-    // The hit being written and how far this pane or lamp was crushed: where a material layer centres the crack.
-    onBreak(record.node, record.kind, { point: hitting?.slice(), depth: amount });
+    // Where it broke (the hit being written, or the crushed frame metal nearest the pane) and how far this pane or lamp was crushed:
+    // a material layer centres the crack there.
+    onBreak(record.node, record.kind, { point: point?.slice(), depth: amount });
   }
 
-  // The crash marks of the vertices a write moved: x the most crush facing a hit, y the fold strain now (the largest relative change
-  // of length of a vertex's edges against the source), the same for every vertex at one position (a UV seam must not step).
+  // The crash marks of the vertices a write moved: x the most crush facing a hit, y the bend now (see the module notes), the same for
+  // every vertex at one position (a UV seam must not step): its triangles are those of every vertex there, so a fold along a hard
+  // edge or a seam counts both sides.
   function markCrumple(geometry, record, moved, marks) {
     const attribute = geometry.attributes.crumple;
     const position = geometry.attributes.position, rest = record.source.attributes.position;
@@ -462,31 +488,49 @@ export function createCrumple({ THREE, root, quality = 'HIGH', wheels, skip, cur
         touched.add(vertexAt(corner)).add(vertexAt(corner + 1)).add(vertexAt(corner + 2));
       }
     }
-    const length = (attribute, a, b) => Math.hypot(attribute.getX(a) - attribute.getX(b), attribute.getY(a) - attribute.getY(b),
-      attribute.getZ(a) - attribute.getZ(b));
-    const groups = new Map();
+    const twins = twinsOf(record.source), groups = new Map();
     for (const vertex of touched) {
-      let strain = 0;
-      for (let k = start[vertex]; k < start[vertex + 1]; k++) {
-        const corner = triangles[k] * 3;
-        for (let j = 0; j < 3; j++) {
-          const other = vertexAt(corner + j);
-          if (other === vertex) continue;
-          const before = length(rest, vertex, other);
-          if (before > 1e-6) strain = Math.max(strain, Math.abs(length(position, vertex, other) / before - 1));
-        }
-      }
-      const key = `${Math.round(rest.getX(vertex) * 1e4)},${Math.round(rest.getY(vertex) * 1e4)},${Math.round(rest.getZ(vertex) * 1e4)}`;
-      const group = groups.get(key);
-      if (group) { group.strain = Math.max(group.strain, strain); group.members.push(vertex); }
-      else groups.set(key, { strain, members: [vertex] });
+      const key = restKey(rest, vertex);
+      if (!groups.has(key)) groups.set(key, twins.get(key));
     }
-    for (const { strain, members } of groups.values()) for (const vertex of members) attribute.setY(vertex, Math.min(1, strain));
+    // A triangle's unit normal (0 for a degenerate one) into out[at..at + 2].
+    const face = (attribute, triangle, out, at) => {
+      const a = vertexAt(triangle * 3), b = vertexAt(triangle * 3 + 1), c = vertexAt(triangle * 3 + 2);
+      const ux = attribute.getX(b) - attribute.getX(a), uy = attribute.getY(b) - attribute.getY(a), uz = attribute.getZ(b) - attribute.getZ(a);
+      const vx = attribute.getX(c) - attribute.getX(a), vy = attribute.getY(c) - attribute.getY(a), vz = attribute.getZ(c) - attribute.getZ(a);
+      const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, length = Math.hypot(nx, ny, nz);
+      out[at] = length > 1e-12 ? nx / length : 0; out[at + 1] = length > 1e-12 ? ny / length : 0; out[at + 2] = length > 1e-12 ? nz / length : 0;
+    };
+    // The largest angle between one of the normals and their mean (0 when they all agree or cancel).
+    const spread = (normals, count) => {
+      let mx = 0, my = 0, mz = 0;
+      for (let k = 0; k < count * 3; k += 3) { mx += normals[k]; my += normals[k + 1]; mz += normals[k + 2]; }
+      const length = Math.hypot(mx, my, mz);
+      if (length < 1e-9) return 0;
+      let least = 1;
+      for (let k = 0; k < count * 3; k += 3) {
+        if (normals[k] || normals[k + 1] || normals[k + 2]) least = Math.min(least, (normals[k] * mx + normals[k + 1] * my + normals[k + 2] * mz) / length);
+      }
+      return Math.acos(Math.max(-1, Math.min(1, least)));
+    };
+    let now = new Float32Array(48), before = new Float32Array(48);
+    for (const members of groups.values()) {
+      let count = 0;
+      for (const vertex of members) count += start[vertex + 1] - start[vertex];
+      if (now.length < count * 3) { now = new Float32Array(count * 3); before = new Float32Array(count * 3); }
+      let at = 0;
+      for (const vertex of members) {
+        for (let k = start[vertex]; k < start[vertex + 1]; k++, at += 3) { face(position, triangles[k], now, at); face(rest, triangles[k], before, at); }
+      }
+      const bend = Math.max(0, spread(now, count) - spread(before, count)) / CRUMPLE_MARK_BEND_RAD;
+      for (const vertex of members) attribute.setY(vertex, Math.min(1, bend));
+    }
     attribute.needsUpdate = true;
   }
 
   // Panes whose frame this hit crushed (see FRAME_BREAK_M): the vertices it moved over the limit, where they were, inside a pane's
-  // box (model frame) grown by FRAME_REACH_M. The panes' own crush already broke those it reached.
+  // box (model frame) grown by FRAME_REACH_M. The panes' own crush already broke those it reached. The crack starts at the deepest
+  // of them, by the pane's edge: from the hit itself, snapped onto the pane, it sat in a corner the folded wing hid (gate 19q).
   function breakFramed(found) {
     const panes = records.filter(record => record.kind === 'glass' && !broken.has(record.node));
     if (!panes.length) return;
@@ -494,7 +538,7 @@ export function createCrumple({ THREE, root, quality = 'HIGH', wheels, skip, cur
       if (!node.geometry.boundingBox) node.geometry.computeBoundingBox();
       return node.geometry.boundingBox.clone().applyMatrix4(frame(node)).expandByScalar(FRAME_REACH_M);
     });
-    const deepest = new Float32Array(panes.length);
+    const deepest = new Float32Array(panes.length), at = panes.map(() => [0, 0, 0]);
     for (const { record, push } of found) {
       if (!push) continue;
       const position = record.node.geometry.attributes.position;
@@ -504,10 +548,12 @@ export function createCrumple({ THREE, root, quality = 'HIGH', wheels, skip, cur
         if (moved < FRAME_BREAK_M) continue;
         const i = push[k];
         v.set(position.getX(i) - push[k + 1], position.getY(i) - push[k + 2], position.getZ(i) - push[k + 3]).applyMatrix4(toModel);
-        for (let j = 0; j < panes.length; j++) if (moved > deepest[j] && boxes[j].containsPoint(v)) deepest[j] = moved;
+        for (let j = 0; j < panes.length; j++) {
+          if (moved > deepest[j] && boxes[j].containsPoint(v)) { deepest[j] = moved; v.toArray(at[j]); }
+        }
       }
     }
-    panes.forEach((record, j) => { if (deepest[j] > 0) breakSurface(record, deepest[j]); });
+    panes.forEach((record, j) => { if (deepest[j] > 0) breakSurface(record, deepest[j], at[j]); });
   }
 
   function write({ record, push, rigid, amount, marks }) {
@@ -523,9 +569,11 @@ export function createCrumple({ THREE, root, quality = 'HIGH', wheels, skip, cur
     const geometry = writable(record);
     const position = geometry.attributes.position;
     const moved = [];
-    let deepest = 0;
+    let deepest = 0, origin = null;
     for (let k = 0; k < push.length; k += 6) {
       const i = push[k];
+      // A pane cracks from its most crushed spot (where it was before this write, model frame), not from the hit snapped onto it.
+      if (record.kind === 'glass' && push[k + 5] > deepest) origin = [position.getX(i), position.getY(i), position.getZ(i)];
       position.setXYZ(i, position.getX(i) + push[k + 1], position.getY(i) + push[k + 2], position.getZ(i) + push[k + 3]);
       moved.push(i);
       deepest = Math.max(deepest, push[k + 5]);
@@ -536,7 +584,7 @@ export function createCrumple({ THREE, root, quality = 'HIGH', wheels, skip, cur
     geometry.computeBoundingSphere();
     geometry.computeBoundingBox();
     // Glass and lamps crushed past a few centimetres break once (the host cracks or darkens them).
-    breakSurface(record, deepest);
+    breakSurface(record, deepest, origin ? v.fromArray(origin).applyMatrix4(frame(record.node)).toArray() : hitting);
     return push.length / 6;
   }
 
