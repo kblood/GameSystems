@@ -17,7 +17,7 @@ export const glazingOf = b => ({ ...DEFAULT_GLAZING[b.kind], ...b.glazing });
  * lit panes glow with, `random` (which panes are lit), `lit` the fraction of glazed bays lit at night, `frame` colour,
  * `doorExtra(bay)` extra door options (lock, business, property). Returns the doors it made.
  */
-export function envelope(s, id, faces, { wall, thick = 0.25, light = null, random = null, lit = 0.45, frame = C.FRAME, doorExtra = () => ({}), litBand = 0.42 } = {}) {
+export function envelope(s, id, faces, { wall, thick = 0.25, light = null, random = null, lit = 0.45, frame = C.FRAME, doorExtra = () => ({}), litBand = 0.42, backing = null } = {}) {
   const made = [];
   for (const f of faces) {
     const [ox, , oz] = f.origin, ux = Math.round(Math.cos(f.yaw)), uz = -Math.round(Math.sin(f.yaw)), nx = Math.round(Math.sin(f.yaw)), nz = Math.round(Math.cos(f.yaw));
@@ -28,6 +28,10 @@ export function envelope(s, id, faces, { wall, thick = 0.25, light = null, rando
     for (const r of f.rows) for (let k = 0; k < r.repeat; k++) {
       const h = r.y1 - r.y0, base = r.y0 + k * h;
       const holes = [], leaves = [];
+      if (backing && r.id !== 'ground' && r.bays.some(b => GLAZED.has(b.kind))) {   // the room's back wall seen through the glass (R7-4 replaces it with interior cards)
+        const depth = thick / 2 + backing.depth, c = pos(f.length / 2, base + h / 2, -depth);
+        s.trim(c, alongX ? [f.length - 0.2, h, 0.1] : [0.1, h, f.length - 0.2], backing.color);
+      }
       // Runs of ribbon and curtain bays make ONE opening (the mullions are the facade renderer's, not geometry).
       const bays = [];
       for (const b of r.bays) {
@@ -49,18 +53,18 @@ export function envelope(s, id, faces, { wall, thick = 0.25, light = null, rando
           if (b.door) holes.push({ from: b.from + (b.width - dw[0]) / 2, to: b.to - (b.width - dw[0]) / 2, bottom: 0, top: dw[1], b, door: true });
           else leaves.push({ b, dw });
         } else if (b.kind === 'open' || b.kind === 'louvre' || b.kind === 'screen') {
-          holes.push({ from: b.from, to: b.to, bottom: b.sill ?? 1.0, top: h - 0.5, b, open: true });
+          holes.push({ from: b.from + (b.pier ?? 0), to: b.to - (b.pier ?? 0), bottom: b.sill ?? 1.0, top: h - (b.beam ?? 0.5), b, open: true });
         }
       }
       for (const { b, dw } of leaves) {   // a door that is only a picture of one (exterior tier): a flat leaf on the wall
         const mid = (b.from + b.to) / 2, w = Math.min(dw[0], b.width - 0.05);
-        s.trim(pos(mid, base + dw[1] / 2, 0.09), trimSize(w, dw[1]), b.color ?? '#5b6670');
-        s.trim(pos(mid, base + dw[1] + 0.05, 0.1), trimSize(w + 0.2, 0.1), '#e9e5da');
+        s.trim(pos(mid, base + dw[1] / 2, thick / 2), trimSize(w, dw[1]), b.color ?? '#5b6670');
+        s.trim(pos(mid, base + dw[1] + 0.05, thick / 2 + 0.01), trimSize(w + 0.2, 0.1), '#e9e5da');
       }
       s.wall(ox, oz, ox + ux * f.length, oz + uz * f.length, base, h, thick, wall, holes.map(({ from, to, bottom, top }) => ({ from, to, bottom, top })));
       for (const o of holes) {
         const { b } = o, w = o.to - o.from, mid = (o.from + o.to) / 2, ph = o.top - o.bottom;
-        const glow = light ? (random ? random() < lit : true) : false;
+        const glow = light ? (b.glow ? true : (random ? random() < lit : true)) : false;
         const paneExtra = glow ? { light, level: litBand * (0.7 + (random ? random() * 0.6 : 0.3)) } : {};
         if (o.open) { if (b.kind !== 'open') s.detail(pos(mid, base + (o.bottom + o.top) / 2, 0), trimSize(w - 0.1, ph - 0.1), '#8d949a'); continue; }
         if (o.door) {
@@ -71,22 +75,34 @@ export function envelope(s, id, faces, { wall, thick = 0.25, light = null, rando
             if (o.to - dr > 0.1) s.pane(`${id}:${f.id}-${r.id}-${b.from}-r`, pos((dr + o.to) / 2, base + o.top / 2, 0), paneSize(o.to - dr - 0.04, o.top - 0.04), paneExtra);
             if (o.top - row.size[1] > 0.15) s.pane(`${id}:${f.id}-${r.id}-${b.from}-t`, pos(mid, base + (row.size[1] + o.top) / 2, 0), paneSize(dwid, o.top - row.size[1] - 0.04), paneExtra);
           }
+          if (b.kind === 'entrance' || b.kind === 'lobby') {   // frame: jambs and head round the leaf pair
+            for (const x of [dl - 0.03, dr + 0.03]) s.trim(pos(x, base + row.size[1] / 2, thick / 2 - 0.04), trimSize(0.06, row.size[1]), frame);
+            s.trim(pos(mid, base + row.size[1] + 0.03, thick / 2 - 0.04), trimSize(dwid + 0.12, 0.06), frame);
+          }
           if (b.door) made.push(leaf(s, b.door, b.use ?? (b.kind === 'garage-door' ? 'garageDouble' : 'personal'), pos(mid, base, 0), { yaw: f.yaw, ...(b.doorKind ? { kind: b.doorKind } : {}), ...doorExtra(b) }));
           continue;
         }
-        s.pane(`${id}:${f.id}-${r.id}-${k}-${b.from}`, pos(mid, base + o.bottom + ph / 2, 0), paneSize(w - 0.08, ph - 0.08), paneExtra);
+        const n = (b.kind === 'ribbon' || b.kind === 'curtain') && b.merged && b.paneGroup ? Math.ceil(b.merged / b.paneGroup) : 1;
+        for (let i = 0; i < n; i++) {
+          const pw = w / n, g = light ? (b.glow ? true : (random ? random() < lit : true)) : false;
+          const px = n > 1 ? { ...(g ? { light, level: litBand * (0.7 + (random ? random() * 0.6 : 0.3)) } : {}) } : paneExtra;
+          s.pane(`${id}:${f.id}-${r.id}-${k}-${b.from}${n > 1 ? `-${i}` : ''}`, pos(o.from + pw * (i + 0.5), base + o.bottom + ph / 2, 0), paneSize(pw - 0.08, ph - 0.08), px);
+        }
         if (b.kind === 'storefront' || b.kind === 'curtain') {
           s.trim(pos(o.from, base + o.bottom + ph / 2, 0), trimSize(0.08, ph), frame);
           s.trim(pos(o.to, base + o.bottom + ph / 2, 0), trimSize(0.08, ph), frame);
         } else {
-          s.trim(pos(mid, base + o.bottom - 0.04, 0.06), trimSize(w + 0.2, 0.08), '#e9e5da');   // sill
-          s.trim(pos(o.from, base + o.bottom + ph / 2, 0), trimSize(0.06, ph), frame); s.trim(pos(o.to, base + o.bottom + ph / 2, 0), trimSize(0.06, ph), frame);
+          s.trim(pos(mid, base + o.bottom - 0.04, thick / 2), trimSize(w + 0.2, 0.08), '#e9e5da');   // sill
+          s.trim(pos(o.from, base + o.bottom + ph / 2, thick / 2 - 0.04), trimSize(0.06, ph), frame); s.trim(pos(o.to, base + o.bottom + ph / 2, thick / 2 - 0.04), trimSize(0.06, ph), frame);
         }
+        if ((b.kind === 'ribbon' || b.kind === 'curtain') && b.mull && b.merged) for (let i = 1; i < b.merged; i++) s.trim(pos(o.from + w * i / b.merged, base + o.bottom + ph / 2, 0.02), trimSize(0.07, ph), frame);
         if (b.kind === 'balcony') {
           const depth = b.balcony ?? 1.6;
           s.box(pos(mid, base - 0.1, depth / 2), alongX ? [w + 0.8, 0.2, depth] : [depth, 0.2, w + 0.8], '#d8d3c6');
           const L = w + 0.8; // rail front and ends
-          s.trim(pos(mid, base + 0.55, depth), trimSize(L, 1.0), '#9aa3a7');
+          s.trim(pos(mid, base + 0.3, depth), trimSize(L, 0.5), '#b9bfc2');
+          s.trim(pos(mid, base + 1.05, depth), trimSize(L, 0.05), '#7f8c94');
+          for (let i = 0; i <= 4; i++) s.trim(pos(mid - L / 2 + L * i / 4, base + 0.6, depth), trimSize(0.05, 1.0), '#7f8c94');
         }
       }
     }
