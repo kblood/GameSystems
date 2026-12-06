@@ -5,7 +5,7 @@
 // TINT part class), lamp glow (the LAMP class), a dithered cross-fade, lighting with normals in the model's frame, and a fix
 // for the straight-down view.
 import * as THREE from 'three';
-import { atlasBytes, createAtlasTarget, DITHER_GLSL, PART, renderTiles, withCaptureMaterials } from './capture.js';
+import { atlasBytes, createAtlasTarget, DITHER_GLSL, IMPOSTOR_PART_GLSL, PART, renderTiles, withCaptureMaterials } from './capture.js';
 
 /** Hemi-octahedral grid cell (0..1, 0..1) to a direction (y >= 0). */
 export function hemiOctaGridToDir(u, v, target = new THREE.Vector3()) {

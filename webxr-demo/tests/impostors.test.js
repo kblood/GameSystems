@@ -3,7 +3,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
-import { atlasBytes, createYawRingAtlas, hemiOctaGridToDir, PART, renderTiles } from '../src/vendor/extensions/impostors/index.js';
+import { atlasBytes, createOctahedralMaterial, createYawRingAtlas, createYawRingMaterial, hemiOctaGridToDir, PART, renderTiles }
+  from '../src/vendor/extensions/impostors/index.js';
 import { geometryLODs, simplifierReady, triangleCount } from '../src/vendor/extensions/lod/index.js';
 
 function stubRenderer() {
@@ -83,4 +84,19 @@ test('geometryLODs: index-only levels share every attribute (skin weights includ
   }
   assert.ok(triangleCount(levels[1]) < triangleCount(geometry) * 0.6);
   assert.ok(triangleCount(levels[2]) < triangleCount(levels[1]));
+});
+
+test('both impostor materials patch the standard shader and decode the part class and roughness from the normal alpha', () => {
+  const texture = new THREE.Texture();
+  const materials = [
+    createOctahedralMaterial({ name: 'car', radius: 2, center: new THREE.Vector3(), sprites: 12, albedo: texture, normal: texture }),
+    createYawRingMaterial({ name: 'people', yaws: 8, phases: 6, perRow: 8, rows: 6, frame: [1.1, 2.2, -0.05], albedo: texture, normal: texture }),
+  ];
+  for (const material of materials) {
+    const shader = { uniforms: {}, vertexShader: THREE.ShaderLib.standard.vertexShader, fragmentShader: THREE.ShaderLib.standard.fragmentShader };
+    material.onBeforeCompile(shader);
+    assert.match(shader.fragmentShader, /vec2 impostorPart\(float/, material.name);
+    assert.doesNotMatch(shader.fragmentShader, /#include <roughnessmap_fragment>/, material.name);
+    assert.ok(shader.uniforms.impostorNormal, material.name);
+  }
 });
