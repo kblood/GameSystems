@@ -116,9 +116,32 @@ SEED = {
         'kits': {'mirror': [-0.690, .972 - DROP], 'plate_front': .418 - DROP, 'plate_rear': .735 - DROP,
                  # parked tandem wipers: [pivot x, pivot y, blade x0, x1, blade y]
                  'wipers': [[-.46, -0.905, -.44, .20, -0.842], [.17, -0.905, .21, .66, -0.832]]},
+        # runtime sidecars (scripts/carkit/export.py): vehicle.json schema 2, seats.json, catalog entry. Seat points
+        # are hip points on the cushions (Blender, before the stance drop); door_y: front / rear door centre station
+        'runtime': {
+            'name': 'P1 sedan',
+            'desc': 'Original compact four-door sedan (carkit M0 example): one surface family for body and glasshouse, '
+                    'panels cut with real gaps and flanges, closures on hinge pivots, real lamp units.',
+            'seats': {'driver': [-.40, -.02, .44 - DROP], 'front-passenger': [.40, -.02, .44 - DROP],
+                      'rear-left': [-.33, .84, .42 - DROP], 'rear-right': [.33, .84, .42 - DROP]},
+            'door_y': [-.37, .57],
+            'cargo': {'sizeM': [1.20, .42, .42], 'maxItemM': [1.10, .40, .40]},
+            'fuel': {'capacityL': 55, 'kind': 'petrol'},
+            'battery': {'capacityWh': 720, 'voltage': 12.6},
+            'dynamics': {
+                'massKg': 1480, 'centerM': [0, .50, .05], 'restM': .24, 'compressionM': .14, 'droopM': .15,
+                'springNPerM': 36000, 'damperNsPerM': 4300, 'antiRollNPerM': 9500, 'grip': 1.05,
+                'longitudinalStiffnessN': 58000, 'corneringStiffnessN': 37000, 'wheelInertia': 1.1,
+                'brakeN': 6000, 'handbrakeN': 5600, 'rollingN': 24, 'handbrakeGrip': .5, 'maxSteerRad': .50,
+                'drag': .30, 'downforce': .02, 'finalDrive': 3.6, 'reverseRatio': 3.3, 'efficiency': .88,
+                'reverseLimitMps': 10, 'ratios': [3.60, 2.10, 1.40, 1.05, .84, .69],
+                'torqueCurve': [[800, 170], [1600, 300], [2500, 330], [4500, 330], [5800, 290], [6800, 0]],
+                'idleRpm': 800, 'launchRpm': 1800, 'shiftUpRpm': 6000, 'shiftDownRpm': 2600,
+            },
+        },
         'deform': {
             'bow_front': [.12, .85, -2.16, -1.66],
-            'bow_rear': [.045, .80, 2.28, 1.85],
+            'bow_rear': [.06, .80, 2.28, 1.85],
             'flares': [[YF, .330, .400, .016, .07], [YR, .330, .400, .020, .08]],
             'flare_top': .86 - DROP,
             'swages': [],   # a body-side swage (y0, z0, y1, z1, depth, width, ramp) read as a dent at .010; left out
@@ -150,7 +173,34 @@ def nose(y):
     return y if y >= NOSE_Y0 else NOSE_Y0 + (y - NOSE_Y0) * NOSE_K
 
 
-SEED['lines'] = {k: [(x, nose(corner(x, y)), z) for x, y, z in v] for k, v in SEED['lines'].items()}
+# the rear corners were square in plan too (17 cm of set-back at x = .85): behind the rear wheel the quarters taper
+# in towards the tail by up to REAR_PULL, so the tail is a curve in plan (about 7 / 17 / 26 cm at x = .7 / .8 / .85).
+# The pull starts flat at x = .62, where the plan lines end on the tail face: any slope left there is a kink between
+# the lines and the flat back, a vertical crease down the boot lid and bumper.
+REAR_PULL = .10
+
+
+def rcorner(x, y):
+    return y - REAR_PULL * _ss(.62, .92, abs(x)) * _ss(1.75, 2.15, y)
+
+
+# the plan before the rear pull: rear graphics and lamp internals are drawn on it (rear_wrap() moves them)
+_W0 = [(x, nose(corner(x, y)), z) for x, y, z in SEED['lines']['Width']]
+SEED['lines'] = {k: [(x, rcorner(x, nose(corner(x, y))), z) for x, y, z in v] for k, v in SEED['lines'].items()}
+
+
+def rear_wrap(plan):
+    """Rear wrap coordinates drawn before the rear corner pull, mapped onto `plan` so they keep their place on the
+    body: returns (RS, sR): RS(d) for the drawn distance d back from the tail centre, sR(y) for the body side at drawn
+    station y."""
+    W0 = Line('Width', _W0)
+    old = PlanPath(W0)
+
+    def SR(s):
+        x = float(np.interp(s, old.s, old.P[:, 0]))
+        y = float(np.interp(s, old.s, old.P[:, 1]))
+        return float(plan.s_of([x], [rcorner(x, y)])[0])
+    return (lambda d: SR(old.length - d)), (lambda y: SR(float(old.s_of([W0.x(y)], [y])[0])))
 
 
 # ---------------------------------------------------------------- graphics (shut lines, glass, lamps, grille)
@@ -228,13 +278,14 @@ def make_graphics(lines):
     g['GT_Trunk'] = outline([(-.25, 1.848, 0), (.58, 1.856, .06), (.668, 1.905, .03), (.675, 2.60, 0), (-.25, 2.60, 0)])
     g['GR_Trunk'] = outline([(-.25, .655, 0), (.58, .655, .04), (.662, .725, .03), (.672, 1.60, 0), (-.25, 1.60, 0)])
     # taillamps: L shape, wrap the corner; the inner part rides on the boot lid
-    sR = {y: s_side(y) for y in (1.62, 1.66, 1.68, 1.80, 1.84, 2.00, 2.16, 2.18, 2.20)}
+    RS, s_rear = rear_wrap(plan)
+    sR = {y: s_rear(y) for y in (1.62, 1.66, 1.68, 1.80, 1.84, 2.00, 2.16, 2.18, 2.20)}
     L_ = plan.length
-    g['GW_TailL'] = outline([(sR[2.16], .962, .015), (L_ + .10, .967, 0), (L_ + .10, .940, 0), (L_ - .58, .935, .03),
-                             (L_ - .76, .912, .015), (L_ - .80, .780, .02), (sR[2.18], .780, .02)])
+    g['GW_TailL'] = outline([(sR[2.16], .962, .015), (L_ + .10, .967, 0), (L_ + .10, .940, 0), (RS(.58), .935, .03),
+                             (RS(.76), .912, .015), (RS(.80), .780, .02), (sR[2.18], .780, .02)])
     # the clear reverse-lamp section in the lower part of the corner block (one two-colour lens, no gap)
-    g['GW_RevL'] = outline([(L_ - .888, .792, .006), (L_ - .816, .792, .006), (L_ - .816, .836, .006),
-                            (L_ - .888, .836, .006)])
+    g['GW_RevL'] = outline([(RS(.888), .792, .006), (RS(.816), .792, .006), (RS(.816), .836, .006),
+                            (RS(.888), .836, .006)])
 
     # bumpers: wrap-view regions; their top edges meet the hood, lamps and boot already cut
     g['GW_BumperF'] = outline([(-.10, -1.0, 0), (sF[-1.62], -1.0, 0), (sF[-1.66], .50, .02), (sF[-1.80], .615, .08),
@@ -264,6 +315,7 @@ def make_lamps(lines):
     W = Line('Width', lines['Width'])
     plan = PlanPath(W)
     L_ = plan.length
+    RS = rear_wrap(plan)[0]
     # wrap coordinate at drawn stations y before the nose compression; a corner s maps to its station, then back
     ys = [-2.28, -2.25, -2.22, -2.20, -2.16, -2.12, -2.10, -2.06, -2.03, -2.00, -1.95]
     s0 = [.7535, .8313, .8744, .8979, .9408, .9817, 1.0019, 1.0422, 1.0722, 1.1023, 1.1523]
@@ -293,15 +345,15 @@ def make_lamps(lines):
     tail = {
         'depth': .055, 'lid_depth': .030, 'blade_depth': .014,
         # contour light guide: along the top bar from the boot gap, round the corner, down the side edge
-        'guide': {'pts': [[L_ - .682, .951], [L_ - .810, .951], [L_ - .910, .951], [L_ - .929, .938],
-                          [L_ - .925, .880], [L_ - .914, .802]], 'r': .0035, 'depth': .010},
-        'lid_guide': {'pts': [[L_ - .658, .9515], [L_, .9535]], 'r': .0035, 'depth': .010},
-        'brake': [[L_ - .904, L_ - .774, .917, .008], [L_ - .904, L_ - .776, .899, .008],
-                  [L_ - .904, L_ - .781, .881, .008], [L_ - .904, L_ - .787, .863, .008]],
+        'guide': {'pts': [[RS(.682), .951], [RS(.810), .951], [RS(.910), .951], [RS(.929), .938],
+                          [RS(.925), .880], [RS(.914), .802]], 'r': .0035, 'depth': .010},
+        'lid_guide': {'pts': [[RS(.658), .9515], [L_, .9535]], 'r': .0035, 'depth': .010},
+        'brake': [[RS(.904), RS(.774), .917, .008], [RS(.904), RS(.776), .899, .008],
+                  [RS(.904), RS(.781), .881, .008], [RS(.904), RS(.787), .863, .008]],
         # amber indicator and reverse share the clear section (an amber lamp cannot shine through red)
-        'ind': [[L_ - .880, L_ - .826, .823, .007]],
-        'rev': [[L_ - .880, L_ - .826, .805, .007]],
-        'chrome': [[L_ - .914, L_ - .770, .868, .928, .026], [L_ - .892, L_ - .812, .790, .838, .026]],
+        'ind': [[RS(.880), RS(.826), .823, .007]],
+        'rev': [[RS(.880), RS(.826), .805, .007]],
+        'chrome': [[RS(.914), RS(.770), .868, .928, .026], [RS(.892), RS(.812), .790, .838, .026]],
     }
     return {'head': head, 'tail': tail}
 
@@ -331,7 +383,7 @@ def _place(k, v):
     if k.startswith('GS_Arch'):
         return v
     if k.startswith('GT_'):
-        return [(a, nose(corner(a, b))) for a, b in v]
+        return [(a, rcorner(a, nose(corner(a, b)))) for a, b in v]
     if k.startswith('GS_'):
         return [(nose(a), b - DROP) for a, b in v]
     return [(a, b - DROP) for a, b in v]
