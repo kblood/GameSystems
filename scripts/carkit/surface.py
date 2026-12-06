@@ -41,6 +41,7 @@ def smax(a, b, r):
 DEFAULT_PARAMS = dict(
     floor_in=.085, rocker_r=.022, sill_face=.055, tuck=.010, shoulder_r=.004, shoulder_drop=.040,
     upper_bulge=.004, glass_bulge=.008, roof_fillet=.040, a_fillet=.032, gh_grow=.10, top_edge=.020,
+    smooth_u=0., smooth_h=.25,
 )
 N_CTRL = 22
 
@@ -84,7 +85,7 @@ def section_ctrl(D, y, P):
         dz = zr - zmid(xr)
         Xs = xr * a
         Zs = zmid(Xs) + dz * np.where(dz >= 0, bu, bd)
-        e = (1 - sstep(END_H[0], END_H[1], H[zone]))[:, None]
+        e = (1 - sstep2(END_H[0], END_H[1], H[zone]))[:, None]
         C[zone, :, 0] += (Xs - C[zone, :, 0]) * e
         C[zone, :, 1] += (Zs - C[zone, :, 1]) * e
     # Near the nose and tail faces the section flattens to a seam (H -> 0). The side points (sill, tuck, shoulder,
@@ -92,7 +93,7 @@ def section_ctrl(D, y, P):
     # Blend x towards a monotone run (out to the widest point, then back to the centre) as the section closes.
     X = C[:, :, 0]
     mono = _monotone_x(X)
-    q = sstep(0., .10, H)[:, None]
+    q = sstep2(0., .10, H)[:, None]
     C[:, :, 0] = mono + (X - mono) * q
     return C
 
@@ -104,6 +105,13 @@ def _monotone_x(X, k=7):
 
 
 END_H = (.30, .40)
+CLAMP_H = (.42, .58)
+
+
+def hsat(H, k):
+    """Feature strength that grows from 0 on the end seams to 1 on the full section: C2, unlike min(1, H / k),
+    whose kink shows as a ring in the zebra where the body height passes k."""
+    return sstep2(0., 1.4 * k, H)
 
 
 def _section_raw(D, y, P):
@@ -114,20 +122,26 @@ def _section_raw(D, y, P):
     w = L['Width'].x(y)
     eps = 1e-4
 
+    # The envelope clamps below keep the key lines inside the section where it closes onto the nose and tail
+    # seams. They scale with H, which includes the greenhouse, so applied everywhere they would move the belt, the
+    # shoulder and the sill over most of the car and switch on and off at the pillars (bullseyes in the zebra): they
+    # act only where the section is lower than CLAMP_H, and fade in smoothly there.
+    endw = 1 - sstep2(CLAMP_H[0], CLAMP_H[1], H)
+
     def zin(z, a, b):
-        """Softly keep a key height inside the local envelope (only active near the nose and tail faces)."""
+        """Softly keep a key height inside the local envelope (only near the nose and tail faces)."""
         lo = zb + a * H
         hi = zt - b * H
-        r = .02 * H + 1e-5
-        return smin(smax(z, lo, r), hi, r)
+        r = .04 * H + 1e-5
+        return z + (smin(smax(z, lo, r), hi, r) - z) * endw
 
     def xin(x, m):
-        return smin(x, w - m, .01 + 1e-5)
+        return x + (smin(x, w - m, .01 + 1e-5) - x) * endw
 
     xs, zs = xin(L['Sill'].x(y), .025), zin(L['Sill'].z(y), .10, .80)
-    zw = zin(L['Width'].z(y), .30, .55)
-    xsh, zsh = xin(L['Shoulder'].x(y), .004), zin(L['Shoulder'].z(y), .55, .20)
-    xbl, zbl = xin(L['Belt'].x(y), .030), zin(L['Belt'].z(y), .78, .02)
+    zw = zin(L['Width'].z(y), .25, .40)
+    xsh, zsh = xin(L['Shoulder'].x(y), .004), zin(L['Shoulder'].z(y), .45, .08)
+    xbl, zbl = xin(L['Belt'].x(y), .030), zin(L['Belt'].z(y), .70, .015)
     rr = L['RoofRail']
     inside = (y > rr.y0) & (y < rr.y1)
     xrr = np.where(inside, xin(rr.x(y), .05), xbl)
@@ -143,34 +157,36 @@ def _section_raw(D, y, P):
     pts.append(V(.42 * xs, zb))
     pts.append(V(xs - P['floor_in'], zb + .80 * (zs - zb)))
     pts.append(V(xs - P['rocker_r'], zs))
-    pts.append(V(xs + .002, zs + .012 * np.minimum(1, H / .3)))
-    pts.append(V(xs + .008, zs + P['sill_face'] * np.minimum(1, H / .4)))
+    pts.append(V(xs + .002, zs + .012 * hsat(H, .3)))
+    pts.append(V(xs + .008, zs + P['sill_face'] * hsat(H, .4)))
     pts.append(V(w - P['tuck'], zs + .62 * (zw - zs)))
     pts.append(V(w, zw))
     pts.append(V(w - .002, zw + .45 * (zsh - zw)))
-    pts.append(V(xsh + .004, zsh - P['shoulder_drop'] * np.minimum(1, H / .5)))
-    pts.append(V(xsh + .0012, zsh - .008 * np.minimum(1, H / .5)))
-    pts.append(V(xsh - P['shoulder_r'], zsh + .003 * np.minimum(1, H / .5)))
-    sht = V(xsh - .016, zsh + .010 * np.minimum(1, H / .5))
+    pts.append(V(xsh + .004, zsh - P['shoulder_drop'] * hsat(H, .5)))
+    pts.append(V(xsh + .0012, zsh - .008 * hsat(H, .5)))
+    pts.append(V(xsh - P['shoulder_r'], zsh + .003 * hsat(H, .5)))
+    sht = V(xsh - .016, zsh + .010 * hsat(H, .5))
     pts.append(sht)
     bl = V(xbl, zbl)
     mid = .5 * (sht + bl)
     d = bl - sht
     nrm = np.stack([d[:, 1], -d[:, 0]], 1) / np.maximum(np.linalg.norm(d, axis=1), 1e-9)[:, None]
-    pts.append(mid + nrm * P['upper_bulge'] * np.minimum(1, H / .5)[:, None])
+    pts.append(mid + nrm * P['upper_bulge'] * hsat(H, .5)[:, None])
     pts.append(bl)
     rrp = V(xrr, zrr)
     # greenhouse side (tumblehome) and roof fillet, blended into a plain hood/deck crown where there is no cabin
     dg = rrp - bl
     ng = np.stack([dg[:, 1], -dg[:, 0]], 1) / np.maximum(np.linalg.norm(dg, axis=1), 1e-9)[:, None]
-    fr = np.where(y < (rr.y0 + rr.y1) / 2, P['a_fillet'], P['roof_fillet'])
+    # A-pillar fillet in front, roof fillet behind, blended over the middle of the roof (a step here is a crease)
+    ln = rr.y1 - rr.y0
+    fr = P['a_fillet'] + (P['roof_fillet'] - P['a_fillet']) * sstep2(rr.y0 + .25 * ln, rr.y0 + .65 * ln, y)
     gh = [bl + dg / 3 + ng * P['glass_bulge'] * g[:, None], bl + 2 * dg / 3 + ng * P['glass_bulge'] * g[:, None], rrp,
           V(xrr - fr, zrr + .9 * fr)]
     top = V(0., zt)
 
     def crown(s, zedge):
         return V(xbl * (1 - s), zt - (zt - zedge) * (1 - s) ** 2)
-    zedge = zbl + P['top_edge'] * np.minimum(1, H / .5)
+    zedge = zbl + P['top_edge'] * hsat(H, .5)
     flat = [crown(s, zedge) for s in (.07, .15, .24, .36)]
     for a, b in zip(gh, flat):
         pts.append(b + (a - b) * g[:, None])
@@ -260,6 +276,41 @@ class Surface:
         self.us = graded_u(nu)
         self.ts = np.linspace(0, 1, self.nt + 1)
         self.knots = B.clamped_knots(N_CTRL)
+        self._Csm = self._smoothed_sections(float(self.P.get('smooth_u', 0.)))
+
+    def _smoothed_sections(self, sigma, n=6001):
+        """The section control polygons on a dense even u grid, smoothed along u with a Gaussian of `sigma` metres
+        (along the body on average: u follows the station arc, which runs faster over the end faces). Every switch and kink in the section rule (a key line ending, a clamp letting go,
+        the greenhouse starting) then turns into a ramp a few sigma long instead of a ring in the zebra."""
+        if sigma <= 0:
+            return None
+        ut = np.linspace(0, 1, n)
+        Ct = section_ctrl(self.D, self.y_of_u(ut), self.P).reshape(n, -1)
+        su = sigma / max(self.y1 - self.y0, 1e-9) * (n - 1)     # in table steps
+        k = int(np.ceil(4 * su))
+        ker = np.exp(-.5 * (np.arange(-k, k + 1) / su) ** 2)
+        ker /= ker.sum()
+        pad = np.concatenate([np.repeat(Ct[:1], k, 0), Ct, np.repeat(Ct[-1:], k, 0)])
+        out = np.stack([np.convolve(pad[:, j], ker, mode='valid') for j in range(Ct.shape[1])], 1)
+        return out.reshape(n, N_CTRL, 2)
+
+    def _ctrl(self, u, y):
+        C = section_ctrl(self.D, y, self.P)
+        if self._Csm is None:
+            return C
+        # Catmull-Rom on the even table (C1, so the finite-difference normals stay smooth)
+        T = self._Csm
+        n = len(T) - 1
+        f = np.clip(u, 0, 1) * n
+        i = np.clip(np.floor(f).astype(int), 0, n - 1)
+        s = (f - i)[:, None, None]
+        p0, p1, p2, p3 = T[np.maximum(i - 1, 0)], T[i], T[i + 1], T[np.minimum(i + 2, n)]
+        S = p1 + .5 * s * ((p2 - p0) + s * ((2 * p0 - 5 * p1 + 4 * p2 - p3) + s * (3 * (p1 - p2) + p3 - p0)))
+        # exact again where the section closes onto the nose and tail seams (the end faces and the zip rely on it)
+        L = self.D.lines
+        H = np.maximum(L['Top'].z(y) - L['Bottom'].z(y), 0.)
+        w = sstep2(0., self.P['smooth_h'], H)[:, None, None]
+        return C + (S - C) * w
 
     # u <-> y
     def y_of_u(self, u):
@@ -270,7 +321,7 @@ class Surface:
         u = np.asarray(u, float)
         t = np.asarray(t, float)
         y = self.y_of_u(u)
-        C = section_ctrl(self.D, y, self.P)
+        C = self._ctrl(u, y)
         Nb = B.basis(t, self.knots, N_CTRL)
         xz = np.einsum('nk,nkd->nd', Nb, C)
         return xz[:, 0], y, xz[:, 1]
