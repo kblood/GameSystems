@@ -236,7 +236,7 @@ export function parkingGarageReal(id, { random, name, kerb = 0.16, edge = 33 }) 
       s.lit([x, Y[k] + 0.0035, 0], [3.2, 0.006, LEN - 0.4], conc, L.deck, { level: 0.07 });
     }
     for (let z = -hl + 4; z < hl; z += 8.1) for (const x of lines) {   // 6 m bar fixtures end to end with a gap at every column bay
-      if (x > 0 && z > zB - 1) continue;
+      if ((x > 0 && z > zB - 1) || z > hl - 5) continue;   // the last bay is the street-edge row's, so the bars do not cross in a T
       s.trim([x, cy - 0.36, z], [0.34, 0.05, 6.2], '#3b4349');
       s.lit([x, cy - 0.395, z], [0.2, 0.03, 6.0], '#fff6e4', L.deck, { level: 0.7 });
     }
