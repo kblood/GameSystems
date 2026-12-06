@@ -279,6 +279,10 @@ export function createCrumple({ THREE, root, quality = 'HIGH', wheels, skip, cur
   function writable(record) {
     if (!record.owned) {
       record.owned = record.source.clone();
+      // The crushed copy names its rest shape (same triangles, same order): the crush tears apart vertices welded at a seam, so a
+      // host that needs the mesh's connected pieces (a lamp cover in a merged lens mesh) reads them there (a fresh object: clone
+      // shares the source's userData).
+      record.owned.userData = { ...record.source.userData, restGeometry: record.source };
       record.node.geometry = record.owned;
       const normal = record.owned.attributes.normal;
       record.pristine = !normal ? null : normal.isInterleavedBufferAttribute
@@ -560,6 +564,27 @@ export function createCrumple({ THREE, root, quality = 'HIGH', wheels, skip, cur
     panes.forEach((record, j) => { if (deepest[j] > 0) breakSurface(record, deepest[j], at[j]); });
   }
 
+  // How far the full planned crush (no tier cap, no wrinkle) would push a pane or lamp, and where (model frame): the same test as
+  // `gather` per vertex, nothing written.
+  function reachOf(record, P, n, D, R) {
+    const position = record.node.geometry.attributes.position;
+    const band = Math.max(0.3, 1.5 * D);
+    frame(record.node);
+    let amount = 0;
+    const point = [0, 0, 0];
+    for (let i = 0; i < position.count; i++) {
+      v.fromBufferAttribute(position, i).applyMatrix4(toModel);
+      const dx = v.x - P[0], dy = v.y - P[1], dz = v.z - P[2];
+      const h = dx * n[0] + dy * n[1] + dz * n[2];
+      if (h < -D || h > band) continue;
+      const lateral = footprint(dx - h * n[0], dy - h * n[1], dz - h * n[2], n, curve.widthRatio);
+      if (lateral >= R) continue;
+      const crush = h + D * falloff(lateral / R);
+      if (crush > amount) { amount = crush; v.toArray(point); }
+    }
+    return amount > 0 ? { record, amount, point } : null;
+  }
+
   function write({ record, push, rigid, amount, marks }) {
     if (rigid) {
       record.rest ??= record.node.position.clone();
@@ -665,6 +690,18 @@ export function createCrumple({ THREE, root, quality = 'HIGH', wheels, skip, cur
       depth = Math.min(D, radius);
     }
     if (fit) ({ found, radius, depth } = fit);
+    // The tier's vertex cap trims the dent, not the crash: glass and lamps the planned crush reaches break on every tier. MINIMAL's
+    // cap shrank a front crash's dent to ~14 cm, short of the headlamp HIGH's ~45 cm one crazed (blind review 13). Measured before
+    // the writes move anything, broken after them as the dent's own breaks are.
+    const reached = [];
+    if (radius < R - 1e-6) {
+      for (const record of candidates(P, D, R)) {
+        if ((record.kind !== 'glass' && record.kind !== 'lamp') || broken.has(record.node)) continue;
+        yield;
+        const reach = reachOf(record, P, n, D, R);
+        if (reach) reached.push(reach);
+      }
+    }
     let vertices = 0;
     for (const entry of found) {
       yield;
@@ -674,6 +711,7 @@ export function createCrumple({ THREE, root, quality = 'HIGH', wheels, skip, cur
     yield;
     hitting = P;
     try { breakFramed(found); } finally { hitting = null; }
+    for (const { record, amount, point } of reached) breakSurface(record, amount, point);
     dents.push({ point: [...P], normal: n, depth: D, radius });
     stats = { hits: stats.hits + 1, vertices: stats.vertices + vertices, meshes: Math.max(stats.meshes, found.length) };
     return { depth: D, vertices, radius, meshes: found.length };
@@ -704,7 +742,7 @@ export function createCrumple({ THREE, root, quality = 'HIGH', wheels, skip, cur
       const task = crush(planned);
       // Fitting the tier budget can gather the same mesh again. Reserve a step for every possible gather and write so the last
       // job cannot fall back to processing all the remaining meshes on one frame. Unused jobs return immediately.
-      const slots = 3 + (MAX_FIT_PASSES + 1) * records.length;   // + the frame-break pass
+      const slots = 3 + (MAX_FIT_PASSES + 2) * records.length;   // + the reach and frame-break passes
       let done = false;
       const step = () => {
         if (done) return;

@@ -210,15 +210,19 @@ const FRAGMENT_DECLARE = `
     // (blind review 7). From a few metres (pixels over ~3 mm) the haze is the mark, so it covers the whole scuff again. The distance
     // is the pixel's size across the view, not the lines' filter width: a door's edge turned into the gap is seen edge-on, where
     // the lines blur at any distance, and the whole scuff's haze there stood as a pale bar up the gap (blind review 8).
+    // The streaks shade the haze but never gate it: thresholded against the scuff, only the brighter streaks reached into a mark's
+    // thin edge, each stopped at its own contour, and where the edge drifted across the lines their ends stacked into a stair
+    // (blind review 12). Scaled instead, every streak fades out with the scuff.
     float ocCore = mix(smoothstep(0.2, 0.8, scuff), scuff, smoothstep(0.001, 0.003, ocPixM));
-    ocHaze = ocCore * smoothstep(0.15, 0.85, noise.y + scuff * 0.25);
+    ocHaze = ocCore * mix(0.3, 1.0, smoothstep(0.1, 0.8, noise.y + 0.15));
   }
   // Crash marks where the body crumpled. vehicle-damage crumple.js fills the "crumple" attribute (x the crush a spot took on a face
   // turned into the hit, 1 at 25 cm; y how sharply the surface there is bent beyond its shape at rest, 1 at ~57 degrees): they are in the mesh, so
   // they bend with the dent and cannot float off it (blind review 10: strokes laid on the whole panel ran straight across a folded
   // wing, and crumpled noses had no marks at all). Most crumpled paint stays on. The face that hit slid along what it hit: its clear
   // coat is dulled and scraped in fine lines across the body's up axis, and a few lines in four gouge through to primer, with a
-  // bare-metal core where it was crushed furthest. The dulling is even, frayed only at its edge: ground in long streaks it read as
+  // bare-metal core where it was crushed furthest; coarser torn grooves there and along a sharp
+  // crease read from play distance. The dulling is even, frayed only at its edge: ground in long streaks it read as
   // a smear on a shoved wing, and stripped of its clear coat a crushed nose caught the sky in pale patches (blind review 11). Along a sharp fold the clear coat crazes into fine cracks and
   // whitens. Plastic whitens where it bent and scuffs pale where it hit. Round chips and flakes laid on noise read as camouflage
   // however few and however clustered (gates 19q-19s); the scrapes are what the look target's parking damage shows.
@@ -235,21 +239,27 @@ const FRAGMENT_DECLARE = `
     if (c.x + c.y < 0.02) return;
     float fold = smoothstep(0.25, 0.85, c.y);
     float px = max(ocPixM, 1e-5);
-    // Four octaves as one loop body (see ocLoops): scuff streaks (25 cm along, 2.5 cm across), the 1.7 cm grain that frays them, 5 mm
-    // crazing, and each scrape line's own noise along its length (its row is the line's index: one 1D noise per line). Each with how
-    // far it has faded: a feature under ~3 pixels draws its mean coverage instead. Without the detail tier only the streaks.
+    // Five octaves as one loop body (see ocLoops): scuff streaks (25 cm along, 2.5 cm across), the 1.7 cm grain that frays them, 5 mm
+    // crazing, and each scrape line's and each gouge row's own noise along its length (its row is the line's index: one 1D noise per
+    // line). Each with how far it has faded: a feature under ~3 pixels draws its mean coverage instead. Without the detail tier only
+    // the streaks.
     vec4 v = vec4(0.5), fade = vec4(1.0);
-    float s = 0.0, id = 0.0;
-    int octaves = ocLoops(uOcWear.y > 0.5 ? 4 : 1);
+    float g = 0.5, fadeG = 1.0;
+    float s = 0.0, id = 0.0, sg = 0.0, idg = 0.0;
+    int octaves = ocLoops(uOcWear.y > 0.5 ? 5 : 1);
     for (int k = 0; k < octaves; k++) {
-      vec3 scale = k == 0 ? vec3(4.0, 40.0, 4.0) : k == 1 ? vec3(60.0) : k == 2 ? vec3(200.0) : vec3(7.0, 0.0, 7.0);
-      // Scrape lines run on a 4 mm pitch up the panel, wobbling a little with the streaks.
+      vec3 scale = k == 0 ? vec3(4.0, 40.0, 4.0) : k == 1 ? vec3(60.0) : k == 2 ? vec3(200.0) : k == 3 ? vec3(7.0, 0.0, 7.0)
+        : vec3(4.0, 0.0, 4.0);
+      // Scrape lines run on a 4 mm pitch up the panel and gouges on a 28 mm one, wobbling a little with the streaks.
       if (k == 3) { s = vOcCrashP.y * 250.0 + (v.x - 0.5) * 2.0; id = floor(s); }
-      float value = ocNoise3(vOcCrashP * scale + vec3(0.0, id, 0.0), 51u + uint(k));
-      // The grain fades sooner: value noise at four pixels a cell drew as blocky mottle (gate 21).
-      float faded = smoothstep(k == 1 ? 0.12 : 0.2, k == 1 ? 0.35 : 0.5, px * (k == 3 ? 250.0 : scale.y));
+      if (k == 4) { sg = vOcCrashP.y * 36.0 + (v.x - 0.5) * 0.5; idg = floor(sg); }
+      float value = ocNoise3(vOcCrashP * scale + vec3(0.0, k == 4 ? idg : id, 0.0), 51u + uint(k));
+      // The grain fades sooner: value noise at four pixels a cell drew as blocky mottle (gate 21). The gouge rows hold on longer:
+      // each row is a line, not a noise, and a line of a pixel still reads.
+      float pitch = k == 3 ? 250.0 : k == 4 ? 36.0 : scale.y;
+      float faded = k == 1 ? smoothstep(0.12, 0.35, px * pitch) : k == 4 ? smoothstep(0.3, 0.6, px * pitch) : smoothstep(0.2, 0.5, px * pitch);
       if (k == 0) { v.x = value; fade.x = faded; } else if (k == 1) { v.y = value; fade.y = faded; }
-      else if (k == 2) { v.z = value; fade.z = faded; } else { v.w = value; fade.w = faded; }
+      else if (k == 2) { v.z = value; fade.z = faded; } else if (k == 3) { v.w = value; fade.w = faded; } else { g = value; fadeG = faded; }
     }
     float patches = mix(v.x, 0.5, fade.x);
     // The 1.7 cm grain frays only the edge of the face that hit, so it never follows the mesh's triangles (a coarse bumper drew it
@@ -278,15 +288,27 @@ const FRAGMENT_DECLARE = `
     float abrade = deep * 0.12;
     // Crazing along a fold: 0.6 mm cracks on the noise's mid line (its distance in metres: the value over its mean slope).
     float craze = fold * mix(ocThin(0.0003, abs(v.z - 0.5) / (200.0 * 0.9), px), 0.15, fade.z);
+    // Coarse gouges where the crush was deep or the panel folded sharply: torn grooves 3-7 mm wide on a 28 mm pitch, in runs of
+    // ~25 cm, to primer, with a dull steel core in the wider half where it was crushed. The fine lines alone fade to a faint mean
+    // from a few metres, and blind review 12 found the crumpled panels unmarked at play distance; a groove this wide still draws a
+    // pixel there. A crease takes the same torn lines, never flakes: paint cracked off in grain-sized flakes read as camouflage
+    // over a folded wing (gate 23).
+    uvec3 hg = ocHash(uvec3(uint(int(idg) + 32768), 93u, 7u));
+    float gapG = abs(sg - idg - 0.5) / 36.0;
+    float halfG = mix(0.0015, 0.0035, ocUnit(hg.y)) * mix(0.4, 1.0, smoothstep(0.46, 0.7, g));
+    float tear = max(deep, smoothstep(0.55, 0.95, c.y + (grain - 0.5) * 0.1) * 0.5);
+    float onG = ocUnit(hg.x) < 0.55 * tear ? smoothstep(0.44, 0.52, g) : 0.0;
+    float groove = mix(onG * ocThin(halfG, gapG, px), tear * 0.04, fadeG);
+    float steel = (1.0 - fadeG) * onG * step(0.5, ocUnit(hg.y)) * smoothstep(0.6, 1.0, c.x) * ocThin(halfG * 0.35, gapG, px);
     if (uOcWear.z > 0.5) {
       ocHaze = max(ocHaze, max(scuff * 1.4, fold * 0.8));
-      ocCoat = max(ocCoat, max(max(scrape, abrade), craze * 0.5));
+      ocCoat = max(ocCoat, max(max(scrape, abrade), max(craze * 0.5, groove * 0.8)));
       return;
     }
     ocHaze = max(ocHaze, max(scuff * (0.85 + 0.15 * deep), fold * 0.4));
     ocCoat = max(ocCoat, max(scrape, abrade));
-    ocPrimer = max(ocPrimer, gouge);
-    ocMetal = max(ocMetal, bare);
+    ocPrimer = max(ocPrimer, max(gouge, groove));
+    ocMetal = max(ocMetal, max(bare, steel));
     ocDark = max(ocDark, craze * 0.55);
   }
   // A view-space tangent frame of UV1 in metres (the cotangent frame of three's perturbNormal2Arb).
@@ -312,20 +334,38 @@ const FRAGMENT_DECLARE = `
     // all sharp. A city's fill sky is nearly white (OpenCity's hemisphere), so chrome mirroring it as it is read as pale grey paint
     // in the blind review: a mirror needs the sky's contrast, so it gets a deeper, bluer zenith and darker blocks and ground.
     float mirror = (1.0 - city) * (1.0 - smoothstep(0.08, 0.25, roughness));
-    float w = mix(0.015 + roughness * 0.9, 0.012 + roughness * 0.35, mirror);
+    // The street's roofline is soft (0.05 wider): sharp, it traced the uneven normals of a broad, gently curved panel as patches
+    // (a mottled hood, a lumpy tailgate: blind review 13). A tight curve (a sill, a shoulder) still sweeps it into a crisp line.
+    float w = mix(0.015 + 0.05 * city + roughness * 0.9, 0.012 + roughness * 0.35, mirror);
     float ocAz = atan(d.z, d.x);
-    float block = ocUnit(ocHash(uvec3(uint(int(floor(ocAz * 10.0)) + 64), 7u, 3u)).x);
+    // Where a curved face sweeps the reflection through a block or more per pixel (a bumper's corner) the blocks and their ripple
+    // fade to their mean: drawn as they are, they aliased into a comb of dark streaks (gate 23). The wrap at -x is one pixel of mean.
+    float ocAzFade = smoothstep(0.25, 0.8, fwidth(ocAz) * 10.0);
+    // Value noise along the horizon, eased from one cell's height and shade to the next: stepped per cell, a flat chrome door
+    // showed each step as a hard vertical seam (blind review 13).
+    float ocAzCell = ocAz * 10.0 + 64.0;
+    uint ocAzAt = uint(int(floor(ocAzCell)));
+    float block = mix(ocUnit(ocHash(uvec3(ocAzAt, 7u, 3u)).x), ocUnit(ocHash(uvec3(ocAzAt + 1u, 7u, 3u)).x),
+      smoothstep(0.0, 1.0, fract(ocAzCell)));
+    block = mix(block, 0.5, ocAzFade);
+    float skyEdge = edge;
     // The blocks vary gently in height, with a ripple across each top (roof lines and tree crowns): tall, flat-topped blocks read as
     // grey rectangles pasted into the chrome (blind review 7).
-    edge *= mix(1.0, (0.55 + 0.9 * block) * (0.85 + 0.15 * sin(ocAz * 61.0 + block * 6.3)), mirror);
+    // Low (3 to 9 degrees): a door leaning in mirrors the open sky above it, and a skyline as tall as the coat's street filled
+    // the upper door with blocks (blind review 12).
+    edge *= mix(1.0, (0.35 + 0.6 * block) * (0.85 + 0.15 * (1.0 - ocAzFade) * sin(ocAz * 61.0 + block * 6.3)), mirror);
     vec3 zenith = mix(uOcSkyZenith.rgb, uOcSkyZenith.rgb * vec3(0.55, 0.72, 1.05), mirror);
-    vec3 sky = mix(uOcSkyHorizon * (1.0 + 0.2 * mirror), zenith, smoothstep(edge, edge + 0.44 + roughness, d.y));
+    // The sky brightens towards the horizon from the mean skyline, not each block's own top: per block, it laid pale vertical
+    // bands over a chrome door's sky (gate 23).
+    float skyFrom = mix(edge, skyEdge * 0.65, mirror);
+    vec3 sky = mix(uOcSkyHorizon * (1.0 + 0.2 * mirror), zenith, smoothstep(skyFrom, skyFrom + 0.44 + roughness, d.y));
     // The coat's street is in deep shade: brighter (0.5), a hood mirrored it as a grey film at play distance (blind review 7).
     vec3 skyline = mix(mix(uOcSkyGround, uOcSkyHorizon, 0.35) * 0.75, mix(uOcSkyGround, uOcSkyHorizon, 0.15) * 0.3, city);
     // A mirror's skyline and street are neutral: the hemisphere's brown ground mirrored over a whole flat door read as taupe paint
     // (blind review 7). The blocks differ in shade as well as height, so a flat panel shows facades side by side.
     vec3 street = mix(uOcSkyGround, vec3(dot(uOcSkyGround, vec3(0.2126, 0.7152, 0.0722))), 0.7);
-    skyline = mix(skyline, mix(street, uOcSkyHorizon, 0.25) * (0.2 + 0.6 * block), mirror);
+    // Facades differ in shade by less than 2:1: from 0.2 to 0.8, side by side they read as hard bright and dark bars (blind review 12).
+    skyline = mix(skyline, mix(street, uOcSkyHorizon, 0.25) * (0.38 + 0.3 * block), mirror);
     vec3 above = mix(skyline, sky, smoothstep(edge - w, edge + w, d.y));
     float down = -d.y;
     vec3 band = mix(uOcSkyGround * 0.45, mix(uOcSkyGround, uOcSkyHorizon, 0.6), mirror);
@@ -477,13 +517,15 @@ const ROUGHNESS = `
     float ocVis = 1.0 - smoothstep(0.35 * ocSize, 1.4 * ocSize, ocFw);
     if (ocVis > 0.0) {
       uvec3 ocH = ocHash(uvec3(uvec2(ivec2(floor(ocP / ocSize)) + 32768), 71u));
-      float ocPresent = step(ocUnit(ocH.z), 0.45);
+      // Most cells hold a flake: at 45% (and a 0.1 disc, a 3 degree lobe, 1.5 strength) the HIGH close-up's sill glint held a dozen
+      // faint specks and read as solid paint (blind review 13).
+      float ocPresent = step(ocUnit(ocH.z), 0.7);
       // The flake is a small disc in its cell (a fifth of it across, off centre), its edge filtered over the pixel: a whole cell
       // glinting drew 2 px white blocks on a close door, read as snow (blind review 9). Close up it is a pinpoint; once the disc is
       // under a pixel its glint thins with its width (not its area: that left no sparkle at all), before ocVis fades it.
       vec2 ocOff = (vec2(ocUnit(ocH.y ^ ocH.z), ocUnit(ocH.x ^ ocH.z)) - 0.5) * 0.5;
       float ocPx = max(ocFw / ocSize, 1e-3);
-      float ocDisc = 0.1;
+      float ocDisc = 0.14;
       float ocCover = (1.0 - smoothstep(ocDisc - ocPx * 0.5, ocDisc + ocPx * 0.5, length(fract(ocP / ocSize) - 0.5 - ocOff)))
         * min(1.0, ocDisc * 2.0 / ocPx);
       ocFlakeTilt = vec3(ocUnit(ocH.x) * 2.0 - 1.0, ocUnit(ocH.y) * 2.0 - 1.0, 0.0) * ocPresent * ocVis * uOcFinish.x;
@@ -503,7 +545,7 @@ const NORMAL = `
   // A flake is its own tiny mirror: its facet only adds glints of the direct lights (RE_Direct below), the shading normal stays
   // smooth, so the paint does not turn to grain in diffuse light.
   ocFlakeN = ocFlakeOn > 0.0 ? normalize(normal + (ocT * ocFlakeTilt.x + ocB * ocFlakeTilt.y) * 0.26) : normal;`;
-// Flake glints: each direct light (shadowed already) reflects in the flakes whose facet sits within ~3 degrees of its half vector.
+// Flake glints: each direct light (shadowed already) reflects in the flakes whose facet sits within ~2 to 5 degrees of its half vector.
 const GLINT = `
   #include <lights_physical_pars_fragment>
   void RE_Direct_Oc( const in IncidentLight directLight, const in vec3 geometryPosition, const in vec3 geometryNormal,
@@ -512,12 +554,12 @@ const GLINT = `
     RE_Direct_Physical( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
     if ( ocFlakeOn > 0.0 ) {
       vec3 ocH = normalize( directLight.direction + geometryViewDir );
-      float ocG = smoothstep( 0.9978, 0.9996, dot( ocFlakeN, ocH ) ) * ocFlakeOn * uOcFinish.x;
+      float ocG = smoothstep( 0.9962, 0.9992, dot( ocFlakeN, ocH ) ) * ocFlakeOn * uOcFinish.x;
       // An aluminium flake mirrors the sun, tinted by the paint round it; at full white strength (5.0) one flake read as a hot pixel
       // (blind review 7).
       vec3 ocSpec = material.specularColor;
       vec3 ocFlakeTint = mix( vec3( 1.0 ), ocSpec / max( max( ocSpec.r, max( ocSpec.g, ocSpec.b ) ), 1e-4 ), 0.6 );
-      reflectedLight.directSpecular += directLight.color * ocFlakeTint * ( ocG * 1.5 * saturate( dot( geometryNormal, directLight.direction ) ) );
+      reflectedLight.directSpecular += directLight.color * ocFlakeTint * ( ocG * 2.6 * saturate( dot( geometryNormal, directLight.direction ) ) );
     }
   }
   #undef RE_Direct
@@ -560,8 +602,14 @@ const SKY = `
       vec3 ocR = normalize((vec4(reflect(-geometryViewDir, geometryNormal), 0.0) * viewMatrix).xyz);
       // A face turned to the road (an arch lip's return, a sill's underside) sees the car's own shadow there, not open ground:
       // a metallic arch return mirrored the grey road as a pale slab in the blind review.
-      float ocUnder = 1.0 - 0.8 * smoothstep(0.1, 0.6, -(vec4(geometryNormal, 0.0) * viewMatrix).y);
+      float ocNy = (vec4(geometryNormal, 0.0) * viewMatrix).y;
+      float ocUnder = 1.0 - 0.8 * smoothstep(0.1, 0.6, -ocNy);
       float ocBaseSky = ocUnder;
+      // A real door leans in above its waist (tumblehome), so a chrome side mirrors a horizon running along it: the skyline and
+      // the sky above, the street below. The cars' sides are flat and upright, and seen from above a flat chrome door mirrored only
+      // the street and read as dark grey paint (blind review 12). A mirror's upright face reflects as if it leaned in ~7 degrees.
+      float ocLean = 0.25 * (1.0 - smoothstep(0.08, 0.25, material.roughness)) * (1.0 - smoothstep(0.2, 0.5, abs(ocNy)));
+      vec3 ocRb = normalize(ocR + vec3(0.0, ocLean, 0.0));
       #ifdef USE_CLEARCOAT
         float ocPigment = metalnessFactor;
         #ifdef USE_IRIDESCENCE
@@ -576,7 +624,7 @@ const SKY = `
         vec3 ocHue = diffuseColor.rgb / max(max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)), 1e-4);
         ocBaseTint = mix(vec3(1.0), ocHue, material.clearcoat);
       #endif
-      radiance += ocSky(ocR, material.roughness, 0.16, 0.0) * uOcSkyZenith.w * ocBaseSky * ocBaseTint;
+      radiance += ocSky(ocRb, material.roughness, 0.16, 0.0) * uOcSkyZenith.w * ocBaseSky * ocBaseTint;
       #ifdef USE_CLEARCOAT
         vec3 ocRc = normalize((vec4(reflect(-geometryViewDir, geometryClearcoatNormal), 0.0) * viewMatrix).xyz);
         clearcoatRadiance += ocSky(ocRc, material.clearcoatRoughness, 0.42, 1.0) * (uOcSkyZenith.w * 0.45 * ocUnder);

@@ -334,6 +334,41 @@ test('fitting a dense dent to MINIMAL keeps the write to one mesh per job', () =
   visual.dispose();
 });
 
+test('a lamp the planned crush reaches breaks on every tier, however far the vertex cap shrinks the dent', () => {
+  const runs = ['HIGH', 'MINIMAL'].map(quality => {
+    const { root } = boxCar();
+    // A dense grille at the contact: on MINIMAL its vertices alone are over the cap, so the dent shrinks well short of the lamp.
+    const grille = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 0.5, 90, 40), new THREE.MeshStandardMaterial({ name: 'Paint' }));
+    grille.position.set(0, 0.8, 2.21);
+    const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.12, 0.04, 4, 2, 1), new THREE.MeshStandardMaterial({ name: 'Lamp_Head_Lens' }));
+    lamp.name = 'Lamp_Head_L';
+    lamp.position.set(0.68, 1.0, 2.2);
+    root.add(grille, lamp);
+    const events = [];
+    const visual = createDamageVisual({ THREE, root, quality, emit: (name, detail) => events.push([name, detail.part]) });
+    const result = visual.dent({ localPoint: [0, 0.8, 2.2], localNormal: [0, 0, 1], deltaV: 11, crash: 1, zone: 'front' });
+    const broke = events.some(([name, part]) => name === 'damage:lamp' && part === 'Lamp_Head_L');
+    visual.dispose();
+    return { result, broke };
+  });
+  assert.ok(runs[1].result.radius < 0.45, `MINIMAL's dent is capped short of the lamp (${runs[1].result.radius})`);
+  assert.ok(runs[1].result.radius < runs[0].result.radius);
+  assert.ok(runs[0].broke, 'HIGH breaks the lamp');
+  assert.ok(runs[1].broke, 'MINIMAL breaks it too');
+});
+
+test("a crushed copy names its rest geometry and leaves the shared source's userData alone", () => {
+  const { root, mesh, geometry } = boxCar();
+  geometry.userData.tag = 'shared';
+  const visual = createDamageVisual({ THREE, root, quality: 'HIGH' });
+  visual.dent({ localPoint: [0.3, 0.8, 2.2], localNormal: [0, 0, 1], deltaV: 11, crash: 1, zone: 'front' });
+  assert.notEqual(mesh.geometry, geometry);
+  assert.equal(mesh.geometry.userData.restGeometry, geometry);
+  assert.equal(mesh.geometry.userData.tag, 'shared');
+  assert.deepEqual(Object.keys(geometry.userData), ['tag']);
+  visual.dispose();
+});
+
 test('crumple normals are patched around the dent only and match a full recompute away from seams', () => {
   for (const make of [() => new THREE.SphereGeometry(1, 48, 32), () => new THREE.SphereGeometry(1, 48, 32).toNonIndexed()]) {
     const geometry = make();
