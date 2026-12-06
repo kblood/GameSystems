@@ -166,7 +166,11 @@ Conventions (lot space, metres, y up; `placeDescriptor` moves `origin` and adds 
   the massing (the mullions are the renderer's job).
 - `entrance`, `lobby`, `garage-door` and `loading-door` bays carry `use` (a row of `DOORS`) and, when the door is live, `door`
   (the id of the door in `descriptor.doors`); without `door` the leaf is a flat painted panel (`color`).
-- `open`/`louvre`/`screen` bays are openings without glass (parking decks, vents); `sill` (default 1.0 m) is the guard height.
+- `open`/`louvre`/`screen` bays are openings without glass (parking decks, vents); `sill` (default 1.0 m) is the guard height, `pier` (m, default 0) the
+  column width left at each bay edge and `beam` (default 0.5 m) the beam depth under the row top.
+- Optional bay hints for the massing and the renderer: `glow: true` (a pane that is always lit at night, lobbies and shop fronts), `paneGroup: n` (a merged
+  `ribbon`/`curtain` run is cut into panes of n modules, so night windows light one by one), `mull: true` (merged run gets a mullion per module). `envelope()`
+  also takes `backing: { depth, color }`: a visual back wall behind the glazing of the upper rows until interior cards replace it.
 - `card` names the interior-mapping room card for a window: `apartment`, `office`, `hotel`, `shop`, `storage`, `lobby`, `garage`,
   `dark` (a shut room), `none` (flat glass). `balcony: depth` is the slab depth. A blank bay may carry `panel` (a style override).
 - Heights inside a face are the storey table's; `face.height` is the face's top, `totalHeight` the building's.
