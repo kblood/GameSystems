@@ -511,11 +511,13 @@ window.__lab = {
   setCar, setFinish, setTier, setEnv, setCamera, setGrime, setLivery,
   act: name => ACTIONS[name](),
   frames,
-  // Waits until the wear queue, the bake and any livery paint have finished, then a few frames for the uploads.
+  // Waits until the wear queue, the bake, any livery paint, any crazed pane still hanging and its burst have finished, then a few
+  // frames for the uploads. Without the hanging panes a crash shot could catch a side window mid-burst (gate 21 MEDIUM).
   async settle(limit = 600) {
     for (let i = 0; i < limit; i++) {
       const skin = damage?.scratch;
-      if (!materials.baking && !(skin?.pending > 0) && (!livery || livery.job.done) && !(materials.bursts.alive > 0)) break;
+      if (!materials.baking && !(skin?.pending > 0) && !(skin?.glass?.pending > 0) && (!livery || livery.job.done)
+        && !(materials.bursts.alive > 0)) break;
       await frames(1);
     }
     await frames(8);

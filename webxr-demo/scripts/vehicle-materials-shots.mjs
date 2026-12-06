@@ -142,12 +142,14 @@ try {
         const after = (await state()).programs;
         report.rows.push({ car, tier, step: 'shatter', programsBefore: before, programsAfter: after });
         if (after > before) report.programGrowth.push({ car, tier, step: 'shatter', before, after });
-        await act(car, tier, 'grime', () => lab(() => { window.__lab.setGrime(0.65, 0.7); return true; }));
-        await shot(car, tier, '08_grime', ['rear3q', 'side', 'chase']);
         await lab(() => window.__lab.setCamera('chase'));
         const frame = await lab(() => window.__lab.measure(120));
         report.frames.push({ car, tier, step: 'damaged', ...frame });
         console.log(`${car} ${tier} damaged frame mean ${frame.meanMs.toFixed(2)} ms p95 ${frame.p95Ms.toFixed(2)} ms cpu ${frame.cpuMs.toFixed(2)} ms`);
+        // Grime on a whole car: on the shattered one the crazed or empty pane carried into the grime shots (blind review 11).
+        await fresh();
+        await act(car, tier, 'grime', () => lab(() => { window.__lab.setGrime(0.65, 0.7); return true; }));
+        await shot(car, tier, '08_grime', ['rear3q', 'side', 'chase']);
         await fresh();
         await lab(() => window.__lab.setGrime(0, 0));
         for (const livery of ['twotone', 'stripes', 'decal']) {

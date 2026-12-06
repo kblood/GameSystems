@@ -213,12 +213,13 @@ const FRAGMENT_DECLARE = `
     float ocCore = mix(smoothstep(0.2, 0.8, scuff), scuff, smoothstep(0.001, 0.003, ocPixM));
     ocHaze = ocCore * smoothstep(0.15, 0.85, noise.y + scuff * 0.25);
   }
-  // Crash marks where the body crumpled. vehicle-damage crumple.js fills the "crumple" attribute (x the crush a spot took facing the
-  // hit, 1 at 25 cm; y how sharply the surface there is bent beyond its shape at rest, 1 at ~57 degrees): they are in the mesh, so
+  // Crash marks where the body crumpled. vehicle-damage crumple.js fills the "crumple" attribute (x the crush a spot took on a face
+  // turned into the hit, 1 at 25 cm; y how sharply the surface there is bent beyond its shape at rest, 1 at ~57 degrees): they are in the mesh, so
   // they bend with the dent and cannot float off it (blind review 10: strokes laid on the whole panel ran straight across a folded
   // wing, and crumpled noses had no marks at all). Most crumpled paint stays on. The face that hit slid along what it hit: its clear
-  // coat is ground dull in long streaks and scraped in fine lines across the body's up axis, and a few lines in four gouge through to
-  // primer, with a bare-metal core where it was crushed furthest. Along a sharp fold the clear coat crazes into fine cracks and
+  // coat is dulled and scraped in fine lines across the body's up axis, and a few lines in four gouge through to primer, with a
+  // bare-metal core where it was crushed furthest. The dulling is even, frayed only at its edge: ground in long streaks it read as
+  // a smear on a shoved wing, and stripped of its clear coat a crushed nose caught the sky in pale patches (blind review 11). Along a sharp fold the clear coat crazes into fine cracks and
   // whitens. Plastic whitens where it bent and scuffs pale where it hit. Round chips and flakes laid on noise read as camouflage
   // however few and however clustered (gates 19q-19s); the scrapes are what the look target's parking damage shows.
   // The noise is 3D in the mesh frame (mesh Y is up: the glTF convention, true of every painted mesh of the six cars): UV1 is
@@ -232,7 +233,6 @@ const FRAGMENT_DECLARE = `
   void ocCrash() {
     vec2 c = vOcCrumple;
     if (c.x + c.y < 0.02) return;
-    float contact = smoothstep(0.12, 0.8, c.x);
     float fold = smoothstep(0.25, 0.85, c.y);
     float px = max(ocPixM, 1e-5);
     // Four octaves as one loop body (see ocLoops): scuff streaks (25 cm along, 2.5 cm across), the 1.7 cm grain that frays them, 5 mm
@@ -246,12 +246,18 @@ const FRAGMENT_DECLARE = `
       // Scrape lines run on a 4 mm pitch up the panel, wobbling a little with the streaks.
       if (k == 3) { s = vOcCrashP.y * 250.0 + (v.x - 0.5) * 2.0; id = floor(s); }
       float value = ocNoise3(vOcCrashP * scale + vec3(0.0, id, 0.0), 51u + uint(k));
-      float faded = smoothstep(0.2, 0.5, px * (k == 3 ? 250.0 : scale.y));
+      // The grain fades sooner: value noise at four pixels a cell drew as blocky mottle (gate 21).
+      float faded = smoothstep(k == 1 ? 0.12 : 0.2, k == 1 ? 0.35 : 0.5, px * (k == 3 ? 250.0 : scale.y));
       if (k == 0) { v.x = value; fade.x = faded; } else if (k == 1) { v.y = value; fade.y = faded; }
       else if (k == 2) { v.z = value; fade.z = faded; } else { v.w = value; fade.w = faded; }
     }
     float patches = mix(v.x, 0.5, fade.x);
-    float scuff = contact * mix(0.5, 1.0, smoothstep(0.3, 0.7, patches));
+    // The 1.7 cm grain frays only the edge of the face that hit, so it never follows the mesh's triangles (a coarse bumper drew it
+    // as straight-edged polygons: blind review 11). Inside, the dulling is even and grows gently with the crush: graded by the
+    // grain, a whole shoved wing read as hammered, mottled paint (gate 21).
+    float grain = mix(v.y, 0.5, fade.y);
+    float contact = smoothstep(0.1, 0.24, c.x + (grain - 0.5) * 0.16);
+    float scuff = contact * mix(0.4, 0.55, smoothstep(0.25, 0.8, c.x));
     float deep = contact * smoothstep(0.4, 1.0, c.x);
     // Each line its own hash: six in ten scrape the clear coat (0.15-0.4 mm half widths), and a quarter of the lines gouge to primer
     // where it was crushed deep (0.6-1.3 mm, a pale halo round a grey core), half of the gouges with a bare-metal centre at the deepest
@@ -266,18 +272,18 @@ const FRAGMENT_DECLARE = `
     float scrape = contact * mix(on * ocThin(halfWidth, gap, px), mix(0.037, 0.11, deep), fade.w);
     float gouge = mix(gouged * on * ocThin(halfWidth * 0.7, gap, px), deep * 0.05, fade.w);
     float bare = (1.0 - fade.w) * gouged * on * step(0.4, h2) * smoothstep(0.75, 1.0, c.x) * ocThin(halfWidth * 0.35, gap, px);
-    // Where it was crushed hardest the clear coat is ground pale all over, a little more along the streaks, at any distance: the lines
-    // alone fade to a faint mean from a few metres, and the Vireo's crushed nose read as untouched paint (gate 19u); ground only in
-    // the streaks, at full strength, it read as camouflage bricks again (gate 19v).
-    float abrade = deep * mix(0.55, 1.0, smoothstep(0.3, 0.7, patches)) * 0.3;
+    // Where it was crushed hardest the clear coat is cut a little all over, at any distance: the lines alone fade to a faint mean
+    // from a few metres, and the Vireo's crushed nose read as untouched paint (gate 19u). Ground in the streaks it read as
+    // camouflage bricks (gate 19v), and as a smear on the Aster's shoved wing at 0.3 (blind review 11).
+    float abrade = deep * 0.12;
     // Crazing along a fold: 0.6 mm cracks on the noise's mid line (its distance in metres: the value over its mean slope).
     float craze = fold * mix(ocThin(0.0003, abs(v.z - 0.5) / (200.0 * 0.9), px), 0.15, fade.z);
     if (uOcWear.z > 0.5) {
-      ocHaze = max(ocHaze, max(scuff, fold * 0.8));
+      ocHaze = max(ocHaze, max(scuff * 1.4, fold * 0.8));
       ocCoat = max(ocCoat, max(max(scrape, abrade), craze * 0.5));
       return;
     }
-    ocHaze = max(ocHaze, max(scuff * (0.7 + 0.3 * deep), fold * 0.4));
+    ocHaze = max(ocHaze, max(scuff * (0.85 + 0.15 * deep), fold * 0.4));
     ocCoat = max(ocCoat, max(scrape, abrade));
     ocPrimer = max(ocPrimer, gouge);
     ocMetal = max(ocMetal, bare);

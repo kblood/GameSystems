@@ -474,12 +474,14 @@ test('a crush writes the crash marks into the crumple attribute, the same on bot
   const crumple = createCrumple({ THREE, root });
   crumple.hit({ localPoint: [0.3, 0.8, 2.2], localNormal: [0, 0, 1], deltaV: 11, crash: 1 });
   assert.notEqual(mesh.geometry, geometry);
-  const marks = mesh.geometry.attributes.crumple, rest = geometry.attributes.position;
-  let facing = 0, folded = 0, deep = 0;
+  const marks = mesh.geometry.attributes.crumple, rest = geometry.attributes.position, restNormal = geometry.attributes.normal;
+  let facing = 0, folded = 0, deep = 0, sides = 0;
   const groups = new Map();
   for (let i = 0; i < marks.count; i++) {
     const x = marks.getX(i), y = marks.getY(i);
     if (rest.getZ(i) > 2.19 && x > 0) facing++;
+    // A face along the push (the flanks, the roof) was shoved back with the nose, not rubbed: no contact marks there.
+    if (Math.abs(restNormal.getZ(i)) < 0.1 && rest.getZ(i) > 1.6) { sides++; assert.equal(x, 0, `no contact mark on a flank at ${i}`); }
     if (x >= 0.99) deep++;
     if (y > 0.02) folded++;
     if (rest.getZ(i) < -1.5) assert.equal(x + y, 0, 'the rear is clean');
@@ -488,6 +490,7 @@ test('a crush writes the crash marks into the crumple attribute, the same on bot
     groups.get(key).push(y);
   }
   assert.ok(facing > 20, `front vertices marked ${facing}`);
+  assert.ok(sides > 20, `flank vertices checked ${sides}`);
   assert.ok(deep > 0, `a wall-speed crush saturates x at ${CRUMPLE_MARK_DEPTH_M} m`);
   assert.ok(folded > 20, `folded vertices ${folded}`);
   for (const [key, ys] of groups) assert.ok(ys.every(y => y === ys[0]), `one fold mark at ${key}: ${ys}`);
