@@ -25,6 +25,9 @@ export const LIGHT_KINDS = Object.freeze({
   sign: { day: 0, night: 1, closed: 0.12 },       // neon and light boxes: on at night while trading, a faint glow when shut
   canopy: { day: 0.15, night: 1, closed: 1 },     // forecourt canopies and deck lights: night lighting, not tied to trade
   interior: { day: 0.55, night: 1, closed: 0 },   // ceiling panels: on while trading
+  shop: { day: 0.55, night: 1, closed: 0.2 },     // a shop's ceiling panels: on while trading, a few night lights when shut
+  fascia: { day: 0, night: 1, closed: 0.85 },     // a shop's name sign: lit through the evening, trading or not
+  open: { day: 0.5, night: 1, closed: 0 },        // an OPEN placard: lit only while trading
   walkway: { day: 0, night: 1, closed: 1 },
   pool: { day: 0.1, night: 1, closed: 1 },
   window: { day: 0, night: 0.85, closed: 0.85 },  // residential windows: a resident's light at night
@@ -46,6 +49,9 @@ export const ARCHETYPES = Object.freeze({
   'lockup-garage': { family: 'lockup-garage', category: 'garages', lot: [13.5, 9], businesses: [], naming: 'lockup-garage', label: 'Lock-up garage row' },
   'garage-warehouse': { family: 'garage-warehouse', category: 'garages', lot: [16, 15], businesses: [], naming: 'garage-warehouse', label: 'Warehouse garage' },
   'safehouse-garage': { family: 'safehouse-garage', category: 'garages', lot: [14, 14], businesses: [], naming: 'safehouse-garage', label: 'Safehouse with garage' },
+  'storefront-row': { family: 'storefront', category: 'commercial', lot: [29, 19.8], naming: 'storefront-row', label: 'Row of storefront units',
+    businesses: ['convenience', 'cafe', 'bakery', 'pizza', 'fast-food', 'liquor', 'pharmacy', 'hardware', 'electronics', 'phone', 'bike-shop',
+      'laundromat', 'dry-cleaner', 'nail-salon', 'barber', 'clothing', 'tattoo', 'pet-store', 'pawn', 'gun-store', 'post-office', 'bar'] },
 });
 
 export const TIER_RULES = Object.freeze({

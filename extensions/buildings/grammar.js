@@ -143,7 +143,12 @@ export function createShell(descriptor) {
       return door;
     },
     ladder: (id, bottom, top, yaw = 0) => { const l = { id, bottom: r3(bottom), top: r3(top), yaw }; d.ladders.push(l); return l; },
-    cell(id, center, size, portals = []) { const c = { id, center: r3(center), size: r3(size), yaw: 0, portals }; d.cells.push(c); return c; },
+    /** An interior volume; `extra.light` names the light group that lights it (a host can fill its furnishings by it). */
+    cell(id, center, size, portals = [], extra = {}) {
+      const c = { id, center: r3(center), size: r3(size), yaw: 0, portals, ...extra };
+      d.cells.push(c);
+      return c;
+    },
     spawn: (id, role, at, yaw = 0, extra = {}) => { const s = { id, role, at: r3(at), yaw, ...extra }; d.spawns.push(s); return s; },
     slot: (id, kind, at, yaw = 0, extra = {}) => { const s = { id, kind, at: r3(at), yaw, ...extra }; d.slots.push(s); return s; },
     light: (id, kind, extra = {}) => { const l = { id, kind, ...extra }; d.lights.push(l); return l; },

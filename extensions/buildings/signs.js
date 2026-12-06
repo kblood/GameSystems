@@ -7,17 +7,30 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 export const signKey = sign => `${sign.style}|${sign.background}|${sign.color}|${sign.text}|${Math.round(sign.size[0] / sign.size[1] * 4)}`;
 
 /**
- * Shelf-packs unique sign faces. Returns { width, height, entries: Map<key, { x, y, w, h, uv }>, overflow: [key] }.
- * `uv` is [u0, v0, u1, v1] for a texture uploaded with flipY (three.js CanvasTexture default).
+ * Shelf-packs unique sign faces. Returns { width, height, entries: Map<key, { x, y, w, h, uv }>, overflow: [key],
+ * pixelsPerMetre }. `uv` is [u0, v0, u1, v1] for a texture uploaded with flipY (three.js CanvasTexture default).
+ * When the faces do not fit at `pixelsPerMetre`, the density (and the row limits with it) steps down by a tenth until
+ * they do, down to `minPixelsPerMetre`: a softer sign beats a blank panel. `overflow` lists only faces that still did
+ * not fit at the floor, and `pixelsPerMetre` is the density used, so a host can log when its atlas is too small.
  */
-export function layoutAtlas(signs, { width = 1024, maxHeight = 1024, pixelsPerMetre = 96, minRow = 24, maxRow = 96, padding = 4 } = {}) {
+export function layoutAtlas(signs, { width = 1024, maxHeight = 1024, pixelsPerMetre = 96, minRow = 24, maxRow = 96, padding = 4,
+  minPixelsPerMetre = 32 } = {}) {
   const unique = new Map();
   for (const sign of signs) {
     const key = signKey(sign);
     if (!unique.has(key)) unique.set(key, sign);
   }
+  let density = pixelsPerMetre, atlas;
+  for (;;) {
+    atlas = pack(unique, { width, maxHeight, padding, density, minRow: minRow * density / pixelsPerMetre, maxRow: maxRow * density / pixelsPerMetre });
+    if (!atlas.overflow.length || density <= minPixelsPerMetre) return atlas;
+    density = Math.max(minPixelsPerMetre, density * 0.9);
+  }
+}
+
+function pack(unique, { width, maxHeight, padding, density, minRow, maxRow }) {
   const items = [...unique.entries()].map(([key, sign]) => {
-    const h = Math.round(clamp(sign.size[1] * pixelsPerMetre, minRow, maxRow));
+    const h = Math.round(clamp(sign.size[1] * density, minRow, maxRow));
     const w = Math.round(clamp(h * sign.size[0] / sign.size[1], h * 0.5, width - padding * 2));
     return { key, sign, w, h };
   }).sort((a, b) => b.h - a.h || a.key.localeCompare(b.key));
@@ -34,7 +47,7 @@ export function layoutAtlas(signs, { width = 1024, maxHeight = 1024, pixelsPerMe
   for (const entry of entries.values()) {
     entry.uv = [entry.x / width, 1 - (entry.y + entry.h) / height, (entry.x + entry.w) / width, 1 - entry.y / height];
   }
-  return { width, height, entries, overflow };
+  return { width, height, entries, overflow, pixelsPerMetre: density };
 }
 
 /**
