@@ -185,10 +185,11 @@ SEED = {
 
 
 # nose in plan: the front was drawn with its tip at y = -2.30. Stations ahead of NOSE_Y0 are pulled back (scaled by
-# NOSE_K, tip at -2.24) and the deform 'bow_front' pushes the centre forward again by 16 cm, so the nose is a curve in
-# plan instead of a flat wall (the 4 cm the bow adds over the 12 it first had make the car that much longer).
-# Graphics keep the stations they were drawn at: s_side() and the plan / side outlines remap them.
-NOSE_Y0, NOSE_K = -1.70, .90
+# NOSE_K, tip at -2.15) and the deform 'bow_front' pushes the centre forward again by 16 cm, so the nose is a curve in
+# plan instead of a flat wall, with its tip at -2.31: a 95 cm front overhang (at NOSE_K .90 it was 1.04 m, 10 cm past
+# the class, and the blunt nose read long). Graphics keep the stations they were drawn at: s_side() and the plan /
+# side outlines remap them.
+NOSE_Y0, NOSE_K = -1.70, .75
 # the front corners were drawn too square in plan (18 cm of set-back at x = .85 where sedans have 30+): every line
 # point and plan graphic ahead of the front wheel is pulled back by up to CORNER_PULL, growing towards the corner
 # from x = .50 (26 cm over a 45 cm station window, 54 cm of set-back at x = .87; at 20 cm the plan read as a rounded
