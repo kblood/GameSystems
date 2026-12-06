@@ -28,7 +28,7 @@ const FRAGMENT_DECLARE = `
   uniform sampler2D uOcField;
   uniform sampler2D uOcGrime;
   uniform sampler2D uOcLivery;
-  uniform vec4 uOcModel;     // per model: x metres per UV1 unit, y grime map on, z its R is a baked AO
+  uniform vec4 uOcModel;     // per model: x metres per UV1 unit, y grime map on, z its R is a full AO (else the wheel wells' alone)
   uniform vec4 uOcWear;      // x field on (never on plastic: wear.js), y detail, z kind (0 paint, 1 plastic), w the phase period (m)
   uniform vec4 uOcFinish;    // x flake, y flake scale, z orange peel, w livery on
   uniform vec4 uOcDirt;      // x dirt level, y mud level, z breakup on
@@ -316,7 +316,9 @@ const COLOR = `
     // Dirt (dry road film) and mud from the model's affinity map, or from the surface's facing where there is none.
     vec3 ocWorldN = normalize((vec4(normalize(vNormal), 0.0) * viewMatrix).xyz);
     float ocUseMap = uOcModel.y * ocHasUv;
-    ocAO = mix(1.0, ocGrime.r, ocUseMap * uOcModel.z);
+    // R is an occlusion on every map: a full AO, or (an affinity-only bake) the wheel wells' alone, so MINIMAL's arch liners and
+    // lip returns sit in shade rather than taking the full sky fill.
+    ocAO = mix(1.0, ocGrime.r, ocUseMap);
     // Without the bake only the facing is known: undersides and lower slopes take film and mud, sides a light even film, tops
     // stay clean. (0.62 on the sides laid a grey veil over the whole car on MINIMAL; 0.35 read as no grime at all.)
     float ocDirtAff = mix(0.5 - 0.45 * ocWorldN.y, ocGrime.g, ocUseMap);
@@ -372,8 +374,16 @@ const ROUGHNESS = `
     if (ocVis > 0.0) {
       uvec3 ocH = ocHash(uvec3(uvec2(ivec2(floor(ocP / ocSize)) + 32768), 71u));
       float ocPresent = step(ocUnit(ocH.z), 0.45);
+      // The flake is a small disc in its cell (a fifth of it across, off centre), its edge filtered over the pixel: a whole cell
+      // glinting drew 2 px white blocks on a close door, read as snow (blind review 9). Close up it is a pinpoint; once the disc is
+      // under a pixel its glint thins with its width (not its area: that left no sparkle at all), before ocVis fades it.
+      vec2 ocOff = (vec2(ocUnit(ocH.y ^ ocH.z), ocUnit(ocH.x ^ ocH.z)) - 0.5) * 0.5;
+      float ocPx = max(ocFw / ocSize, 1e-3);
+      float ocDisc = 0.1;
+      float ocCover = (1.0 - smoothstep(ocDisc - ocPx * 0.5, ocDisc + ocPx * 0.5, length(fract(ocP / ocSize) - 0.5 - ocOff)))
+        * min(1.0, ocDisc * 2.0 / ocPx);
       ocFlakeTilt = vec3(ocUnit(ocH.x) * 2.0 - 1.0, ocUnit(ocH.y) * 2.0 - 1.0, 0.0) * ocPresent * ocVis * uOcFinish.x;
-      ocFlakeOn = ocPresent * ocVis * (1.0 - max(ocDirtAmt, ocMudAmt)) * (1.0 - max(max(ocCoat, ocPrimer), ocMetal));
+      ocFlakeOn = ocPresent * ocVis * ocCover * (1.0 - max(ocDirtAmt, ocMudAmt)) * (1.0 - max(max(ocCoat, ocPrimer), ocMetal));
     }
   }`;
 const METALNESS = `

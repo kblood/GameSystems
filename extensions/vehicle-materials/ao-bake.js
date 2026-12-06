@@ -11,8 +11,8 @@
 // the box, where the liner hides the sky. A last pass turns the sums into AO, mixes in the affinities from each
 // texel's height, facing and distance to the wheels, and dilates the charts into their gutters. Work is time-sliced: `step()` does
 // as many directions as fit the frame budget, so no frame pays for a whole bake. The four bake programs are prewarmed with
-// compileAsync before the first bake (A7: no compile inside a frame). With no directions (MINIMAL) only the affinities bake, with
-// an AO of 1: the same programs, five full-target passes.
+// compileAsync before the first bake (A7: no compile inside a frame). With no directions (MINIMAL) only the affinities bake, and
+// R holds the wheel wells' occlusion alone (an arch liner sees mostly tyre, not sky): six full-target passes.
 
 const DEPTH_SIZE = 512;
 const MAX_WHEELS = 6;
@@ -76,6 +76,30 @@ const ATTRIBUTE_FRAGMENT = `
     float h = clamp((vModel.y - uHeight.x) / max(1e-3, uHeight.y - uHeight.x), 0.0, 1.0);
     gl_FragColor = vec4(h, n.y * 0.5 + 0.5, n.z * 0.5 + 0.5, 1.0 + near);
   }`;
+// Without the AO directions (MINIMAL): the occlusion a wheel well alone gives, as (visibility, 1) in the sum target's front pair.
+// A face in the ring round a tyre turned towards its axle (the arch liner, the lip's return) sees mostly tyre and liner; with no
+// AO at all it took the full sky fill and read as a pale slab inside the arch (blind review 9). Faces turned away (the fender
+// skin, the flare's top) stay open.
+const WELL_FRAGMENT = `
+  uniform vec4 uWheels[${MAX_WHEELS}];
+  uniform int uWheelCount;
+  varying vec3 vModel;
+  varying vec3 vNormalModel;
+  void main() {
+    vec3 n = normalize(vNormalModel);
+    float shut = 0.0;
+    for (int i = 0; i < ${MAX_WHEELS}; i++) {
+      if (i >= uWheelCount) break;
+      vec3 d = vModel - uWheels[i].xyz;
+      float r = uWheels[i].w;
+      float radial = length(d.yz);
+      vec3 toAxle = -vec3(0.0, d.y, d.z) / max(radial, 1e-4);
+      float ring = smoothstep(r * 0.85, r * 1.0, radial) * (1.0 - smoothstep(r * 1.35, r * 1.75, radial));
+      float across = 1.0 - smoothstep(r * 0.8, r * 1.3, abs(d.x));
+      shut = max(shut, ring * across * smoothstep(0.1, 0.6, dot(n, toAxle)));
+    }
+    gl_FragColor = vec4(1.0 - 0.8 * shut, 1.0, 0.0, 0.0);
+  }`;
 const QUAD_VERTEX = `
   varying vec2 vUv;
   void main() { vUv = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
@@ -93,7 +117,8 @@ const FINAL_FRAGMENT = `
     float front = sum.y > 1e-4 ? sum.x / sum.y : 0.0, back = sum.w > 1e-4 ? sum.z / sum.w : 0.0;
     float ao = clamp(max(front, back), 0.0, 1.0);
     // Contact AO reads darker than the raw visibility: lift the open panels, keep the crevices.
-    ao = uAo > 0.5 ? smoothstep(0.0, 0.85, ao) : 1.0;
+    // (An affinity-only bake's sum holds the wells' occlusion alone, already final.)
+    ao = uAo > 0.5 ? smoothstep(0.0, 0.85, ao) : sum.y > 1e-4 ? front : 1.0;
     float h = at.x, ny = at.y * 2.0 - 1.0, nz = at.z * 2.0 - 1.0, wheel = at.w - 1.0;
     if (back > front) { ny = -ny; nz = -nz; }
     float crevice = 1.0 - ao;
@@ -158,6 +183,10 @@ export function createGrimeBaker({ THREE }) {
     uniforms: { uHeight: { value: new THREE.Vector2(0, 1) }, uWheels: { value: Array.from({ length: MAX_WHEELS }, () => new THREE.Vector4()) },
       uWheelCount: { value: 0 } },
   });
+  const wells = new THREE.ShaderMaterial({
+    vertexShader: UV_VERTEX, fragmentShader: WELL_FRAGMENT, side: THREE.DoubleSide, depthTest: false, depthWrite: false,
+    blending: THREE.NoBlending, uniforms: { uWheels: attributes.uniforms.uWheels, uWheelCount: attributes.uniforms.uWheelCount },
+  });
   const final = flat(FINAL_FRAGMENT, { uSum: { value: null }, uAttributes: { value: null }, uFront: { value: 1 }, uAo: { value: 1 } });
   const dilate = flat(DILATE_FRAGMENT, { uSource: { value: null }, uTexel: { value: new THREE.Vector2() } });
   const quadMesh = new THREE.Mesh(quad, final);
@@ -184,7 +213,7 @@ export function createGrimeBaker({ THREE }) {
     geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3));
     geometry.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(9), 3));
     geometry.setAttribute('uv1', new THREE.BufferAttribute(new Float32Array(6), 2));
-    for (const material of [depthMaterial, accumulate, accumulateTwoSided, attributes, final, dilate]) {
+    for (const material of [depthMaterial, accumulate, accumulateTwoSided, attributes, wells, final, dilate]) {
       const mesh = new THREE.Mesh(geometry, material);
       mesh.frustumCulled = false;
       scene.add(mesh);
@@ -252,7 +281,7 @@ export function createGrimeBaker({ THREE }) {
     let next = 0, finished = false, output = null, cleared = false;
     const job = {
       get done() { return finished; },
-      // Whether the map's R is a real AO (an affinity-only bake writes 1 there).
+      // Whether the map's R is a full AO (an affinity-only bake writes the wheel wells' occlusion alone there).
       ao: list.length > 0,
       get progress() { return finished ? 1 : next / (list.length + 2); },
       get texture() { return output?.texture ?? null; },
@@ -275,6 +304,11 @@ export function createGrimeBaker({ THREE }) {
             attributes.uniforms.uWheelCount.value = wheelList.length;
             uvScene.overrideMaterial = attributes;
             renderer.render(uvScene, flatCamera);
+            if (list.length === 0) {
+              renderer.setRenderTarget(sum);
+              uvScene.overrideMaterial = wells;
+              renderer.render(uvScene, flatCamera);
+            }
             uvScene.overrideMaterial = null;
             cleared = true;
             if (!allows()) return false;
@@ -340,7 +374,7 @@ export function createGrimeBaker({ THREE }) {
     prewarm,
     start,
     dispose() {
-      for (const material of [depthMaterial, accumulate, accumulateTwoSided, attributes, final, dilate]) material.dispose();
+      for (const material of [depthMaterial, accumulate, accumulateTwoSided, attributes, wells, final, dilate]) material.dispose();
       quad.dispose();
     },
   };
