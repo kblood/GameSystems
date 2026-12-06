@@ -16,8 +16,9 @@ Runtime contract (OpenCity src/vendor/extensions/vehicle/visuals.js): the emitte
 Lamp_Head_L/R, Lamp_Tail_L/R, Lamp_Brake_L/R, Lamp_Reverse_L/R and Lamp_Indicator_FL/FR/RL/RR (plus Lamp_DRL_L/R,
 not a runtime channel yet: it keeps its exported emission). visuals.js switches EVERY material under such a node, so
 lenses, tubs and bezels never sit under one: they hang from the 'Lamps' group, or ride the boot pivot when their name
-starts with Lamp_TailLid_ (closures.rig_closures). The boot-lid light guide stays under Lamp_Tail_X, so it stays put
-when the boot opens.
+starts with Lamp_TailLid_ (closures.rig_closures). The boot-lid light guide hangs from its own node Lamp_TailLid_L/R,
+which rides the boot pivot (visuals.js switches it with the tail channel when present), so the light bar opens with
+the lid instead of floating across the opening.
 """
 import math
 
@@ -41,7 +42,7 @@ def mats(M, lit=('drl', 'tail')):
         housing=K.material('Lamp_Housing_Black', (.020, .020, .022), .55, 0.),
         proj_lens=K.material('Lamp_Projector_Lens', (.95, .96, .97), .0, 0., transmission=1., ior=1.52),
         head=led('head', 'Lamp_LED_White', (.10, .10, .11), (1., .97, .92), 12.),
-        drl=led('drl', 'Lamp_LED_DRL', (.80, .82, .85), (.90, .95, 1.), 10.),
+        drl=led('drl', 'Lamp_LED_DRL', (.80, .82, .85), (.90, .95, 1.), 4.),
         amber=led('amber', 'Lamp_LED_Amber', (.55, .22, .02), (1., .42, .04), 8.),
         tail=led('tail', 'Lamp_LED_Red', (.35, .03, .03), (1., .04, .02), 6.),
         brake=led('brake', 'Lamp_LED_Brake', (.30, .03, .03), (1., .02, .015), 12.),
@@ -336,6 +337,55 @@ def grille_slats(D, sh, part, mat, body, objs):
     return o
 
 
+def grille_mesh(D, sh, part, M, body, objs):
+    """A deep mesh insert in an opening (the main intake): horizontal gloss bars in front of vertical satin fins,
+    filling the part's faces on the front face. Layout from the design property 'intake_mesh': pitch_z, pitch_s, bar
+    [h, th, depth], fin [w, th, depth], margin, s_max (faces beyond s_max, the corner vents, are left out)."""
+    lay = D.props.get('intake_mesh')
+    if not lay or not sh.faces((part,)):
+        return None
+    wm = WrapMap(sh, (part,))
+    verts = [v for v in sh.bm.verts if any(f[sh.PL] == part for f in v.link_faces)]
+    _, V = sh.attrs(verts, normals=False)
+    k = (V['sd'] > 0) & (V['s'] < lay.get('s_max', .6))
+    S, Z = V['s'][k], V['z'][k]
+    if not len(S):
+        return None
+    mg = lay.get('margin', .012)
+    bh, bth, bd = lay['bar']
+    fw, fth, fd = lay['fin']
+    out = []
+    z0, z1 = Z.min() + mg, Z.max() - mg
+    nb = max(1, int((z1 - z0) / lay['pitch_z']))
+    for lab, sd in LAB.items():
+        for i in range(nb + 1):
+            z = z0 + (z1 - z0) * i / nb
+            near = np.abs(Z - z) < .006
+            if not near.any():
+                continue
+            s1 = S[near].max() - mg
+            if s1 > .02:
+                out.append(strip(wm, 'Intake_Bar_%s%d' % (lab, i), [(0., z), (s1, z)],
+                                 [(bh / 2, 0.), (-bh / 2, 0.), (-bh / 2, bth), (bh / 2, bth)], bd, M['gloss'], sd,
+                                 step=.02, closed=True))
+        sf, j = lay['pitch_s'] / 2, 0
+        while sf < S.max() - mg:
+            near = np.abs(S - sf) < .006
+            if near.any() and Z[near].max() - Z[near].min() > 2 * mg + .01:
+                za, zb = Z[near].min() + mg, Z[near].max() - mg
+                out.append(strip(wm, 'Intake_Fin_%s%d' % (lab, j), [(sf, za), (sf, zb)],
+                                 [(fw / 2, 0.), (-fw / 2, 0.), (-fw / 2, fth), (fw / 2, fth)], fd, M['satin'], sd,
+                                 step=.02, closed=True))
+                j += 1
+            sf += lay['pitch_s']
+    if not out:
+        return None
+    o = K.join(out, 'Intake_Mesh')
+    o.parent = body
+    objs[o.name] = o
+    return o
+
+
 # ---------------------------------------------------------------- the recipe
 def build_lamps(D, sh, M, body, objs, parts, lit=('drl', 'tail')):
     """parts: dict of the shell part ids (HEAD, TAIL, TAIL_IN, REV). Adds the lamp objects to objs (static parts and
@@ -373,7 +423,7 @@ def build_lamps(D, sh, M, body, objs, parts, lit=('drl', 'tail')):
                 C0, _ = wm_h.at([s], [z], sd)
                 y = math.radians(yaw)
                 a = Vector((math.sin(y) * sd, -math.cos(y), 0.))
-                C = seat(bvh, Vector(C0[0]), a, rb + cup + .002, .005 + (.004 if cup else 0.))
+                C = seat(bvh, Vector(C0[0]), a, rb + cup + .002, hl.get('seat_clr', .005 + (.004 if cup else 0.)))
                 st, em = projector('Lamp_Head_%s_P%d' % (lab, i), C, a, rl, rb, P, cup)
                 unit += st
                 emit.append(em)
@@ -418,7 +468,11 @@ def build_lamps(D, sh, M, body, objs, parts, lit=('drl', 'tail')):
                                   [(ch, -g['r']), (ch, g['r'] * 1.4), (-ch, g['r'] * 1.4), (-ch, -g['r'])],
                                   g['depth'], P['housing'], sd, step=.003))
             lg = tl.get('lid_guide')
-            if lg:
+            lid = None
+            if lg and sh.faces((TAIL_IN,)):
+                lid = guide(wm_t, 'Lamp_TailLid_%s_Guide' % lab, lg['pts'], lg['r'], lg['depth'], P['tail'], sd,
+                            smooth=0)
+            elif lg:
                 tail.append(guide(wm_t, 'Lamp_Tail_%s_GuideLid' % lab, lg['pts'], lg['r'], lg['depth'], P['tail'],
                                   sd, smooth=0))
             bd = tl.get('blade_depth', .014)
@@ -438,6 +492,11 @@ def build_lamps(D, sh, M, body, objs, parts, lit=('drl', 'tail')):
                 nd = node(nm, ob, body, en)
                 if nd is not None:
                     nodes[nm] = nd
+            # the boot-lid guide: its own channel node, kept in objs so rig_closures hangs it on the boot pivot
+            nd = node('Lamp_TailLid_%s' % lab, [lid], body, 'Lamp_TailLid_%s_Guide' % lab)
+            if nd is not None:
+                nodes[nd.name] = nd
+                objs[nd.name] = nd
     for wm, tag in ((wm_h, 'head'), (wm_t, 'tail')):
         if wm is not None:
             print('LAMPS %s wrap-map worst residual %.2e m at (s, z, u, t) %s' % (tag, wm.worst,

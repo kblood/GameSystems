@@ -46,11 +46,11 @@ SEED = {
         'Top': [(0, -2.300, .625), (0, -2.299, .652), (0, -2.293, .686), (0, -2.281, .718), (0, -2.262, .746),
                 (0, -2.235, .768), (0, -2.195, .787), (0, -2.140, .808), (0, -1.900, .852), (0, -1.500, .905),
                 (0, -1.150, .945), (0, -0.960, .970), (0, -0.880, .990), (0, -0.780, 1.045), (0, -0.520, 1.185),
-                (0, -0.260, 1.325), (0, -0.090, 1.400), (0, 0.100, 1.432), (0, 0.400, 1.446), (0, 0.720, 1.430),
-                (0, 0.950, 1.392), (0, 1.150, 1.318), (0, 1.400, 1.200), (0, 1.620, 1.112), (0, 1.800, 1.068),
-                (0, 1.900, 1.056), (0, 2.020, 1.054), (0, 2.140, 1.058), (0, 2.220, 1.066), (0, 2.255, 1.062),
-                (0, 2.275, 1.044), (0, 2.292, 1.000), (0, 2.309, .930), (0, 2.323, .850), (0, 2.333, .760),
-                (0, 2.339, .660), (0, 2.340, .570), (0, 2.340, .495)],
+                (0, -0.260, 1.325), (0, -0.090, 1.400), (0, 0.100, 1.432), (0, 0.400, 1.446), (0, 0.720, 1.432),
+                (0, 0.950, 1.396), (0, 1.150, 1.332), (0, 1.400, 1.228), (0, 1.620, 1.150), (0, 1.800, 1.104),
+                (0, 1.930, 1.084), (0, 2.040, 1.078), (0, 2.130, 1.081), (0, 2.200, 1.090), (0, 2.240, 1.099),
+                (0, 2.262, 1.093), (0, 2.278, 1.058), (0, 2.292, 1.000), (0, 2.309, .930), (0, 2.323, .850),
+                (0, 2.333, .760), (0, 2.339, .660), (0, 2.340, .570), (0, 2.340, .495)],
         # side silhouette bottom (x = 0): a crisp chin and rear valance, flat floor
         'Bottom': [(0, -2.300, .625), (0, -2.300, .585), (0, -2.297, .520), (0, -2.291, .440), (0, -2.282, .360),
                    (0, -2.268, .296), (0, -2.248, .250), (0, -2.220, .220), (0, -2.150, .192), (0, -1.900, .178), (0, -1.500, .158), (0, -0.800, .142),
@@ -85,16 +85,16 @@ SEED = {
         'Belt': [(.640, -2.300, .600), (.672, -2.291, .660), (.700, -2.276, .700), (.725, -2.250, .735),
                  (.748, -2.200, .762), (.765, -2.000, .800), (.785, -1.600, .847),
                  (.800, -1.200, .894), (.815, -0.920, .945), (.825, -0.800, .975), (.826, -0.400, .985),
-                 (.826, 0.200, .995), (.825, 0.800, 1.010), (.822, 1.200, 1.030), (.812, 1.500, 1.050),
-                 (.796, 1.700, 1.050), (.778, 1.950, 1.012), (.755, 2.150, 1.012), (.735, 2.235, 1.018),
-                 (.713, 2.272, 1.000), (.692, 2.296, .945), (.670, 2.316, .850), (.650, 2.333, .720),
-                 (.640, 2.340, .620)],
+                 (.826, 0.200, .995), (.825, 0.800, 1.010), (.822, 1.200, 1.030), (.812, 1.500, 1.048),
+                 (.797, 1.700, 1.050), (.780, 1.950, 1.040), (.760, 2.120, 1.038), (.742, 2.200, 1.042),
+                 (.722, 2.250, 1.034), (.705, 2.274, 1.000), (.690, 2.296, .945), (.670, 2.316, .850),
+                 (.650, 2.333, .720), (.640, 2.340, .620)],
         # roof rail: A pillar, cant rail, C pillar (the greenhouse exists where this line is above the belt; it
         # must end on or under the belt at both ends, or the greenhouse would stop with a step)
         'RoofRail': [(.843, -0.800, .978), (.833, -0.720, 1.010), (.795, -0.520, 1.120), (.748, -0.320, 1.240),
                      (.705, -0.140, 1.322), (.678, 0.050, 1.383), (.668, 0.400, 1.400), (.664, 0.750, 1.385),
-                     (.662, 0.980, 1.335), (.672, 1.180, 1.255), (.700, 1.400, 1.150), (.730, 1.600, 1.085),
-                     (.752, 1.740, 1.045), (.766, 1.840, 1.012), (.774, 1.920, .995)],
+                     (.662, 0.980, 1.335), (.672, 1.180, 1.255), (.700, 1.400, 1.150), (.728, 1.600, 1.100),
+                     (.750, 1.760, 1.072), (.766, 1.900, 1.046), (.776, 2.000, 1.030)],
     },
     'graphics': {},   # filled by make_graphics() below
     'props': {
@@ -107,13 +107,15 @@ SEED = {
             'wheel_centres': {'FL': [-TRACK / 2, YF, ZW], 'FR': [TRACK / 2, YF, ZW],
                               'RL': [-TRACK / 2, YR, ZW], 'RR': [TRACK / 2, YR, ZW]},
             'tyre': TYRE, 'arch': ARCH, 'driver_side': -1,
-            'body_drop': DROP, 'parcel_shelf': [1.01, 1.77, 1.02],
+            'body_drop': DROP, 'parcel_shelf': [1.01, 1.82, 1.05], 'trunk_tub': [1.76, 2.17, .55, .99, .63],
             # engine bay box (front y, rear y, half width, top z): under the bonnet, inside the rounded front corners
             'engine_bay': [-2.02, -1.01, .58, .755],
         },
+        # door_crown: the door section bows out between the widest point and the shoulder; tuck: the rocker
+        # undercut under the widest point
         'section': {'roof_fillet': .045, 'a_fillet': .028, 'floor_in': .040, 'rocker_r': .012,
-                    'sill_face': .070, 'gh_grow': .16, 'smooth_u': .04},
-        'kits': {'mirror': [-0.690, .972 - DROP], 'plate_front': .418 - DROP, 'plate_rear': .735 - DROP,
+                    'sill_face': .070, 'gh_grow': .16, 'smooth_u': .04, 'door_crown': .010, 'tuck': .018},
+        'kits': {'mirror': [-0.690, .972 - DROP], 'plate_front': .418 - DROP, 'plate_rear': .690 - DROP,
                  # parked tandem wipers: [pivot x, pivot y, blade x0, x1, blade y]
                  'wipers': [[-.46, -0.905, -.44, .20, -0.842], [.17, -0.905, .21, .66, -0.832]]},
         # runtime sidecars (scripts/carkit/export.py): vehicle.json schema 2, seats.json, catalog entry. Seat points
@@ -125,7 +127,7 @@ SEED = {
             'seats': {'driver': [-.40, -.02, .44 - DROP], 'front-passenger': [.40, -.02, .44 - DROP],
                       'rear-left': [-.33, .84, .42 - DROP], 'rear-right': [.33, .84, .42 - DROP]},
             'door_y': [-.37, .57],
-            'cargo': {'sizeM': [1.20, .42, .42], 'maxItemM': [1.10, .40, .40]},
+            'cargo': {'sizeM': [1.20, .40, .42], 'maxItemM': [1.10, .38, .40]},
             'fuel': {'capacityL': 55, 'kind': 'petrol'},
             'battery': {'capacityWh': 720, 'voltage': 12.6},
             'dynamics': {
@@ -145,6 +147,18 @@ SEED = {
             'flares': [[YF, .330, .400, .016, .07], [YR, .330, .400, .020, .08]],
             'flare_top': .86 - DROP,
             'swages': [],   # a body-side swage (y0, z0, y1, z1, depth, width, ramp) read as a dent at .010; left out
+            # ledges (final coordinates): a crisp step with a soft ramp above it. Tail: a horizontal crease across
+            # the boot lid 2 cm under the lamps, the band above it standing 1 cm proud (fades out before the
+            # corners turn: a step along y on a side-facing surface tears). Side: a lower feature line rising 4 cm from the front door to the rear arch
+            'ledges': [
+                {'axis': 'y', 'line': [(0., .750), (.5, .752), (.8, .760)], 'depth': .010, 'step': .0035,
+                 'ramp': .16, 'up': True, 'dir': 1., 'span': [-1., -.9, .50, .64], 'mask': [2.02, 2.12]},
+                {'axis': 'x', 'line': [(-0.98, .495), (1.0, .535)], 'depth': .005, 'step': .003, 'ramp': .13,
+                 'up': True, 'span': [-1.0, -.86, .86, 1.0], 'mask': [.72, .80]},
+            ],
+            # pull the lower corners in (y0, y1, z0, z1, x0, x1, amount): the front cheeks read as balloons when
+            # the widest point runs round the end (a rear one sheared the rear-facing corner into ripples)
+            'tucks': [[-1.95, -1.78, .40, .60, .55, .85, .025]],
         },
     },
 }
@@ -184,9 +198,34 @@ def rcorner(x, y):
     return y - REAR_PULL * _ss(.62, .92, abs(x)) * _ss(1.75, 2.15, y)
 
 
+# the tail face was a vertical slab: behind the cabin the deck lifts by LIFT (above the bumper) and the tail face
+# rakes forward with height, RAKE metres per metre above the tail seam (z = .495), rounded in over the first 12 cm,
+# so the deck edge becomes a lip about 15 cm ahead of the bumper. Rear graphics drawn on the old face keep their
+# place in the wrap view; their heights take the same lift (tlift).
+LIFT, RAKE = .03, .13
+
+
+def tlift(z, y=3.):
+    return z + LIFT * _ss(1.30, 1.95, y) * _ss(.60, 1.00, z)
+
+
+def _rake(d, a=.12):
+    return 0. if d <= 0 else (d * d / (2 * a) if d < a else d - a / 2)
+
+
+def tail(y, z):
+    z2 = tlift(z, y)
+    return y - RAKE * _rake(z2 - .495) * _ss(2.02, 2.27, y), z2
+
+
+def warp(x, y, z):
+    y2, z2 = tail(rcorner(x, nose(corner(x, y))), z)
+    return x, y2, z2
+
+
 # the plan before the rear pull: rear graphics and lamp internals are drawn on it (rear_wrap() moves them)
 _W0 = [(x, nose(corner(x, y)), z) for x, y, z in SEED['lines']['Width']]
-SEED['lines'] = {k: [(x, rcorner(x, nose(corner(x, y))), z) for x, y, z in v] for k, v in SEED['lines'].items()}
+SEED['lines'] = {k: [warp(x, y, z) for x, y, z in v] for k, v in SEED['lines'].items()}
 
 
 def rear_wrap(plan):
@@ -196,10 +235,13 @@ def rear_wrap(plan):
     W0 = Line('Width', _W0)
     old = PlanPath(W0)
 
+    zs = np.array([p[2] for p in _W0])
+    ys = np.array([p[1] for p in _W0])
+
     def SR(s):
         x = float(np.interp(s, old.s, old.P[:, 0]))
         y = float(np.interp(s, old.s, old.P[:, 1]))
-        return float(plan.s_of([x], [rcorner(x, y)])[0])
+        return float(plan.s_of([x], [tail(rcorner(x, y), float(np.interp(y, ys, zs)))[0]])[0])
     return (lambda d: SR(old.length - d)), (lambda y: SR(float(old.s_of([W0.x(y)], [y])[0])))
 
 
@@ -262,36 +304,37 @@ def make_graphics(lines):
                             (.762, -1.90, .10), (.786, -1.50, .10), (.800, -1.10, .05), (.806, -0.945, .015),
                             (-.25, -0.940, 0)])
     # (it runs just inside the lamp, so the lamp's top edge is the bonnet's front shut line, and leaves at the tip)
-    g['GW_HoodF'] = outline([(-.10, .752, 0), (.285, .752, .015), (.385, .713, .006), (.550, .731, .03),
-                             (sF[-2.20], .747, .04), (sF[-2.10], .761, .03), (sF[-2.02], .777, .012),
+    g['GW_HoodF'] = outline([(-.10, .752, 0), (.300, .752, .015), (.385, .713, .006), (.550, .731, .03),
+                             (sF[-2.20], .747, .04), (sF[-2.10], .761, .03), (sF[-2.02], .777, .030),
                              (sF[-1.92], .802, .05), (sF[-1.60], .830, .02), (3.0, .830, 0), (3.0, 3.0, 0),
                              (-.10, 3.0, 0)])
-    g['GT_Cowl'] = outline([(-.25, -0.952, 0), (.830, -0.952, .01), (.830, -0.860, .01), (-.25, -0.860, 0)])
+    g['GT_Cowl'] = outline([(-.25, -0.952, 0), (.735, -0.952, .03), (.735, -0.860, .03), (-.25, -0.860, 0)])
     # windshield and backlight: plan outlines inside the A and C pillars
     ws = [(float(RR.x(y) - .052), y, .06) for y in (-0.70, -0.55, -0.40, -0.25)]
     g['GT_Windshield'] = outline([(-.25, -0.882, 0), (.55, -0.872, .06), (.770, -0.800, .03)] + ws
                                  + [(float(RR.x(-.13) - .056), -0.128, .03), (.40, -0.108, .1), (-.25, -0.104, 0)])
-    bk = [(float(RR.x(y) - .068), y, .08) for y in (1.15, 1.35, 1.55, 1.70)]
+    bk = [(float(RR.x(y) - .068), y, .08) for y in (1.15, 1.35, 1.55, 1.72)]
     g['GT_Backlight'] = outline([(-.25, 0.995, 0), (.50, 0.990, .1), (float(RR.x(.99) - .066), 1.005, .03)] + bk
-                                + [(float(RR.x(1.785) - .075), 1.788, .03), (.45, 1.796, .1), (-.25, 1.798, 0)])
+                                + [(float(RR.x(1.83) - .075), 1.832, .03), (.45, 1.842, .1), (-.25, 1.845, 0)])
     # boot lid: plan outline on the deck and rear-view outline down the tail (intersected in the recipe)
-    g['GT_Trunk'] = outline([(-.25, 1.848, 0), (.58, 1.856, .06), (.668, 1.905, .03), (.675, 2.60, 0), (-.25, 2.60, 0)])
-    g['GR_Trunk'] = outline([(-.25, .655, 0), (.58, .655, .04), (.662, .725, .03), (.672, 1.60, 0), (-.25, 1.60, 0)])
+    g['GT_Trunk'] = outline([(-.25, 1.900, 0), (.58, 1.908, .06), (.668, 1.955, .03), (.675, 2.60, 0), (-.25, 2.60, 0)])
+    g['GR_Trunk'] = outline([(-.25, .615, 0), (.58, .615, .04), (.662, .685, .03), (.672, 1.60, 0), (-.25, 1.60, 0)])
     # taillamps: L shape, wrap the corner; the inner part rides on the boot lid
     RS, s_rear = rear_wrap(plan)
     sR = {y: s_rear(y) for y in (1.62, 1.66, 1.68, 1.80, 1.84, 2.00, 2.16, 2.18, 2.20)}
     L_ = plan.length
-    g['GW_TailL'] = outline([(sR[2.16], .962, .015), (L_ + .10, .967, 0), (L_ + .10, .940, 0), (RS(.58), .935, .03),
-                             (RS(.76), .912, .015), (RS(.80), .780, .02), (sR[2.18], .780, .02)])
+    g['GW_TailL'] = outline([(sR[2.16], tlift(.962), .015), (L_ + .10, tlift(.967), 0), (L_ + .10, tlift(.940), 0),
+                             (RS(.58), tlift(.935), .03), (RS(.76), tlift(.912), .015), (RS(.80), tlift(.780), .02),
+                             (sR[2.18], tlift(.780), .02)])
     # the clear reverse-lamp section in the lower part of the corner block (one two-colour lens, no gap)
-    g['GW_RevL'] = outline([(RS(.888), .792, .006), (RS(.816), .792, .006), (RS(.816), .836, .006),
-                            (RS(.888), .836, .006)])
+    g['GW_RevL'] = outline([(RS(.888), tlift(.792), .006), (RS(.816), tlift(.792), .006),
+                            (RS(.816), tlift(.836), .006), (RS(.888), tlift(.836), .006)])
 
     # bumpers: wrap-view regions; their top edges meet the hood, lamps and boot already cut
     g['GW_BumperF'] = outline([(-.10, -1.0, 0), (sF[-1.62], -1.0, 0), (sF[-1.66], .50, .02), (sF[-1.80], .615, .08),
                                (sF[-1.98], .712, .06), (sF[-2.10], .770, .01), (-.10, .770, 0)])
-    g['GW_BumperR'] = outline([(sR[1.62], -1.0, 0), (plan.length + .10, -1.0, 0), (plan.length + .10, .600, 0),
-                               (sR[2.20], .600, .06), (sR[2.00], .592, .1), (sR[1.84], .555, .08),
+    g['GW_BumperR'] = outline([(sR[1.62], -1.0, 0), (plan.length + .10, -1.0, 0), (plan.length + .10, .575, 0),
+                               (sR[2.20], .575, .06), (sR[2.00], .568, .1), (sR[1.84], .540, .08),
                                (sR[1.66], .470, .02)])
     # black lower garnishes: side sill (ends inside both wheel openings), front lip, rear diffuser
     g['GS_SillTrim'] = outline([(-1.10, -1.0, 0), (1.10, -1.0, 0), (1.10, .296, 0), (-1.10, .282, 0)])
@@ -301,7 +344,7 @@ def make_graphics(lines):
     # corner air inlets beside the intake, leaning in with its sides (wrap view)
     g['GW_VentF'] = outline([(.672, .300, .03), (.776, .300, .03), (.722, .505, .03), (.628, .505, .03)])
     # front: upper grille slot and lower trapezoid intake (front view)
-    g['GF_Grille'] = outline([(-.25, .672, 0), (.300, .672, .016), (.300, .735, .016), (-.25, .735, 0)])
+    g['GF_Grille'] = outline([(-.25, .672, 0), (.320, .672, .016), (.320, .735, .016), (-.25, .735, 0)])
     # (its top stays under the nose seam band: an edge in .548-.672 grows a backing that pokes out)
     g['GF_Intake'] = outline([(-.25, .282, 0), (.575, .282, .06), (.470, .548, .045), (-.25, .548, 0)])
     return g
@@ -334,13 +377,14 @@ def make_lamps(lines):
         # the corner
         # three eyes in the full-height part of the lamp (inboard of its lower-edge kink at sF[-2.22])
         'proj': [[.500, .704, .015, .021, 0.], [.588, .707, .016, .022, 5.], [.668, .706, .013, .018, 14.]],
-        'cup': .006,
+        'cup': .006, 'seat_clr': .013,
         # DRL light guide: up the inner end, along the lower edge, rising with the kink towards the tip
         'drl': {'pts': pts([[.379, .714], [.379, .676], [.392, .668], [.550, .667], [.840, .6725], [.880, .678],
                             [.957, .7105], [1.035, .760]]), 'r': .004, 'depth': .012},
         # amber indicator blade in a chrome trough under the top edge of the corner wrap
         'ind': {'pts': pts([[.745, .7365], [.850, .742], [.950, .751]]), 'h': .006, 'depth': .011},
-        'chrome': [],
+        # chrome reflector bowl behind the eyes (behind their bezels; the barrels pass through it)
+        'chrome': [[.43, .70, .682, .735, .054]],
     }
     tail = {
         'depth': .055, 'lid_depth': .030, 'blade_depth': .014,
@@ -359,8 +403,14 @@ def make_lamps(lines):
 
 
 def _drop_lamps(lay):
-    """Lower every z of the lamp layout by DROP (the same stance drop as the graphics)."""
+    """Lower every z of the lamp layout by DROP (the same stance drop as the graphics); the tail lamp takes the
+    tail lift first."""
     h, t = dict(lay['head']), dict(lay['tail'])
+    for k in ('guide', 'lid_guide'):
+        t[k] = dict(t[k], pts=[[s, tlift(z)] for s, z in t[k]['pts']])
+    for k in ('brake', 'ind', 'rev'):
+        t[k] = [[a, b, tlift(z), hh] for a, b, z, hh in t[k]]
+    t['chrome'] = [[a, b, tlift(z0), tlift(z1), d] for a, b, z0, z1, d in t['chrome']]
     h['proj'] = [[s, z - DROP, a, b, c] for s, z, a, b, c in h['proj']]
     for k in ('drl', 'ind'):
         h[k] = dict(h[k], pts=[[s, z - DROP] for s, z in h[k]['pts']])
@@ -375,7 +425,10 @@ def _drop_lamps(lay):
 
 SEED['props']['lamps'] = _drop_lamps(make_lamps(SEED['lines']))
 # grille insert: slats across the upper slot, [s1 (out to), z, height, depth behind the opening]
-SEED['props']['grille'] = {'slats': [[.288, z - DROP, .005, .010] for z in (.6885, .7035, .7185)]}
+SEED['props']['grille'] = {'slats': [[.308, z - DROP, .005, .010] for z in (.6885, .7035, .7185)]}
+# the lower intake is the main grille: horizontal gloss bars ahead of vertical satin fins, set deep in the opening
+SEED['props']['intake_mesh'] = {'pitch_z': .034, 'pitch_s': .055, 'bar': [.010, .012, .016],
+                                'fin': [.004, .022, .026], 'margin': .014, 's_max': .60}
 
 # stance: the graphics are drawn against the key lines at design height, then the whole body (lines and every
 # side / front / rear / wrap graphic) drops by DROP against the wheels; plan graphics and the arch circles stay put

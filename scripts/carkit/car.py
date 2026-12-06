@@ -17,7 +17,7 @@ Lamp internals come from the design property 'lamps' (see lamps.py).
 import numpy as np
 
 from . import base as K
-from .surface import Surface
+from .surface import Surface, ledge_eval
 from .design import smooth_max
 from .wheels import WheelSpec, build_wheelset
 from . import kits
@@ -187,14 +187,18 @@ GLASS = {'Glass_Windshield': (WINDSHIELD,), 'Glass_Backlight': (BACKLIGHT,)}
 SIDE_GLASS = {'Glass_Door_%sL': DLO_F, 'Glass_Door_%sR': DLO_R}
 
 
-def make_parts(sh, M, body, flange=((.0015, .6), (.009, 0.))):
-    """One object per part. Closures get a deep painted return (their shut faces) and an inner panel offset to the
-    return's depth, so an opened door, bonnet or boot lid reads as a pressed panel with thickness."""
+def make_parts(sh, M, body, flange=((.0015, .6), (.006, 0.), (.010, 0.))):
+    """One object per part. Every cut edge turns in as a painted return (the rolled hem and 6 mm of pressed flange)
+    that then goes dark, so shut lines read alike on every panel instead of as black strokes on some and hairlines on
+    others. Closures get a deep painted return (their shut faces) and an inner panel offset to the return's depth, so
+    an opened door, bonnet or boot lid reads as a pressed panel with thickness."""
     objs = {}
     IM = interior.mats()
 
-    def mk(name, parts, mat, side=None, fl=flange, fmat=M['cavity'], inset=0.):
-        o = sh.to_object(name, parts, mat, body, side=side, inset=inset, flange=fl, flange_mat=fmat if fl else None)
+    def mk(name, parts, mat, side=None, fl=flange, fmat=M['cavity'], inset=0., own=None):
+        own = (2 if fl is flange else 1) if own is None else own
+        o = sh.to_object(name, parts, mat, body, side=side, inset=inset, flange=fl, flange_mat=fmat if fl else None,
+                         flange_own=own)
         if o is not None:
             objs[name] = o
         return o
@@ -258,9 +262,13 @@ def add_kits(D, bvh, M, body, objs):
 def build(D, stage='clay', quality='lod0', paint=None):
     P = D.props
     hp = P['platform_hardpoints']
-    q = dict(lod0=(260, 4), quick=(170, 3), lod1=(80, 2), lod2=(40, 1))[quality]
+    q = dict(lod0=(260, 4), game0=(140, 3), quick=(170, 3), lod1=(80, 2), lod2=(40, 1))[quality]
     surf = Surface(D, params=P.get('section') or {}, nu=q[0], nt_per_span=q[1], deform=P.get('deform') or {})
     sh = surf.build('BodyShell')
+    # feature-line ledges: mesh lines along each step, so the crisp edge is in the mesh, not between its vertices
+    for L in (P.get('deform') or {}).get('ledges', []):
+        w = L['step']
+        sh.field(lambda V, L=L: ledge_eval(L, V['x'], V['y'], V['z'])[1], [-w, 0., w], [(-1e5, 1e5, 'keep')])
     M = body_mats(paint)
     root = K.empty(P.get('vehicle_id', 'Vehicle'))
     body = K.empty('Body', (0, 0, 0), root)
@@ -283,6 +291,7 @@ def build(D, stage='clay', quality='lod0', paint=None):
         lamp_nodes = lamps.build_lamps(D, sh, M, body, objs,
                                        dict(HEAD=HEAD, TAIL=TAIL, TAIL_IN=TAIL_IN, REV=REV))
         lamps.grille_slats(D, sh, GRILLE, M['gloss'], body, objs)
+        lamps.grille_mesh(D, sh, INTAKE, M, body, objs)
         if stage == 'full':
             inside = interior.build_interior(root, hp)
             pivots = closures.rig_closures(objs, root)

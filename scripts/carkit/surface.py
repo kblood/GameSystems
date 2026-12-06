@@ -41,7 +41,7 @@ def smax(a, b, r):
 DEFAULT_PARAMS = dict(
     floor_in=.085, rocker_r=.022, sill_face=.055, tuck=.010, shoulder_r=.004, shoulder_drop=.040,
     upper_bulge=.004, glass_bulge=.008, roof_fillet=.040, a_fillet=.032, gh_grow=.10, top_edge=.020,
-    smooth_u=0., smooth_h=.25,
+    smooth_u=0., smooth_h=.25, door_crown=0.,
 )
 N_CTRL = 22
 
@@ -108,6 +108,36 @@ END_H = (.30, .40)
 CLAMP_H = (.42, .58)
 
 
+# ---------------------------------------------------------------- ledges (crisp feature lines)
+def ledge_eval(L, x, y, z):
+    """A ledge is a crisp feature line: on its proud side the surface stands out by `depth` right at the line (a step
+    `step` wide, so it reads as an edge, not a dent) and blends back over `ramp`; the other side is untouched.
+      axis 'x': a body-side line, drawn in the side view as (y, z); the proud side moves outward (+x)
+      axis 'y': an end-face line, drawn in the rear / front view as (|x|, z); the proud side moves along y by `dir`
+    span (a0, a1, a2, a3): fade in and out along the line's own axis; mask (m0, m1): fade in across it (x outboard
+    for side lines, y towards the face for end lines).
+    Returns (d, steered d, fade): d is the height above the line. The steered field dives steeply below the body
+    outside the ledge, so the mesh lines cut along it (carkit.car) stay on the panels it marks."""
+    side = L['axis'] == 'x'
+    a = y if side else np.abs(x)
+    la, lz = np.asarray(L['line'], float).T
+    d = z - np.interp(a, la, lz)
+    s0, s1, s2, s3 = L['span']
+    m0, m1 = L['mask']
+    m = np.abs(x) if side else np.asarray(y, float) * L.get('dir', 1.)
+    fade = sstep(s0, s1, a) * (1 - sstep(s2, s3, a)) * sstep(m0, m1, m)
+    steer = 10. * (np.maximum(s0 - a, 0) + np.maximum(a - s3, 0) + np.maximum(m0 - m, 0))
+    return d, d + steer, fade
+
+
+def ledge_offset(L, x, y, z):
+    d, _, fade = ledge_eval(L, x, y, z)
+    if not L.get('up', True):
+        d = -d
+    w = L['step']
+    return L['depth'] * sstep(-w, w, d) * (1 - sstep(w, L['ramp'], d)) * fade
+
+
 def hsat(H, k):
     """Feature strength that grows from 0 on the end seams to 1 on the full section: C2, unlike min(1, H / k),
     whose kink shows as a ring in the zebra where the body height passes k."""
@@ -161,7 +191,8 @@ def _section_raw(D, y, P):
     pts.append(V(xs + .008, zs + P['sill_face'] * hsat(H, .4)))
     pts.append(V(w - P['tuck'], zs + .62 * (zw - zs)))
     pts.append(V(w, zw))
-    pts.append(V(w - .002, zw + .45 * (zsh - zw)))
+    # door_crown: the body side between the widest point and the shoulder bows outward (a flat slab reads boxy)
+    pts.append(V(w - .002 + P['door_crown'] * hsat(H, .5), zw + .45 * (zsh - zw)))
     pts.append(V(xsh + .004, zsh - P['shoulder_drop'] * hsat(H, .5)))
     pts.append(V(xsh + .0012, zsh - .008 * hsat(H, .5)))
     pts.append(V(xsh - P['shoulder_r'], zsh + .003 * hsat(H, .5)))
@@ -345,6 +376,16 @@ class Surface:
             below = sstep(-width, width, zl - z)
             fade = sstep(y0, y0 + ramp, y) * (1 - sstep(y1 - ramp, y1, y))
             X = X - depth * below * fade * sstep(.62, .80, x)
+        for L in cfg.get('ledges', []):
+            off = ledge_offset(L, x, y, z)
+            if L['axis'] == 'x':
+                X = X + off
+            else:
+                Y = Y + off * L.get('dir', 1.)
+        for (y0, y1, z0, z1, x0, x1, amt) in cfg.get('tucks', []):
+            # pull a lower corner in (an end corner that bulges reads like a balloon): full below z0 and between
+            # y0 / y1 (y0 towards the end), fading out above z1, inboard of x0 and past y1
+            X = X - amt * (1 - sstep(z0, z1, z)) * sstep(y1, y0, y) * sstep(x0, x1, x)
         for (yc, zc, r, amp, width) in cfg.get('flares', []):
             dd = np.hypot(y - yc, z - zc)
             band = np.exp(-((dd - r) / width) ** 2) * (dd > r * .6)
@@ -587,11 +628,12 @@ class Shell:
         return [f for f in self.bm.faces if f[self.PL] in parts]
 
     def to_object(self, name, parts=None, mat=None, parent=None, exact_normals=True, side=None, inset=0.,
-                  flange=None, flange_mat=None):
+                  flange=None, flange_mat=None, flange_own=1):
         """A mesh object of the faces in `parts` (all when None), with exact custom normals from the surface.
         side: +1 / -1 keeps only that half (left = +x). inset: move the skin along -normal (flush glass).
         flange: [(dist, outward), ...] extrusion stages turned in along -normal at every open edge (a rolled hem
-        then the return flange that gives a shut line its depth); stage faces after the first use flange_mat."""
+        then the return flange that gives a shut line its depth); the first `flange_own` stages keep the panel's
+        material (a painted return, as on a real pressed panel), later ones use flange_mat."""
         import bpy
         bm = self.bm.copy()
         PL = bm.faces.layers.int.get('part')
@@ -671,8 +713,8 @@ class Shell:
                             nxt[g] = base
                             break
                 for f in newf:
-                    f.smooth = k == 0
-                    if k > 0 and flange_mat is not None:
+                    f.smooth = k < flange_own
+                    if k >= flange_own and flange_mat is not None:
                         f.material_index = fl_index
                     else:                                  # the hem takes the panel's own material
                         nb = [lf for e in f.edges for lf in e.link_faces if lf in skin]

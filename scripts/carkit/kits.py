@@ -81,7 +81,7 @@ def mirror(label, side, M, parent, root_pt):
     rises from a pad on the door skin. root_pt: (x, y, z) on the door skin at the DLO's front-bottom corner, +x side;
     side = -1 builds the left one. Local frame: lx outward from the skin, +y rearward, z up."""
     x0, y0, z0 = root_pt
-    xa, xb = .050, .238                 # head: inboard and outboard ends, outward from the skin
+    xa, xb = .050, .252                 # head: inboard and outboard ends, outward from the skin
     zh, yg = .074, .030                 # head centre above the root; glass plane behind the root
     NR, NP = 32, 36
 
@@ -91,7 +91,7 @@ def mirror(label, side, M, parent, root_pt):
     def head_ring(t):
         f = (1 - abs(2 * t - 1) ** 3.0) ** (1 / 3.0)          # rounded ends in plan and in rear view
         D = .054 + .022 * math.sin(math.pi * min(1., t * 1.15))  # depth ahead of the glass, fullest outboard
-        zt, zb = zh + .048 - .005 * t * t, zh - .038 - .014 * t  # bottom edge drops outboard
+        zt, zb = zh + .052 - .006 * t * t, zh - .042 - .014 * t  # bottom edge drops outboard
         zc, cz = (zt + zb) / 2, (zt - zb) / 2
         yc, by = yg - .30 * D, .70 * D
         ring = []
@@ -155,8 +155,9 @@ def mirror(label, side, M, parent, root_pt):
             c, s = _se(math.cos(ph), math.sin(ph), 2.4)
             ring.append(W(lx, cy + ay * c, cz + az * s))
         arm_rings.append(ring)
-    arm = K.loft_rings('Mirror_%s_Arm' % label, arm_rings, M['gloss'], close_ends=True, parent=parent)
-    base = superellipsoid('Mirror_%s_Base' % label, .010, .056, .028, .55, .55, nu=24, nv=12, mat=M['gloss'],
+    # (satin: a gloss-black foot mirrors the sky and reads as a chrome stalk)
+    arm = K.loft_rings('Mirror_%s_Arm' % label, arm_rings, M['satin'], close_ends=True, parent=parent)
+    base = superellipsoid('Mirror_%s_Base' % label, .010, .056, .028, .55, .55, nu=24, nv=12, mat=M['satin'],
                           parent=parent, flip_x=side < 0)
     base.location = (side * (x0 + .001), y0 + .006, z0 + .014)
     return [cap, glass, base, arm]
@@ -180,7 +181,8 @@ def wipers(bvh, M, parent, spec):
         P, N = on(px, py)
         if P is None:
             continue
-        piv = K.cyl(tag + '_Pivot', tuple(P + N * .006), .017, .016, 'z', M['gloss'], verts=20, bevel=.004)
+        # matte black like a real wiper, the pivot cap sunk to sit just proud of the cowl
+        piv = K.cyl(tag + '_Pivot', tuple(P + N * .002), .016, .012, 'z', M['satin'], verts=20, bevel=.004)
         blade = []
         for k in range(25):
             x = K.lerp(x0, x1, k / 24)
@@ -190,15 +192,15 @@ def wipers(bvh, M, parent, spec):
         bl = K.tube(tag + '_Blade', blade, .0065, rubber, None, res=1, bevel_res=2)
         # arm: from the pivot head along the glass base to the blade's middle, a few mm above the blade
         xm = (x0 + x1) / 2
-        arm = [tuple(P + N * .016)]
+        arm = [tuple(P + N * .010)]
         for k in range(1, 17):
             u = k / 16
             x = K.lerp(px, xm, u)
             y = K.lerp(py, by - .004, K.smoothstep(0., .45, u))
             q, n = on(x, y)
             if q is not None:
-                arm.append(tuple(q + n * K.lerp(.016, .020, u)))
-        am = K.tube(tag + '_Arm', arm, .0048, M['gloss'], None, res=1, bevel_res=1)
+                arm.append(tuple(q + n * K.lerp(.010, .018, u)))
+        am = K.tube(tag + '_Arm', arm, .0048, M['satin'], None, res=1, bevel_res=1)
         w = K.join([piv, am, bl], tag)
         K.set_parent_keep(w, parent)
         out.append(w)

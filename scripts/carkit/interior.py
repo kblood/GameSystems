@@ -70,7 +70,7 @@ def seat(name, x, y, M, parent, width=.50, front=True):
 
 def build_interior(root, hp):
     """Cabin, engine bay and boot tub under root. hp: platform hard points (wheel centres, driver side, and the
-    optional body_drop and parcel_shelf (y_front, y_rear, z))."""
+    optional body_drop, parcel_shelf (y_front, y_rear, z) and trunk_tub (y0, y1, z0, z1, half width))."""
     M = mats()
     ds = hp.get('driver_side', -1)
     cab = K.empty('Interior', (0, 0, 0), root)
@@ -127,8 +127,11 @@ def build_interior(root, hp):
         cyl('Engine_StrutTop_%s' % ('L' if sd < 0 else 'R'), (sd * .55, -1.36, .74), .07, .03, 'z', M['metal'],
               parent=eng)
     # boot tub and the cargo anchor
-    tub = open_box('Trunk_Tub', (0, 1.99, .78), (1.26, .46, .46), M['carpet'], root)
-    cargo = K.empty('Cargo', (0, 1.99, .62), root)
+    # (front y, rear y, floor z, top z, half width): inside the boot lid and the tail face
+    ty0, ty1, tz0, tz1, thw = hp.get('trunk_tub', (1.76, 2.22, .55, 1.01, .63))
+    tub = open_box('Trunk_Tub', (0, (ty0 + ty1) / 2, (tz0 + tz1) / 2), (2 * thw, ty1 - ty0, tz1 - tz0), M['carpet'],
+                   root)
+    cargo = K.empty('Cargo', (0, (ty0 + ty1) / 2, tz0 + .07), root)
     # everything above is placed at design ride height; a body lowered against the wheels takes its insides along
     for o in (cab, eng, tub, cargo):
         o.location.z -= hp.get('body_drop', 0.)

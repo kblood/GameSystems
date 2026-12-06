@@ -11,13 +11,17 @@ then does a per-object decimate bring a tier down to its budget. The scene then 
 - lamp covers (Lamp_Lens_Clear / _Red, Lamp_Projector_Lens) leave transmission for an alpha-blended cover (opacity
   .1-.3, roughness .05, metal 0; no KHR_materials_transmission); emitters carry their emission colour at strength 1
   and visuals.js starts the cloned channel ones at intensity 0;
-- no uv1 is authored yet: the runtime's generateBoxUV1 builds the wear atlas at load (vehicle_materials.md).
+- an authored uv1 (TEXCOORD_1) on every mesh that takes paint or trim wear: one atlas per LOD file, charts split at
+  the panel gaps (each panel is its own mesh island) and where the surface turns (angle-limited projection), every
+  chart at one metric texel density, packed with gutters (the vehicle-materials uv1.js contract: overlap < 2 % at
+  512^2, density CV <= .35, >= 30 % coverage). TEXCOORD_0 stays a placeholder.
 
   blender -b --python scripts/carkit_build.py -- --vehicle p1_sedan --stage full --views '' --export [--lods 0,1,2]
 """
 import json
 import math
 import os
+import re
 import struct
 
 import bpy
@@ -26,7 +30,9 @@ from mathutils import Vector
 from . import base as K
 from . import car
 
-LOD_QUALITY = {0: 'lod0', 1: 'lod1', 2: 'lod2'}
+# LOD0 is built a step coarser than the review renders ('lod0'): the runtime's crumple deformer sizes its dents by
+# the vertex spacing, and 82k paint triangles made them a third smaller than on the other cars
+LOD_QUALITY = {0: 'game0', 1: 'lod1', 2: 'lod2'}
 LOD_BUDGET = {0: None, 1: 60000, 2: 9000}
 # lamp meshes (thin light-guide sweeps, LED blades, the unit tubs) go down by a fixed ratio first: left whole they
 # alone are 27k triangles, three times the LOD2 budget, and the uniform pass would then crush the body to fit
@@ -217,7 +223,135 @@ def prepare(out, lod):
             with bpy.context.temp_override(active_object=k, object=k, selected_editable_objects=[k],
                                            selected_objects=[k]):
                 bpy.ops.object.material_slot_remove_unused()
+    root['uv1'] = uv1_report(author_uv1(root))
+    print('UV1 LOD%d' % lod, dict(root['uv1']))
     return root
+
+
+# what the runtime's wear pass treats as wear surfaces (vehicle-materials wear.js WEAR_MATERIAL / NOT_WEAR_MATERIAL) and
+# which meshes it leaves out by name (vehicle-damage crumple.js classifyMesh: wheels, interior, glass, lamps; cargo)
+WEAR_MAT = re.compile(r'paint|plastic|skin|bumper|body|panel|wrap|livery|trim', re.I)
+NOT_WEAR_MAT = re.compile(r'cavity|chassis|engine|lettering|plate|reservoir|chrome|glass|lamp|light|interior|tyre|tire|'
+                          r'rubber|carpet', re.I)
+NOT_WEAR_NODE = re.compile(r'wheel|tire|tyre|hub|(?<!lamp_)brake|caliper|^steer_|interior|seat|dash|steering|pedal|'
+                           r'gauge|glass|window|windshield|windscreen|lamp|light|led|indicator|cargo', re.I)
+
+
+def wear_material(m):
+    return m is not None and bool(WEAR_MAT.search(m.name)) and not NOT_WEAR_MAT.search(m.name)
+
+
+def author_uv1(root, angle=66., margin=.003):
+    """Lay out UV1 (the second UV map, TEXCOORD_1) for every face with a wear material on the meshes the runtime
+    wears: angle-limited projection charts (a panel never shares a chart with another panel: they are separate
+    islands), scaled to one texel density, packed into the unit square with `margin` of gutter. Faces with other
+    materials collapse to (0, 0). Returns the meshes laid out."""
+    def worn(o):
+        at = o
+        while at is not None and at is not root:
+            if NOT_WEAR_NODE.search(at.name):
+                return False
+            at = at.parent
+        return any(wear_material(m) for m in o.data.materials)
+    objs = [o for o in hierarchy(root) if o.type == 'MESH' and worn(o)]
+    if not objs:
+        return []
+    for o in objs:
+        if o.data.users > 1:
+            o.data = o.data.copy()
+        me = o.data
+        if not me.uv_layers:
+            me.uv_layers.new(name='UVMap')
+        uv1 = me.uv_layers[1] if len(me.uv_layers) > 1 else me.uv_layers.new(name='UV1')
+        me.uv_layers.active = uv1
+        uv1.data.foreach_set('uv', [0.] * (2 * len(me.loops)))
+    import bmesh
+    bpy.ops.object.select_all(action='DESELECT')
+    for o in objs:
+        o.hide_set(False)
+        o.select_set(True)
+    bpy.context.view_layer.objects.active = objs[0]
+    bpy.ops.object.mode_set(mode='EDIT')
+    bpy.ops.mesh.select_mode(type='FACE')
+    bpy.context.scene.tool_settings.use_uv_select_sync = True
+    for o in objs:
+        wear = [wear_material(m) for m in o.data.materials]
+        bm = bmesh.from_edit_mesh(o.data)
+        for f in bm.faces:
+            f.select_set(False)
+        for f in bm.faces:
+            if f.material_index < len(wear) and wear[f.material_index]:
+                f.select_set(True)
+        bm.select_flush_mode()
+        bmesh.update_edit_mesh(o.data)
+    bpy.ops.uv.smart_project(angle_limit=math.radians(angle), island_margin=0., area_weight=0.,
+                             correct_aspect=True, scale_to_bounds=False)
+    bpy.ops.uv.average_islands_scale()
+    bpy.ops.uv.pack_islands(rotate=True, margin_method='FRACTION', margin=margin)
+    bpy.ops.object.mode_set(mode='OBJECT')
+    for o in objs:
+        o.data.uv_layers.active = o.data.uv_layers[0]
+        o.select_set(False)
+    return objs
+
+
+def uv1_report(objs, res=512):
+    """The uv1.js analyseUV1 measures over the wear faces of objs (world space): overlap, density CV, coverage,
+    metres per UV, triangles outside [0, 1]."""
+    import numpy as np
+    owner = np.full(res * res, -1, np.int64)
+    claimed = doubled = outside = 0
+    dens, wts = [], []
+    area3 = areaUV = 0.
+    serial = 0
+    for o in objs:
+        dg = bpy.context.evaluated_depsgraph_get()
+        me = o.evaluated_get(dg).to_mesh()
+        me.calc_loop_triangles()
+        uv = me.uv_layers[1].data
+        mw = o.matrix_world
+        wear = [wear_material(m) for m in me.materials]
+        for tri in me.loop_triangles:
+            if tri.material_index >= len(wear) or not wear[tri.material_index]:
+                continue
+            P = [mw @ me.vertices[v].co for v in tri.vertices]
+            U = [uv[li].uv for li in tri.loops]
+            if any(c < -1e-4 or c > 1 + 1e-4 for u in U for c in u):
+                outside += 1
+            a3 = (P[1] - P[0]).cross(P[2] - P[0]).length / 2
+            au = abs((U[1].x - U[0].x) * (U[2].y - U[0].y) - (U[2].x - U[0].x) * (U[1].y - U[0].y)) / 2
+            area3 += a3
+            areaUV += au
+            if a3 > 1e-10 and au > 1e-14:
+                dens.append(math.sqrt(a3 / au))
+                wts.append(a3)
+            X = [u.x * res for u in U]
+            Y = [u.y * res for u in U]
+            det = (X[1] - X[0]) * (Y[2] - Y[0]) - (X[2] - X[0]) * (Y[1] - Y[0])
+            if abs(det) >= 1e-12:
+                x0, x1 = max(0, math.floor(min(X) - .5)), min(res - 1, math.ceil(max(X) + .5))
+                y0, y1 = max(0, math.floor(min(Y) - .5)), min(res - 1, math.ceil(max(Y) + .5))
+                for y in range(y0, y1 + 1):
+                    for x in range(x0, x1 + 1):
+                        px, py = x + .5, y + .5
+                        l1 = ((px - X[0]) * (Y[2] - Y[0]) - (X[2] - X[0]) * (py - Y[0])) / det
+                        l2 = ((X[1] - X[0]) * (py - Y[0]) - (px - X[0]) * (Y[1] - Y[0])) / det
+                        if l1 < 0 or l2 < 0 or l1 + l2 >= 1:
+                            continue
+                        at = y * res + x
+                        if owner[at] == -1:
+                            owner[at] = serial
+                            claimed += 1
+                        elif owner[at] != serial:
+                            doubled += 1
+            serial += 1
+        o.evaluated_get(dg).to_mesh_clear()
+    d, w = np.array(dens), np.array(wts)
+    mean = float((d * w).sum() / w.sum()) if len(w) else 0.
+    cv = float(math.sqrt((w * (d - mean) ** 2).sum() / w.sum()) / mean) if mean else float('inf')
+    return {'overlap': round(doubled / claimed, 4) if claimed else 0., 'densityCV': round(cv, 3),
+            'coverage': round(claimed / res / res, 3), 'metresPerUV': round(math.sqrt(area3 / areaUV), 3)
+            if areaUV else 0., 'outside': outside, 'triangles': serial}
 
 
 def export_glb(root, path):
@@ -244,7 +378,23 @@ def gltf_stats(path):
             t += g['accessors'][acc]['count'] // 3
         mesh_tris.append(t)
     tris = sum(mesh_tris[nd['mesh']] for nd in g['nodes'] if 'mesh' in nd)
-    return {'triangles': tris, 'materials': len(g.get('materials', [])), 'textures': len(g.get('images', [])),
+    mats = g.get('materials', [])
+    parent = {c: i for i, nd in enumerate(g['nodes']) for c in nd.get('children', [])}
+
+    def worn(i):                    # not under a node the runtime's wear pass skips (wheels, interior, glass, lamps)
+        while i is not None:
+            if NOT_WEAR_NODE.search(g['nodes'][i].get('name', '')):
+                return False
+            i = parent.get(i)
+        return True
+    missing = 0                     # wear primitives the runtime would find without TEXCOORD_1
+    for i, nd in enumerate(g['nodes']):
+        if 'mesh' not in nd or not worn(i):
+            continue
+        for pr in g['meshes'][nd['mesh']]['primitives']:
+            n = mats[pr['material']]['name'] if 'material' in pr else ''
+            missing += bool(WEAR_MAT.search(n) and not NOT_WEAR_MAT.search(n) and 'TEXCOORD_1' not in pr['attributes'])
+    return {'triangles': tris, 'materials': len(mats), 'textures': len(g.get('images', [])), 'uv1Missing': missing,
             'animations': sorted(a['name'] for a in g.get('animations', [])), 'bytes': len(b)}
 
 
@@ -331,6 +481,7 @@ def export_vehicle(D, root_dir, lods=(0, 1, 2), build_args=None):
         path = os.path.join(edir, fn)
         export_glb(root, path)
         stats[str(lod)] = gltf_stats(path)
+        stats[str(lod)]['uv1'] = dict(root['uv1'])
         print('EXPORT LOD', lod, path, json.dumps(stats[str(lod)]))
     vpath = os.path.join(edir, asset + '.vehicle.json')
     lod_stats = {k: {kk: v[kk] for kk in ('triangles', 'materials', 'textures')} for k, v in stats.items()}
@@ -348,8 +499,9 @@ def export_vehicle(D, root_dir, lods=(0, 1, 2), build_args=None):
                  'export/vehicles/%s_lod2.glb' % asset],
         'lodStats': dict(sorted(lod_stats.items())),
         'materialNotes': 'Single tintable Paint. Lamp covers are alpha-blended (no transmission); emitters carry their '
-                         'colour at strength 1 under the Lamp_* channel nodes (DRL is always on, not a channel). No '
-                         'authored uv1: the runtime generates the wear atlas. LOD2 glass is opaque dark (no cabin).',
+                         'colour at strength 1 under the Lamp_* channel nodes (DRL is always on, not a channel). '
+                         'Authored uv1 (TEXCOORD_1) on every paint and trim mesh, one metric atlas per LOD. LOD2 glass '
+                         'is opaque dark (no cabin).',
         'license': 'MIT - original geometry and materials generated by scripts/carkit from vehicles/%s' % asset,
     })
     with open(vpath, 'w', encoding='utf-8', newline='\n') as f:

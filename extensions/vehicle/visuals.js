@@ -10,6 +10,11 @@ const LAMPS = {
   left: ['Lamp_Indicator_FL', 'Lamp_Indicator_RL'],
   right: ['Lamp_Indicator_FR', 'Lamp_Indicator_RR'],
 };
+// Lamp nodes a model may carry but need not: switched with their channel when present, never required.
+// Lamp_TailLid_* is the boot-lid part of a split tail lamp; it hangs on the trunk pivot.
+const LAMPS_OPTIONAL = {
+  tail: ['Lamp_TailLid_L', 'Lamp_TailLid_R'],
+};
 const materials = object => Array.isArray(object.material) ? object.material : object.material ? [object.material] : [];
 const rest = object => object && { position: object.position.clone(), quaternion: object.quaternion.clone() };
 
@@ -120,7 +125,7 @@ export function bindVehicleVisual(root, { THREE, definition: value, lod = 0, str
   if (!legacy) {
     for (const [channel, names] of Object.entries(LAMPS)) {
       const byMaterial = new Map();
-      for (const name of names) {
+      for (const name of [...names, ...(LAMPS_OPTIONAL[channel] ?? [])]) {
         find(name)?.traverse(object => {
           const originals = materials(object);
           if (!originals.some(material => material.emissive)) return;
