@@ -229,12 +229,17 @@ void fcFacade( vec3 tint ) {
   vec3 emit = vec3( 0.0 );
   float ao = 1.0;
 
-  // Weathering: large-scale blotches, rain splash at the foot of a wall, a darker parapet line.
+  // Weathering: large-scale blotches, rain splash at the foot of a wall, streaks run down from the parapet.
   float macro = fcNoise( vFcWorld.xz * 0.09 + vec2( vFcWorld.y * 0.05, seed * 13.0 ) );
-  alb *= 1.0 + ( macro - 0.5 ) * 0.16 * wear;
+  alb *= 1.0 + ( macro - 0.5 ) * 0.2 * wear;
   if ( vertical ) {
     float splash = 1.0 - smoothstep( 0.0, 1.3, f.y );
-    alb *= 1.0 - 0.22 * wear * splash * ( 0.55 + 0.45 * fcNoise( vec2( fm.x * 1.3, 0.5 ) ) );
+    alb *= 1.0 - 0.26 * wear * splash * ( 0.55 + 0.45 * fcNoise( vec2( fm.x * 1.3, 0.5 ) ) );
+    // Irregular columns of grime, each its own length, fading as they run down the wall.
+    float run = 1.5 + 8.0 * fcNoise( vec2( fm.x * 0.45 + seed * 7.0, 4.0 ) );
+    float column = smoothstep( 0.42, 0.72, fcNoise( vec2( fm.x * 1.7 + seed * 11.0, seed * 5.0 ) ) );
+    column *= 0.55 + 0.45 * fcNoise( vec2( fm.x * 6.1 + seed * 3.0, f.y * 0.35 ) );
+    alb *= 1.0 - 0.3 * wear * column * ( 1.0 - smoothstep( 0.0, run, H - f.y ) );
   }
 
   int bit = nL.x > 0.5 ? 1 : nL.x < - 0.5 ? 2 : nL.z > 0.5 ? 4 : nL.z < - 0.5 ? 8 : 0;
@@ -436,10 +441,15 @@ void fcFacade( vec3 tint ) {
     }
   }
   if ( roofTop && base == FC_MEMBRANE ) {
-    // Membrane roof: two-metre rolls with lapped seams and ponding stains, kept off the coping rim.
+    // Membrane roof: a smooth sheet (the source texture only as a faint grain) in two-metre rolls with lapped seams and
+    // ponding stains, all kept off the coping rim.
+    float sheet = 1.0 - rim;
+    vec3 plain = baseTint * ( 0.93 + 0.14 * macro );
+    alb = mix( alb, mix( plain, alb, 0.3 ), sheet );
+    nT = normalize( mix( nT, mix( vec3( 0.0, 0.0, 1.0 ), nT, 0.3 ), sheet ) );
     float seam = fcBand( fract( fm.x * 0.5 ), 0.0, 0.02, fw.x * 0.5 );
     float pond = smoothstep( 0.55, 0.8, fcNoise( fm * 0.35 + seed * 9.0 ) );
-    alb *= 1.0 - ( 0.1 * seam + 0.16 * wear * pond ) * ( 1.0 - rim );
+    alb *= 1.0 - ( 0.1 * seam + 0.16 * wear * pond ) * sheet;
   }
 
   fcAlb = alb;
