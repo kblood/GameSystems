@@ -42,8 +42,9 @@ float bedSwash = bedSwell * (0.6 + 0.4 * sin(uBedTime * 0.7 + vBedWorld.x * 0.11
 float bedAbove = vBedWorld.y - (uBedLevel + bedSwash);
 float bedWet = 1.0 - smoothstep(0.0, uBedWetBand + bedSwell, bedAbove);
 float bedUnder = clamp(-bedAbove, 0.0, 40.0);
-// the bank turns to its own colour per pixel just above the waterline, so the edge follows the bed's contour, not the mesh
-diffuseColor.rgb = mix(diffuseColor.rgb, uBedBank, uBedBankOn * smoothstep(0.0, 0.08, bedAbove));
+// the bank turns to its own colour per pixel at the waterline, so the edge follows the bed's contour, not the mesh; it runs
+// a hand's depth under the water (drowned grass), so the margin is wet grass, not a band of bare bed drawn round the water
+diffuseColor.rgb = mix(diffuseColor.rgb, uBedBank, uBedBankOn * smoothstep(-0.14, 0.02, bedAbove));
 diffuseColor.rgb *= mix(1.0, uBedWetDarken, bedWet);
 diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * uBedWaterTint, uBedTint * smoothstep(0.0, uBedTintDepth, bedUnder));
 `;

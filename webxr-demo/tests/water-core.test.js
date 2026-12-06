@@ -4,7 +4,8 @@ import { createWaterWorld, WATER_BUDGETS } from '../../extensions/water/core.js'
 import { gridHeight, bakeGrid, createShape } from '../../extensions/water/bathymetry.js';
 import { createBuoyancy, createFlooding, boxPoints } from '../../extensions/water/buoyancy.js';
 import { createSwimmer } from '../../extensions/water/swim.js';
-import { SWIM_CLIPS, CLIMB_PHASES } from '../../extensions/water/swim-clips.js';
+import { SWIM_CLIPS, CLIMB_PHASES, CLIMB_EDGE } from '../../extensions/water/swim-clips.js';
+import { restGeometry, fkPositions } from '../../extensions/humanoid/index.js';
 import { terrainMesh } from '../../extensions/host/physics-shapes.js';
 import { createHost } from '../../extensions/host/index.js';
 import waterExtension, { capabilities } from '../../extensions/water/index.js';
@@ -261,10 +262,29 @@ test('swim clips: every joint is a unit quaternion, loops are seamless, the haul
   const { reach, press, knee, stand } = CLIMB_PHASES;
   assert.equal(SWIM_CLIPS.climb.loop, false);
   close(SWIM_CLIPS.climb.timing(ctx).duration, reach + press + knee + stand, 1e-9, 'climb duration is its phases');
-  // the arms point up at the edge when the reach ends and down past it when the press ends
-  const armAt = t => SWIM_CLIPS.climb.sample(t, ctx).joints.leftUpperArm;
-  assert.ok(Math.abs(armAt(reach)[0]) > Math.abs(armAt(reach + press)[0]), 'arm swings down through the press');
   assert.ok(SWIM_CLIPS.ladder.loop !== false);
+  // on a rig, the wrists sit on the edge from the end of the reach to the end of the press while the body rises between
+  // CLIMB_EDGE's heights (the game moves it so), and hang straight down at the end
+  const side = {
+    hips: [0, 0.98, 0], spine: [0, 1.08, 0], chest: [0, 1.22, 0], upperChest: [0, 1.34, 0], neck: [0, 1.5, 0], head: [0, 1.6, 0.02],
+    leftShoulder: [0.03, 1.43, 0], leftUpperArm: [0.17, 1.42, -0.02], leftLowerArm: [0.375, 1.215, -0.02], leftHand: [0.559, 1.031, -0.02],
+    leftMiddleProximal: [0.6, 0.98, -0.02], leftUpperLeg: [0.09, 0.93, 0], leftLowerLeg: [0.09, 0.5, 0], leftFoot: [0.09, 0.08, 0],
+    leftToes: [0.09, 0.02, 0.14],
+  };
+  const heads = {};
+  for (const [k, v] of Object.entries(side)) { heads[k] = v; if (k.startsWith('left')) heads[`right${k.slice(4)}`] = [-v[0], v[1], v[2]]; }
+  const rigged = { rig: restGeometry(heads), speedScale: 1 };
+  for (let i = 0; i <= 6; i++) {
+    const t = reach + (press * i) / 6;
+    const edge = CLIMB_EDGE.reach + (CLIMB_EDGE.press - CLIMB_EDGE.reach) * (i / 6);
+    const P = fkPositions(heads, SWIM_CLIPS.climb.sample(t, rigged));
+    for (const hand of ['leftHand', 'rightHand']) {
+      close(P[hand][2], CLIMB_EDGE.forward, 0.04, `${hand} on the edge (forward) at ${t.toFixed(2)} s`);
+      close(P[hand][1], edge + 0.05, 0.04, `${hand} on the edge (height) at ${t.toFixed(2)} s`);
+    }
+  }
+  const end = fkPositions(heads, SWIM_CLIPS.climb.sample(reach + press + knee + stand, rigged));
+  assert.ok(end.leftHand[1] < end.leftLowerArm[1] && end.leftLowerArm[1] < end.leftUpperArm[1], 'arms down when standing');
 });
 
 test('water: budgets per tier and the host extension with capabilities', async () => {
