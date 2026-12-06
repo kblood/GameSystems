@@ -16,5 +16,6 @@ export {
   polygonArea, polylineLength, walkPolyline,
 } from './geometry.js';
 export { STREET_PROFILES, DISTRICT_PROFILES, LANE_WIDTHS, BLOCK_LIMITS, ROW_SHARE_RANGE, SOURCES } from './profiles.js';
+export { buildLaneNetwork, junctionControl, CLASS_RANK } from './lanes.js';
 export { buildStreet, analyseSection, resolveSection, stripAt, offsetPolyline, rightOfWay, kerbToKerb } from './streets.js';
 export { layoutDistrict, resolveProfile, profileRanges, districtSeed } from './blocks.js';
