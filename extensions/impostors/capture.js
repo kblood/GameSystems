@@ -97,6 +97,9 @@ function captureMaterial(source, part) {
   const cut = source.alphaTest > 0 ? source.alphaTest : glass ? 0.05 : 0.2;
   const base = tinted || !source.color ? new THREE.Color(1, 1, 1) : source.color.clone();
   if (glass && !tinted) base.multiplyScalar(0.22);
+  // The impostor shades as a dielectric. A metal's diffuse share is (1 - metalness) and its colour comes back as a tinted
+  // reflection the impostor does not have, so a metallic part (car paint) is captured darker to read the same from afar.
+  else if (source.metalness > 0) base.multiplyScalar(1 - 0.7 * Math.min(source.metalness, 1));
   const rough = glass ? 0.06 : source.roughness ?? 0.6;
   material = new THREE.ShaderMaterial({
     name: `capture:${source.name ?? ''}`,
