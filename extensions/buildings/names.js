@@ -23,6 +23,9 @@ const SUFFIX = {
   bank: ['Savings', 'Credit Union', 'Trust'], 'post-office': ['Post Office'], hotel: ['Hotel', 'Inn'], bar: ['Tavern', 'Bar', 'Lounge'],
   nightclub: ['Club', 'Nights'], cinema: ['Cinema', 'Pictures'], arcade: ['Arcade', 'Game Room'], bowling: ['Lanes', 'Bowl'],
   gym: ['Gym', 'Fitness'], 'car-wash': ['Car Wash', 'Suds'], 'self-storage': ['Storage', 'Self Store'], 'mod-shop': ['Customs', 'Speed Shop'],
+  // Real-size families (R7-3).
+  tower: ['Tower', 'Plaza', 'Centre'], 'apartment-block': ['Residences', 'Apartments', 'Flats'], 'strip-centre': ['Plaza', 'Shops', 'Village'],
+  house: ['House'], warehouse: ['Logistics', 'Freight', 'Distribution', 'Supply'],
 };
 /** Lowercase fragments that must never appear in a generated name: real brands and other games' businesses. */
 export const DENIED = Object.freeze(['shell', 'exxon', 'mobil', 'chevron', 'marathon', 'sunoco', 'texaco', 'citgo', 'wawa', 'eleven',
