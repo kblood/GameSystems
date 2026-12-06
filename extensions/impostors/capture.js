@@ -1,0 +1,210 @@
+// Capture: renders a model's albedo and its normals into a two-target atlas, one view per tile. Shared by the octahedral
+// (cars, props) and yaw-ring (people) impostors. Adapted from three.ez octahedral-impostor's createTextureAtlas and its atlas
+// shaders (MIT, Copyright (c) 2025 Andrea Gargaro; see LICENSE-NOTES.md), changed to:
+//   - write normals in the model's own frame (not the capture camera's), so an impostor is lit in the scene like the model;
+//   - write a part class into the normal target's alpha (1-3: tint slots such as car paint, 4: lamp), so one bake serves
+//     every paint colour and lamps can glow at night;
+//   - capture skinned and morphed meshes (people), opaque, with an alpha cut-out.
+import * as THREE from 'three';
+
+/** Part classes written into the normal target's alpha (class / 4). */
+export const PART = Object.freeze({ PLAIN: 0, TINT: 1, TINT_B: 2, TINT_C: 3, LAMP: 4 });
+
+const vertexShader = /* glsl */`
+#include <common>
+#include <batching_pars_vertex>
+#include <uv_pars_vertex>
+#include <color_pars_vertex>
+#include <morphtarget_pars_vertex>
+#include <skinning_pars_vertex>
+uniform mat3 captureFrame;
+varying vec3 vCaptureNormal;
+void main() {
+  #include <uv_vertex>
+  #include <color_vertex>
+  #include <morphinstance_vertex>
+  #include <morphcolor_vertex>
+  #include <batching_vertex>
+  #include <beginnormal_vertex>
+  #include <morphnormal_vertex>
+  #include <skinbase_vertex>
+  #include <skinnormal_vertex>
+  #include <begin_vertex>
+  #include <morphtarget_vertex>
+  #include <skinning_vertex>
+  vec3 captureNormal = objectNormal;
+  #ifdef USE_INSTANCING
+  captureNormal = mat3(instanceMatrix) * captureNormal;
+  #endif
+  vCaptureNormal = captureFrame * (mat3(modelMatrix) * captureNormal);
+  #include <project_vertex>
+}`;
+
+const fragmentShader = /* glsl */`
+uniform vec3 diffuse;
+uniform float opacity;
+uniform float captureClass;
+uniform float captureCut;
+#include <common>
+#include <color_pars_fragment>
+#include <uv_pars_fragment>
+#include <map_pars_fragment>
+#include <alphamap_pars_fragment>
+varying vec3 vCaptureNormal;
+layout(location = 0) out vec4 gAlbedo;
+layout(location = 1) out vec4 gNormal;
+void main() {
+  vec4 diffuseColor = vec4(diffuse, opacity);
+  #include <map_fragment>
+  #include <color_fragment>
+  #include <alphamap_fragment>
+  if (diffuseColor.a < captureCut) discard;
+  gAlbedo = vec4(diffuseColor.rgb, 1.0);
+  vec3 n = normalize(vCaptureNormal) * (gl_FrontFacing ? 1.0 : -1.0);
+  gNormal = vec4(n * 0.5 + 0.5, captureClass / 4.0);
+}`;
+
+const frame = { value: new THREE.Matrix3() };
+const cache = new WeakMap(); // source material -> { key -> capture material }
+
+/**
+ * The capture stand-in of one source material. `part` is a PART class; a TINT part is captured white (times its texture),
+ * so the impostor multiplies in any paint colour at run time.
+ */
+function captureMaterial(source, part) {
+  let byPart = cache.get(source);
+  if (!byPart) cache.set(source, byPart = new Map());
+  let material = byPart.get(part);
+  if (material) return material;
+  const tinted = part >= PART.TINT && part <= PART.TINT_C;
+  const map = source.map ?? null, alphaMap = source.alphaMap ?? null;
+  map?.updateMatrix?.();
+  alphaMap?.updateMatrix?.();
+  // Glass and other see-through parts read as dark tinted panes from afar: opaque here, cut only where nearly invisible.
+  const cut = source.alphaTest > 0 ? source.alphaTest : source.transparent ? 0.05 : 0.2;
+  material = new THREE.ShaderMaterial({
+    name: `capture:${source.name ?? ''}`,
+    glslVersion: THREE.GLSL3,
+    vertexShader, fragmentShader,
+    uniforms: {
+      diffuse: { value: tinted || !source.color ? new THREE.Color(1, 1, 1) : source.color },
+      opacity: { value: source.transparent ? Math.max(source.opacity ?? 1, 0.85) : 1 },
+      map: { value: map }, mapTransform: { value: map?.matrix ?? new THREE.Matrix3() },
+      alphaMap: { value: alphaMap }, alphaMapTransform: { value: alphaMap?.matrix ?? new THREE.Matrix3() },
+      captureClass: { value: part }, captureCut: { value: cut }, captureFrame: frame,
+    },
+    side: source.side ?? THREE.FrontSide,
+    vertexColors: Boolean(source.vertexColors),
+  });
+  // The renderer derives USE_MAP / USE_ALPHAMAP (and their uv varyings) from these properties.
+  material.map = map;
+  material.alphaMap = alphaMap;
+  byPart.set(part, material);
+  return material;
+}
+
+/**
+ * Swaps every visible mesh material under `root` for its capture stand-in, runs `draw()`, and restores the originals.
+ * `classify(material, mesh)` returns a PART class (default PLAIN); returning null hides that material's part.
+ * `frameMatrix` rotates world normals into the impostor's frame (default: the inverse of root's world rotation).
+ */
+export function withCaptureMaterials(root, { classify = () => PART.PLAIN, frameMatrix } = {}, draw) {
+  root.updateMatrixWorld(true);
+  frame.value.setFromMatrix4(frameMatrix ?? new THREE.Matrix4().extractRotation(root.matrixWorld).invert());
+  const swapped = [];
+  const hidden = material => !material || material.visible === false || material.colorWrite === false;
+  root.traverse(object => {
+    if (!object.isMesh || !object.material) return;
+    const original = object.material;
+    const list = Array.isArray(original) ? original : [original];
+    const replaced = list.map(material => {
+      if (hidden(material)) return null;
+      const part = classify(material, object);
+      return part === null ? null : captureMaterial(material, part ?? PART.PLAIN);
+    });
+    swapped.push({ object, original, visible: object.visible });
+    if (replaced.every(material => material === null)) { object.visible = false; return; }
+    // A hidden group of a multi-material mesh draws nothing: an invisible clone of the first stand-in.
+    const nothing = replaced.find(Boolean).clone();
+    nothing.visible = false;
+    object.material = Array.isArray(original) ? replaced.map(material => material ?? nothing) : replaced[0];
+  });
+  try {
+    return draw();
+  } finally {
+    for (const { object, original, visible } of swapped) { object.material = original; object.visible = visible; }
+  }
+}
+
+/** A two-target RGBA8 atlas: textures[0] albedo (mipmapped, linear), textures[1] normal + part class (nearest). */
+export function createAtlasTarget(width, height, name = 'impostor atlas') {
+  const target = new THREE.WebGLRenderTarget(width, height, { count: 2, depthBuffer: true, generateMipmaps: false,
+    type: THREE.UnsignedByteType });
+  const [albedo, normal] = target.textures;
+  albedo.name = `${name} albedo`;
+  albedo.minFilter = THREE.LinearMipmapLinearFilter;
+  albedo.magFilter = THREE.LinearFilter;
+  albedo.colorSpace = THREE.NoColorSpace;
+  normal.name = `${name} normal`;
+  normal.minFilter = THREE.NearestMipmapNearestFilter;
+  normal.magFilter = THREE.NearestFilter;
+  normal.colorSpace = THREE.NoColorSpace;
+  for (const texture of target.textures) texture.generateMipmaps = false;
+  return target;
+}
+
+/** Bytes an atlas target holds on the GPU (two RGBA8 textures with full mip chains). */
+export const atlasBytes = (width, height) => Math.round(width * height * 4 * 2 * 4 / 3);
+
+/**
+ * Renders into `target` with the renderer state saved and restored. `views(render)` calls `render(object, camera, x, y, w, h)`
+ * per tile (pixels, origin bottom-left); `clear` clears each tile first. Mipmaps are rebuilt once, after the last view.
+ */
+export function renderTiles(renderer, target, views, { clear = true } = {}) {
+  const old = {
+    target: renderer.getRenderTarget(), scissorTest: renderer.getScissorTest(), clearAlpha: renderer.getClearAlpha(),
+    clearColor: renderer.getClearColor(new THREE.Color()), viewport: renderer.getViewport(new THREE.Vector4()),
+    scissor: renderer.getScissor(new THREE.Vector4()), pixelRatio: renderer.getPixelRatio(), autoClear: renderer.autoClear,
+    shadowAuto: renderer.shadowMap.autoUpdate, xr: renderer.xr?.enabled,
+  };
+  const tiles = [];
+  views((object, camera, x, y, w, h) => tiles.push({ object, camera, x, y, w, h }));
+  try {
+    if (renderer.xr) renderer.xr.enabled = false;
+    renderer.shadowMap.autoUpdate = false;
+    renderer.setPixelRatio(1);
+    renderer.setRenderTarget(target);
+    renderer.setScissorTest(true);
+    renderer.setClearColor(0x000000, 0);
+    renderer.autoClear = false;
+    tiles.forEach(({ object, camera, x, y, w, h }, i) => {
+      const last = i === tiles.length - 1;
+      for (const texture of target.textures) texture.generateMipmaps = last;
+      renderer.setViewport(x, y, w, h);
+      renderer.setScissor(x, y, w, h);
+      if (clear) renderer.clear(true, true, false);
+      renderer.render(object, camera);
+    });
+  } finally {
+    for (const texture of target.textures) texture.generateMipmaps = false;
+    renderer.setRenderTarget(old.target);
+    renderer.setScissorTest(old.scissorTest);
+    renderer.setViewport(old.viewport);
+    renderer.setScissor(old.scissor);
+    renderer.setClearColor(old.clearColor, old.clearAlpha);
+    renderer.setPixelRatio(old.pixelRatio);
+    renderer.autoClear = old.autoClear;
+    renderer.shadowMap.autoUpdate = old.shadowAuto;
+    if (renderer.xr) renderer.xr.enabled = old.xr;
+  }
+  return tiles.length;
+}
+
+/** GLSL: a 4x4 ordered dither threshold in [0, 1) for a fragment coordinate (cross-fades without sorting or blending). */
+export const DITHER_GLSL = /* glsl */`
+float impostorDither(vec2 p) {
+  ivec2 i = ivec2(mod(floor(p), 4.0));
+  int k = i.x + i.y * 4;
+  float m[16] = float[16](0., 8., 2., 10., 12., 4., 14., 6., 3., 11., 1., 9., 15., 7., 13., 5.);
+  return (m[k] + 0.5) / 16.0;
+}`;
