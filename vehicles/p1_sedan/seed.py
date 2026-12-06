@@ -42,10 +42,11 @@ SEED = {
         # side silhouette top (x = 0): nose, hood, windshield, roof, backlight, deck, tail. Top and Bottom meet at
         # the nose and tail seams, where the sections collapse to a flat line across the face: keep those two
         # points in a band no shut line or graphic edge runs along (nose: between the intake and the grille slot;
-        # tail: in the bumper between the diffuser and the bumper split), or the cuts there tear
+        # tail: in the bumper between the diffuser and the bumper split), or the cuts there tear. The hood rises
+        # at an even, slowly easing slope (a steeper stretch over its middle stood 4.4 cm over the edges: a dome)
         'Top': [(0, -2.300, .625), (0, -2.299, .652), (0, -2.293, .686), (0, -2.281, .718), (0, -2.262, .746),
-                (0, -2.235, .768), (0, -2.195, .787), (0, -2.140, .863), (0, -1.900, .892), (0, -1.500, .930),
-                (0, -1.150, .955), (0, -0.960, .970), (0, -0.880, .990), (0, -0.780, 1.045), (0, -0.520, 1.185),
+                (0, -2.235, .768), (0, -2.195, .787), (0, -2.140, .863), (0, -1.900, .887), (0, -1.500, .921),
+                (0, -1.150, .947), (0, -0.960, .970), (0, -0.880, .990), (0, -0.780, 1.045), (0, -0.520, 1.185),
                 (0, -0.260, 1.325), (0, -0.090, 1.400), (0, 0.100, 1.432), (0, 0.400, 1.446), (0, 0.720, 1.432),
                 (0, 0.950, 1.396), (0, 1.150, 1.332), (0, 1.400, 1.228), (0, 1.620, 1.150), (0, 1.800, 1.104),
                 (0, 1.930, 1.084), (0, 2.040, 1.078), (0, 2.130, 1.081), (0, 2.200, 1.090), (0, 2.240, 1.099),
@@ -58,20 +59,24 @@ SEED = {
                    (0, 2.200, .300), (0, 2.275, .345), (0, 2.312, .395), (0, 2.332, .440), (0, 2.340, .472),
                    (0, 2.340, .495)],
         # plan: maximum half width and the height where it occurs; haunches over both axles, narrower doors, and the
-        # ends taper in ahead of and behind the arches (3-4 cm by 30 cm out), so the widest point is at the wheels
-        'Width': [(.550, -2.300, .52), (.665, -2.296, .52), (.755, -2.278, .53), (.812, -2.240, .54),
-                  (.845, -2.180, .55), (.866, -2.090, .55), (.885, -1.950, .55), (.902, -1.750, .55),
-                  (.906, -1.500, .55), (.906, -1.360, .55), (.899, -1.100, .55), (.888, -0.800, .55),
-                  (.884, -0.400, .555), (.884, 0.200, .56), (.890, 0.600, .565), (.902, 0.950, .575),
-                  (.910, 1.300, .585), (.910, 1.600, .59), (.903, 1.800, .595), (.888, 1.950, .60),
-                  (.866, 2.060, .61), (.836, 2.150, .62), (.795, 2.220, .63), (.740, 2.280, .645),
-                  (.680, 2.318, .66), (.620, 2.340, .68)],
+        # ends taper in ahead of and behind the arches (3-4 cm by 30 cm out), so the widest point is at the wheels.
+        # The widest point climbs towards both ends (hips at 70 cm over the tail, fenders at 57 cm over the nose):
+        # held at bumper height it made the ends read as soap bars, wider at the bumpers than at the shoulders
+        'Width': [(.550, -2.300, .56), (.665, -2.296, .56), (.755, -2.278, .565), (.812, -2.240, .57),
+                  (.845, -2.180, .575), (.866, -2.090, .575), (.885, -1.950, .575), (.902, -1.750, .57),
+                  (.906, -1.500, .565), (.906, -1.360, .56), (.899, -1.100, .555), (.888, -0.800, .55),
+                  (.884, -0.400, .555), (.884, 0.200, .56), (.890, 0.600, .565), (.902, 0.950, .58),
+                  (.910, 1.300, .60), (.910, 1.600, .615), (.903, 1.800, .63), (.888, 1.950, .645),
+                  (.866, 2.060, .66), (.836, 2.150, .67), (.795, 2.220, .68), (.740, 2.280, .69),
+                  (.680, 2.318, .70), (.620, 2.340, .71)],
         # rocker / sill crown: tucked 4-5 cm inside the body so the lower body reads in shadow; 2.5 cm lower between
-        # the wheels than first drawn (the body stood 18 cm off the ground)
-        'Sill': [(.560, -2.300, .515), (.660, -2.297, .44), (.745, -2.278, .37), (.790, -2.230, .31),
-                 (.815, -2.100, .28), (.840, -1.750, .25), (.850, -1.200, .200), (.850, -0.600, .182),
-                 (.850, 0.500, .182), (.851, 1.000, .192), (.853, 1.500, .236), (.848, 1.900, .27),
-                 (.832, 2.150, .31), (.790, 2.280, .37), (.700, 2.330, .47), (.600, 2.340, .60)],
+        # the wheels than first drawn (the body stood 18 cm off the ground). Ahead of and behind the arches it pulls
+        # in 4-5 cm more, so the bumpers turn under below the widest point (at full width down to the floor they
+        # bulged out like the bottom of a soap bar)
+        'Sill': [(.530, -2.300, .515), (.620, -2.297, .44), (.700, -2.278, .37), (.745, -2.230, .31),
+                 (.775, -2.100, .28), (.830, -1.750, .25), (.850, -1.200, .200), (.850, -0.600, .182),
+                 (.850, 0.500, .182), (.851, 1.000, .192), (.853, 1.500, .236), (.838, 1.900, .27),
+                 (.785, 2.150, .31), (.735, 2.280, .37), (.650, 2.330, .47), (.570, 2.340, .60)],
         # shoulder crease: headlamp to taillamp, over both wheels; follows the haunches in plan, about 2 cm inside the
         # widest point, ends included (where it stood outside the tapered ends it undercut them: a fold down the cheek)
         # Shoulder and Belt run the full length and roll down the nose and tail faces just under the centre line,
@@ -115,8 +120,8 @@ SEED = {
             # engine bay box (front y, rear y, half width, top z): under the bonnet, inside the rounded front corners
             'engine_bay': [-2.02, -1.01, .58, .755],
         },
-        # door_crown: the door section bows out between the widest point and the shoulder; tuck: the rocker
-        # undercut under the widest point
+        # door_crown: the door section bows out between the widest point and the shoulder (1.8 cm: at 1 cm the
+        # doors still read as flat slabs); tuck: the rocker undercut under the widest point
         # crease_fade (y in0, in1, out0, out1): the shoulder crease is a feature of the sides only; ahead of y = -1.80
         # (where the headlamp tip takes it over) and behind y = 2.14 it fades into an even arc from the door crown to
         # the belt, so it does not run round the corners and fold them (down the front cheeks it read as a crease).
@@ -126,7 +131,7 @@ SEED = {
         # end_shrink: the end zone's copies of the section all had their widest point on the seam end, a pole at
         # the bumper corner; the lower ones now shrink in by up to a quarter, so the corner rounds over evenly
         'section': {'roof_fillet': .045, 'a_fillet': .028, 'floor_in': .040, 'rocker_r': .012,
-                    'sill_face': .070, 'gh_grow': .26, 'smooth_u': .04, 'door_crown': .010, 'tuck': .018,
+                    'sill_face': .070, 'gh_grow': .26, 'smooth_u': .04, 'door_crown': .018, 'tuck': .018,
                     'crease_fade': [-2.04, -1.80, 2.14, 2.24], 'sill_fade': [-2.05, -1.80, 1.80, 2.05],
                     'end_shrink': .25},
         # door mirror: [y, z] of its pad on the door skin, 2.5 cm under the belt and ahead of the side glass's
@@ -169,11 +174,11 @@ SEED = {
             'flare_top': .86 - DROP,
             'swages': [],   # a body-side swage (y0, z0, y1, z1, depth, width, ramp) read as a dent at .010; left out
             # ledges (final coordinates): a crisp step with a soft ramp above it. Side: a lower feature line rising
-            # 4 cm from the front door to the rear arch, a 1 cm step under a 16 cm swell (at 5 mm the doors still
-            # read as one slab). (A tail ledge across the boot lid twisted the tail corners: dropped; the lamp band
-            # carries that line now.)
+            # 8 cm from the front door to the rear arch (at 4 cm it read level, a static slab side), a 1 cm step
+            # under a 16 cm swell (at 5 mm the doors still read as one slab). (A tail ledge across the boot lid
+            # twisted the tail corners: dropped; the lamp band carries that line now.)
             'ledges': [
-                {'axis': 'x', 'line': [(-0.98, .495), (1.0, .535)], 'depth': .010, 'step': .003, 'ramp': .16,
+                {'axis': 'x', 'line': [(-0.98, .520), (1.0, .600)], 'depth': .010, 'step': .003, 'ramp': .16,
                  'up': True, 'span': [-1.0, -.86, .86, 1.0], 'mask': [.72, .80]},
             ],
             # pull the lower corners in (y0, y1, z0, z1, x0, x1, amount): the front cheeks read as balloons when
