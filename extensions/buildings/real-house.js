@@ -15,7 +15,7 @@ export function houseReal(id, { random, name, kerb = 0.16, edge = 21.75 }) {
   s.light(L.win, 'window'); s.light(L.porch, 'walkway'); s.light(L.pool, 'pool');
   paved(s, [0, 0.006, 0], [21, 0.012, 37.5], C.GRASS);
   paved(s, [-5.8, 0.012, 15.0], [5.8, 0.012, 7.8], '#b7b3a8');                    // driveway to the road
-  paved(s, [3.2, 0.012, 14.2], [1.4, 0.012, 6.4], '#cfc9bb');                     // front walk
+  paved(s, [0.7, 0.012, 14.4], [1.4, 0.012, 7.0], '#cfc9bb');                     // front walk
   driveways(s, [-5.8], edge, kerb, 5.8);
   const w = (n, win, card = 'apartment') => windowBay(n, { win, sill: 0.8, head: 2.3, card });
   const faces = [
@@ -34,10 +34,10 @@ export function houseReal(id, { random, name, kerb = 0.16, edge = 21.75 }) {
   s.trim([0, H + rise + 0.05, ridge], [W + 2 * OV + 0.1, 0.2, 0.35], roofColor);
   s.trim([0, H + 0.12, zf + OV + 0.02], [W + 2 * OV + 0.1, 0.24, 0.1], '#e9e5da'); s.trim([0, H + 0.12, zb - OV - 0.02], [W + 2 * OV + 0.1, 0.24, 0.1], '#e9e5da');
   // Entry porch, garage door panels, mailbox.
-  s.slab(1.4, 5.0, zf, zf + 1.8, H - 0.1, 0.18, '#d5d2cb'); for (const x of [1.6, 4.8]) s.box([x, (H - 0.1) / 2, zf + 1.65], [0.2, H - 0.1, 0.2], '#e9e5da');
+  s.slab(-1.3, 2.7, zf, zf + 1.8, H - 0.1, 0.18, '#d5d2cb'); for (const x of [-1.1, 2.5]) s.box([x, (H - 0.1) / 2, zf + 1.65], [0.2, H - 0.1, 0.2], '#e9e5da');
   s.trim([-5.8, H - 0.45, zf + 0.07], [5.8, 0.1, 0.06], '#e9e5da');
   s.box([8.0, 0.55, 16.6], [0.1, 1.1, 0.1], '#59606a'); s.box([8.0, 1.17, 16.6], [0.46, 0.2, 0.2], '#3c464b');
-  s.trim([3.2, H - 0.3, zf + 0.12], [0.3, 0.12, 0.12], '#ffe2b0'); s.pool([3.2, 0.03, zf + 2.0], 1.6, '#ffe2b0', L.porch, { level: 0.35 });
+  s.trim([0.7, H - 0.3, zf + 0.12], [0.3, 0.12, 0.12], '#ffe2b0'); s.pool([0.7, 0.03, zf + 2.0], 1.6, '#ffe2b0', L.porch, { level: 0.35 });
   // Lanai and pool behind: a 17.4 x 6 m deck, a 4.5 x 9 m pool, a screen cage (frame only) 3.4 m high.
   paved(s, [0, 0.03, -7.0], [17.4, 0.04, 12], '#d9d3c4');
   s.lit([0, 0.065, -8.0], [9, 0.02, 4.5], '#5fb6c9', L.pool, { level: 0.75, water: true });
@@ -46,25 +46,36 @@ export function houseReal(id, { random, name, kerb = 0.16, edge = 21.75 }) {
   for (const [a, b, c, e] of cage) { const n = Math.max(1, Math.round(Math.hypot(c - a, e - b) / 3)); for (let i = 0; i <= n; i++) s.trim([a + (c - a) * i / n, 1.7, b + (e - b) * i / n], [0.08, 3.4, 0.08], '#e9e5da'); s.trim([(a + c) / 2, 3.4, (b + e) / 2], [Math.abs(c - a) + 0.1, 0.08, Math.abs(e - b) + 0.1], '#e9e5da'); }
   for (let x = -8.7; x <= 8.7 + 0.01; x += 2.9) s.trim([x, 3.4, -6.95], [0.06, 0.06, 11.9], '#e9e5da');   // the screen roof is open framing, so the pool reads from above
   for (const x of [-2, 2]) s.trim([x, 0.22, -11.6], [0.7, 0.35, 1.9], '#efe9dc', { tag: 'lounger' });
-  // A royal palm in the front yard: a tapering, slightly leaning trunk of seven rings and a crown of drooping fronds; low shrub beds
-  // instead of a hedge.
-  const [px, pz] = [6.5, 15.5];
-  for (let i = 0; i < 7; i++) { const t = i / 7; s.box([px + 0.12 * t * t * 3, 0.45 + i * 0.9, pz], [0.42 - 0.16 * t, 0.9, 0.42 - 0.16 * t], i % 2 ? '#9a8468' : '#8a7358'); }
-  const [cx, cy] = [px + 0.12 * 3 * 0.8, 6.75];
-  s.box([cx, cy - 0.2, pz], [0.5, 0.7, 0.5], '#6f8f4a');
-  for (let i = 0; i < 12; i++) {
-    const yaw = i * 2 * PI / 12 + 0.2, sx = Math.sin(yaw), cz = Math.cos(yaw), long = i % 2 === 0;
-    s.trim([cx + sx * 0.95, cy + 0.15, pz + cz * 0.95], [long ? 0.8 : 0.65, 0.07, 1.9], '#4f8a4a', { yaw, pitch: -0.25 });
-    s.trim([cx + sx * 2.3, cy - 0.3, pz + cz * 2.3], [long ? 0.7 : 0.55, 0.06, 1.8], '#477f43', { yaw, pitch: 0.7 });
-    if (long) s.trim([cx + sx * 3.4, cy - 1.3, pz + cz * 3.4], [0.5, 0.05, 1.4], '#3f7a3d', { yaw, pitch: 1.1 });
+  // A royal palm: a smooth tapering, leaning trunk (fourteen short sections, thin darker growth rings), a crown shaft and fourteen
+  // drooping fronds of three segments, each cut as two leaflet panels; shrubs built as stacked, turned boxes so they read rounded.
+  const [px, pz] = [6.5, 15.5], TH = 6.6, N = 14, lean = t => 0.35 * t * t;
+  for (let i = 0; i < N; i++) {
+    const t0 = i / N, w = 0.44 - 0.2 * t0, hgt = TH / N + 0.02;
+    s.box([px + lean(t0 + 0.5 / N), 0.15 + (i + 0.5) * TH / N, pz], [w, hgt, w], '#8f7a5e', { yaw: i * 0.3 });
+    s.trim([px + lean(t0 + 0.5 / N), 0.15 + i * TH / N, pz], [w + 0.05, 0.05, w + 0.05], '#6f5d46', { yaw: i * 0.3 });
   }
-  for (const [x, z, w, h, dd, yaw] of [[3.9, 16.4, 1.6, 0.7, 1.0, 0.3], [5.2, 16.0, 1.1, 0.95, 1.0, -0.2], [-1.6, 12.9, 2.0, 0.6, 0.9, 0], [-0.1, 12.8, 1.2, 0.85, 0.9, 0.4], [9.2, 13.0, 1.4, 0.7, 1.0, 0.2]])
-    s.box([x, h / 2, z], [w, h, dd], '#4b7a45', { yaw });
-  for (const x of [-9, 9.4]) s.box([x, 0.2, 17.6], [1.6, 0.4, 1.1], '#6f9b58');
-  s.spawn(`${id}:resident`, 'resident', [3.2, 0, zf + 3], 0);
+  const cx = px + lean(1), cy = TH + 0.2;
+  s.box([cx, cy - 0.35, pz], [0.34, 0.9, 0.34], '#6f9a4a');
+  for (let i = 0; i < 14; i++) {
+    const yaw = i * 2 * PI / 14 + 0.15, sx = Math.sin(yaw), cz = Math.cos(yaw), k = i % 2 ? 0.85 : 1;
+    let [ox, oy, d] = [0, 0, 0];
+    for (const [len, pitch, wd] of [[1.7 * k, -0.22, 0.5], [1.7 * k, 0.45, 0.42], [1.3 * k, 1.0, 0.3]]) {
+      const mx = cx + sx * (d + len / 2 * Math.cos(pitch)), mz = pz + cz * (d + len / 2 * Math.cos(pitch)), my = cy + 0.1 + oy - Math.sin(pitch) * len / 2;
+      for (const o of [-0.2, 0.2]) s.trim([mx + cz * o * 0.9, my, mz - sx * o * 0.9], [wd * 0.6, 0.04, len], i % 3 ? '#4f8a4a' : '#5c9a52', { yaw: yaw + o * 0.9, pitch });
+      d += len * Math.cos(pitch); oy -= Math.sin(pitch) * len;
+    }
+  }
+  const shrub = (x, z, r, yaw = 0) => {
+    s.box([x, r * 0.3, z], [r * 1.7, r * 0.6, r * 1.5], '#4b7a45', { yaw });
+    s.box([x, r * 0.3, z], [r * 1.5, r * 0.62, r * 1.7], '#477443', { yaw: yaw + 0.8 });
+    s.box([x + r * 0.05, r * 0.72, z], [r * 1.2, r * 0.5, r * 1.1], '#548a4d', { yaw: yaw + 0.4 });
+    s.box([x - r * 0.05, r * 1.02, z], [r * 0.7, r * 0.4, r * 0.7], '#5c9654', { yaw: yaw + 1.1 });
+  };
+  for (const [x, z, r, yaw] of [[-2.2, 12.9, 0.8, 0.2], [-0.9, 12.8, 0.55, 0.9], [2.6, 12.8, 0.7, 0.5], [3.9, 13.3, 0.5, 0.1], [4.6, 16.4, 0.8, 0.6], [8.9, 13.1, 0.75, 0.3], [-5.2, 18.0, 0.6, 0.4], [9.2, 17.9, 0.6, 0.2]]) shrub(x, z, r, yaw);
+  s.spawn(`${id}:resident`, 'resident', [0.7, 0, zf + 3], 0);
   const storeys = [{ use: 'dwelling', height: H }];
   const facade = facadeSpec({ style: 'stucco', palette: { wall, trim: '#e9e5da', accent, glass: '#41575f', roof: roofColor }, storeys, faces,
     trims: { plinth: { height: 0.3 }, eave: { overhang: OV } }, roof: { kind: 'gable', pitch: 5 / 12, ridge: 'x', rise, overhang: OV }, night: { windowLit: { dwelling: 0.4 } } });
   d.name = name;
-  return realDescriptor(d, { enterable: 'exterior', lot: [21, 37.5], building: [W, D], storeys, facade, plan: { entrance: [x0 + 9.6, zf], garage: [5.8, 6.0], pool: [9, 4.5], living: Math.round(W * D) - 36, roofPitch: '5:12' } });
+  return realDescriptor(d, { enterable: 'exterior', lot: [21, 37.5], building: [W, D], storeys, facade, plan: { entrance: [0.7, zf], garage: [5.8, 6.0], pool: [9, 4.5], living: Math.round(W * D) - 36, roofPitch: '5:12' } });
 }

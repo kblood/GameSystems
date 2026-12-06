@@ -4,7 +4,7 @@ import { createShell, emptyDescriptor } from './grammar.js';
 import { DOORS, PARKING, STOREY } from './real-scale.js';
 import { bay, evenBays, face, facadeSpec, row, windowBay } from './real-facade.js';
 import { envelope, roofEdge } from './real-envelope.js';
-import { C, PI, STOCK, STUCCO, TRIM, ceilingLight, driveways, leaf, paved, pick, realDescriptor, slot } from './real-parts.js';
+import { C, PI, STOCK, STUCCO, TRIM, ceilingLight, driveways, leaf, paved, pick, realDescriptor, slot, wallPack } from './real-parts.js';
 
 const F = 0.001;
 const stripes = (s, x0, x1, step, z, len, y = 0.016) => { for (let x = x0; x <= x1 + F; x += step) paved(s, [x, y, z], [0.12, 0.012, len], C.PAINT); };
@@ -41,10 +41,10 @@ export function motelReal(id, { random, name, kerb = 0.16, edge = 25.5 }) {
     face('b-court', { origin: [-20, 9], yaw: PI / 2, length: 20, height: 2 * H }, wingRows('b')(5)),
     { ...back(20, -28, -11, -PI / 2), id: 'b-west' },
     face('office-street', { origin: [-28, 18.5], yaw: 0, length: 14, height: OH }, [row('ground', { y0: 0, y1: OH, storeys: [0, 1] }, [bay('blank', 1.0),
-      bay('storefront', 5.0, { card: 'lobby', glazing: { inset: 0.04, sill: 0.45, head: 2.9 } }), bay('entrance', 2.4, { use: 'storefront', door: `${id}:office-door`, glazing: { head: 2.7 } }),
-      bay('storefront', 4.6, { card: 'lobby', glazing: { inset: 0.04, sill: 0.45, head: 2.9 } }), bay('blank', 1.0)])]),
+      bay('storefront', 5.25, { card: 'lobby', glow: true, glazing: { inset: 0.04, sill: 0.45, head: 2.9 } }), bay('entrance', 1.9, { use: 'storefront', door: `${id}:office-door`, glazing: { head: 2.7 } }),
+      bay('storefront', 4.85, { card: 'lobby', glow: true, glazing: { inset: 0.04, sill: 0.45, head: 2.9 } }), bay('blank', 1.0)])]),
     face('office-east', { origin: [-14, 18.5], yaw: PI / 2, length: 9.5, height: OH }, [row('ground', { y0: 0, y1: OH, storeys: [0, 1] },
-      [bay('blank', 2), windowBay(3.5, { win: 2.4, sill: 0.9, head: 2.4, card: 'lobby' }), bay('blank', 4)])]),
+      [bay('blank', 2), windowBay(3.5, { win: 2.4, sill: 0.9, head: 2.4, card: 'lobby', glow: true }), bay('blank', 4)])]),
     face('office-west', { origin: [-28, 9], yaw: -PI / 2, length: 9.5, height: OH }, [row('ground', { y0: 0, y1: OH, storeys: [0, 1] }, [bay('blank', 9.5)])]),
     face('office-back', { origin: [-14, 9], yaw: PI, length: 14, height: OH }, [row('ground', { y0: 0, y1: OH, storeys: [0, 1] }, [bay('blank', 14)])]),
   ];
@@ -150,11 +150,11 @@ export function parkingGarageReal(id, { random, name, kerb = 0.16, edge = 33 }) 
   const L = { sign: `${id}:sign`, deck: `${id}:deck`, stair: `${id}:stair` };
   s.light(L.sign, 'sign', { business: `${id}:parking` }); s.light(L.deck, 'canopy'); s.light(L.stair, 'walkway');
   paved(s, [0, 0.006, 0], [42, 0.012, 62], C.ASPHALT);
-  const lanes = [-hw + W / 8, -hw + 3 * W / 8];   // entry lane, exit lane (centres of the first two column bays)
+  const xi = -hw + W / 4, lanes = [xi - 2.25, xi + 2.25];   // entry lane, exit lane: 3.3 m lanes either side of the ticket island
   driveways(s, lanes, edge - 2, kerb, 4.4);
   const pier = 0.25;
   const open = (len, sill = 1.07) => evenBays(len, len === W ? W / 4 : 8.1, (i, w) => bay('open', w, { sill, pier, beam: 0.4 }));
-  const groundStreet = [bay('open', W / 4, { sill: 0, pier, beam: 0.4 }), bay('open', W / 4, { sill: 0, pier, beam: 0.4 }), bay('open', W / 2, { sill: 1.07, pier, beam: 0.4 })];
+  const groundStreet = [bay('open', W / 4, { sill: 0, pier, beam: 0.4 }), bay('open', W / 4, { sill: 0, pier, beam: 0.4 }), bay('open', W / 4, { sill: 0, pier, beam: 0.4 }), bay('open', W / 4, { sill: 0, pier, beam: 0.4 })];
   const upper = len => row('deck', { y0: G, y1: G + H, storeys: [1, N], repeat: N - 1 }, open(len));
   const groundRow = bays => row('ground', { y0: 0, y1: G, storeys: [0, 1] }, bays);
   const faces = [
@@ -166,16 +166,17 @@ export function parkingGarageReal(id, { random, name, kerb = 0.16, edge = 33 }) 
   ];
   envelope(s, id, faces, { wall, thick: 0.3, doorExtra: () => ({ lock: 'never', radius: 2.2, color: '#8fb0ba', glass: true }) });
   // Decks: one slab per level, holes for the stairs (west bay, back end) and for the ramp stack (east bay aisle).
-  const zA = -hl + 0.6, zB = zA + 21, rx0 = hw / 2 - PARKING.aisle / 2, rx1 = hw / 2 + PARKING.aisle / 2;
+  const zA = hl - 2.0, zB = zA - 21,   // the ramp starts at the street end (low) and climbs away from it; the open ground bay shows it
+     rx0 = hw / 2 - PARKING.aisle / 2, rx1 = hw / 2 + PARKING.aisle / 2;
   const stair = { x0: -hw + 0.4, x1: -hw + 1.6, z0: -hl + 2.2, z1: -hl + 7.7 };
-  const rampHole = { x0: rx0, x1: rx1, z0: zA + 3.4, z1: zB };
+  const rampHole = { x0: rx0, x1: rx1, z0: zB, z1: zA - 3.4 };
   const aisleW = -hw + PARKING.stall[1] + PARKING.aisle / 2;   // west aisle centre line
   for (let k = 1; k <= N; k++) {
     const y = Y[k];
     s.slab(-hw + 0.1, hw - 0.1, -hl + 0.1, hl - 0.1, y, 0.3, conc, [stair, rampHole]);
     // Stall stripes: 5.5 m deep, every 2.7 m, either side of both aisles (the ramp's zone stays clear).
     for (let z = -hl + 1.5; z < hl - 1; z += 2.7) {
-      const clearOfRamp = z > zB + 0.3;
+      const clearOfRamp = z < zB - 0.3;
       for (const x of [-hw + 2.75, -2.75]) s.trim([x, y + 0.008, z], [5.5, 0.012, 0.1], C.PAINT);
       if (clearOfRamp) for (const x of [2.75, hw - 2.75]) s.trim([x, y + 0.008, z], [5.5, 0.012, 0.1], C.PAINT);
     }
@@ -183,14 +184,25 @@ export function parkingGarageReal(id, { random, name, kerb = 0.16, edge = 33 }) 
   }
   for (let k = 0; k < N; k++) {
     s.ramp(hw / 2, PARKING.aisle, zA, Y[k], zB, Y[k + 1], 0.35, conc);
-    for (const x of [rx0 + 0.1, rx1 - 0.1]) s.trim([x, (Y[k] + Y[k + 1]) / 2 + 0.06, (zA + zB) / 2], [0.14, 0.12, Math.hypot(zB - zA, Y[k + 1] - Y[k])], '#ffffff', { pitch: -Math.atan2(Y[k + 1] - Y[k], zB - zA) });
+    for (const x of [rx0 + 0.1, rx1 - 0.1]) s.trim([x, (Y[k] + Y[k + 1]) / 2 + 0.06, (zA + zB) / 2], [0.14, 0.12, Math.hypot(zB - zA, Y[k + 1] - Y[k])], '#ffffff', { pitch: Math.atan2(Y[k + 1] - Y[k], zA - zB) });
   }
   s.slab(-hw + 0.1, hw - 0.1, -hl + 0.1, hl - 0.1, 0.01, 0.2, '#a9a69d');
   for (let k = 0; k < N; k++) s.stairs(-hw + 1.0, 1.2, -hl + 2.2, Y[k], -hl + 7.7, Y[k + 1], C.CONCRETE, '#8f8b82');
+  // Parked cars on about a third of the stalls of the three decks and the roof deck (blocks: body, cabin, glass band).
+  const carColors = ['#b9bcc0', '#2d3640', '#8d2f2c', '#d9d6cc', '#3c5f87', '#1d1f22'];
+  for (let k = 1; k <= N; k++) for (const x of [-hw + 2.75, -2.75, 2.75, hw - 2.75]) for (let i = 0; ; i++) {
+    const z = -hl + 1.5 + 2.7 * (i + 0.5);
+    if (z > hl - 2) break;
+    if (x > 0 && z > zB - 0.6) continue;
+    if (x < -hw + 6 && z < -hl + 8.4) continue;   // stair well
+    if (random() > 0.34) continue;
+    const c = pick(random, carColors), y = Y[k];
+    s.trim([x, y + 0.55, z], [4.5, 0.7, 1.8], c, { yaw: 0 }); s.trim([x - 0.2, y + 1.15, z], [2.3, 0.5, 1.62], c); s.trim([x - 0.2, y + 1.15, z], [2.34, 0.34, 1.66], '#26343b');
+  }
   // Columns on stall boundaries (the 8.1 m grid, 2.7 m stalls in threes), full height; the ramp zone stays clear.
   for (const x of [-hw + 5.5, -5.5, 5.5, hw - 5.5]) for (let j = 0; j <= 6; j++) {
     const z = -hl + 1.5 + j * 8.1 + 2.7 * 0;
-    if (x > 0 && z < zB + 0.8) continue;
+    if (x > 0 && z > zB - 0.8) continue;
     s.box([x, TOP / 2, z], [0.45, TOP, 0.45], '#aaa69b');
   }
   // Guard walls round every deck's edge come from the facade (1.07 m spandrel); the roof deck gets its own 1.1 m parapet.
@@ -199,7 +211,7 @@ export function parkingGarageReal(id, { random, name, kerb = 0.16, edge = 33 }) 
   for (let x = -hw + 0.6; x < hw; x += 1.2) for (let k = 1; k < N; k++) s.trim([x, Y[k] + 1.5, hl + 0.2], [0.1, 2.2, 0.22], accent);
   // Lighting: a lit strip every 8.1 m under every deck and a lamp pole row on the roof.
   for (let k = 0; k < N; k++) for (const x of [-hw + 4.5, -hw + 13.6, hw - 4.5]) for (let z = -hl + 4; z < hl; z += 8.1) {
-    if (x > 0 && z < zB + 1) continue;
+    if (x > 0 && z > zB - 1) continue;
     ceilingLight(s, x, Y[k + 1] - 0.4, z, L.deck, { width: 2.4, depth: 0.3, pool: 4.6, level: 0.4, floor: Y[k] });
   }
   for (const x of [-12, 0, 12]) for (const z of [-hl + 6, 0, hl - 6]) {
@@ -207,15 +219,16 @@ export function parkingGarageReal(id, { random, name, kerb = 0.16, edge = 33 }) 
     s.lit([x, TOP + 6.05, z], [0.7, 0.12, 0.35], '#fff6e4', L.deck);
     s.pool([x, TOP + 0.04, z], 6, C.WARM, L.deck, { level: 0.4 });
   }
-  // Entry plaza: ticket kiosk on an island between the lanes, barrier arms across both lanes, painted arrows and the clearance sign.
-  const zk = hl - 5, xi = -hw + W / 4;
+  // Entry plaza: ticket kiosk on an island between the two 3.3 m lanes, a 3 m barrier arm over each lane, painted arrows, the clearance sign.
+  const zk = hl - 5;
   paved(s, [xi, 0.08, zk], [1.5, 0.16, 7.0], '#a9a69d');
   s.box([xi, 1.15, zk], [1.2, 2.3, 1.6], '#e8e2cf'); s.trim([xi, 2.35, zk], [1.6, 0.12, 2.0], accent);
   s.lit([xi, 1.55, zk + 0.82], [0.9, 0.6, 0.02], '#cfe6ff', L.sign, { level: 0.6 });
-  for (const [x, sgn] of [[xi, -1], [xi, 1]]) {
-    const len = W / 4 - 1.4;
-    s.trim([x + sgn * (0.6 + len / 2), 1.05, zk + 0.4], [len, 0.1, 0.1], '#c93d31');
-    for (let i = 0; i < 4; i++) s.trim([x + sgn * (0.9 + i * len / 4 + len / 8), 1.05, zk + 0.4], [len / 8, 0.105, 0.105], '#f4f0e6');
+  for (const sgn of [-1, 1]) {
+    const cx = xi + sgn * (0.75 + 1.5);
+    s.trim([cx, 1.05, zk + 0.5], [3.0, 0.1, 0.1], '#c93d31');
+    for (const o of [-1.0, 0, 1.0]) s.trim([cx + o, 1.05, zk + 0.5], [0.4, 0.105, 0.105], '#f4f0e6');
+    s.box([xi + sgn * 0.8, 0.55, zk + 0.5], [0.16, 1.1, 0.16], '#c93d31');
   }
   for (const x of lanes) { paved(s, [x, 0.016, zk + 3.2], [0.3, 0.012, 2.2], C.PAINT); paved(s, [x, 0.016, zk + 4.5], [1.0, 0.012, 0.35], C.PAINT); }
   s.trim([0, TOP + 0.9, hl + 0.3], [W, 1.0, 0.3], accent);
@@ -223,6 +236,7 @@ export function parkingGarageReal(id, { random, name, kerb = 0.16, edge = 33 }) 
   s.sign(`${id}:entry`, 'ENTRY', [lanes[0], G - 0.35, hl + 0.2], [2.4, 0.5, 0.05], { light: L.sign, background: '#1f6b3c' });
   s.sign(`${id}:exit`, 'EXIT', [lanes[1], G - 0.35, hl + 0.2], [2.4, 0.5, 0.05], { light: L.sign, background: '#8f2a22' });
   s.sign(`${id}:clearance`, 'CLEARANCE 2.4 M', [xi, G - 0.9, hl + 0.2], [2.2, 0.4, 0.05], { light: L.sign, background: '#d9b640', color: '#1d2a36' });
+  s.sign(`${id}:ramp-sign`, 'UPPER DECKS', [hw / 2, G - 0.35, hl + 0.2], [3.2, 0.5, 0.05], { light: L.sign, background: '#1f4e8c', color: '#ffffff' });
   s.cell(`${id}:ground`, [-hw / 2, G / 2, 0], [hw - 0.4, G, LEN - 0.4], [`${id}:ped-door`]);
   s.business(slot('parking', id, 'parking', name, { interior: { center: [-hw / 2, G / 2, 0], size: [hw - 0.4, G, LEN - 0.4], yaw: 0 },
     entrances: [{ door: `${id}:ped-door`, position: [-hw - 2.0, 0, -hl + 0.7], yaw: -PI / 2 }], lights: [L.deck, L.sign] }));
@@ -273,7 +287,7 @@ export function lockupRowReal(id, { random, name, kerb = 0.16, edge = 11.5 }) {
     d.garages.push({ id: unit, kind: 'lock-up', label: `${name}, unit ${i + 1}`, property: unit, slots: [{ id: 'bay', kind: 'car', at: [cx, 0, (zb + zf) / 2], yaw: PI }], tiers: [{ slots: 1, price: 0 }], entry: [cx, 0, zf + 3] });
     s.spawn(`${id}:tenant-${i + 1}`, 'resident', [cx, 0, zf + 2.2], PI);
   }
-  s.pool([0, 0.03, zf + 1.5], [N * UW * 0.5, 2.2], '#ffe2b0', yard, { level: 0.3 });
+  for (let i = 0; i < N; i++) wallPack(s, x0 + (i + 0.5) * UW, H - 0.25, zf + 0.1, yard, { pool: 3.0, level: 0.4, reach: 2.2, wash: 1.5 });   // one lamp over every door, its wash and pool
   const storeys = [{ use: 'storage', height: H }];
   const facade = facadeSpec({ style: 'block-cmu', palette: { wall, trim: accent, accent, glass: '#41575f', roof: '#8f8b82' }, storeys, faces, trims: { parapet: { height: 0.2 } } });
   d.name = name;
@@ -295,7 +309,7 @@ export function warehouseReal(id, { random, name, kerb = 0.16, edge = 98 }) {
   paved(s, [0, 0.006, 0], [104, 0.012, 190], C.ASPHALT);
   paved(s, [0, 0.01, zf + 18], [BW + 8, 0.01, 36], '#aaa79e');
   driveways(s, [-34, 34], edge, kerb, 12);
-  const OFF = 12, dock = evenBays(BW - OFF - 1.0, 4.5, (i, w) => bay('loading-door', w, { use: 'loading', color: '#55606a' }));
+  const OFF = 12, dock = evenBays(BW - OFF - 1.0, 4.5, (i, w) => bay('loading-door', w, { use: 'loading', size: [3.05, 3.05], raise: 1.2, color: '#59636a' }));
   const glassOffice = { card: 'office', glazing: { inset: 0.04, sill: 0.45, head: 3.4 } };
   const streetGround = [bay('storefront', 4.8, glassOffice), bay('entrance', 2.4, { use: 'lobby', glazing: { head: 3.4 } }), bay('storefront', 4.8, glassOffice), ...dock, bay('blank', 1.0)];
   const faces = [
@@ -315,12 +329,16 @@ export function warehouseReal(id, { random, name, kerb = 0.16, edge = 98 }) {
   s.light(`${id}:dock`, 'walkway');
   for (let i = 0; i < dock.length; i++) {
     const cx = x0 + OFF + dock[0].width * (i + 0.5);
-    for (const sx of [-1, 1]) s.trim([cx + sx * 1.95, 1.2, zf + 0.35], [0.4, 0.7, 0.3], '#1d2124');
-    s.trim([cx, 4.75, zf + 0.2], [0.5, 0.18, 0.2], '#3c464b'); s.lit([cx, 4.64, zf + 0.3], [0.4, 0.04, 0.12], '#fff1d8', `${id}:dock`);
-    if (i % 2 === 0) s.pool([cx, 0.03, zf + 3.4], 3.0, '#fff1d8', `${id}:dock`, { level: 0.3 });
+    for (const sx of [-1, 1]) s.trim([cx + sx * 1.8, 1.25, zf + 0.35], [0.4, 0.8, 0.3], '#1d2124');          // dock bumpers either side of the leveller
+    s.trim([cx, 1.15, zf + 0.5], [2.4, 0.08, 0.7], '#6f777d');                                                // dock leveller lip
+    s.trim([cx, 0.6, zf + 0.17], [3.4, 1.2, 0.05], '#a9a69d');                                                // dock-high apron wall (1.2 m)
+    wallPack(s, cx, 4.5, zf + 0.15, `${id}:dock`, { pool: 4.4, level: 0.5, reach: 3.0, wash: 1.9 });
     s.sign(`${id}:dock-${i + 1}`, String(i + 1), [cx, 5.3, zf + 0.2], [0.7, 0.45, 0.03], { background: '#f1ecdc', color: '#1d2a36' });
   }
-  s.sign(`${id}:name`, name, [x0 + 6, H - 0.5, zf + 0.22], [9, 0.8, 0.05], { light: `${id}:sign`, background: accent });
+  for (const x of [-38, -13, 13, 38]) for (const z of [zf + 12, zf + 28]) {   // yard pole lights, stacked pools for a soft falloff
+    s.box([x, 5, z], [0.3, 10, 0.3], C.METAL); s.lit([x, 10.05, z], [1.6, 0.14, 0.6], '#f4f1ea', `${id}:dock`, { level: 0.9 });
+    for (const [r, lv] of [[15, 0.08], [10, 0.09], [6, 0.1], [3, 0.1]]) s.pool([x, 0.03, z], r, '#e4ecff', `${id}:dock`, { level: lv });
+  }
   // Rooftop units, a canopy over the office door, trailers backed to the doors, a guard shack at the gate.
   for (let k = 0; k < 8; k++) s.box([x0 + 14 + k * 10, H + 0.3 + 0.9, zf - 10 - (k % 2) * 6], [3.2, 1.8, 2.2], '#aeb5ba');
   s.slab(x0 + 5, x0 + 9, zf, zf + 2.4, 3.6, 0.2, '#8f8b82');

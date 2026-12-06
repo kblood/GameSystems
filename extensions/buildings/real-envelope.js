@@ -49,7 +49,7 @@ export function envelope(s, id, faces, { wall, thick = 0.25, light = null, rando
           if (b.door) holes.push({ from: b.from, to: b.to, bottom: 0, top, b, door: true });
           else leaves.push({ b, dw });
         } else if (b.kind === 'garage-door' || b.kind === 'loading-door') {
-          const dw = DOORS[b.use ?? 'garageDouble'].size;
+          const dw = b.size ?? DOORS[b.use ?? 'garageDouble'].size;
           if (b.door) holes.push({ from: b.from + (b.width - dw[0]) / 2, to: b.to - (b.width - dw[0]) / 2, bottom: 0, top: dw[1], b, door: true });
           else leaves.push({ b, dw });
         } else if (b.kind === 'open' || b.kind === 'louvre' || b.kind === 'screen') {
@@ -58,8 +58,8 @@ export function envelope(s, id, faces, { wall, thick = 0.25, light = null, rando
       }
       for (const { b, dw } of leaves) {   // a door that is only a picture of one (exterior tier): a flat leaf on the wall
         const mid = (b.from + b.to) / 2, w = Math.min(dw[0], b.width - 0.05);
-        s.trim(pos(mid, base + dw[1] / 2, thick / 2), trimSize(w, dw[1]), b.color ?? '#5b6670');
-        s.trim(pos(mid, base + dw[1] + 0.05, thick / 2 + 0.01), trimSize(w + 0.2, 0.1), '#e9e5da');
+        s.trim(pos(mid, base + (b.raise ?? 0) + dw[1] / 2, thick / 2), trimSize(w, dw[1]), b.color ?? '#5b6670');
+        s.trim(pos(mid, base + (b.raise ?? 0) + dw[1] + 0.05, thick / 2 + 0.01), trimSize(w + 0.2, 0.1), '#e9e5da');
       }
       s.wall(ox, oz, ox + ux * f.length, oz + uz * f.length, base, h, thick, wall, holes.map(({ from, to, bottom, top }) => ({ from, to, bottom, top })));
       for (const o of holes) {
