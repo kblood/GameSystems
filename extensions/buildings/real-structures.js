@@ -323,7 +323,7 @@ export function lockupRowReal(id, { random, name, kerb = 0.16, edge = 11.5 }) {
   }
   for (let i = 0; i < N; i++) {   // one wall pack over every door; the shutter below it is built as lit grey slats, no wall decal
     const cx = x0 + (i + 0.5) * UW;
-    wallPack(s, cx, H - 0.2, zf + 0.1, yard, { pool: 2.6, level: 0.4, reach: 1.9 });
+    wallPack(s, cx, H - 0.2, zf + 0.1, yard, { pool: 1.9, level: 0.36, reach: 1.7 });
     shutterGlow(s, cx, 0, DOORS.lockup.size[1], zf + 0.115, DOORS.lockup.size[0] - 0.1, yard, { top: 0.2 });
   }
   const storeys = [{ use: 'storage', height: H }];

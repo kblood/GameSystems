@@ -7,7 +7,7 @@ export const PI = Math.PI;
 export const pick = (random, list) => list[Math.floor(random() * list.length)];
 export const C = Object.freeze({
   CONCRETE: '#a9a69d', ASPHALT: '#3a4044', PAINT: '#e8e2cf', FRAME: '#3c464b', OFF_WHITE: '#efe8d8', METAL: '#7f8c94',
-  DARK_METAL: '#4a5258', LENS: '#f1f5ff', COOL: '#e6eeff', WARMWHITE: '#f2f0ea', PLAQUE: '#efe6cf', FLOOR: '#d8d4c8', WALL_IN: '#ece7dc',
+  DARK_METAL: '#4a5258', LENS: '#f1f5ff', COOL: '#e6eeff', WARMWHITE: '#f6ead2', PLAQUE: '#efe6cf', FLOOR: '#d8d4c8', WALL_IN: '#ece7dc',
   ROOM_DARK: '#2b2826', CURTAIN: '#b4896a', WARM: '#fff1d8', LOT: '#8e8b84', GRASS: '#6f8f54', ROOF_TILE: '#b5603f',
 });
 export const STUCCO = ['#e8d9c0', '#d9e4de', '#efd2c4', '#e4dcc2', '#cfdde6', '#f0e3cf'];
