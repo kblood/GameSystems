@@ -69,7 +69,8 @@ def seat(name, x, y, M, parent, width=.50, front=True):
 
 
 def build_interior(root, hp):
-    """Cabin, engine bay and boot tub under root. hp: platform hard points (wheel centres, driver side)."""
+    """Cabin, engine bay and boot tub under root. hp: platform hard points (wheel centres, driver side, and the
+    optional body_drop and parcel_shelf (y_front, y_rear, z))."""
     M = mats()
     ds = hp.get('driver_side', -1)
     cab = K.empty('Interior', (0, 0, 0), root)
@@ -104,7 +105,8 @@ def build_interior(root, hp):
     seat('Seat_FR', .40, -.10, M, cab)
     seat('Seat_RL', -.33, .76, M, cab, width=.62, front=False)
     seat('Seat_RR', .33, .76, M, cab, width=.62, front=False)
-    box('Parcel_Shelf', (0, 1.32, 1.03), (1.32, .62, .02), M['carpet'], bevel=.005, parent=cab)
+    y0, y1, zs = hp.get('parcel_shelf', (1.01, 1.63, 1.03))    # from the rear seat back to the backlight base
+    box('Parcel_Shelf', (0, (y0 + y1) / 2, zs), (1.32, y1 - y0, .02), M['carpet'], bevel=.005, parent=cab)
     # door apertures: dark B pillar inner face and sill tread plates so an open door shows a finished opening
     for sd in (-1, 1):
         box('Sill_Tread_%s' % ('L' if sd < 0 else 'R'), (sd * .76, .05, .27), (.12, 1.70, .05), M['trim'],
@@ -125,6 +127,9 @@ def build_interior(root, hp):
     # boot tub and the cargo anchor
     tub = open_box('Trunk_Tub', (0, 1.99, .78), (1.26, .46, .46), M['carpet'], root)
     cargo = K.empty('Cargo', (0, 1.99, .62), root)
+    # everything above is placed at design ride height; a body lowered against the wheels takes its insides along
+    for o in (cab, eng, tub, cargo):
+        o.location.z -= hp.get('body_drop', 0.)
     return dict(interior=cab, engine=eng, tub=tub, cargo=cargo)
 
 

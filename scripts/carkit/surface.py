@@ -468,7 +468,10 @@ class Shell:
                 v.co -= nrm[v] * inset
         skin = set(bm.faces)
         if flange:
-            edges = [e for e in bm.edges if e.is_boundary]
+            # every open edge of the cut panel, except the nose and tail end rows (u = 0 / 1): there the section
+            # collapses to a flat seam whose two sides are open but coincident, and must not grow a hem
+            end = {v for v in bm.verts if v[Lu] <= 1e-6 or v[Lu] >= 1 - 1e-6}
+            edges = [e for e in bm.edges if e.is_boundary and not (e.verts[0] in end and e.verts[1] in end)]
             outdir = {}
             for e in edges:
                 f = e.link_faces[0]
