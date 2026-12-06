@@ -90,12 +90,13 @@ export function createSwimmer({
       state.targetFeetY = diving ? NaN : surface - floatDepth;
       state.verticalIntent = mode === 'drowning' ? -0.25 : diving ? (input.ascend ? 1 : input.dive ? -1 : 0.15) : 0;
       state.animation = diving ? 'dive' : input.moving ? 'swim' : 'tread';
-      // a wake: a ring of froth each arm stroke where the body is, drifting back, so a swimmer leaves a trail
+      // a wake: a light ring of froth each arm stroke where the body is, so a swimmer leaves a trail (stronger or longer
+      // lived, the overlapping rings pile up into a white patch over the body)
       if (!diving && input.moving && world) {
         strokeClock += dt;
         if (strokeClock >= strokeS) {
           strokeClock -= strokeS;
-          world.disturb({ x: feet[0], z: feet[2], radius: 0.42, strength: input.sprint ? 1 : 0.75, life: 2.4, kind: 'wake' });
+          world.disturb({ x: feet[0], z: feet[2], radius: 0.42, strength: input.sprint ? 0.55 : 0.4, life: 1.8, kind: 'wake' });
         }
       }
     }

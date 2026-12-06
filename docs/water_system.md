@@ -155,7 +155,7 @@ comes up onto it, and the body stands. The arms reach the hands to the edge with
 (`ctx.rig`), at the place `CLIMB_EDGE` gives: `reach` 1.5 m over the feet through the reach, `press` 0.85 m when the
 press ends, `top` (the feet just over it) when the knee ends, and `forward` 0.45 m in front of the body's axis. Move the
 body on the same timeline between those heights, steadily within each phase, and forward during `stand`, and the hands
-stay on the edge. A swimmer leaves a wake: a ring of froth every arm stroke (`strokeS`, 0.31 s). Place the character origin so
+stay on the edge. A swimmer leaves a wake: a light ring of froth every arm stroke (`strokeS`, 0.31 s; strength 0.4, 0.55 sprinting). Place the character origin so
 the waterline sits `WATERLINE[clip] × hipHeight` above it. Authored or anim-graph clips can replace them by name.
 
 ## Rendering (`createWaterVisuals`)
@@ -209,8 +209,9 @@ The surface:
   the look's `clarity` and `murk`), so a 1.6 m pond is darker in the middle than at its edge. The `pond` look is
   olive and clear only at the very edge and dark green beyond it; a light or clear pond reads as a sunken lawn.
 - **Sheen.** A look's `sheen` (0 by default) mirrors more sky than water's F0 gives, more towards grazing:
-  `F += sheen × (1 − F) × (0.15 + 0.85 × (1 − cos θ))`. The `pond` (0.7) and `swamp` (0.5) looks have it, so
-  from a park camera the far half of a pond takes the sky's blue and the near half shows its olive body. A small,
+  `F += sheen × (1 − F) × (1 − cos θ)²`. The `pond` (0.75) and `swamp` (0.25) looks have it, so from a park
+  camera the far rim of a pond takes the sky, while the near side and the middle show its olive body. A sheen that does
+  not fall off this steeply turns the whole pond into a pale slab. A small,
   murky body mirrors no banks or trees here, so from above it would otherwise read as a dark hole in the lawn. Open
   water keeps plain Fresnel. The `swamp` look is brown-green and opaque within a hand's depth.
 
