@@ -111,14 +111,16 @@ def build_interior(root, hp):
     for sd in (-1, 1):
         box('Sill_Tread_%s' % ('L' if sd < 0 else 'R'), (sd * .76, .05, .27), (.12, 1.70, .05), M['trim'],
               bevel=.01, parent=cab)
-        box('BPillar_Trim_%s' % ('L' if sd < 0 else 'R'), (sd * .74, .165, .80), (.06, .10, .90), M['trim'],
+        box('BPillar_Trim_%s' % ('L' if sd < 0 else 'R'), (sd * .74, .165, .74), (.06, .10, .78), M['trim'],
               bevel=.02, parent=cab)
     # engine bay (under the bonnet)
+    # the bay box (front y, rear y, half width, top z) must stay under the bonnet and inside the front corners
+    by0, by1, bhw, bzt = hp.get('engine_bay', (-2.13, -1.01, .62, .79))
     eng = K.empty('Engine', (0, -1.55, .55), root)
-    open_box('EngineBay_Tub', (0, -1.57, .55), (1.24, 1.12, .48), M['black'], eng)
+    open_box('EngineBay_Tub', (0, (by0 + by1) / 2, (bzt + .31) / 2), (2 * bhw, by1 - by0, bzt - .31), M['black'], eng)
     box('Engine_Block', (0, -1.55, .58), (.66, .52, .30), M['engine'], bevel=.04, seg=2, parent=eng)
     box('Engine_Cover', (0, -1.55, .755), (.60, .46, .06), M['black'], bevel=.03, seg=3, parent=eng)
-    box('Engine_Radiator', (0, -2.06, .56), (1.10, .05, .34), M['black'], bevel=.01, parent=eng)
+    box('Engine_Radiator', (0, by0 + .07, .56), (2 * bhw - .14, .05, .34), M['black'], bevel=.01, parent=eng)
     box('Engine_Battery', (.48, -1.78, .66), (.24, .30, .18), M['black'], bevel=.015, parent=eng)
     box('Engine_Intake', (-.48, -1.80, .68), (.26, .30, .16), M['trim'], bevel=.03, parent=eng)
     for sd in (-1, 1):

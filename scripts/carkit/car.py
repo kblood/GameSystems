@@ -216,7 +216,8 @@ def make_parts(sh, M, body, flange=((.0015, .6), (.009, 0.))):
         mk('Glass_Quarter_%s' % lab, (DLO_Q,), M['glass'], sd, fl=None, inset=.003)
     for name, parts in GLASS.items():
         mk(name, parts, M['glass'], fl=None, inset=.002)
-    mk('Cowl', (COWL,), M['satin'], fl=((.002, .3), (.03, 0.)), fmat=M['cavity'])
+    # cowl: a black panel sunk 8 mm under the hood's trailing edge and the foot of the screen
+    mk('Cowl', (COWL,), M['satin'], fl=((.002, .3), (.03, 0.)), fmat=M['cavity'], inset=.008)
     # grille and intake: open holes with a deep dark return and a recessed mesh backing
     mk('Grille_Backing', (GRILLE,), M['gloss'], fl=None, inset=.035)
     mk('Intake_Backing', (INTAKE,), M['satin'], fl=None, inset=.05)
@@ -239,6 +240,9 @@ def add_kits(D, bvh, M, body, objs):
             for lab, sd in SIDES:
                 for o in kits.mirror(lab, sd, M, body, (hit.x, y, z)):
                     objs[o.name] = o
+    if k.get('wipers'):
+        for o in kits.wipers(bvh, M, body, k['wipers']):
+            objs[o.name] = o
     for key, name, direction in (('plate_front', 'Plate_F', (0, 1, 0)), ('plate_rear', 'Plate_R', (0, -1, 0))):
         pz = k.get(key)
         if pz is None:

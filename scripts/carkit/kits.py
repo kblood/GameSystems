@@ -51,32 +51,158 @@ def superellipsoid(name, a, b, c, e1=.45, e2=.45, nu=28, nv=18, mat=None, parent
     return o
 
 
-def mirror(label, side, M, parent, root_pt):
-    """Door mirror: body-colour cap, black base and arm, mirror glass facing rearward. root_pt: (x, y, z) on the
-    door skin at the DLO's front-bottom corner (+x side; mirrored by side)."""
-    x0, y0, z0 = root_pt
-    a, b, c = .088, .050, .056
-    cx = x0 + .020 + a
-    cy = y0 + .010
-    cz = z0 + .060
-    yflat = .022
+def _se(c, s, n):
+    """Superellipse direction of exponent n for the unit-circle point (c, s)."""
+    return math.copysign(abs(c) ** (2. / n), c), math.copysign(abs(s) ** (2. / n), s)
 
-    def clip(x, y, z):
-        return x, min(y, yflat), z
-    fx = side < 0
-    cap = superellipsoid('Mirror_%s_Cap' % label, a, b, c, .42, .55, mat=M['paint'], parent=parent, clip=clip,
-                         flip_x=fx)
-    cap.location = (side * cx, cy, cz)
-    glass = superellipsoid('Mirror_%s_Glass' % label, a * .9, .004, c * .86, .42, .5, nu=24, nv=10,
-                           mat=K.material('Mirror_Glass', (.85, .87, .9), .02, 1.), parent=parent, flip_x=fx)
-    glass.location = (side * cx, cy + yflat - .002, cz)
-    base = superellipsoid('Mirror_%s_Base' % label, .030, .045, .020, .5, .5, nu=16, nv=8, mat=M['gloss'],
-                          parent=parent, flip_x=fx)
-    base.location = (side * (x0 + .018), y0 + .004, z0 + .022)
-    arm = superellipsoid('Mirror_%s_Arm' % label, .030, .022, .012, .5, .5, nu=16, nv=8, mat=M['gloss'],
-                         parent=parent, flip_x=fx)
-    arm.location = (side * (x0 + .045), y0 + .012, z0 + .040)
+
+def _hull2(P):
+    """Convex hull (counter-clockwise) of 2D points."""
+    P = sorted(set(P))
+    if len(P) < 3:
+        return P
+
+    def cross(o, a, b):
+        return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
+    lo, hi = [], []
+    for p in P:
+        while len(lo) >= 2 and cross(lo[-2], lo[-1], p) <= 0:
+            lo.pop()
+        lo.append(p)
+    for p in reversed(P):
+        while len(hi) >= 2 and cross(hi[-2], hi[-1], p) <= 0:
+            hi.pop()
+        hi.append(p)
+    return lo[:-1] + hi[:-1]
+
+
+def mirror(label, side, M, parent, root_pt):
+    """Door mirror: a lofted aero head (body-colour cap, black rim round a flat glass) on a slim black foot that
+    rises from a pad on the door skin. root_pt: (x, y, z) on the door skin at the DLO's front-bottom corner, +x side;
+    side = -1 builds the left one. Local frame: lx outward from the skin, +y rearward, z up."""
+    x0, y0, z0 = root_pt
+    xa, xb = .050, .238                 # head: inboard and outboard ends, outward from the skin
+    zh, yg = .074, .030                 # head centre above the root; glass plane behind the root
+    NR, NP = 32, 36
+
+    def W(lx, ly, lz):
+        return (side * (x0 + lx), y0 + ly, z0 + lz)
+
+    def head_ring(t):
+        f = (1 - abs(2 * t - 1) ** 3.0) ** (1 / 3.0)          # rounded ends in plan and in rear view
+        D = .054 + .022 * math.sin(math.pi * min(1., t * 1.15))  # depth ahead of the glass, fullest outboard
+        zt, zb = zh + .048 - .005 * t * t, zh - .038 - .014 * t  # bottom edge drops outboard
+        zc, cz = (zt + zb) / 2, (zt - zb) / 2
+        yc, by = yg - .30 * D, .70 * D
+        ring = []
+        for j in range(NP):
+            ph = 2 * math.pi * j / NP
+            c, s = math.cos(ph), math.sin(ph)
+            # front half round (n 2.3), the rear rim squarer (n 4) so the glass is big; lower front tucked back
+            cy, sz = _se(c, s, 2.3 if c < 0 else 4.0)
+            y = yc + f * by * cy
+            if c < 0 and s < 0:
+                y += .012 * f * (-c) * (-s)
+            ring.append((xa + t * (xb - xa), min(y, yg), zc + f * cz * sz))
+        return ring
+    rings = [head_ring(.5 - .5 * math.cos(math.pi * i / NR)) for i in range(NR + 1)]
+    verts = [W(*p) for r in rings for p in r]
+    faces = [[i * NP + j, i * NP + (j + 1) % NP, (i + 1) * NP + (j + 1) % NP, (i + 1) * NP + j]
+             for i in range(NR) for j in range(NP)]
+    import bmesh
+    cap = K.mesh_obj('Mirror_%s_Cap' % label, verts, faces, M['paint'], parent)
+    cap.data.materials.append(M['gloss'])
+    bm = bmesh.new()
+    bm.from_mesh(cap.data)
+    bmesh.ops.remove_doubles(bm, verts=bm.verts[:], dist=1e-6)
+    bmesh.ops.dissolve_degenerate(bm, dist=1e-7, edges=bm.edges[:])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+    yb = y0 + yg - 1e-6
+    for fc in bm.faces:                  # the flat back is the black rim the glass sits in
+        if all(v.co.y >= yb for v in fc.verts):
+            fc.material_index = 1
+    bm.to_mesh(cap.data)
+    bm.free()
+    # glass: the flat back's outline, 5 mm in from the rim, 1 mm proud of it
+    back = [(p[0], p[2]) for r in rings for p in r if p[1] >= yg - 1e-9]
+    hull = K.offset_poly(_hull2(back), -.005)
+    cx = sum(p[0] for p in hull) / len(hull)
+    cz_ = sum(p[1] for p in hull) / len(hull)
+    gv = [W(cx, yg + .001, cz_)] + [W(u, yg + .001, v) for u, v in hull]
+    gf = [[0, 1 + k, 1 + (k + 1) % len(hull)] for k in range(len(hull))]
+    glass = K.mesh_obj('Mirror_%s_Glass' % label, gv, gf,
+                       K.material('Mirror_Glass', (.85, .87, .9), .02, 1.), parent, smooth=False)
+    K.orient_outward(glass)
+    glass.data.polygons.foreach_set('use_smooth', [False] * len(glass.data.polygons))
+    bm = bmesh.new()
+    bm.from_mesh(glass.data)
+    for fc in bm.faces:                  # face rearward (+y)
+        if fc.normal.y < 0:
+            fc.normal_flip()
+    bm.to_mesh(glass.data)
+    bm.free()
+    # foot: a flat aero blade from the door pad up into the head's inboard underside
+    arm_rings = []
+    for i in range(15):
+        u = i / 14
+        k = K.smoothstep(0., 1., u)
+        lx = -.006 + u * .101
+        cy, cz = K.lerp(.006, -.008, k), K.lerp(.014, zh - .024, k)
+        ay, az = K.lerp(.048, .028, k), K.lerp(.024, .014, k)
+        ring = []
+        for j in range(24):
+            ph = 2 * math.pi * j / 24
+            c, s = _se(math.cos(ph), math.sin(ph), 2.4)
+            ring.append(W(lx, cy + ay * c, cz + az * s))
+        arm_rings.append(ring)
+    arm = K.loft_rings('Mirror_%s_Arm' % label, arm_rings, M['gloss'], close_ends=True, parent=parent)
+    base = superellipsoid('Mirror_%s_Base' % label, .010, .056, .028, .55, .55, nu=24, nv=12, mat=M['gloss'],
+                          parent=parent, flip_x=side < 0)
+    base.location = (side * (x0 + .001), y0 + .006, z0 + .014)
     return [cap, glass, base, arm]
+
+
+def wipers(bvh, M, parent, spec):
+    """Parked windscreen wipers lying along the base of the glass. spec: list of [pivot x, pivot y, blade x0, x1,
+    blade y]: the pivot sits on the cowl, the arm runs up onto the glass to the blade's middle, the blade lies on
+    the glass 9 mm proud. Positions are plan (x, y); heights come from the reference surface."""
+    out = []
+
+    def on(x, y):
+        hit, n = surface_hit(bvh, (x, y, 5.), (0, 0, -1))
+        if hit is None:
+            return None, None
+        n = Vector(n)
+        return Vector(hit), (n if n.z > 0 else -n)
+    rubber = K.material('Wiper_Rubber', (.015, .015, .016), .7, 0.)
+    for i, (px, py, x0, x1, by) in enumerate(spec):
+        tag = 'Wiper_%d' % (i + 1)
+        P, N = on(px, py)
+        if P is None:
+            continue
+        piv = K.cyl(tag + '_Pivot', tuple(P + N * .006), .017, .016, 'z', M['gloss'], verts=20, bevel=.004)
+        blade = []
+        for k in range(25):
+            x = K.lerp(x0, x1, k / 24)
+            q, n = on(x, by)
+            if q is not None:
+                blade.append(tuple(q + n * .010))
+        bl = K.tube(tag + '_Blade', blade, .0065, rubber, None, res=1, bevel_res=2)
+        # arm: from the pivot head along the glass base to the blade's middle, a few mm above the blade
+        xm = (x0 + x1) / 2
+        arm = [tuple(P + N * .016)]
+        for k in range(1, 17):
+            u = k / 16
+            x = K.lerp(px, xm, u)
+            y = K.lerp(py, by - .004, K.smoothstep(0., .45, u))
+            q, n = on(x, y)
+            if q is not None:
+                arm.append(tuple(q + n * K.lerp(.016, .020, u)))
+        am = K.tube(tag + '_Arm', arm, .0048, M['gloss'], None, res=1, bevel_res=1)
+        w = K.join([piv, am, bl], tag)
+        K.set_parent_keep(w, parent)
+        out.append(w)
+    return out
 
 
 def plate(name, centre, normal, M, parent, w=.520, h=.110, t=.010):

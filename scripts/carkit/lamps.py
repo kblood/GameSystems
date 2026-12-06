@@ -355,9 +355,11 @@ def build_lamps(D, sh, M, body, objs, parts, lit=('drl', 'tail')):
             objs[o.name] = o
         return o
 
-    # the boot-lid lamp (both halves, one lens and one tub; they ride the boot pivot)
+    # the boot-lid lamp: one tub across both halves, the lens split at the centre line (one cover island per side
+    # for the wear system); all ride the boot pivot
     if sh.faces((TAIL_IN,)):
-        keep(sh.to_object('Lamp_TailLid_Lens', (TAIL_IN,), P['lens_red'], grp, flange=flange))
+        for lab, sd in LAB.items():
+            keep(sh.to_object('Lamp_TailLid_%s_Lens' % lab, (TAIL_IN,), P['lens_red'], grp, side=sd, flange=flange))
         keep(tub(sh, 'Lamp_TailLid_Housing', (TAIL_IN,), None, tl.get('lid_depth', .03), P['housing'], grp))
     for lab, sd in LAB.items():
         # ---- headlamp

@@ -65,8 +65,8 @@ SEED = {
                   (.910, 1.600, .59), (.905, 1.850, .595), (.893, 2.030, .60), (.872, 2.150, .61),
                   (.835, 2.235, .625), (.775, 2.295, .64), (.700, 2.328, .66), (.620, 2.340, .68)],
         # rocker / sill crown: tucked 4-5 cm inside the body so the lower body reads in shadow
-        'Sill': [(.560, -2.300, .515), (.660, -2.297, .44), (.750, -2.278, .36), (.805, -2.230, .30),
-                 (.835, -2.100, .27), (.848, -1.750, .245), (.850, -1.200, .218), (.850, -0.600, .205),
+        'Sill': [(.560, -2.300, .515), (.660, -2.297, .44), (.745, -2.278, .37), (.790, -2.230, .31),
+                 (.815, -2.100, .28), (.840, -1.750, .25), (.850, -1.200, .218), (.850, -0.600, .205),
                  (.850, 0.500, .205), (.851, 1.000, .212), (.853, 1.500, .236), (.848, 1.900, .27),
                  (.832, 2.150, .31), (.790, 2.280, .37), (.700, 2.330, .47), (.600, 2.340, .60)],
         # shoulder crease: headlamp to taillamp, over both wheels; follows the haunches in plan
@@ -108,12 +108,16 @@ SEED = {
                               'RL': [-TRACK / 2, YR, ZW], 'RR': [TRACK / 2, YR, ZW]},
             'tyre': TYRE, 'arch': ARCH, 'driver_side': -1,
             'body_drop': DROP, 'parcel_shelf': [1.01, 1.77, 1.02],
+            # engine bay box (front y, rear y, half width, top z): under the bonnet, inside the rounded front corners
+            'engine_bay': [-2.02, -1.01, .58, .755],
         },
         'section': {'roof_fillet': .045, 'a_fillet': .028, 'floor_in': .040, 'rocker_r': .012,
                     'sill_face': .070, 'gh_grow': .16, 'smooth_u': .04},
-        'kits': {'mirror': [-0.690, .972 - DROP], 'plate_front': .418 - DROP, 'plate_rear': .735 - DROP},
+        'kits': {'mirror': [-0.690, .972 - DROP], 'plate_front': .418 - DROP, 'plate_rear': .735 - DROP,
+                 # parked tandem wipers: [pivot x, pivot y, blade x0, x1, blade y]
+                 'wipers': [[-.46, -0.905, -.44, .20, -0.842], [.17, -0.905, .21, .66, -0.832]]},
         'deform': {
-            'bow_front': [.055, .80, -2.25, -1.75],
+            'bow_front': [.12, .85, -2.16, -1.66],
             'bow_rear': [.045, .80, 2.28, 1.85],
             'flares': [[YF, .330, .400, .016, .07], [YR, .330, .400, .020, .08]],
             'flare_top': .86 - DROP,
@@ -123,6 +127,32 @@ SEED = {
 }
 
 
+# nose in plan: the front was drawn with its tip at y = -2.30. Stations ahead of NOSE_Y0 are pulled back (scaled by
+# NOSE_K, tip at -2.24) and the deform 'bow_front' pushes the centre forward again by 12 cm, so the nose is a curve in
+# plan (about 7 cm of sweep back at x = .5, 19 cm at the corner) instead of a flat wall, and the car does not grow.
+# Graphics keep the stations they were drawn at: s_side() and the plan / side outlines remap them.
+NOSE_Y0, NOSE_K = -1.70, .90
+# the front corners were drawn too square in plan (18 cm of set-back at x = .85 where sedans have 30+): every line
+# point and plan graphic ahead of the front wheel is pulled back by up to CORNER_PULL, growing towards the corner
+CORNER_PULL = .17
+
+
+def _ss(e0, e1, v):
+    t = min(1., max(0., (v - e0) / (e1 - e0)))
+    return t * t * (3 - 2 * t)
+
+
+def corner(x, y):
+    return y + CORNER_PULL * _ss(.50, .90, abs(x)) ** 1.5 * _ss(-1.65, -2.05, y)
+
+
+def nose(y):
+    return y if y >= NOSE_Y0 else NOSE_Y0 + (y - NOSE_Y0) * NOSE_K
+
+
+SEED['lines'] = {k: [(x, nose(corner(x, y)), z) for x, y, z in v] for k, v in SEED['lines'].items()}
+
+
 # ---------------------------------------------------------------- graphics (shut lines, glass, lamps, grille)
 def make_graphics(lines):
     L = {k: Line(k, v) for k, v in lines.items()}
@@ -130,7 +160,8 @@ def make_graphics(lines):
     RR, BL = L['RoofRail'], L['Belt']
 
     def s_side(y):
-        """Wrap-view coordinate of the body side at station y."""
+        """Wrap-view coordinate of the body side at drawn station y."""
+        y = nose(y)
         return float(plan.s_of([L['Width'].x(y)], [y])[0])
 
     def rr(y, d):
@@ -171,7 +202,7 @@ def make_graphics(lines):
 
     # headlamps: wrap the corner, one angled kink in the lower edge, the outer tip running back into the hood line;
     # 7-9 cm tall on the front face, bottom edge kept above the nose seam band (.625)
-    sF = {y: s_side(y) for y in (-2.22, -2.20, -2.16, -2.14, -2.10, -2.06, -2.05, -2.03, -2.02, -1.98, -1.95, -1.80,
+    sF = {y: s_side(y) for y in (-2.22, -2.20, -2.16, -2.14, -2.10, -2.06, -2.05, -2.03, -2.02, -1.98, -1.95, -1.92, -1.80,
                                  -1.66, -1.62, -1.60, -1.50)}
     g['GW_HeadL'] = outline([(.365, .730, .010), (.550, .737, .03), (sF[-2.20], .753, .04), (sF[-2.10], .767, .03),
                              (sF[-2.02], .777, .006), (sF[-2.05], .760, .02), (sF[-2.14], .700, .015),
@@ -182,8 +213,8 @@ def make_graphics(lines):
                             (-.25, -0.940, 0)])
     # (it runs just inside the lamp, so the lamp's top edge is the bonnet's front shut line, and leaves at the tip)
     g['GW_HoodF'] = outline([(-.10, .752, 0), (.285, .752, .015), (.385, .713, .006), (.550, .731, .03),
-                             (sF[-2.20], .747, .04), (sF[-2.10], .761, .03), (sF[-2.02], .777, .004),
-                             (sF[-1.95], .800, .04), (sF[-1.60], .830, .02), (3.0, .830, 0), (3.0, 3.0, 0),
+                             (sF[-2.20], .747, .04), (sF[-2.10], .761, .03), (sF[-2.02], .777, .012),
+                             (sF[-1.92], .802, .05), (sF[-1.60], .830, .02), (3.0, .830, 0), (3.0, 3.0, 0),
                              (-.10, 3.0, 0)])
     g['GT_Cowl'] = outline([(-.25, -0.952, 0), (.830, -0.952, .01), (.830, -0.860, .01), (-.25, -0.860, 0)])
     # windshield and backlight: plan outlines inside the A and C pillars
@@ -216,11 +247,12 @@ def make_graphics(lines):
     g['GF_Lip'] = outline([(-.25, -1.0, 0), (.69, -1.0, 0), (.69, .246, .03), (.42, .236, .12), (-.25, .236, 0)])
     g['GR_Diffuser'] = outline([(-.25, -1.0, 0), (.66, -1.0, 0), (.66, .350, .04), (.48, .398, .12),
                                 (-.25, .398, 0)])
-    # corner air inlets beside the intake (wrap view)
-    g['GW_VentF'] = outline([(.640, .345, .02), (.715, .345, .02), (.740, .515, .02), (.655, .515, .02)])
+    # corner air inlets beside the intake, leaning in with its sides (wrap view)
+    g['GW_VentF'] = outline([(.672, .300, .03), (.776, .300, .03), (.722, .505, .03), (.628, .505, .03)])
     # front: upper grille slot and lower trapezoid intake (front view)
     g['GF_Grille'] = outline([(-.25, .672, 0), (.300, .672, .016), (.300, .735, .016), (-.25, .735, 0)])
-    g['GF_Intake'] = outline([(-.25, .285, 0), (.520, .285, .05), (.430, .548, .035), (-.25, .548, 0)])
+    # (its top stays under the nose seam band: an edge in .548-.672 grows a backing that pokes out)
+    g['GF_Intake'] = outline([(-.25, .282, 0), (.575, .282, .06), (.470, .548, .045), (-.25, .548, 0)])
     return g
 
 
@@ -229,18 +261,33 @@ def make_lamps(lines):
     """Lamp unit layout in the wrap view (s, z), the coordinates of GW_HeadL / GW_TailL; read by carkit.lamps.
     head proj: [s, z, lens radius, bezel radius, yaw outward (deg)]; tail blades: [s0, s1, z, height];
     chrome backdrops: [s0, s1, z0, z1, depth behind the lens]."""
-    L_ = PlanPath(Line('Width', lines['Width'])).length
+    W = Line('Width', lines['Width'])
+    plan = PlanPath(W)
+    L_ = plan.length
+    # wrap coordinate at drawn stations y before the nose compression; a corner s maps to its station, then back
+    ys = [-2.28, -2.25, -2.22, -2.20, -2.16, -2.12, -2.10, -2.06, -2.03, -2.00, -1.95]
+    s0 = [.7535, .8313, .8744, .8979, .9408, .9817, 1.0019, 1.0422, 1.0722, 1.1023, 1.1523]
+
+    def S(s):
+        if s <= .55:
+            return s
+        y = float(np.interp(s, [.55] + s0, [-2.30] + ys))
+        return float(plan.s_of([W.x(nose(y))], [nose(y)])[0]) if y > -2.30 else s
+
+    def pts(P):
+        return [[S(a), b] for a, b in P]
     head = {
         'depth': .065,
         # three projector eyes in chrome cups: two low-beam modules on the front face, a smaller high-beam one at
         # the corner
-        'proj': [[.515, .704, .015, .021, 0.], [.655, .707, .016, .022, 4.], [.800, .706, .013, .018, 12.]],
+        # three eyes in the full-height part of the lamp (inboard of its lower-edge kink at sF[-2.22])
+        'proj': [[.500, .704, .015, .021, 0.], [.588, .707, .016, .022, 5.], [.668, .706, .013, .018, 14.]],
         'cup': .006,
         # DRL light guide: up the inner end, along the lower edge, rising with the kink towards the tip
-        'drl': {'pts': [[.379, .714], [.379, .676], [.392, .668], [.550, .667], [.840, .6725], [.880, .678],
-                        [.957, .7105], [1.035, .760]], 'r': .004, 'depth': .012},
+        'drl': {'pts': pts([[.379, .714], [.379, .676], [.392, .668], [.550, .667], [.840, .6725], [.880, .678],
+                            [.957, .7105], [1.035, .760]]), 'r': .004, 'depth': .012},
         # amber indicator blade in a chrome trough under the top edge of the corner wrap
-        'ind': {'pts': [[.745, .7365], [.850, .742], [.950, .751]], 'h': .006, 'depth': .011},
+        'ind': {'pts': pts([[.745, .7365], [.850, .742], [.950, .751]]), 'h': .006, 'depth': .011},
         'chrome': [],
     }
     tail = {
@@ -280,6 +327,15 @@ SEED['props']['grille'] = {'slats': [[.288, z - DROP, .005, .010] for z in (.688
 
 # stance: the graphics are drawn against the key lines at design height, then the whole body (lines and every
 # side / front / rear / wrap graphic) drops by DROP against the wheels; plan graphics and the arch circles stay put
-SEED['graphics'] = {k: (v if k.startswith(('GT_', 'GS_Arch')) else [(a, b - DROP) for a, b in v])
-                    for k, v in make_graphics(SEED['lines']).items()}
+def _place(k, v):
+    if k.startswith('GS_Arch'):
+        return v
+    if k.startswith('GT_'):
+        return [(a, nose(corner(a, b))) for a, b in v]
+    if k.startswith('GS_'):
+        return [(nose(a), b - DROP) for a, b in v]
+    return [(a, b - DROP) for a, b in v]
+
+
+SEED['graphics'] = {k: _place(k, v) for k, v in make_graphics(SEED['lines']).items()}
 SEED['lines'] = {k: [(x, y, z - DROP) for x, y, z in v] for k, v in SEED['lines'].items()}
