@@ -76,14 +76,16 @@ def _hull2(P):
     return lo[:-1] + hi[:-1]
 
 
-def mirror(label, side, M, parent, root_pt, w=.21, h=.135, stalk=.022, normal=None, toe=5.):
+def mirror(label, side, M, parent, root_pt, w=.225, h=.140, stalk=.022, normal=None, toe=5.):
     """Door mirror: a wedge housing (body-colour shell, black rim round a flat glass) on a slim black blade that
     rises from a 6 cm pad on the door skin just under the belt. root_pt: (x, y, z) on the door skin, +x side;
     side = -1 builds the left one; normal: the skin normal there (the pad and the blade's foot lie flush with it).
 
     The housing is w long (outboard), h tall at its inboard end and a D in section: a flat back (the glass) and a full
-    front that meets it in a sharp rim all round (the trailing edge). In rear view it is a trapezoid, its lower edge
-    rising 3 cm outboard and the outer end round; in plan the front sweeps back into the outer end. It is toed in by
+    front that meets it in a sharp rim all round (the trailing edge). In rear view it is a wedge: its top falls 3 cm
+    outboard (raked about 8 degrees), its lower edge rises 3 cm and the outer end is rounded over 4 cm; in plan the
+    front sweeps back into the outer end. (A level top, a 5.5 cm outer round and a rounder section read as a 1990s
+    capsule.) It is toed in by
     `toe` degrees (outer end rearward, the glass facing the driver). Local frame: lx outward from the skin, +y
     rearward, z up."""
     import bmesh
@@ -96,7 +98,9 @@ def mirror(label, side, M, parent, root_pt, w=.21, h=.135, stalk=.022, normal=No
         lean = math.atan2(n.z, n.x)       # the skin leaning inboard going up: its normal tips upward
     tl = math.tan(lean)
     xa, xb = stalk, stalk + w             # housing: inboard and outboard ends, outward from the skin
-    yg, zb0 = .030, .028                  # glass plane behind the root; housing's inboard lower edge above it
+    # glass plane behind the root; the housing's inboard lower edge 1.6 cm over it (at 2.8 cm the neck stood 6 cm
+    # tall and read as a gooseneck stalk)
+    yg, zb0 = .030, .016
     ta = math.radians(toe)
     NR, NF, NB = 36, 30, 8
 
@@ -108,9 +112,9 @@ def mirror(label, side, M, parent, root_pt, w=.21, h=.135, stalk=.022, normal=No
         return (xa + dx * math.cos(ta) - dy * math.sin(ta), yg + dx * math.sin(ta) + dy * math.cos(ta), lz)
 
     def ends(lx):
-        """Shrink factor of the section: a round outer end (r 5.5 cm), a tight inboard one (r 2 cm)."""
+        """Shrink factor of the section: a rounded outer end (r 4 cm), a tight inboard one (r 2 cm)."""
         f = 1.
-        for d, r, e in ((xb - lx, .055, 2.4), (lx - xa, .020, 4.)):
+        for d, r, e in ((xb - lx, .040, 2.6), (lx - xa, .020, 4.)):
             if d < r:
                 f *= max(0., 1. - (1. - max(d, 0.) / r) ** e) ** (1. / e)
         return f
@@ -118,15 +122,15 @@ def mirror(label, side, M, parent, root_pt, w=.21, h=.135, stalk=.022, normal=No
     def ring(t):
         lx = xa + t * w
         f = ends(lx)
-        zt, zb = zb0 + h - .010 * t * t, zb0 + .032 * t ** 1.4   # top falls 1 cm, lower edge rises 3.2 cm outboard
+        zt, zb = zb0 + h - .030 * t ** 1.15, zb0 + .032 * t ** 1.4   # top falls 3 cm, lower edge rises 3.2 cm outboard
         zc, cz = (zt + zb) / 2, f * (zt - zb) / 2
-        D = f * (.090 - .030 * t)                                # depth ahead of the glass, sweeping back outboard
+        D = f * (.088 - .036 * t)                                # depth ahead of the glass, sweeping back outboard
         pts = []
         for k in range(NF + 1):                                  # front: top rim -> bottom rim
             ph = math.pi * k / NF
             c, s = math.cos(ph), math.sin(ph)
-            # full section (n 2.6), the cap a little fuller than the lower half, the lower front tucked back
-            y = yg - D * (1. + .08 * c) * s ** (2. / 2.6) + .012 * f * max(0., -c) * s
+            # full section (n 3), the cap a little fuller than the lower half, the lower front tucked back
+            y = yg - D * (1. + .08 * c) * s ** (2. / 3.) + .016 * f * max(0., -c) * s
             pts.append((lx, y, zc + cz * c))
         for k in range(1, NB):                                   # flat back: bottom -> top
             pts.append((lx, yg, zc - cz + 2 * cz * k / NB))

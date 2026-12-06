@@ -491,18 +491,20 @@ def make_lamps(lines):
     head = {
         # housing 8.5 cm deep behind the lens (at 6.5 the unit read as a shallow tray)
         'depth': .085,
-        # two round projectors (3 cm lenses, low and high beam) in the full-height part of the lamp, inboard of its
-        # lower-edge kink at sF[-2.22], each recessed in a stepped bezel: two black walls and chrome steps out to a
-        # chrome lip 6.2 cm across, set into a black inner bezel 1.4 cm behind the lens, the lens dome about 4 cm
-        # back. (Two rectangular LED modules on a flat chrome plate read as square dice on a tray.) The beam axis
+        # one round projector (3.6 cm lens, the low beam) in the full-height part of the lamp, inboard of its
+        # lower-edge kink at sF[-2.22], recessed in a stepped bezel: two black walls 1.1 cm deep and chrome steps
+        # out to a chrome lip 7.2 cm across, set into a black inner bezel 1.4 cm behind the lens, the lens dome
+        # about 4.5 cm back; the inner end of the unit is the smoked inner bezel. (Two rectangular LED modules on a
+        # flat chrome plate read as square dice on a tray; two projector rings side by side read as aftermarket
+        # angel eyes; a slim LED bar tried inboard of it seated behind the inner bezel, out of sight.) The beam axis
         # follows half the lens rake; the lips are sheared parallel to the lens (carkit.lamps.frame).
-        'proj': [[.485, .701, .015, .020, 0.], [.592, .703, .015, .020, 6.]],
+        'proj': [[.565, .702, .018, .024, 4.]],
         'proj_pitch': .5, 'mask': .014,
-        'tunnel': {'steps': [[.009, .0035], [.009, .0035]], 'lip': .003},
+        'tunnel': {'steps': [[.011, .004], [.011, .004]], 'lip': .003},
         # DRL light guide: up the inner end, along the lower edge, rising with the kink towards the tip
         # (its inner corner turns on about 2 cm: at 1 cm it read as a bent tube)
         'drl': {'pts': pts([[.379, .716], [.379, .694], [.382, .680], [.391, .671], [.408, .667], [.550, .667],
-                            [.840, .6725], [.880, .678], [.957, .7105], [1.035, .760]]), 'r': .0045, 'depth': .010},
+                            [.840, .6725], [.880, .678], [.957, .7105], [1.035, .760]]), 'r': .005, 'depth': .010},
         # amber indicator blade under the top edge of the corner wrap, recessed: a 1.4 cm slot in the inner bezel, the
         # blade 4 mm behind it at the floor of a chrome trough (in front of the bezel it read as a floating pencil)
         'ind': {'pts': pts([[.745, .7365], [.850, .742], [.950, .751]]), 'h': .008, 'depth': .018, 'th': .002,
