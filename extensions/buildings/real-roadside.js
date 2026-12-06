@@ -40,9 +40,18 @@ export function gasStationReal(id, { random, name, kerb = 0.16, edge = 25.5 }) {
   // Fascia band over the glazing, the box sign on it, and a wall pack either side of the door.
   s.trim([(x0 + x1) / 2, 3.85, zf + 0.14], [x1 - x0 + 0.2, 1.3, 0.08], brand);
   s.sign(`${id}:name`, name, [-12.5, 3.85, zf + 0.2], [9, 1.0, 0.06], { light: L.sign, background: C.PLAQUE });
-  for (const x of [-10.4, -6.6]) wallPack(s, x, 3.5, zf, L.canopy);
+  for (const x of [-10.4, -6.6]) wallPack(s, x, 2.95, zf + 0.125, L.canopy);
   leaf(s, `${id}:store-door`, 'slider', [doorX, 0, zf], { kind: 'slide', leaves: 2, lock: 'hours', business: `${id}:store`, radius: 2.8, color: '#9fc0cc', glass: true });
   s.trim([doorX, 2.5, zf + 0.1], [slider[0] + 0.16, 0.12, 0.1], C.FRAME);
+  // Entrance frame: aluminium jambs and head, a threshold, a kick rail and tall push bars on the stiles (they stay put when the leaves slide).
+  for (const sgn of [-1, 1]) {
+    s.trim([doorX + sgn * (slider[0] / 2 + 0.05), 1.25, zf + 0.14], [0.1, 2.5, 0.16], C.FRAME);
+    s.trim([doorX + sgn * (slider[0] / 2 - 0.1), 1.1, zf + 0.22], [0.04, 0.9, 0.05], '#d7dbde');
+    s.trim([doorX + sgn * (slider[0] / 2 - 0.04), 1.1, zf + 0.15], [0.08, 2.3, 0.05], C.FRAME);
+  }
+  s.trim([doorX, 0.03, zf + 0.12], [slider[0], 0.06, 0.3], '#6f777d');
+  s.trim([doorX, 2.28, zf + 0.15], [slider[0] - 0.1, 0.1, 0.05], C.FRAME);
+  s.sign(`${id}:slider-decal`, 'AUTOMATIC', [doorX, 2.15, zf + 0.17], [1.2, 0.12, 0.02], { background: '#e9e5da', color: '#1d2a36' });
   leaf(s, `${id}:staff-door`, 'personal', [-5, 0, zb], { hinge: -1, lock: 'always', auto: false, color: '#5d6266', yaw: PI });
   // Interior: ceiling panels, a till counter by the door, gondola aisles (1.9 m between), a cooler wall and two restrooms.
   s.detail([(x0 + x1) / 2, 0.012, (zb + zf) / 2], [19.6, 0.02, 13.6], C.FLOOR, { cover: true });

@@ -42,36 +42,59 @@ export function houseReal(id, { random, name, kerb = 0.16, edge = 21.75 }) {
   paved(s, [0, 0.03, -7.0], [17.4, 0.04, 12], '#d9d3c4');
   s.lit([0, 0.065, -8.0], [9, 0.02, 4.5], '#5fb6c9', L.pool, { level: 0.75, water: true });
   for (const [x, z, ww, dd] of [[0, -5.65, 9.4, 0.2], [0, -10.35, 9.4, 0.2], [-4.6, -8, 0.2, 4.7], [4.6, -8, 0.2, 4.7]]) s.trim([x, 0.08, z], [ww, 0.1, dd], '#efe9dc');
-  const cage = [[-8.7, zb, 8.7, zb], [-8.7, -12.9, 8.7, -12.9], [-8.7, zb, -8.7, -12.9], [8.7, zb, 8.7, -12.9]];
-  for (const [a, b, c, e] of cage) { const n = Math.max(1, Math.round(Math.hypot(c - a, e - b) / 3)); for (let i = 0; i <= n; i++) s.trim([a + (c - a) * i / n, 1.7, b + (e - b) * i / n], [0.08, 3.4, 0.08], '#e9e5da'); s.trim([(a + c) / 2, 3.4, (b + e) / 2], [Math.abs(c - a) + 0.1, 0.08, Math.abs(e - b) + 0.1], '#e9e5da'); }
-  for (let x = -8.7; x <= 8.7 + 0.01; x += 2.9) s.trim([x, 3.4, -6.95], [0.06, 0.06, 11.9], '#e9e5da');   // the screen roof is open framing, so the pool reads from above
+  // Screen enclosure: 100 mm aluminium posts every 2.9 m, a 0.5 m knee wall, a chair rail, a top beam, screen panels in every
+  // bay and a screen roof of panels between beams that tie back to the house. (Screens are tinted panes; the pool reads through.)
+  const [cx0, cx1, cz0, cz1, CH, nx, nz] = [-8.7, 8.7, -12.9, zb, 3.4, 6, 4];
+  const sx = i => cx0 + (cx1 - cx0) * i / nx, sz = j => cz0 + (cz1 - cz0) * j / nz, ALU = '#e9e5da';
+  for (let i = 0; i <= nx; i++) s.trim([sx(i), CH / 2, cz0], [0.1, CH, 0.1], ALU);
+  for (let j = 1; j < nz; j++) for (const x of [cx0, cx1]) s.trim([x, CH / 2, sz(j)], [0.1, CH, 0.1], ALU);
+  for (const x of [cx0, cx1]) s.trim([x, CH / 2, cz1 - 0.05], [0.1, CH, 0.1], ALU);
+  s.trim([0, 0.25, cz0], [cx1 - cx0, 0.5, 0.08], '#d9d3c4'); for (const x of [cx0, cx1]) s.trim([x, 0.25, (cz0 + cz1) / 2], [0.08, 0.5, cz1 - cz0], '#d9d3c4');   // knee walls
+  for (const y of [1.1, CH]) {   // chair rail and top beam round the three open sides
+    s.trim([0, y, cz0], [cx1 - cx0 + 0.1, y === CH ? 0.14 : 0.07, 0.1], ALU);
+    for (const x of [cx0, cx1]) s.trim([x, y, (cz0 + cz1) / 2], [0.1, y === CH ? 0.14 : 0.07, cz1 - cz0], ALU);
+  }
+  for (let i = 0; i < nx; i++) {
+    s.pane(`${id}:cage-far-${i}`, [(sx(i) + sx(i + 1)) / 2, (0.5 + CH) / 2, cz0], [sx(i + 1) - sx(i) - 0.1, CH - 0.55, 0.03], { smashable: false });
+    s.trim([(sx(i) + sx(i + 1)) / 2, CH + 0.1, (cz0 + cz1) / 2], [0.08, 0.1, cz1 - cz0], ALU);   // roof beam between screen panels
+    s.pane(`${id}:cage-roof-${i}`, [(sx(i) + sx(i + 1)) / 2, CH + 0.04, (cz0 + cz1) / 2], [sx(i + 1) - sx(i) - 0.14, 0.03, cz1 - cz0 - 0.1], { smashable: false });
+  }
+  s.trim([cx1, CH + 0.1, (cz0 + cz1) / 2], [0.08, 0.1, cz1 - cz0], ALU);
+  for (let j = 0; j < nz; j++) for (const x of [cx0, cx1]) s.pane(`${id}:cage-${x < 0 ? 'w' : 'e'}-${j}`, [x, (0.5 + CH) / 2, (sz(j) + sz(j + 1)) / 2], [0.03, CH - 0.55, sz(j + 1) - sz(j) - 0.1], { smashable: false });
   for (const x of [-2, 2]) s.trim([x, 0.22, -11.6], [0.7, 0.35, 1.9], '#efe9dc', { tag: 'lounger' });
-  // A royal palm: a smooth tapering, leaning trunk (fourteen short sections, thin darker growth rings), a crown shaft and fourteen
-  // drooping fronds of three segments, each cut as two leaflet panels; shrubs built as stacked, turned boxes so they read rounded.
-  const [px, pz] = [6.5, 15.5], TH = 6.6, N = 14, lean = t => 0.35 * t * t;
-  for (let i = 0; i < N; i++) {
-    const t0 = i / N, w = 0.44 - 0.2 * t0, hgt = TH / N + 0.02;
-    s.box([px + lean(t0 + 0.5 / N), 0.15 + (i + 0.5) * TH / N, pz], [w, hgt, w], '#8f7a5e', { yaw: i * 0.3 });
-    s.trim([px + lean(t0 + 0.5 / N), 0.15 + i * TH / N, pz], [w + 0.05, 0.05, w + 0.05], '#6f5d46', { yaw: i * 0.3 });
+  // A royal palm: a smooth tapering, leaning octagonal trunk (24 sections, each two turned boxes, growth rings), a green crown
+  // shaft and twelve arching fronds of four segments, each a pair of leaflet panels, bending from rising to hanging.
+  const [px, pz] = [6.5, 15.5], TH = 7.0, NT = 24, lean = t => 0.35 * t * t;
+  for (let i = 0; i < NT; i++) {
+    const t0 = i / NT, w = 0.42 - 0.2 * t0 + (i < 3 ? 0.1 * (3 - i) / 3 : 0), hgt = TH / NT + 0.02, y = 0.15 + (i + 0.5) * TH / NT, x = px + lean(t0 + 0.5 / NT);
+    s.box([x, y, pz], [w, hgt, w], i % 5 === 4 ? '#7a6850' : '#9a8566');
+    s.trim([x, y, pz], [w, hgt, w], i % 5 === 4 ? '#7a6850' : '#9a8566', { yaw: PI / 4 });
   }
   const cx = px + lean(1), cy = TH + 0.2;
-  s.box([cx, cy - 0.35, pz], [0.34, 0.9, 0.34], '#6f9a4a');
-  for (let i = 0; i < 14; i++) {
-    const yaw = i * 2 * PI / 14 + 0.15, sx = Math.sin(yaw), cz = Math.cos(yaw), k = i % 2 ? 0.85 : 1;
-    let [ox, oy, d] = [0, 0, 0];
-    for (const [len, pitch, wd] of [[1.7 * k, -0.22, 0.5], [1.7 * k, 0.45, 0.42], [1.3 * k, 1.0, 0.3]]) {
+  s.box([cx, cy - 0.35, pz], [0.3, 0.9, 0.3], '#6f9a4a'); s.trim([cx, cy - 0.35, pz], [0.3, 0.9, 0.3], '#6f9a4a', { yaw: PI / 4 });
+  for (let i = 0; i < 12; i++) {
+    const yaw = i * 2 * PI / 12 + 0.15, sx = Math.sin(yaw), cz = Math.cos(yaw), k = i % 2 ? 0.85 : 1;
+    let [oy, d] = [0, 0];
+    for (const [len, pitch, wd] of [[1.2 * k, -0.45, 0.5], [1.1 * k, -0.1, 0.5], [1.0 * k, 0.4, 0.42], [0.9 * k, 0.95, 0.3]]) {
       const mx = cx + sx * (d + len / 2 * Math.cos(pitch)), mz = pz + cz * (d + len / 2 * Math.cos(pitch)), my = cy + 0.1 + oy - Math.sin(pitch) * len / 2;
       for (const o of [-0.2, 0.2]) s.trim([mx + cz * o * 0.9, my, mz - sx * o * 0.9], [wd * 0.6, 0.04, len], i % 3 ? '#4f8a4a' : '#5c9a52', { yaw: yaw + o * 0.9, pitch });
       d += len * Math.cos(pitch); oy -= Math.sin(pitch) * len;
     }
   }
-  const shrub = (x, z, r, yaw = 0) => {
-    s.box([x, r * 0.3, z], [r * 1.7, r * 0.6, r * 1.5], '#4b7a45', { yaw });
-    s.box([x, r * 0.3, z], [r * 1.5, r * 0.62, r * 1.7], '#477443', { yaw: yaw + 0.8 });
-    s.box([x + r * 0.05, r * 0.72, z], [r * 1.2, r * 0.5, r * 1.1], '#548a4d', { yaw: yaw + 0.4 });
-    s.box([x - r * 0.05, r * 1.02, z], [r * 0.7, r * 0.4, r * 0.7], '#5c9654', { yaw: yaw + 1.1 });
+  // Shrubs: a dome of five turned octagonal layers, each a little off centre and a different green, irregular in width and height.
+  const GREENS = ['#3f6d3a', '#4c8044', '#5a9051', '#69a15f'];
+  const shrub = (x, z, r, wx = 1, wz = 1, hy = 1) => {
+    s.box([x, 0.12, z], [1.7 * r * wx, 0.24, 1.7 * r * wz], GREENS[0], { yaw: random() * PI });   // dark base under the foliage
+    for (let j = 0; j < 7; j++) {   // clumps: boxes of different size, turned and tipped, packed in a dome
+      const a = random() * 2 * PI, dist = random() * 0.6 * r, up = 0.28 + random() * 0.55, sz = r * (0.75 + random() * 0.55);
+      s.box([x + Math.cos(a) * dist * wx, 0.12 + up * r * hy, z + Math.sin(a) * dist * wz], [sz * wx, sz * 0.7 * hy, sz * wz], GREENS[1 + (j % 3)],
+        { yaw: random() * PI, pitch: (random() - 0.5) * 0.7 });
+    }
   };
-  for (const [x, z, r, yaw] of [[-2.2, 12.9, 0.8, 0.2], [-0.9, 12.8, 0.55, 0.9], [2.6, 12.8, 0.7, 0.5], [3.9, 13.3, 0.5, 0.1], [4.6, 16.4, 0.8, 0.6], [8.9, 13.1, 0.75, 0.3], [-5.2, 18.0, 0.6, 0.4], [9.2, 17.9, 0.6, 0.2]]) shrub(x, z, r, yaw);
+  const hedge = (x, z0, z1, r) => { for (let z = z0; z <= z1; z += r * 2.4) shrub(x + (random() - 0.5) * 0.2, z + r, r * (0.9 + random() * 0.25), 1, 1.8, 0.9 + random() * 0.3); };
+  for (const [x, z, r, wx, wz, hy] of [[-2.2, 12.9, 0.8, 1.2, 0.9, 1], [-0.9, 12.8, 0.5, 1, 1, 0.9], [2.6, 12.8, 0.7, 1.1, 0.9, 1.1], [3.9, 13.3, 0.5, 1, 1, 1], [4.6, 16.4, 0.8, 1, 1.2, 1.1], [-5.2, 18.0, 0.6, 1.2, 1, 0.9]]) shrub(x, z, r, wx, wz, hy);
+  hedge(9.6, 12.6, 21, 0.62);
+  hedge(-9.2, 12.6, 18, 0.55);
   s.spawn(`${id}:resident`, 'resident', [0.7, 0, zf + 3], 0);
   const storeys = [{ use: 'dwelling', height: H }];
   const facade = facadeSpec({ style: 'stucco', palette: { wall, trim: '#e9e5da', accent, glass: '#41575f', roof: roofColor }, storeys, faces,

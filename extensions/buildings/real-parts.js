@@ -51,18 +51,38 @@ export function glazeSide(s, prefix, x, z0, z1, bottom, top, light, frames = 3, 
   s.trim([x, (bottom + top) / 2, z1], [0.12, top - bottom, 0.08], C.FRAME);
 }
 
-/** A wall-mounted downlight on a +z face, with the wash it throws down the wall and the pool on the apron. */
-export function wallPack(s, x, y, face, light, { pool = 2.4, level = 0.35, reach = 1.2, wash = 0.45 } = {}) {
-  s.trim([x, y, face + 0.15], [0.46, 0.16, 0.3], C.DARK_METAL);
-  s.lit([x, y - 0.09, face + 0.17], [0.38, 0.03, 0.2], C.LENS, light);
-  s.pool([x, (y - 0.1) / 2 + 0.1, face + 0.02], [wash, (y - 0.1) / 2], C.COOL, light, { level: 0.3, surface: 'wall' });
-  s.pool([x, 0.03, face + reach], pool, C.COOL, light, { level });
+/**
+ * A wall-mounted LED pack on a +z face: a housing with a back plate, a visor and an emissive lens, and the soft pools it
+ * throws on the apron. No wall decal: a radial pool on a wall reads as a round blob, so a lit door is built with `shutterGlow`.
+ */
+export function wallPack(s, x, y, face, light, { pool = 2.4, level = 0.35, reach = 1.2 } = {}) {
+  s.trim([x, y, face + 0.08], [0.5, 0.26, 0.04], C.DARK_METAL);                  // back plate
+  s.trim([x, y + 0.02, face + 0.2], [0.44, 0.16, 0.22], C.DARK_METAL);            // housing
+  s.trim([x, y - 0.1, face + 0.23], [0.4, 0.04, 0.26], C.METAL);                  // visor
+  s.lit([x, y - 0.125, face + 0.22], [0.34, 0.02, 0.16], C.LENS, light);          // emissive lens under the visor
+  for (const [r, lv] of [[1.0, 0.55], [0.62, 0.45]]) s.pool([x, 0.03, face + reach * r], [pool * r, pool * r * 0.8], C.COOL, light, { level: level * lv });
+}
+
+/**
+ * A roll-up shutter or dock leaf seen under a wall pack: `width` wide from y0 to y1 on a +z face (`z` is the surface the
+ * bands sit on), as stacked lit bands that are bright under the lamp and fall off down the door, separated by dark ribs.
+ * By day the bands are the shutter's own grey; at night they carry the lamp's light, so the door reads as lit grey slats.
+ */
+export function shutterGlow(s, x, y0, y1, z, width, light, { color = '#9aa3a7', top = 0.5, bands = 5 } = {}) {
+  const h = (y1 - y0) / bands;
+  for (let i = 0; i < bands; i++) {
+    const t = i / (bands - 1);                                                     // 0 at the top
+    s.lit([x, y1 - h * (i + 0.5), z], [width, h - 0.04, 0.02], color, light, { level: top * (1 - 0.7 * t) });
+    s.trim([x, y1 - h * (i + 1), z + 0.005], [width, 0.04, 0.03], '#4a5258');       // rib between slats
+  }
+  for (const sx of [-1, 1]) s.trim([x + sx * (width / 2 + 0.05), (y0 + y1) / 2, z + 0.01], [0.1, y1 - y0, 0.05], '#6f777d');   // guide rails
 }
 
 /** A ceiling light panel under a slab at height `y`, with its halo on the ceiling and its pool on the floor. */
-export function ceilingLight(s, x, y, z, light, { width = 2.4, depth = 0.6, pool = 3.4, level = 0.32, floor = 0 } = {}) {
+export function ceilingLight(s, x, y, z, light, { width = 2.4, depth = 0.6, pool = 3.4, level = 0.32, floor = 0, halo = null, ceiling = y + 0.1 } = {}) {
   s.lit([x, y - 0.04, z], [width, 0.05, depth], '#fff6e4', light);
   s.pool([x, floor + 0.035, z], pool, C.WARM, light, { level });
+  if (halo) s.pool([x, ceiling - 0.02, z], halo, C.COOL, light, { level: 0.2, surface: 'ceiling' });   // the soffit the strip lights
 }
 
 /**

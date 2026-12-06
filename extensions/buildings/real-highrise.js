@@ -115,6 +115,7 @@ export function apartmentReal(id, { random, name, kerb = 0.16, edge = 23 }) {
   for (let k = 1; k < NF; k++) s.trim([0, LB + k * RS - 0.05, zf + 0.1], [48.2, 0.16, 0.06], '#e9e5da');
   s.slab(-6.5, 6.5, zf, zf + 2.8, 3.9, 0.4, '#d5d2cb'); s.trim([0, 3.55, zf + 2.82], [13.2, 0.8, 0.12], accent); s.lit([0, 3.45, zf + 1.6], [10, 0.04, 0.3], '#fff6e4', L.lobby); s.pool([0, 0.03, zf + 1.6], [5.5, 1.8], '#ffe9c0', L.lobby, { level: 0.4 }); for (const x of [-6.2, 6.2]) s.box([x, 1.95, zf + 2.6], [0.3, 3.9, 0.3], '#b7b3a8');
   s.sign(`${id}:name`, name, [0, top + 0.7, zf + 0.2], [10, 1.1, 0.1], { light: L.sign, background: accent });
+  s.sign(`${id}:lobby-sign`, 'RESIDENTS LOBBY', [0, 3.55, zf + 2.9], [6.4, 0.55, 0.05], { light: L.lobby, background: '#1f2b36', color: '#f6efe0' });
   for (let k = 0; k < 4; k++) s.box([-16 + k * 10, top + 0.3 + 0.8, -8], [3, 1.6, 2.4], '#aeb5ba');
   s.box([22, 0.9, -20.0 + 0.5], [3.6, 1.8, 3.0], '#3e6b52');
   // Lobby: 12 x 8 m x 4.5 m behind the entrance, mailboxes on one wall, a desk; sealed apart from the street door.

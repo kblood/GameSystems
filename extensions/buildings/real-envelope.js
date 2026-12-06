@@ -60,6 +60,7 @@ export function envelope(s, id, faces, { wall, thick = 0.25, light = null, rando
         const mid = (b.from + b.to) / 2, w = Math.min(dw[0], b.width - 0.05);
         s.trim(pos(mid, base + (b.raise ?? 0) + dw[1] / 2, thick / 2), trimSize(w, dw[1]), b.color ?? '#5b6670');
         s.trim(pos(mid, base + (b.raise ?? 0) + dw[1] + 0.05, thick / 2 + 0.01), trimSize(w + 0.2, 0.1), '#e9e5da');
+        leafDetail(s, (t, y, out) => pos(t, y, thick / 2 + out), alongX, mid, w, base + (b.raise ?? 0), dw[1], b, frame);
       }
       s.wall(ox, oz, ox + ux * f.length, oz + uz * f.length, base, h, thick, wall, holes.map(({ from, to, bottom, top }) => ({ from, to, bottom, top })));
       for (const o of holes) {
@@ -94,6 +95,10 @@ export function envelope(s, id, faces, { wall, thick = 0.25, light = null, rando
         } else {
           s.trim(pos(mid, base + o.bottom - 0.04, thick / 2), trimSize(w + 0.2, 0.08), '#e9e5da');   // sill
           s.trim(pos(o.from, base + o.bottom + ph / 2, thick / 2 - 0.04), trimSize(0.06, ph), frame); s.trim(pos(o.to, base + o.bottom + ph / 2, thick / 2 - 0.04), trimSize(0.06, ph), frame);
+          if (b.kind === 'window') {   // head and a centre mullion, so a window reads as a framed unit
+            s.trim(pos(mid, base + o.top + 0.04, thick / 2 - 0.04), trimSize(w + 0.12, 0.08), frame);
+            if (w > 1.5) s.trim(pos(mid, base + o.bottom + ph / 2, thick / 2 - 0.04), trimSize(0.05, ph), frame);
+          }
         }
         if ((b.kind === 'ribbon' || b.kind === 'curtain') && b.mull && b.merged) for (let i = 1; i < b.merged; i++) s.trim(pos(o.from + w * i / b.merged, base + o.bottom + ph / 2, 0.02), trimSize(0.07, ph), frame);
         if (b.kind === 'balcony') {
@@ -109,6 +114,50 @@ export function envelope(s, id, faces, { wall, thick = 0.25, light = null, rando
   }
   return made;
 }
+
+/**
+ * The parts that make a flat door leaf read as a door: a frame (jambs and head), then by type glazed leaves with a kick
+ * plate, a centre stile and push bars (lobby, storefront, slider), panel lines (garage and dock doors) or a handle (the rest).
+ * `at(t, y, out)` gives the position along the face at height y, `out` metres in front of the wall's mid-plane.
+ */
+function leafDetail(s, at, alongX, mid, w, y0, dh, b, frame) {
+  const sz = (ww, hh, dd = 0.03) => alongX ? [ww, hh, dd] : [dd, hh, ww];
+  const F = 0.075, front = 0.075;   // just proud of the leaf's face (the leaf is 0.12 deep, centred on the mid-plane)
+  const kind = b.use ?? 'personal';
+  const sectional = kind === 'garageDouble' || kind === 'garageSingle' || kind === 'loading' || kind === 'lockup';
+  const glazed = b.glass ?? ['lobby', 'slider', 'storefront'].includes(kind);
+  const metal = glazed || sectional ? frame : '#e9e5da';
+  for (const sgn of [-1, 1]) s.trim(at(mid + sgn * (w / 2 - 0.045), y0 + dh / 2, front + 0.01), sz(0.09, dh, 0.05), metal);   // jambs
+  s.trim(at(mid, y0 + dh - 0.06, front + 0.01), sz(w, 0.12, 0.05), metal);                                                  // head
+  if (kind === 'loading') return;   // dock doors take their slats from shutterGlow
+  if (sectional) {   // four panel rows: dark joints, the window row in the second panel of a garage door
+    const rows = 4;
+    for (let i = 1; i < rows; i++) s.trim(at(mid, y0 + dh * i / rows, front), sz(w - 0.18, 0.035), '#6f777d');
+    if (kind.startsWith('garage')) for (let i = 0; i < 4; i++) s.trim(at(mid + (i - 1.5) * (w - 0.4) / 4, y0 + dh * 0.62, front), sz((w - 0.4) / 4 - 0.12, 0.2), '#26343b');
+    return;
+  }
+  if (!glazed) {   // solid leaf: a lever handle and a deadbolt, a recessed panel
+    const hx = mid + (w / 2 - 0.16);
+    s.trim(at(hx, y0 + 1.0, front), sz(0.12, 0.04, 0.07), '#c9ced2'); s.trim(at(hx, y0 + 1.2, front), sz(0.05, 0.05, 0.05), '#c9ced2');
+    s.trim(at(mid, y0 + dh * 0.62, front), sz(w * 0.6, dh * 0.34, 0.02), shade(b.color));
+    return;
+  }
+  const double = w > 1.4, lw = double ? w / 2 : w;
+  for (let i = 0; i < (double ? 2 : 1); i++) {
+    const cx = double ? mid + (i - 0.5) * lw : mid;
+    s.trim(at(cx, y0 + dh / 2 - 0.1, front), sz(lw - 0.2, dh - 0.45, 0.02), '#34525e');                                      // glass lite
+    s.trim(at(cx, y0 + 0.14, front + 0.005), sz(lw - 0.1, 0.28, 0.04), frame);                                                // kick plate
+    s.trim(at(cx, y0 + dh - 0.2, front + 0.005), sz(lw - 0.1, 0.16, 0.04), frame);                                            // top rail
+    for (const sgn of [-1, 1]) s.trim(at(cx + sgn * (lw / 2 - 0.05), y0 + dh / 2, front + 0.005), sz(0.1, dh - 0.1, 0.04), frame);   // stiles
+    const px = double ? mid + (i ? 1 : -1) * 0.2 : mid + w / 2 - 0.25;                                                          // push bars by the meeting stile
+    s.trim(at(px, y0 + 1.05, front + 0.06), sz(0.035, 0.7, 0.04), '#d7dbde');
+  }
+}
+
+const shade = hex => {
+  const n = parseInt((hex ?? '#5b6670').slice(1), 16), k = 0.82;
+  return '#' + [(n >> 16) & 255, (n >> 8) & 255, n & 255].map(v => Math.round(v * k).toString(16).padStart(2, '0')).join('');
+};
 
 /** Floor slabs between storeys and a roof slab with a parapet, over a box footprint. `levels` are the slab tops (y). */
 export function floors(s, [x0, x1, zb, zf], levels, color = C.CONCRETE, { holes = [], inset = 0.1, slab = 0.3 } = {}) {

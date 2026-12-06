@@ -4,7 +4,7 @@ import { createShell, emptyDescriptor } from './grammar.js';
 import { DOORS, PARKING, STOREY } from './real-scale.js';
 import { bay, evenBays, face, facadeSpec, row, windowBay } from './real-facade.js';
 import { envelope, roofEdge } from './real-envelope.js';
-import { C, PI, STOCK, STUCCO, TRIM, ceilingLight, driveways, leaf, paved, pick, realDescriptor, slot, wallPack } from './real-parts.js';
+import { C, PI, STOCK, STUCCO, TRIM, ceilingLight, driveways, leaf, paved, pick, realDescriptor, slot, wallPack, shutterGlow } from './real-parts.js';
 
 const F = 0.001;
 const stripes = (s, x0, x1, step, z, len, y = 0.016) => { for (let x = x0; x <= x1 + F; x += step) paved(s, [x, y, z], [0.12, 0.012, len], C.PAINT); };
@@ -35,14 +35,15 @@ export function motelReal(id, { random, name, kerb = 0.16, edge = 25.5 }) {
   const back = (len, x, z, yaw, win = 0.9) => face('back', { origin: [x, z], yaw, length: len, height: 2 * H }, [row('floors', { y0: 0, y1: H, storeys: [0, 2], repeat: 2 },
     evenBays(len, 4, (i, w) => windowBay(w, { win, sill: 1.5, head: 2.3, card: 'dark' })))]);
   const blank = (fid, len, x, z, yaw) => face(fid, { origin: [x, z], yaw, length: len, height: 2 * H }, [row('floors', { y0: 0, y1: H, storeys: [0, 2], repeat: 2 }, [bay('blank', len)])]);
+  const officeWin = w => windowBay(w, { win: w - 0.4, sill: 0.9, head: 2.4, card: 'lobby', glow: true });
   const faces = [
     face('a-court', { origin: [-20, -11], yaw: 0, length: 48, height: 2 * H }, wingRows('a')(12)),
     { ...back(56, 28, -19.2, PI), id: 'a-back' }, { ...blank('a-west', 8.2, -28, -19.2, -PI / 2) }, { ...blank('a-east', 8.2, 28, -11, PI / 2) },
     face('b-court', { origin: [-20, 9], yaw: PI / 2, length: 20, height: 2 * H }, wingRows('b')(5)),
     { ...back(20, -28, -11, -PI / 2), id: 'b-west' },
     face('office-street', { origin: [-28, 18.5], yaw: 0, length: 14, height: OH }, [row('ground', { y0: 0, y1: OH, storeys: [0, 1] }, [bay('blank', 1.0),
-      bay('storefront', 5.25, { card: 'lobby', glow: true, glazing: { inset: 0.04, sill: 0.45, head: 2.9 } }), bay('entrance', 1.9, { use: 'storefront', door: `${id}:office-door`, glazing: { head: 2.7 } }),
-      bay('storefront', 4.85, { card: 'lobby', glow: true, glazing: { inset: 0.04, sill: 0.45, head: 2.9 } }), bay('blank', 1.0)])]),
+      officeWin(2.4), bay('blank', 0.45), officeWin(2.4), bay('entrance', 1.9, { use: 'storefront', door: `${id}:office-door`, glazing: { head: 2.7 } }),
+      officeWin(2.2), bay('blank', 0.45), officeWin(2.2), bay('blank', 1.0)])]),
     face('office-east', { origin: [-14, 18.5], yaw: PI / 2, length: 9.5, height: OH }, [row('ground', { y0: 0, y1: OH, storeys: [0, 1] },
       [bay('blank', 2), windowBay(3.5, { win: 2.4, sill: 0.9, head: 2.4, card: 'lobby', glow: true }), bay('blank', 4)])]),
     face('office-west', { origin: [-28, 9], yaw: -PI / 2, length: 9.5, height: OH }, [row('ground', { y0: 0, y1: OH, storeys: [0, 1] }, [bay('blank', 9.5)])]),
@@ -59,13 +60,24 @@ export function motelReal(id, { random, name, kerb = 0.16, edge = 25.5 }) {
   // Galleries along both court faces (1.5 m deep, guard 1.07 m), posts every 4 m, one stair at the east end.
   const gal = [[-20, 29.7, -11, -9.5], [-20, -18.5, -9.5, 9]];
   for (const [a, c, b, e] of gal) { s.slab(a, c, b, e, H, 0.25, '#d8d3c6'); s.trim([(a + c) / 2, 2 * H + 0.05, (b + e) / 2], [c - a + 0.2, 0.3, e - b + 0.2], accent); }
-  for (const [a, b, c, e] of [[-20, -9.5, 29.7, -9.5], [-18.5, -9.5, -18.5, 9]]) s.rail(a, b, c, e, H, 1.07, '#9aa3a7', 0.08);
+  // Guard: 50 mm posts every 1.1 m, a top rail at 1.07 m and a mid rail, with an invisible collider so it blocks the way.
+  for (const [a, b, c, e] of [[-20, -9.5, 29.7, -9.5], [-18.5, -9.5, -18.5, 9]]) {
+    const len = Math.hypot(c - a, e - b), n = Math.round(len / 1.1);
+    for (let i = 0; i <= n; i++) s.trim([a + (c - a) * i / n, H + 0.535, b + (e - b) * i / n], [0.05, 1.07, 0.05], '#7f8c94');
+    for (const y of [1.07, 0.55]) s.trim([(a + c) / 2, H + y, (b + e) / 2], [Math.abs(c - a) + 0.05, 0.05, Math.abs(e - b) + 0.05], '#7f8c94');
+    s.collider([(a + c) / 2, H + 0.55, (b + e) / 2], [Math.abs(c - a) + 0.1, 1.1, Math.abs(e - b) + 0.1]);
+  }
   for (let x = -16; x <= 28; x += 4) s.box([x, H / 2, -9.6], [0.22, H, 0.22], '#e7e1d3');
   for (let z = -6; z <= 8; z += 4) s.box([-18.6, H / 2, z], [0.22, H, 0.22], '#e7e1d3');
   s.stairs(29.0, 1.2, -1.6, 0, -9.5, H, C.CONCRETE, '#8f8b82');
   s.collider([29.7, H / 2 + 0.6, -5.6], [0.1, H + 1.2, 8]);
   const sp = -Math.atan2(H, 7.9);
   for (const x of [28.35, 29.65]) { s.trim([x, H / 2 + 0.95, -5.55], [0.06, 0.06, Math.hypot(7.9, H)], '#9aa3a7', { pitch: sp }); s.trim([x, H / 2 + 0.2, -5.55], [0.14, 0.3, Math.hypot(7.9, H)], '#7f8c94', { pitch: sp }); s.box([x, 0.55, -1.7], [0.08, 1.1, 0.08], '#9aa3a7'); s.box([x, H + 0.55, -9.6], [0.08, 1.1, 0.08], '#9aa3a7'); }
+  for (const x of [28.35, 29.65]) for (let i = 1; i < 6; i++) {   // stair guard: 50 mm posts every 1.3 m up the flight, a mid rail
+    const t = i / 6;
+    s.trim([x, H * t + 0.5, -1.6 + (-9.5 + 1.6) * t], [0.05, 1.0, 0.05], '#7f8c94');
+  }
+  for (const x of [28.35, 29.65]) s.trim([x, H / 2 + 0.55, -5.55], [0.05, 0.05, Math.hypot(7.9, H)], '#7f8c94', { pitch: sp });
   s.slab(27.7, 30.0, -10.0, -9.4, H, 0.25, '#d8d3c6');
   for (let x = -16; x < 28; x += 4) { s.lit([x + 2, H - 0.14, -10.3], [0.6, 0.1, 0.16], '#ffe2b0', L.walk); s.pool([x + 2, 0.04, -10.3], 1.9, '#ffe2b0', L.walk, { level: 0.6 }); s.pool([x + 2, 0.04, -7.2], 2.8, '#ffe2b0', L.walk, { level: 0.35 }); }
   // Wall units under the windows of every third room, on both floors.
@@ -188,17 +200,6 @@ export function parkingGarageReal(id, { random, name, kerb = 0.16, edge = 33 }) 
   }
   s.slab(-hw + 0.1, hw - 0.1, -hl + 0.1, hl - 0.1, 0.01, 0.2, '#a9a69d');
   for (let k = 0; k < N; k++) s.stairs(-hw + 1.0, 1.2, -hl + 2.2, Y[k], -hl + 7.7, Y[k + 1], C.CONCRETE, '#8f8b82');
-  // Parked cars on about a third of the stalls of the three decks and the roof deck (blocks: body, cabin, glass band).
-  const carColors = ['#b9bcc0', '#2d3640', '#8d2f2c', '#d9d6cc', '#3c5f87', '#1d1f22'];
-  for (let k = 1; k <= N; k++) for (const x of [-hw + 2.75, -2.75, 2.75, hw - 2.75]) for (let i = 0; ; i++) {
-    const z = -hl + 1.5 + 2.7 * (i + 0.5);
-    if (z > hl - 2) break;
-    if (x > 0 && z > zB - 0.6) continue;
-    if (x < -hw + 6 && z < -hl + 8.4) continue;   // stair well
-    if (random() > 0.34) continue;
-    const c = pick(random, carColors), y = Y[k];
-    s.trim([x, y + 0.55, z], [4.5, 0.7, 1.8], c, { yaw: 0 }); s.trim([x - 0.2, y + 1.15, z], [2.3, 0.5, 1.62], c); s.trim([x - 0.2, y + 1.15, z], [2.34, 0.34, 1.66], '#26343b');
-  }
   // Columns on stall boundaries (the 8.1 m grid, 2.7 m stalls in threes), full height; the ramp zone stays clear.
   for (const x of [-hw + 5.5, -5.5, 5.5, hw - 5.5]) for (let j = 0; j <= 6; j++) {
     const z = -hl + 1.5 + j * 8.1 + 2.7 * 0;
@@ -207,12 +208,19 @@ export function parkingGarageReal(id, { random, name, kerb = 0.16, edge = 33 }) 
   }
   // Guard walls round every deck's edge come from the facade (1.07 m spandrel); the roof deck gets its own 1.1 m parapet.
   s.rail(-hw, hl, hw, hl, TOP, 1.1, wall, 0.25); s.rail(hw, hl, hw, -hl, TOP, 1.1, wall, 0.25); s.rail(hw, -hl, -hw, -hl, TOP, 1.1, wall, 0.25); s.rail(-hw, -hl, -hw, hl, TOP, 1.1, wall, 0.25);
-  // Street facade screening: accent fins every 1.2 m on the three decks, in front of the open bays.
-  for (let x = -hw + 0.6; x < hw; x += 1.2) for (let k = 1; k < N; k++) s.trim([x, Y[k] + 1.5, hl + 0.2], [0.1, 2.2, 0.22], accent);
+  // Street facade screening: accent fins every 1.2 m, each running from the deck slab below to the soffit above.
+  for (let x = -hw + 0.6; x < hw; x += 1.2) for (let k = 1; k < N; k++) s.trim([x, Y[k] + (H - 0.3) / 2, hl + 0.2], [0.1, H - 0.3, 0.22], accent);
+  // Soffits: a cool light-grey plate under every slab (the game's ground-bounce light would turn bare concrete brown).
+  for (let k = 1; k <= N; k++) s.slab(-hw + 0.1, hw - 0.1, -hl + 0.1, hl - 0.1, Y[k] - 0.3, 0.02, '#98accb', [stair, rampHole], { solid: false });
   // Lighting: a lit strip every 8.1 m under every deck and a lamp pole row on the roof.
   for (let k = 0; k < N; k++) for (const x of [-hw + 4.5, -hw + 13.6, hw - 4.5]) for (let z = -hl + 4; z < hl; z += 8.1) {
     if (x > 0 && z > zB - 1) continue;
-    ceilingLight(s, x, Y[k + 1] - 0.4, z, L.deck, { width: 2.4, depth: 0.3, pool: 4.6, level: 0.4, floor: Y[k] });
+    ceilingLight(s, x, Y[k + 1] - 0.4, z, L.deck, { width: 2.4, depth: 0.3, pool: 4.6, level: 0.4, floor: Y[k], halo: [2.8, 3.2], ceiling: Y[k + 1] - 0.3 });
+  }
+  // A strip row along the street edge of every deck, so the lit decks read from the road.
+  for (let k = 0; k < N; k++) for (let i = 0; i < 4; i++) {
+    const x = -hw + (i + 0.5) * W / 4;
+    ceilingLight(s, x, Y[k + 1] - 0.4, hl - 1.6, L.deck, { width: 2.8, depth: 0.3, pool: 3.4, level: 0.4, floor: Y[k], halo: [2.8, 2.2], ceiling: Y[k + 1] - 0.3 });
   }
   for (const x of [-12, 0, 12]) for (const z of [-hl + 6, 0, hl - 6]) {
     s.box([x, TOP + 3, z], [0.14, 6, 0.14], '#4a5258');
@@ -287,7 +295,11 @@ export function lockupRowReal(id, { random, name, kerb = 0.16, edge = 11.5 }) {
     d.garages.push({ id: unit, kind: 'lock-up', label: `${name}, unit ${i + 1}`, property: unit, slots: [{ id: 'bay', kind: 'car', at: [cx, 0, (zb + zf) / 2], yaw: PI }], tiers: [{ slots: 1, price: 0 }], entry: [cx, 0, zf + 3] });
     s.spawn(`${id}:tenant-${i + 1}`, 'resident', [cx, 0, zf + 2.2], PI);
   }
-  for (let i = 0; i < N; i++) wallPack(s, x0 + (i + 0.5) * UW, H - 0.25, zf + 0.1, yard, { pool: 3.0, level: 0.4, reach: 2.2, wash: 1.5 });   // one lamp over every door, its wash and pool
+  for (let i = 0; i < N; i++) {   // one wall pack over every door; the shutter below it is built as lit grey slats, no wall decal
+    const cx = x0 + (i + 0.5) * UW;
+    wallPack(s, cx, H - 0.2, zf + 0.1, yard, { pool: 2.6, level: 0.4, reach: 1.9 });
+    shutterGlow(s, cx, 0, DOORS.lockup.size[1], zf + 0.115, DOORS.lockup.size[0] - 0.1, yard, { top: 0.2 });
+  }
   const storeys = [{ use: 'storage', height: H }];
   const facade = facadeSpec({ style: 'block-cmu', palette: { wall, trim: accent, accent, glass: '#41575f', roof: '#8f8b82' }, storeys, faces, trims: { parapet: { height: 0.2 } } });
   d.name = name;
@@ -332,11 +344,13 @@ export function warehouseReal(id, { random, name, kerb = 0.16, edge = 98 }) {
     for (const sx of [-1, 1]) s.trim([cx + sx * 1.8, 1.25, zf + 0.35], [0.4, 0.8, 0.3], '#1d2124');          // dock bumpers either side of the leveller
     s.trim([cx, 1.15, zf + 0.5], [2.4, 0.08, 0.7], '#6f777d');                                                // dock leveller lip
     s.trim([cx, 0.6, zf + 0.17], [3.4, 1.2, 0.05], '#a9a69d');                                                // dock-high apron wall (1.2 m)
-    wallPack(s, cx, 4.5, zf + 0.15, `${id}:dock`, { pool: 4.4, level: 0.5, reach: 3.0, wash: 1.9 });
+    wallPack(s, cx, 4.6, zf + 0.16, `${id}:dock`, { pool: 3.6, level: 0.5, reach: 2.6 });
+    shutterGlow(s, cx, 1.2, 4.25, zf + 0.225, 2.95, `${id}:dock`, { color: '#8a949b', top: 0.22, bands: 6 });
     s.sign(`${id}:dock-${i + 1}`, String(i + 1), [cx, 5.3, zf + 0.2], [0.7, 0.45, 0.03], { background: '#f1ecdc', color: '#1d2a36' });
   }
-  for (const x of [-38, -13, 13, 38]) for (const z of [zf + 12, zf + 28]) {   // yard pole lights, stacked pools for a soft falloff
-    s.box([x, 5, z], [0.3, 10, 0.3], C.METAL); s.lit([x, 10.05, z], [1.6, 0.14, 0.6], '#f4f1ea', `${id}:dock`, { level: 0.9 });
+  for (const [x, z] of [[-22.5, zf + 12], [4.5, zf + 12], [31.5, zf + 12], [-9, zf + 28], [18, zf + 28], [45, zf + 28]]) {   // yard pole lights, stacked pools for a soft falloff
+    s.box([x, 5, z], [0.22, 10, 0.22], C.METAL); s.trim([x, 0.3, z], [0.5, 0.6, 0.5], '#9aa3a7'); s.trim([x, 10.0, z + 0.45], [0.12, 0.12, 0.9], C.METAL);
+    s.trim([x, 10.1, z + 0.9], [1.5, 0.16, 0.5], C.DARK_METAL); s.lit([x, 10.0, z + 0.9], [1.4, 0.04, 0.42], '#f4f1ea', `${id}:dock`, { level: 0.9 });
     for (const [r, lv] of [[15, 0.08], [10, 0.09], [6, 0.1], [3, 0.1]]) s.pool([x, 0.03, z], r, '#e4ecff', `${id}:dock`, { level: lv });
   }
   // Rooftop units, a canopy over the office door, trailers backed to the doors, a guard shack at the gate.
