@@ -295,16 +295,20 @@ export function createWearSystem({ THREE, shared, quality = 'MEDIUM', budget, no
     return record;
   }
 
-  // A baked grime map (ao-bake.js) for a model: every car of it, the batched instances included, reads it at once.
-  function setModelGrime(scene, texture) {
+  // A baked grime map (ao-bake.js) for a model: every car of it, the batched instances included, reads it at once. `ao` false: the
+  // map holds only the dirt and mud affinities (MINIMAL's bake), so its R is no AO.
+  function setModelGrime(scene, texture, { ao = true } = {}) {
     const record = models.get(scene);
     if (!record) return;
     record.grime = texture;
-    for (const material of record.materials) {
-      const uniforms = paintUniformsOf(material);
-      uniforms.uOcGrime.value = texture ?? shared.blankGrime;
-      uniforms.uOcModel.value.y = texture && tier.ao > 0 ? 1 : 0;
-    }
+    record.grimeAo = Boolean(texture) && ao;
+    for (const material of record.materials) grimeSwitches(paintUniformsOf(material), record);
+  }
+  // The map's switches for this tier: read where the tier bakes (MINIMAL's map is affinities only), its AO where the tier draws AO.
+  function grimeSwitches(uniforms, record) {
+    uniforms.uOcGrime.value = record.grime ?? shared.blankGrime;
+    uniforms.uOcModel.value.y = record.grime && tier.ao > 0 ? 1 : 0;
+    uniforms.uOcModel.value.z = record.grimeAo && tier.ao > 0 && tier.aoDirections > 0 ? 1 : 0;
   }
 
   // ---- cars ---------------------------------------------------------------------------------------------------------------------
@@ -557,7 +561,7 @@ export function createWearSystem({ THREE, shared, quality = 'MEDIUM', budget, no
       for (const record of records) for (const material of record.materials) {
         const uniforms = paintUniformsOf(material);
         uniforms.uOcDirt.value.z = tier.grime;
-        uniforms.uOcModel.value.y = record.grime && tier.ao > 0 ? 1 : 0;
+        grimeSwitches(uniforms, record);
         retierFinish(material, tier);
         syncFollowers(material);
       }

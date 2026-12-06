@@ -27,7 +27,7 @@
 import { IMPACT_SLIDE_M, STROKE_KINDS, hash01, noise1 } from '../vehicle-damage/scratch-model.js';
 
 export const FIELD_NEUTRAL = 128;
-// The shader's line spacings (fine 4 mm, deep 14 mm) both divide PHASE_UNIT_M, so a wrap of the phase falls between two line cells.
+// The shader's line spacings (fine 4 mm, deep 28 mm) both divide PHASE_UNIT_M, so a wrap of the phase falls between two line cells.
 export const PHASE_UNIT_M = 0.028;
 // The phase period (metres) for a field of `size` texels over `metresPerUV`: at least 12 texels a period, so the phase turns at
 // most 30 degrees a texel and the filtered (cos, sin) keeps it, and at least 0.168 m, so the line pattern does not repeat inside
@@ -445,8 +445,10 @@ export function startStroke(field, index, stroke) {
     for (let i = first; i < first + count; i++) highest = Math.max(highest, kept[i * VERT + 2] - topAt(kept[i * VERT]));
     if (highest < -reach) return -1;
     const o = tri * 9, q = tri * 6;
-    // Rasterise the part of the triangle inside the footprint, in field texels, one texel wider all round so bilinear lookups at
-    // chart edges see paint.
+    // Rasterise the part of the triangle inside the footprint, in field texels, wider all round so the shader's spline filter (a
+    // 4x4 texel footprint) at a chart's edge reads paint, not the gutter: one texel wider left the lines fading out a texel short
+    // of every crease, a dark seam through the mark (blind review 8). Two texels, or what the UV1 gutters (2 texels a side at 512)
+    // hold at this field size, so charts never paint into each other.
     const X0 = U[q] * size - 0.5, Y0 = U[q + 1] * size - 0.5, X1 = U[q + 2] * size - 0.5, Y1 = U[q + 3] * size - 0.5;
     const X2 = U[q + 4] * size - 0.5, Y2 = U[q + 5] * size - 0.5;
     const det = (X1 - X0) * (Y2 - Y0) - (X2 - X0) * (Y1 - Y0);
@@ -457,11 +459,12 @@ export function startStroke(field, index, stroke) {
       const u = X0 * w0 + X1 * w1 + X2 * w2, v = Y0 * w0 + Y1 * w1 + Y2 * w2;
       if (u < minU) minU = u; if (u > maxU) maxU = u; if (v < minV) minV = v; if (v > maxV) maxV = v;
     }
-    const x0 = Math.max(0, Math.floor(minU) - 1), x1 = Math.min(size - 1, Math.ceil(maxU) + 1);
-    const y0 = Math.max(0, Math.floor(minV) - 1), y1 = Math.min(size - 1, Math.ceil(maxV) + 1);
-    // One texel outside an edge, in barycentric units of that edge.
-    const slack0 = Math.hypot(X2 - X1, Y2 - Y1) / Math.abs(det), slack1 = Math.hypot(X2 - X0, Y2 - Y0) / Math.abs(det);
-    const slack2 = Math.hypot(X1 - X0, Y1 - Y0) / Math.abs(det);
+    const pad = Math.min(2, Math.max(1, size / 256)), reachTexels = Math.ceil(pad);
+    const x0 = Math.max(0, Math.floor(minU) - reachTexels), x1 = Math.min(size - 1, Math.ceil(maxU) + reachTexels);
+    const y0 = Math.max(0, Math.floor(minV) - reachTexels), y1 = Math.min(size - 1, Math.ceil(maxV) + reachTexels);
+    // `pad` texels outside an edge, in barycentric units of that edge.
+    const slack0 = pad * Math.hypot(X2 - X1, Y2 - Y1) / Math.abs(det), slack1 = pad * Math.hypot(X2 - X0, Y2 - Y0) / Math.abs(det);
+    const slack2 = pad * Math.hypot(X1 - X0, Y1 - Y0) / Math.abs(det);
     // The stroke frame's y per texel step on this triangle (the map is affine): how fast the phase turns per texel.
     const e1x = P[o + 3] - P[o], e1y = P[o + 4] - P[o + 1], e1z = P[o + 5] - P[o + 2];
     const e2x = P[o + 6] - P[o], e2y = P[o + 7] - P[o + 1], e2z = P[o + 8] - P[o + 2];

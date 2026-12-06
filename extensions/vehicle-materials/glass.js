@@ -246,7 +246,8 @@ export function crackGlass(material, { point, normal = null, severity = 0.5, see
   }
   const at = Math.min(MAX_CRACKS - 1, glass.y | 0);
   const slot = glass.y >= MAX_CRACKS ? (seed >>> 0) % MAX_CRACKS : at;
-  const radius = glassKindValue === GLASS_KINDS.acrylic ? 0.04 + severity * 0.08 : 0.12 + severity * 0.38;
+  // A lamp cover's crack spans most of a headlamp (~0.14 m at a crash's severity; at ~0.1 a small lamp still read as whole).
+  const radius = glassKindValue === GLASS_KINDS.acrylic ? 0.05 + severity * 0.1 : 0.12 + severity * 0.38;
   uniforms.uOcCrack.value[slot].set(point[0], point[1], point[2], radius);
   uniforms.uOcCrackN.value[slot].set(normal?.[0] ?? 0, normal?.[1] ?? 0, normal?.[2] ?? 0, 0);
   const rings = Math.min(tier?.crackRings ?? 5, Math.round(1 + severity * 5));
@@ -477,6 +478,22 @@ export function createGlassSkin({ THREE, root, tier, bursts, now = () => perform
     return total > 0 && inside > total * 0.5;
   }
 
+  // Moves `at` (the pane's frame) onto the pane's nearest triangle and keeps that triangle's normal in `normal`.
+  function snapOnto(geometry, at) {
+    const position = geometry.attributes.position, index = geometry.index;
+    const triangles = (index ? index.count : position.count) / 3 | 0;
+    let nearest = Infinity;
+    for (let t = 0; t < triangles; t++) {
+      triangle.a.fromBufferAttribute(position, index ? index.getX(t * 3) : t * 3);
+      triangle.b.fromBufferAttribute(position, index ? index.getX(t * 3 + 1) : t * 3 + 1);
+      triangle.c.fromBufferAttribute(position, index ? index.getX(t * 3 + 2) : t * 3 + 2);
+      triangle.closestPointToPoint(at, closest);
+      const distance = closest.distanceToSquared(at);
+      if (distance < nearest) { nearest = distance; best.copy(closest); triangle.getNormal(normal); }
+    }
+    if (nearest < Infinity) at.copy(best);
+    return at;
+  }
   function paint(mesh, { crack = false, kind: hitKind, point, depth = 0.04 } = {}) {
     if (disposed || !mesh?.isMesh || ![mesh.material].flat().some(isGlassPatched)) return false;
     const lamp = hitKind === 'lamp';
@@ -502,20 +519,13 @@ export function createGlassSkin({ THREE, root, tier, bursts, now = () => perform
       geometry.boundingBox.clampPoint(local, local);
     } else geometry.boundingBox.getCenter(local);
     // Onto the nearest triangle of the pane, keeping its normal (a pane is a few hundred triangles at most).
-    const position = geometry.attributes.position, index = geometry.index;
-    const triangles = (index ? index.count : position.count) / 3 | 0;
-    let nearest = Infinity;
     normal.set(0, 0, 0);
-    for (let t = 0; t < triangles; t++) {
-      triangle.a.fromBufferAttribute(position, index ? index.getX(t * 3) : t * 3);
-      triangle.b.fromBufferAttribute(position, index ? index.getX(t * 3 + 1) : t * 3 + 1);
-      triangle.c.fromBufferAttribute(position, index ? index.getX(t * 3 + 2) : t * 3 + 2);
-      triangle.closestPointToPoint(local, closest);
-      const distance = closest.distanceToSquared(local);
-      if (distance < nearest) { nearest = distance; best.copy(closest); triangle.getNormal(normal); }
-    }
-    if (nearest < Infinity) local.copy(best);
-    const severity = lamp ? 0.85 : Math.min(1, Math.max(0.25, depth / 0.12));
+    snapOnto(geometry, local);
+    // A lamp cover breaks across its face: a crumple that reaches it from outside its box was pulled onto a corner, often one hidden
+    // behind the bumper, where a small crack left the lamp looking whole (blind review 8). Half way to the cover's centre instead.
+    const acrylic = pane.kind === GLASS_KINDS.acrylic;
+    if (acrylic) snapOnto(geometry, local.lerp(geometry.boundingBox.getCenter(closest), 0.5));
+    const severity = lamp || acrylic ? Math.max(0.85, Math.min(1, depth / 0.12)) : Math.min(1, Math.max(0.25, depth / 0.12));
     seed = (seed * 1103515245 + 12345) >>> 0;
     for (const copy of pane.copies) {
       crackGlass(copy, {

@@ -53,7 +53,7 @@ export function createVehicleMaterials({ THREE, scene, quality = 'MEDIUM', now =
   const bursts = createGlassBursts({ THREE, parent: scene, capacity: Math.max(1, materialTier('HIGH').shards * 3), groundY });
   const bakes = [];            // model records waiting for a grime bake
   let baking = null, bakingRecord = null;
-  const baked = new Set();     // finished bake jobs: each owns its grime map's render target
+  const baked = new Map();     // model record -> its finished bake job (the job owns the grime map's render target)
   const glassSkins = new Set();
   const warmedPrograms = new Set();
   const warmedMaterials = [];
@@ -215,7 +215,8 @@ export function createVehicleMaterials({ THREE, scene, quality = 'MEDIUM', now =
     frame++;
     budget.begin(frame);
     if (!baking && renderer && bakeable()) {
-      while (bakes.length && bakes[0].grime) bakes.shift();
+      // A model with a map is done, unless its map is MINIMAL's affinity-only one and this tier draws AO.
+      while (bakes.length && bakes[0].grime && (bakes[0].grimeAo || !tier.aoDirections)) bakes.shift();
       if (bakes.length && !bakerWarm) warmBaker(renderer);
       else if (bakes.length) {
         bakingRecord = bakes.shift();
@@ -230,8 +231,10 @@ export function createVehicleMaterials({ THREE, scene, quality = 'MEDIUM', now =
       baking.step(renderer, () => ++steps < BAKE_STEPS_PER_FRAME && budget.allows(0.5));
       stats.bakeMs += now() - start;
       if (baking.done) {
-        baked.add(baking);
-        wear.setModelGrime(bakingRecord.scene, baking.texture);
+        const replaced = baked.get(bakingRecord);
+        baked.set(bakingRecord, baking);
+        wear.setModelGrime(bakingRecord.scene, baking.texture, { ao: baking.ao });
+        replaced?.dispose();
         stats.bakes++;
         stats.lastBakeFrames = frame - baking.startFrame;
         baking = bakingRecord = null;
@@ -273,6 +276,8 @@ export function createVehicleMaterials({ THREE, scene, quality = 'MEDIUM', now =
       const record = wear.modelOf(root);
       if (!record) return;
       if (bakingRecord === record) { baking.dispose(); baking = bakingRecord = null; }
+      baked.get(record)?.dispose();
+      baked.delete(record);
       const at = bakes.indexOf(record);
       if (at >= 0) bakes.splice(at, 1);
       wear.release(root);
@@ -286,6 +291,8 @@ export function createVehicleMaterials({ THREE, scene, quality = 'MEDIUM', now =
       tier = materialTier(next);
       budget.setLimit(tier.uploadMs);
       wear.setQuality(next);
+      // Up from MINIMAL: the models it baked without AO bake again with it (their affinity map serves until then).
+      if (tier.aoDirections > 0) for (const record of baked.keys()) if (!record.grimeAo && !bakes.includes(record)) bakes.push(record);
     },
     get baking() { return baking ? { progress: baking.progress, queued: bakes.length } : bakeable() && bakes.length ? { progress: 0, queued: bakes.length } : null; },
     // True while a bake, a livery paint, a queued scratch, an upload or a glass burst still needs frames. Hosts that draw on
@@ -299,7 +306,7 @@ export function createVehicleMaterials({ THREE, scene, quality = 'MEDIUM', now =
     dispose() {
       baking?.dispose();
       baking = null;
-      for (const job of baked) job.dispose();
+      for (const job of baked.values()) job.dispose();
       baked.clear();
       for (const entry of liveryJobs) entry.target.texture.dispose();
       liveryJobs.clear();

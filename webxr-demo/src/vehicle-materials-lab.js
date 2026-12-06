@@ -307,17 +307,27 @@ const ACTIONS = {
     return true;
   },
   gash() {
-    const hit = bodyHit(y => [[box.max.x + 1, y, along(0.2)], [-1, 0, 0]], [0.5, 0.45, 0.55, 0.4, 0.6]);
+    // Inside the close camera's frame, above the scrape (at 20% of the length it sat on the frame's edge, over the door gap, so the
+    // close shot showed a cut-off block of it: blind review 8).
+    const hit = bodyHit(y => [[box.max.x + 1, y, along(0.37)], [-1, 0, 0]], [0.53, 0.5, 0.56, 0.47]);
     if (!hit) return false;
-    damage.scratch.add(gashStrokes({ point: hit.point, normal: hit.normal, deltaV: 9, serial: seed++, stage: 1, slide: [0, 0, -1] }));
+    damage.scratch.add(gashStrokes({ point: hit.point, normal: hit.normal, deltaV: 7, serial: seed++, stage: 1, slide: [0, 0, -1] }));
     return true;
   },
   crash() {
     // A front-corner hit through the real crumple: the dent, the gashes it leaves and whatever glass or lamp it breaks.
     const hit = bodyHit(y => [[box.max.x + 1, y, box.max.z + 1], [-0.55, 0, -0.83]], [0.4, 0.45, 0.35, 0.5, 0.3]);
     if (!hit) return false;
+    // A corner hit at an angle also slides back along the flank: the fender's side takes gashes of its own (the corner's reach ends
+    // a few centimetres round the corner, so the side of the crushed fender stayed nearly clean: blind review 8). Cast before the
+    // dent moves the panels.
+    const flank = bodyHit(y => [[box.max.x + 1, y, along(0.86)], [-1, 0, 0]], [0.55, 0.5, 0.6, 0.45]);
     damage.dent({ localPoint: hit.point, localNormal: hit.normal, deltaV: crashDeltaV });
     damage.scratch.add(gashStrokes({ point: hit.point, normal: hit.normal, deltaV: crashDeltaV, serial: seed++, stage: 1 }));
+    if (flank) {
+      damage.scratch.add(gashStrokes({ point: flank.point, normal: flank.normal, deltaV: crashDeltaV * 0.6, serial: seed++, stage: 1,
+        slide: [0, 0, -1] }));
+    }
     return true;
   },
   crack() {
