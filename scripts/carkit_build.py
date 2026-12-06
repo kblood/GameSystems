@@ -2,7 +2,7 @@
 
   blender --factory-startup -b --python scripts/carkit_build.py -- --vehicle p1_sedan [--reseed]
           [--stage clay|cut|full] [--views front34,side,rear34] [--zebra] [--quick] [--out DIR]
-          [--samples N] [--res 1600x1000] [--save path.blend]
+          [--samples N] [--res 1600x1000] [--save path.blend] [--export [--lods 0,1,2]]
 
 --reseed rewrites vehicles/<id>/design.blend from vehicles/<id>/seed.py first (overwrites viewport edits).
 """
@@ -43,6 +43,8 @@ def args():
     ap.add_argument('--tag', default='')
     ap.add_argument('--cpu', action='store_true', help='render on the CPU (no GPU lock needed; slow, for debugging)')
     ap.add_argument('--open-views', default='', help='views rendered again with every closure open (stage full)')
+    ap.add_argument('--export', action='store_true', help='write the runtime GLBs (LOD0-2) and sidecars to export/')
+    ap.add_argument('--lods', default='0,1,2')
     return ap.parse_args(argv)
 
 
@@ -64,6 +66,16 @@ def main():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     D, _ = load_design_blend(dpath)
     print('DESIGN lines=%d graphics=%d' % (len(D.lines), len(D.graphics)))
+    if a.export:
+        from carkit import export
+        stats = export.export_vehicle(D, ROOT, [int(v) for v in a.lods.split(',') if v])
+        print('EXPORTED', stats)
+        if not a.views:
+            print('DONE %.1fs' % (time.time() - t0))
+            return
+        bpy.ops.wm.read_factory_settings(use_empty=True)
+        K.reset_caches()
+        D, _ = load_design_blend(dpath)
     paint = look.clay_material() if a.clay else None
     out = car.build(D, a.stage, 'quick' if a.quick else 'lod0', paint=paint)
     shell = out['shell']

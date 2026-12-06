@@ -25,6 +25,16 @@ from mathutils.bvhtree import BVHTree
 MATS = {}
 
 
+def reset_caches():
+    """Forget every datablock this module caches (materials, the boolean cutter material, the reference BVH, the
+    studio). Call it after read_factory_settings when one session builds more than once (export of several LODs)."""
+    global CUT_MAT, REF_BVH
+    MATS.clear()
+    STUDIO.clear()
+    CUT_MAT = None
+    REF_BVH = None
+
+
 def scene():
     return bpy.context.scene
 

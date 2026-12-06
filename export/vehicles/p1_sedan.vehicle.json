@@ -1,0 +1,285 @@
+{
+  "asset": "p1_sedan",
+  "schema": 2,
+  "name": "P1 sedan",
+  "dimensionsM": [
+    2.116,
+    1.416,
+    4.81
+  ],
+  "forward": [
+    0,
+    0,
+    1
+  ],
+  "up": [
+    0,
+    1,
+    0
+  ],
+  "wheelRadiusM": 0.3298,
+  "wheelbaseM": 2.72,
+  "parts": {
+    "door_fl": {
+      "node": "Door_FL",
+      "kind": "door",
+      "side": "left",
+      "pivot": [
+        -0.8296,
+        0.7982,
+        0.8927
+      ],
+      "axis": [
+        0,
+        1,
+        0
+      ],
+      "openAngleRad": 1.18,
+      "openSeconds": 0.75,
+      "lockable": true
+    },
+    "door_fr": {
+      "node": "Door_FR",
+      "kind": "door",
+      "side": "right",
+      "pivot": [
+        0.8296,
+        0.7982,
+        0.8927
+      ],
+      "axis": [
+        0,
+        1,
+        0
+      ],
+      "openAngleRad": -1.18,
+      "openSeconds": 0.75,
+      "lockable": true
+    },
+    "door_rl": {
+      "node": "Door_RL",
+      "kind": "door",
+      "side": "left",
+      "pivot": [
+        -0.7806,
+        0.8096,
+        -0.1829
+      ],
+      "axis": [
+        0,
+        1,
+        0
+      ],
+      "openAngleRad": 1.18,
+      "openSeconds": 0.75,
+      "lockable": true
+    },
+    "door_rr": {
+      "node": "Door_RR",
+      "kind": "door",
+      "side": "right",
+      "pivot": [
+        0.7806,
+        0.8096,
+        -0.1829
+      ],
+      "axis": [
+        0,
+        1,
+        0
+      ],
+      "openAngleRad": -1.18,
+      "openSeconds": 0.75,
+      "lockable": true
+    },
+    "fuel_flap": {
+      "node": "FuelFlap",
+      "kind": "fuel_flap",
+      "side": "right",
+      "pivot": [
+        0.898,
+        0.7662,
+        -1.5894
+      ],
+      "axis": [
+        0,
+        1,
+        0
+      ],
+      "openAngleRad": -1.4,
+      "openSeconds": 0.4,
+      "lockable": false
+    },
+    "hood": {
+      "node": "Hood",
+      "kind": "hood",
+      "side": "front",
+      "pivot": [
+        0.0,
+        0.9179,
+        0.9559
+      ],
+      "axis": [
+        1,
+        0,
+        0
+      ],
+      "openAngleRad": -1.0,
+      "openSeconds": 0.9,
+      "lockable": false
+    },
+    "trunk": {
+      "node": "Trunk",
+      "kind": "trunk",
+      "side": "rear",
+      "pivot": [
+        0.0,
+        1.0088,
+        -1.8685
+      ],
+      "axis": [
+        1,
+        0,
+        0
+      ],
+      "openAngleRad": 1.15,
+      "openSeconds": 0.9,
+      "lockable": true
+    }
+  },
+  "cargo": {
+    "node": "Cargo",
+    "part": "trunk",
+    "sizeM": [
+      1.2,
+      0.42,
+      0.42
+    ],
+    "offsetM": [
+      0,
+      0.21,
+      0
+    ],
+    "capacityL": 194,
+    "accessFraction": 0.6,
+    "maxItemM": [
+      1.1,
+      0.4,
+      0.4
+    ]
+  },
+  "fuel": {
+    "capacityL": 55,
+    "kind": "petrol"
+  },
+  "battery": {
+    "capacityWh": 720,
+    "voltage": 12.6
+  },
+  "dynamics": {
+    "massKg": 1480,
+    "centerM": [
+      0,
+      0.5,
+      0.05
+    ],
+    "restM": 0.24,
+    "compressionM": 0.14,
+    "droopM": 0.15,
+    "springNPerM": 36000,
+    "damperNsPerM": 4300,
+    "antiRollNPerM": 9500,
+    "grip": 1.05,
+    "longitudinalStiffnessN": 58000,
+    "corneringStiffnessN": 37000,
+    "wheelInertia": 1.1,
+    "brakeN": 6000,
+    "handbrakeN": 5600,
+    "rollingN": 24,
+    "handbrakeGrip": 0.5,
+    "maxSteerRad": 0.5,
+    "drag": 0.3,
+    "downforce": 0.02,
+    "finalDrive": 3.6,
+    "reverseRatio": 3.3,
+    "efficiency": 0.88,
+    "reverseLimitMps": 10,
+    "ratios": [
+      3.6,
+      2.1,
+      1.4,
+      1.05,
+      0.84,
+      0.69
+    ],
+    "torqueCurve": [
+      [
+        800,
+        170
+      ],
+      [
+        1600,
+        300
+      ],
+      [
+        2500,
+        330
+      ],
+      [
+        4500,
+        330
+      ],
+      [
+        5800,
+        290
+      ],
+      [
+        6800,
+        0
+      ]
+    ],
+    "idleRpm": 800,
+    "launchRpm": 1800,
+    "shiftUpRpm": 6000,
+    "shiftDownRpm": 2600,
+    "wheelbaseM": 2.72,
+    "trackM": 1.57,
+    "radiusM": 0.3298,
+    "chassisSizeM": [
+      1.956,
+      0.92,
+      4.69
+    ],
+    "chassisOffsetM": [
+      0,
+      0.7,
+      -0.019
+    ]
+  },
+  "source": "vehicles/p1_sedan/design.blend",
+  "model": "export/vehicles/p1_sedan.glb",
+  "lods": [
+    "export/vehicles/p1_sedan.glb",
+    "export/vehicles/p1_sedan_lod1.glb",
+    "export/vehicles/p1_sedan_lod2.glb"
+  ],
+  "lodStats": {
+    "0": {
+      "triangles": 265210,
+      "materials": 32,
+      "textures": 0
+    },
+    "1": {
+      "triangles": 58192,
+      "materials": 32,
+      "textures": 0
+    },
+    "2": {
+      "triangles": 8834,
+      "materials": 21,
+      "textures": 0
+    }
+  },
+  "materialNotes": "Single tintable Paint. Lamp covers are alpha-blended (no transmission); emitters carry their colour at strength 1 under the Lamp_* channel nodes (DRL is always on, not a channel). No authored uv1: the runtime generates the wear atlas. LOD2 glass is opaque dark (no cabin).",
+  "license": "MIT - original geometry and materials generated by scripts/carkit from vehicles/p1_sedan"
+}

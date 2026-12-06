@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
 const DIR = resolve(ROOT, 'export/vehicles');
-const ASSETS = ['aster_sedan', 'vireo_coupe', 'mote_hatch', 'halden_suv', 'tolvan_box'];
+const ASSETS = ['aster_sedan', 'vireo_coupe', 'mote_hatch', 'halden_suv', 'tolvan_box', 'p1_sedan'];
 const r3 = v => v.map(x => Math.round(x * 1000) / 1000);
 
 // Per asset: what the GLB bounds cannot tell. wheel = steering wheel centre offset from the driver hip point
@@ -26,6 +26,8 @@ const TUNING = {
   halden_suv: { wheel: [0.34, 0.44, 0.19, 0.36], hip: 0.07, floorDrop: 0.28 },
   tolvan_box: { wheel: [0.32, 0.48, 0.22, 0.6], hip: 0.07, floorDrop: 0.42,
     step: { y: 0.66, out: 0.12, z: -0.18 }, grab: { y: 1.78, out: 0.07, z: 1.93, top: 2.25 }, handleY: 1.48 },
+  // carkit (scripts/carkit/interior.py): wheel rim at seat + (.41 up, .53 forward), column at 65 deg; floor top .24
+  p1_sedan: { wheel: [0.41, 0.53, 0.185, 0.44], hip: 0.07, floorDrop: 0.175 },
 };
 
 function glbJson(file) {
