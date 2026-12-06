@@ -79,10 +79,10 @@ export function shutterGlow(s, x, y0, y1, z, width, light, { color = '#9aa3a7', 
 }
 
 /** A ceiling light panel under a slab at height `y`, with its halo on the ceiling and its pool on the floor. */
-export function ceilingLight(s, x, y, z, light, { width = 2.4, depth = 0.6, pool = 3.4, level = 0.32, floor = 0, halo = null, ceiling = y + 0.1 } = {}) {
-  s.lit([x, y - 0.04, z], [width, 0.05, depth], '#fff6e4', light);
-  s.pool([x, floor + 0.035, z], pool, C.WARM, light, { level });
-  if (halo) s.pool([x, ceiling - 0.02, z], halo, C.COOL, light, { level: 0.2, surface: 'ceiling' });   // the soffit the strip lights
+export function ceilingLight(s, x, y, z, light, { width = 2.4, depth = 0.6, pool = 3.4, level = 0.32, floor = 0, halo = null, ceiling = y + 0.1, strip = 1, wash = null } = {}) {
+  s.lit([x, y - 0.04, z], [width, 0.05, depth], strip < 1 ? '#e8e6dc' : '#fff6e4', light, strip < 1 ? { level: strip } : undefined);
+  s.pool([x, floor + 0.035, z], wash ?? pool, C.WARM, light, { level });
+  if (halo) s.pool([x, ceiling - 0.02, z], halo, C.COOL, light, { level: 0.12, surface: 'ceiling' });   // the soffit the strip lights
 }
 
 /**

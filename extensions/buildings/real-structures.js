@@ -42,7 +42,7 @@ export function motelReal(id, { random, name, kerb = 0.16, edge = 25.5 }) {
     face('b-court', { origin: [-20, 9], yaw: PI / 2, length: 20, height: 2 * H }, wingRows('b')(5)),
     { ...back(20, -28, -11, -PI / 2), id: 'b-west' },
     face('office-street', { origin: [-28, 18.5], yaw: 0, length: 14, height: OH }, [row('ground', { y0: 0, y1: OH, storeys: [0, 1] }, [bay('blank', 1.0),
-      officeWin(2.4), bay('blank', 0.45), officeWin(2.4), bay('entrance', 1.9, { use: 'storefront', door: `${id}:office-door`, glazing: { head: 2.7 } }),
+      officeWin(2.4), bay('blank', 0.45), officeWin(2.4), bay('entrance', 1.9, { use: 'storefront', door: `${id}:office-door`, glazing: { head: 2.2 } }),
       officeWin(2.2), bay('blank', 0.45), officeWin(2.2), bay('blank', 1.0)])]),
     face('office-east', { origin: [-14, 18.5], yaw: PI / 2, length: 9.5, height: OH }, [row('ground', { y0: 0, y1: OH, storeys: [0, 1] },
       [bay('blank', 2), windowBay(3.5, { win: 2.4, sill: 0.9, head: 2.4, card: 'lobby', glow: true }), bay('blank', 4)])]),
@@ -215,12 +215,12 @@ export function parkingGarageReal(id, { random, name, kerb = 0.16, edge = 33 }) 
   // Lighting: a lit strip every 8.1 m under every deck and a lamp pole row on the roof.
   for (let k = 0; k < N; k++) for (const x of [-hw + 4.5, -hw + 13.6, hw - 4.5]) for (let z = -hl + 4; z < hl; z += 8.1) {
     if (x > 0 && z > zB - 1) continue;
-    ceilingLight(s, x, Y[k + 1] - 0.4, z, L.deck, { width: 2.4, depth: 0.3, pool: 4.6, level: 0.4, floor: Y[k], halo: [2.8, 3.2], ceiling: Y[k + 1] - 0.3 });
+    ceilingLight(s, x, Y[k + 1] - 0.4, z, L.deck, { width: 2.4, depth: 0.3, level: 0.2, strip: 0.5, wash: [7.2, 4.6], floor: Y[k], halo: [3.4, 3.4], ceiling: Y[k + 1] - 0.3 });
   }
   // A strip row along the street edge of every deck, so the lit decks read from the road.
   for (let k = 0; k < N; k++) for (let i = 0; i < 4; i++) {
     const x = -hw + (i + 0.5) * W / 4;
-    ceilingLight(s, x, Y[k + 1] - 0.4, hl - 1.6, L.deck, { width: 2.8, depth: 0.3, pool: 3.4, level: 0.4, floor: Y[k], halo: [2.8, 2.2], ceiling: Y[k + 1] - 0.3 });
+    ceilingLight(s, x, Y[k + 1] - 0.4, hl - 1.6, L.deck, { width: 2.8, depth: 0.3, level: 0.2, strip: 0.5, wash: [6.5, 3.4], floor: Y[k], halo: [3.2, 2.6], ceiling: Y[k + 1] - 0.3 });
   }
   for (const x of [-12, 0, 12]) for (const z of [-hl + 6, 0, hl - 6]) {
     s.box([x, TOP + 3, z], [0.14, 6, 0.14], '#4a5258');

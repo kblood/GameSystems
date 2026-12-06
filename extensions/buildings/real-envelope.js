@@ -56,11 +56,25 @@ export function envelope(s, id, faces, { wall, thick = 0.25, light = null, rando
           holes.push({ from: b.from + (b.pier ?? 0), to: b.to - (b.pier ?? 0), bottom: b.sill ?? 1.0, top: h - (b.beam ?? 0.5), b, open: true });
         }
       }
+      const q = (ww, hh, dd) => (alongX ? [ww, hh, dd] : [dd, hh, ww]);
+      // A downlight over an entrance and the pool it throws on the ground in front (ground-floor entrances with a light group only).
+      const entranceGlow = (b, mid, dh) => {
+        if (!light || base !== 0 || b.light === false || !(b.kind === 'entrance' || b.kind === 'lobby') || b.use === 'residential') return;
+        const y = Math.min(dh + 0.34, h - 0.3);
+        s.trim(pos(mid, y, thick / 2 + 0.12), q(0.4, 0.12, 0.22), C.DARK_METAL);
+        s.lit(pos(mid, y - 0.075, thick / 2 + 0.12), q(0.3, 0.02, 0.14), C.LENS, light, { level: 0.9 });
+        s.pool(pos(mid, 0.03, thick / 2 + 1.4), alongX ? [1.8, 1.4] : [1.4, 1.8], C.WARM, light, { level: 0.4 });
+      };
+      // Entrance glass that glows from inside at night like the shopfronts (a pane, so it tints by day and warms by night).
+      const lite = light && base === 0 ? (tag, t, y, ww, hh, out) => s.pane(`${id}:${f.id}-${tag}-${b0.from}`, pos(t, y, thick / 2 + out), paneSize(ww, hh), { smashable: false, light, level: litBand * 1.1 }) : null;
+      let b0 = null;
       for (const { b, dw } of leaves) {   // a door that is only a picture of one (exterior tier): a flat leaf on the wall
         const mid = (b.from + b.to) / 2, w = Math.min(dw[0], b.width - 0.05);
         s.trim(pos(mid, base + (b.raise ?? 0) + dw[1] / 2, thick / 2), trimSize(w, dw[1]), b.color ?? '#5b6670');
         s.trim(pos(mid, base + (b.raise ?? 0) + dw[1] + 0.05, thick / 2 + 0.01), trimSize(w + 0.2, 0.1), '#e9e5da');
-        leafDetail(s, (t, y, out) => pos(t, y, thick / 2 + out), alongX, mid, w, base + (b.raise ?? 0), dw[1], b, frame);
+        b0 = b;
+        leafDetail(s, (t, y, out) => pos(t, y, thick / 2 + out), alongX, mid, w, base + (b.raise ?? 0), dw[1], b, frame, lite);
+        entranceGlow(b, mid, dw[1]);
       }
       s.wall(ox, oz, ox + ux * f.length, oz + uz * f.length, base, h, thick, wall, holes.map(({ from, to, bottom, top }) => ({ from, to, bottom, top })));
       for (const o of holes) {
@@ -79,6 +93,10 @@ export function envelope(s, id, faces, { wall, thick = 0.25, light = null, rando
           if (b.kind === 'entrance' || b.kind === 'lobby') {   // frame: jambs and head round the leaf pair
             for (const x of [dl - 0.03, dr + 0.03]) s.trim(pos(x, base + row.size[1] / 2, thick / 2 - 0.04), trimSize(0.06, row.size[1]), frame);
             s.trim(pos(mid, base + row.size[1] + 0.03, thick / 2 - 0.04), trimSize(dwid + 0.12, 0.06), frame);
+          }
+          if (light && base === 0 && (b.kind === 'entrance' || b.kind === 'lobby')) {   // interior glow seen through the door glass
+            s.lit(pos(mid, base + row.size[1] / 2, -0.12), alongX ? [dwid - 0.1, row.size[1] - 0.1, 0.02] : [0.02, row.size[1] - 0.1, dwid - 0.1], '#cfc4ac', light, { level: 0.3 });   // a lit surface behind the glass leaf (not a collider)
+            entranceGlow(b, mid, row.size[1]);
           }
           if (b.door) made.push(leaf(s, b.door, b.use ?? (b.kind === 'garage-door' ? 'garageDouble' : 'personal'), pos(mid, base, 0), { yaw: f.yaw, ...(b.doorKind ? { kind: b.doorKind } : {}), ...doorExtra(b) }));
           continue;
@@ -120,7 +138,7 @@ export function envelope(s, id, faces, { wall, thick = 0.25, light = null, rando
  * plate, a centre stile and push bars (lobby, storefront, slider), panel lines (garage and dock doors) or a handle (the rest).
  * `at(t, y, out)` gives the position along the face at height y, `out` metres in front of the wall's mid-plane.
  */
-function leafDetail(s, at, alongX, mid, w, y0, dh, b, frame) {
+function leafDetail(s, at, alongX, mid, w, y0, dh, b, frame, lite = null) {
   const sz = (ww, hh, dd = 0.03) => alongX ? [ww, hh, dd] : [dd, hh, ww];
   const F = 0.075, front = 0.075;   // just proud of the leaf's face (the leaf is 0.12 deep, centred on the mid-plane)
   const kind = b.use ?? 'personal';
@@ -136,6 +154,16 @@ function leafDetail(s, at, alongX, mid, w, y0, dh, b, frame) {
     if (kind.startsWith('garage')) for (let i = 0; i < 4; i++) s.trim(at(mid + (i - 1.5) * (w - 0.4) / 4, y0 + dh * 0.62, front), sz((w - 0.4) / 4 - 0.12, 0.2), '#26343b');
     return;
   }
+  if (kind === 'residential' && b.sidelights) {   // entry door: a lit glass lite in the leaf, sidelights and a transom on the wall either side and above
+    const side = (b.width - w) / 2;
+    if (lite) {
+      lite('door-lite', mid, y0 + 1.5, 0.3, 0.9, front + 0.02);
+      if (side >= 0.3) for (const sgn of [-1, 1]) lite(`side${sgn}`, mid + sgn * (w / 2 + side / 2), y0 + dh / 2 + 0.1, side - 0.14, dh - 0.4, 0.03);
+      lite('transom', mid, y0 + dh + 0.3, b.width - 0.14, 0.4, 0.03);
+    }
+    for (const sgn of [-1, 1]) s.trim(at(mid + sgn * (w / 2 + side / 2), y0 + dh / 2 + 0.1, 0.04), sz(side - 0.02, dh - 0.3, 0.02), '#e9e5da');
+    s.trim(at(mid, y0 + dh + 0.3, 0.04), sz(b.width - 0.02, 0.5, 0.02), '#e9e5da');
+  }
   if (!glazed) {   // solid leaf: a lever handle and a deadbolt, a recessed panel
     const hx = mid + (w / 2 - 0.16);
     s.trim(at(hx, y0 + 1.0, front), sz(0.12, 0.04, 0.07), '#c9ced2'); s.trim(at(hx, y0 + 1.2, front), sz(0.05, 0.05, 0.05), '#c9ced2');
@@ -145,7 +173,8 @@ function leafDetail(s, at, alongX, mid, w, y0, dh, b, frame) {
   const double = w > 1.4, lw = double ? w / 2 : w;
   for (let i = 0; i < (double ? 2 : 1); i++) {
     const cx = double ? mid + (i - 0.5) * lw : mid;
-    s.trim(at(cx, y0 + dh / 2 - 0.1, front), sz(lw - 0.2, dh - 0.45, 0.02), '#34525e');                                      // glass lite
+    if (lite) lite(`lite${i}`, cx, y0 + dh / 2 - 0.1, lw - 0.2, dh - 0.45, front + 0.02);
+    else s.trim(at(cx, y0 + dh / 2 - 0.1, front), sz(lw - 0.2, dh - 0.45, 0.02), '#34525e');                                      // glass lite
     s.trim(at(cx, y0 + 0.14, front + 0.005), sz(lw - 0.1, 0.28, 0.04), frame);                                                // kick plate
     s.trim(at(cx, y0 + dh - 0.2, front + 0.005), sz(lw - 0.1, 0.16, 0.04), frame);                                            // top rail
     for (const sgn of [-1, 1]) s.trim(at(cx + sgn * (lw / 2 - 0.05), y0 + dh / 2, front + 0.005), sz(0.1, dh - 0.1, 0.04), frame);   // stiles
