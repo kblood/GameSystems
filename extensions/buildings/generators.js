@@ -15,7 +15,7 @@ export function gasStation(id, { random, name, kerb = 0.16, edge = 18 }) {
   const d = emptyDescriptor(id, 'gas-station');
   const s = createShell(d);
   const brand = pick(random, TRIM), wall = pick(random, STUCCO);
-  d.name = name; d.footprint = { width: 30, depth: 30 }; d.height = 6;
+  d.name = name; d.footprint = { width: 30, depth: 30 }; d.height = 10;
   const L = { sign: `${id}:sign`, canopy: `${id}:canopy`, store: `${id}:store` };
   s.light(L.sign, 'sign', { business: `${id}:store` });
   s.light(L.canopy, 'canopy');
@@ -35,7 +35,7 @@ export function gasStation(id, { random, name, kerb = 0.16, edge = 18 }) {
   for (const [a, b, c, e] of [[x0, zb, x1, zb], [x0, zf, x1, zf], [x0, zb, x0, zf], [x1, zb, x1, zf]]) s.rail(a, b, c, e, h + 0.3, 0.8, wall, 0.22);
   // The box sign sits on the fascia band under the canopy line, so it reads from the road between the canopy columns.
   s.trim([(x0 + x1) / 2, 3.6, zf + 0.16], [x1 - x0 + 0.1, 1.2, 0.06], brand);
-  s.sign(`${id}:name`, name, [-4.2, 3.6, zf + 0.21], [7.6, 0.9, 0.06], { light: L.sign, background: PLAQUE });
+  s.sign(`${id}:name`, name, [-4.2, 3.6, zf + 0.21], [7.6, 0.9, 0.06], { light: L.sign, background: '#1d2a36', color: '#f3ead6' });
   s.door(`${id}:store-door`, { kind: 'slide', leaves: 2, at: [-3.2, 1.3, zf], size: [2.4, 2.6, 0.06], lock: 'hours',
     business: `${id}:store`, radius: 2.6, color: '#9fc0cc', glass: true });
   for (const side of [-1, 1]) s.trim([-3.2 + side * 1.24, 1.3, zf + 0.1], [0.08, 2.6, 0.1], GLASS_FRAME);
@@ -89,7 +89,7 @@ export function gasStation(id, { random, name, kerb = 0.16, edge = 18 }) {
     s.lit([cx, 5.575, cz], [w, 0.4, dd], '#f4f1ea', L.canopy, { level: 0.35 });
     s.lit([cx, 4.84, cz], [w + 0.02, 0.04, dd + 0.02], '#fff8ea', L.canopy, { level: 0.9 });
   }
-  s.sign(`${id}:canopy-name`, name, [0, 5.3, 11.14], [11, 0.8, 0.06], { light: L.sign, background: brand });
+  s.sign(`${id}:canopy-name`, name, [0, 5.3, 11.14], [13, 0.92, 0.06], { light: L.sign, background: brand });
   for (const x of [-9, 9]) for (const z of [0.5, 9.5]) {
     s.box([x, 2.5, z], [0.32, 5, 0.32], '#d9d9d4');
     s.trim([x, 0.35, z], [0.46, 0.7, 0.46], brand);
@@ -119,14 +119,15 @@ export function gasStation(id, { random, name, kerb = 0.16, edge = 18 }) {
       d.slots.push({ id: `${id}:pump-${pump}`, kind: 'service', at: [x + side * 2.15, 0, 5], yaw: 0 });
     }
   }
-  // Price pylon on two legs: the name, three price rows and the hours, big enough to read from the road.
+  // Price pylon on two legs at road-sign scale (a 4.4 x 5 m panel, 10 m to the top): the name, three price rows with
+  // 0.5 m figures and the hours, readable from the road at speed.
   const [px, pz] = [12.6, 13.4];
-  for (const dx of [-1, 1]) s.box([px + dx * 0.95, 2.6, pz], [0.28, 5.2, 0.28], METAL);
-  s.trim([px, 6.95, pz], [3.7, 3.7, 0.5], brand);
-  s.sign(`${id}:pylon`, name, [px, 8.25, pz + 0.27], [3.4, 0.86, 0.04], { light: L.sign, background: brand });
-  [['REGULAR 3.29', 7.38], ['PLUS 3.49', 6.7], ['DIESEL 3.89', 6.02]].forEach(([text, y], i) =>
-    s.sign(`${id}:price-${i + 1}`, text, [px, y, pz + 0.27], [3.3, 0.6, 0.04], { light: L.sign, background: '#1d2a36', color: '#ffd27a' }));
-  s.sign(`${id}:pylon-fuel`, 'OPEN 24 HRS', [px, 5.42, pz + 0.27], [3.3, 0.46, 0.04], { light: L.sign, background: PLAQUE });
+  for (const dx of [-1, 1]) s.box([px + dx * 1.25, 2.5, pz], [0.32, 5.0, 0.32], METAL);
+  s.trim([px, 7.5, pz], [4.4, 5.0, 0.5], brand);
+  s.sign(`${id}:pylon`, name, [px, 9.3, pz + 0.27], [4.1, 1.1, 0.04], { light: L.sign, background: brand });
+  [['REGULAR 3.29', 8.3], ['PLUS 3.49', 7.4], ['DIESEL 3.89', 6.5]].forEach(([text, y], i) =>
+    s.sign(`${id}:price-${i + 1}`, text, [px, y, pz + 0.27], [4.0, 0.8, 0.04], { light: L.sign, background: '#1d2a36', color: '#ffd27a' }));
+  s.sign(`${id}:pylon-fuel`, 'OPEN 24 HRS', [px, 5.6, pz + 0.27], [4.0, 0.55, 0.04], { light: L.sign, background: '#1d2a36', color: '#ff6a5a' });
   s.box([-12.2, 0.55, -4.3], [1.6, 1.1, 0.8], '#e8eef2');
   s.sign(`${id}:ice`, 'ICE', [-12.2, 0.7, -3.88], [1.2, 0.45, 0.02], { background: '#2d6fa6', light: L.sign });
   s.box([4.2, 0.7, -4.4], [0.7, 1.4, 0.6], '#c0433b');
@@ -566,7 +567,7 @@ export function lockupGarage(id, { random, name, units = 4, slotsPerUnit = 1, pr
   s.trim([0, h + 0.25, zf + 0.2], [width + 0.3, 0.9, 0.5], fascia);
   s.trim([0, h + 0.73, zf + 0.15], [width + 0.4, 0.08, 0.66], OFF_WHITE);
   const signW = Math.min(8, width - 2);
-  s.sign(`${id}:name`, name, [0, h + 0.25, zf + 0.47], [signW, 0.76, 0.04], { background: PLAQUE, light: yard });
+  s.sign(`${id}:name`, name, [0, h + 0.25, zf + 0.47], [signW, 0.76, 0.04], { background: '#1d2a36', color: '#f3ead6', light: yard });
   // Two gooseneck lamps on the coping light the name panel: a post, an arm out over the panel and a shade with a lens.
   for (const side of [-1, 1]) {
     const gx = side * signW * 0.3;
@@ -608,7 +609,7 @@ export function garageWarehouse(id, { random, name, tiers = [{ slots: 4, price: 
   rollerFrame(s, 0, 5.4, 4.2, face, '#5f6b73');
   s.sign(`${id}:name`, name, [0, 5.05, face + 0.08], [5.6, 0.8, 0.04], { background: accent, light: yard });
   s.door(`${id}:door`, { kind: 'roller', at: [0, 2.1, zf], size: [5.4, 4.2, 0.1], lock: 'owner', property: id, radius: 8, vehicle: true, color: '#9aa3a7' });
-  for (const x of [-3.6, 3.6]) wallPack(s, x, 3.9, face, yard, { pool: 2.6, reach: 1.2, wash: 0.8 });
+  for (const x of [-3.6, 3.6]) wallPack(s, x, 3.9, face, yard, { pool: 2.6, reach: 1.2, wash: 1.1, washLevel: 0.1 });
   s.detail([0, 0.012, (zb + zf) / 2], [15.4, 0.02, 13.2], '#5b6266', { cover: true });
   const order = [];
   for (let k = 0; k < 4; k++) for (const side of [-1, 1]) {

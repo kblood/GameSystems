@@ -15,17 +15,32 @@ const CEILING = 3.9;          // suspended shop ceiling, a service plenum above 
 const SILL = 0.45, HEAD = 3.2; // shop glazing: stall riser to head rail; a transom band runs above the door to the head
 const DOOR = [1.1, 2.45];     // glass shop door leaf (a 42-inch commercial leaf, 8 ft high)
 const CANOPY = 3.85;          // eyebrow canopy underside, just over the head rail
-const SIGN = 4.42;            // box sign centre, on the band between the canopy and the floor line
+const SIGN = 0.82;            // box sign height: it stands on the canopy's front edge, so the canopy never hides it
 const WINDOW = { sill: 0.9, head: 2.45, width: 1.2 }; // upper windows, from the upper floor
 const SHOP_GLOW = 0.15;       // glass glow share in front of a lit shop: the room is lit, so the glass stays clear
 const ROOMS = {
-  convenience: { floor: '#d8d4c8', wall: '#ece7dc' },
+  convenience: { floor: '#c9c4b7', wall: '#ece7dc' },
   'gun-store': { floor: '#6e5c4b', wall: '#bfae94' },
   clothing: { floor: '#cdbb9f', wall: '#efe8dc' },
-  barber: { floor: '#ece6da', wall: '#dfe7e4' },
+  barber: { floor: '#d2cbbd', wall: '#dfe7e4' },
 };
-const ROOM = { floor: '#d4cfc4', wall: '#ece6da' };
+const ROOM = { floor: '#c8c3b7', wall: '#ece6da' };
 const CLOTHES = ['#9a4a2c', '#23304a', '#e9e1cf', '#4f5634', '#6b2638', '#c39a35', '#3d5f8c', '#d9a6a0'];
+const PRINTS = ['#b5654a', '#3a6f8f', '#d9b45a', '#5f7f5a', '#8a5a7a', '#c7c2b4', '#2f4f5f'];
+
+/**
+ * Framed prints along a side wall: `x` is the wall's inner face, `dir` +1 or -1 into the room, spread evenly over z0..z1
+ * at centre height `y`. Flat (not colliders), so they never block a walk-in area.
+ */
+function prints(s, random, x, dir, z0, z1, y, { w = 0.7, h = 0.9, gap = 0.55 } = {}) {
+  const n = Math.floor((z1 - z0 + gap) / (w + gap));
+  const start = (z0 + z1) / 2 - (n * w + (n - 1) * gap) / 2 + w / 2;
+  for (let k = 0; k < n; k++) {
+    const z = start + k * (w + gap);
+    s.detail([x + dir * 0.015, y, z], [0.03, h, w], '#2c2a2e');
+    s.detail([x + dir * 0.033, y, z], [0.006, h - 0.12, w - 0.12], pick(random, PRINTS));
+  }
+}
 
 /**
  * Default units when a host gives none: four shops of equal width.
@@ -51,7 +66,7 @@ export function storefrontRow(id, { random, name, units = null, depth = 18, cano
   const list = (units ?? defaultUnits()).map(unit => ({ ...unit }));
   const x0 = Math.min(...list.map(u => u.from)), x1 = Math.max(...list.map(u => u.to)), cx = (x0 + x1) / 2;
   const zb = -(depth + canopy) / 2, zf = zb + depth, front = zf - 0.125, back = zb + 0.125;
-  d.name = name; d.footprint = { width: x1 - x0 + 0.6, depth: depth + canopy + 0.3 }; d.height = UPPER + 2.4;
+  d.name = name; d.footprint = { width: x1 - x0 + 0.6, depth: depth + canopy + 0.3 }; d.height = UPPER + 2.9;
   const L = { walk: `${id}:walkway`, windows: `${id}:windows`, name: `${id}:name` };
   s.light(L.walk, 'walkway');
   s.light(L.windows, 'window');
@@ -91,10 +106,11 @@ export function storefrontRow(id, { random, name, units = null, depth = 18, cano
   s.trim([cx, UPPER + 0.15, zf + 0.2], [x1 - x0 + 0.5, 0.3, 0.2], OFF_WHITE);
   for (const [a, b, c, e] of [[x0, zb, x1, zb], [x0, zf, x1, zf], [x0, zb, x0, zf], [x1, zb, x1, zf]]) s.rail(a, b, c, e, UPPER + 0.3, 0.9, wall, 0.22);
   for (const y of [UPPER + 0.55, UPPER + 0.75, UPPER + 0.95]) s.trim([cx, y, zf + 0.125], [x1 - x0 + 0.24, 0.07, 0.04], band);
-  s.box([cx, UPPER + 1.55, zf], [9.2, 0.7, 0.3], wall);
-  s.box([cx, UPPER + 2.12, zf], [5.4, 0.44, 0.3], wall);
-  s.trim([cx, UPPER + 2.36, zf + 0.02], [5.6, 0.06, 0.34], band);
-  s.sign(`${id}:name`, name.toUpperCase(), [cx, UPPER + 1.55, zf + 0.17], [8.2, 0.48, 0.04], { light: L.name, background: PLAQUE });
+  // The name reads from across a square: 0.6 m letters, cream on deep navy so only the lettering glows at night.
+  s.box([cx, UPPER + 1.75, zf], [9.6, 1.1, 0.3], wall);
+  s.box([cx, UPPER + 2.55, zf], [5.6, 0.5, 0.3], wall);
+  s.trim([cx, UPPER + 2.83, zf + 0.02], [5.8, 0.06, 0.34], band);
+  s.sign(`${id}:name`, name.toUpperCase(), [cx, UPPER + 1.75, zf + 0.17], [8.6, 0.92, 0.04], { light: L.name, background: '#1d2a36', color: '#f3ead6' });
   for (const x of [x0 + 3.2, x1 - 4.5]) {
     s.trim([x, UPPER + 0.75, zb + 2.0], [1.5, 0.9, 1.1], '#b9bdbd');
     s.trim([x, UPPER + 1.21, zb + 2.0], [0.9, 0.02, 0.9], DARK_METAL);
@@ -131,13 +147,13 @@ export function storefrontRow(id, { random, name, units = null, depth = 18, cano
       s.pool([x, CANOPY - 0.012, cz], [0.8, 0.6], '#fff4e2', L.walk, { level: 0.22, surface: 'ceiling' });
       s.pool([x, 0.03, cz + 0.2], 1.7, '#fff1da', L.walk, { level: 0.3 });
     }
-    unit(s, id, u, { random, zf, front, back, x0, x1 });
+    unit(s, id, u, { random, zf, front, back, x0, x1, canopy });
   }
   return d;
 }
 
 /** One shop unit: front, sign, door, room shell linings, ceiling lights, the dressing for its type and its slot. */
-function unit(s, id, u, { random, zf, front, back, x0, x1 }) {
+function unit(s, id, u, { random, zf, front, back, x0, x1, canopy }) {
   const slotId = `${id}:${u.id}`, light = `${id}:${u.id}`, signLight = `${id}:${u.id}-sign`, doorId = `${id}:${u.id}-door`;
   s.light(light, 'interior', { business: slotId });
   s.light(signLight, 'sign', { business: slotId });
@@ -160,9 +176,11 @@ function unit(s, id, u, { random, zf, front, back, x0, x1 }) {
   const last = u.glazing.at(-1);
   if (last) s.sign(`${id}:${u.id}-open`, 'OPEN', [(last[0] + last[1]) / 2, 2.35, front - 0.2], [0.7, 0.26, 0.02],
     { light: signLight, background: '#1d2a36', color: '#ff6a5a' });
-  // Box sign on the band over the canopy.
-  s.trim([ux, SIGN, zf + 0.16], [u.to - u.from - 0.6, 0.82, 0.06], u.accent);
-  s.sign(`${id}:${u.id}-sign`, u.name.toUpperCase(), [ux, SIGN, zf + 0.2], [u.to - u.from - 0.9, 0.62, 0.04], { light: signLight, background: u.accent });
+  // Box sign standing on the canopy's front edge, tied back to the facade: seen over the canopy, never cut by it.
+  const sw = u.to - u.from - 0.6, sy = CANOPY + 0.07 + SIGN / 2, sz = zf + canopy - 0.3;
+  s.trim([ux, sy, sz], [sw, SIGN, 0.18], u.accent);
+  s.sign(`${id}:${u.id}-sign`, u.name.toUpperCase(), [ux, sy, sz + 0.11], [sw - 0.3, SIGN - 0.2, 0.04], { light: signLight, background: u.accent });
+  for (const side of [-1, 1]) s.trim([ux + side * (sw / 2 - 0.5), sy + SIGN / 2 - 0.12, (zf + 0.125 + sz - 0.09) / 2], [0.05, 0.05, sz - 0.09 - zf - 0.125], DARK_METAL);
   // The room: floor, ceiling and wall linings (lit as indoors), the strip over the glazing, a ceiling panel every 3 m.
   s.detail([rx, 0.012, rz], [rw, 0.02, rd], room.floor, { cover: true });
   s.detail([rx, CEILING + 0.02, rz], [rw, 0.04, rd], '#ece8de', { cover: true });
@@ -173,7 +191,7 @@ function unit(s, id, u, { random, zf, front, back, x0, x1 }) {
   for (let k = 0; k < panels; k++) {
     const z = back + rd * (k + 0.5) / panels;
     s.lit([rx, CEILING - 0.01, z], [Math.min(2.6, rw - 1.6), 0.04, 0.55], '#fff6e4', light);
-    s.pool([rx, 0.035, z], 2.7, '#fff1da', light, { level: 0.3 });
+    s.pool([rx, 0.035, z], 2.7, '#fff1da', light, { level: 0.16 });
   }
   const ctx = { s, random, u, a, b, front, back, rx, rz, rw, light, signLight, room };
   const dressed = (DRESS[u.type] ?? counterShop)(ctx);
@@ -270,8 +288,9 @@ function armory(ctx) {
   const { s, random, u, a, b, front, light, rx, room } = ctx;
   const cz = u.anchor ?? ctx.back + 2.2, cw = Math.min(5.6, b - a - 1.2), x = u.door;
   // A deep shop keeps its sales floor and puts a stock room behind a partition 2.4 m behind the counter (staff door).
-  let back = ctx.back;
+  let back = ctx.back, stockRoom = false;
   if (cz - 2.4 - back > 1.5) {
+    stockRoom = true;
     back = cz - 2.4;
     s.detail([rx, CEILING / 2, back - 0.06], [ctx.rw, CEILING, 0.12], room.wall, { solid: true, cover: true });
     s.detail([a + 0.75, 1.05, back + 0.015], [0.9, 2.1, 0.03], '#5b4a3c');
@@ -285,15 +304,16 @@ function armory(ctx) {
   s.detail([x, 1.025, cz], [cw + 0.06, 0.04, 0.86], '#2a2724');
   s.detail([x + cw / 2 - 0.5, 1.2, cz - 0.1], [0.42, 0.3, 0.3], '#20262a', { tag: 'register' });
   // Long guns racked on the back wall under a picture light, ammunition crates stacked beside them.
-  const rw = Math.min(4.6, b - a - 1.8);
-  s.detail([x, 1.85, back + 0.04], [rw, 1.6, 0.06], '#2f4a3a');
-  for (const y of [1.4, 2.35]) s.detail([x, y, back + 0.09], [rw, 0.05, 0.08], '#2a2724');
+  // The rack keeps clear of the stock-room door (left) and the crates (right).
+  const rl = a + (stockRoom ? 1.45 : 0.9), rr = b - 1.0, rw = Math.min(4.6, rr - rl), rx0 = (rl + rr) / 2;
+  s.detail([rx0, 1.85, back + 0.04], [rw, 1.6, 0.06], '#2f4a3a');
+  for (const y of [1.4, 2.35]) s.detail([rx0, y, back + 0.09], [rw, 0.05, 0.08], '#2a2724');
   for (let k = 0, n = Math.floor((rw - 0.4) / 0.42); k < n; k++) {
-    const gx = x - rw / 2 + 0.4 + k * 0.42;
+    const gx = rx0 - rw / 2 + 0.4 + k * 0.42;
     s.detail([gx, 1.24, back + 0.12], [0.1, 0.42, 0.06], '#5a3d2a');
     s.detail([gx, 1.96, back + 0.12], [0.05, 1.05, 0.05], '#1d2124');
   }
-  s.lit([x, 2.82, back + 0.08], [rw, 0.06, 0.05], '#fff2d8', light, { level: 0.9 });
+  s.lit([rx0, 2.82, back + 0.08], [rw, 0.06, 0.05], '#fff2d8', light, { level: 0.9 });
   for (let k = 0; k < 3; k++) s.detail([b - 0.55, 0.22 + k * 0.42, back + 0.5], [0.7, 0.4, 0.5], k === 2 ? '#56603f' : '#4e5b3a', { solid: true });
   // Pegboards of accessories on the side walls.
   for (const [x0, side] of [[a, 1], [b, -1]]) {
@@ -325,7 +345,7 @@ function armory(ctx) {
     staff: [{ id: 'clerk', role: 'clerk', position: staff, yaw: 0 }],
     customers: [[a + 0.9, 0, cz + 1.6], [b - 0.9, 0, cz + 1.6]],
     stock: [{ id: 'case', kind: 'display', position: [x, 0, cz], size: [cw, 1.05, 0.8], yaw: 0 },
-      { id: 'rack', kind: 'rack', position: [x, 0, back + 0.1], size: [rw, 2.65, 0.2], yaw: 0 }],
+      { id: 'rack', kind: 'rack', position: [rx0, 0, back + 0.1], size: [rw, 2.65, 0.2], yaw: 0 }],
     robbery: { anchor: [x, 0, cz + 0.9], register: [x + cw / 2 - 0.5, 1.2, cz - 0.1], safe: [b - 0.55, 0.4, back + 0.5], alarm: [a + 0.2, 2.6, back + 0.4] },
   };
 }
@@ -353,7 +373,8 @@ function mirrorWall(ctx, mirror, stations, { shelf = false } = {}) {
 function outfitter(ctx) {
   const { s, random, u, a, b, front, back } = ctx;
   const spot = u.anchor ?? back + 3.3, mirror = u.mirror ?? spot - 1.95, x = u.door;
-  const pz = mirrorWall(ctx, mirror, [x]);
+  // The fitting mirror faces the customer's spot; a second one stands toward the rail when the wall has room.
+  const pz = mirrorWall(ctx, mirror, x - 2.1 > a + 0.9 ? [x, x - 1.45] : [x]);
   // Fitting cubicles behind the partition: two curtained doorways off to the side of the mirror.
   for (let k = 0; k < 2; k++) {
     const fx = b - 0.6 - k * 1.0;
@@ -368,15 +389,30 @@ function outfitter(ctx) {
     s.detail([rxx, 1.58, (rz0 + rz1) / 2], [0.04, 0.04, rz1 - rz0], METAL);
     for (let z = rz0 + 0.15; z < rz1 - 0.1; z += 0.2) s.detail([rxx, 1.12, z], [0.5, 0.86, 0.06], pick(random, CLOTHES));
   }
-  const sz0 = pz + 0.3, sz1 = front - 1.0, sm = (sz0 + sz1) / 2;
-  s.detail([b - 0.25, 1.1, sm], [0.45, 2.2, sz1 - sz0], '#d8cdb8', { solid: true });
-  for (let r = 0; r < 4; r++) for (let z = sz0 + 0.3; z < sz1 - 0.2; z += 0.48) {
-    for (let k = 0; k < 2; k++) s.detail([b - 0.3, 0.36 + r * 0.45 + k * 0.1, z], [0.36, 0.09, 0.38], pick(random, CLOTHES));
+  // Open wall shelving: a back panel, uprights and boards, stacks of folded stock standing proud of the panel (one
+  // collider for the whole unit, so the shelf is as solid as before).
+  const sz0 = pz + 0.3, sz1 = front - 1.0, sm = (sz0 + sz1) / 2, sd = 0.45, sx = b - sd / 2;
+  s.collider([sx, 1.1, sm], [sd, 2.2, sz1 - sz0]);
+  s.detail([b - 0.02, 1.1, sm], [0.03, 2.2, sz1 - sz0], '#e6dccb');
+  const bays = Math.max(1, Math.round((sz1 - sz0) / 1.2));
+  for (let k = 0; k <= bays; k++) s.detail([sx, 1.1, sz0 + 0.02 + k * (sz1 - sz0 - 0.04) / bays], [sd, 2.2, 0.04], '#b8a990');
+  for (let r = 0; r < 5; r++) {
+    const y = 0.12 + r * 0.48;
+    s.detail([sx, y, sm], [sd, 0.03, sz1 - sz0 - 0.04], '#c9b99d');
+    if (r === 4) break;
+    for (let z = sz0 + 0.32; z < sz1 - 0.25; z += 0.46) {
+      const n = 2 + Math.floor(random() * 3);
+      for (let k = 0; k < n; k++) s.detail([b - 0.24, y + 0.06 + k * 0.085, z], [0.34, 0.08, 0.36], pick(random, CLOTHES));
+    }
   }
   const till = [a + 0.65, front - 1.05];
   s.detail([till[0], 0.5, till[1]], [1.1, 1.0, 0.55], '#4a3a4e', { solid: true });
   s.detail([till[0], 1.03, till[1]], [1.16, 0.05, 0.6], '#e8e2d4');
-  s.detail([till[0] + 0.2, 1.17, till[1] - 0.05], [0.36, 0.22, 0.3], '#20262a', { tag: 'register' });
+  s.detail([till[0] + 0.2, 1.17, till[1] - 0.05], [0.36, 0.22, 0.3], '#3a4046', { tag: 'register' });
+  // Look-book prints over the rail and the stock wall, a rug at the mirror.
+  prints(s, random, a, 1, rz0, rz1, 2.65, { w: 0.8, h: 1.1 });
+  prints(s, random, b, -1, sz0, sz1, 2.9, { w: 0.8, h: 0.8 });
+  s.detail([x, 0.026, spot - 0.1], [1.8, 0.004, 1.3], '#6a5040', { cover: true });
   // Mannequins in the windows.
   for (const [p, q] of u.glazing) {
     const mx = (p + q) / 2, mz = front - 0.35;
@@ -405,7 +441,7 @@ function barber(ctx) {
   const pz = mirrorWall(ctx, mirror, [x, other], { shelf: true });
   // Checkerboard floor in front of the partition.
   for (let i = 0, nx = Math.floor((b - a) / 0.6); i < nx; i++) for (let j = 0, nz = Math.floor((front - pz) / 0.6); j < nz; j++) {
-    if ((i + j) % 2) s.detail([a + 0.3 + i * 0.6, 0.024, pz + 0.35 + j * 0.6], [0.6, 0.004, 0.6], '#2c2f33', { cover: true });
+    if ((i + j) % 2) s.detail([a + 0.3 + i * 0.6, 0.024, pz + 0.35 + j * 0.6], [0.6, 0.004, 0.6], '#3c4046', { cover: true });
   }
   // A barber's chair at the other station, facing its mirror.
   const cz = pz + 1.45;
@@ -426,6 +462,11 @@ function barber(ctx) {
   for (let k = 0; k < 5; k++) s.detail([px, 1.78 + k * 0.16, pzz], [0.18, 0.05, 0.18], k % 2 ? '#2e4a73' : '#c0392b', { pitch: 0.38 });
   for (const y of [1.65, 2.55]) s.detail([px, y, pzz], [0.22, 0.08, 0.22], METAL);
   s.detail([px, 2.1, pzz - 0.17], [0.05, 0.05, 0.2], METAL);
+  // A price board over the mirrors, framed prints down both side walls.
+  const mx = (x + other) / 2;
+  s.detail([mx, 3.2, pz + 0.06], [1.5, 0.72, 0.03], '#20262a');
+  for (let k = 0; k < 4; k++) s.detail([mx - 0.12 + (k % 2) * 0.06, 3.44 - k * 0.15, pz + 0.08], [1.0 - (k % 2) * 0.3, 0.05, 0.01], '#e8e2d4');
+  for (const [wx, dir] of [[a, 1], [b, -1]]) prints(s, ctx.random, wx, dir, pz + 0.6, front - 0.9, 2.05);
   const staff = [other - 0.75, 0, cz + 0.2];
   return {
     service: [{ id: 'fitting', kind: 'mirror', position: [x, 0, spot], yaw: PI, radius: 1.2 }],

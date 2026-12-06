@@ -48,14 +48,16 @@ export function driveways(s, xs, edge, kerb, width = 7) {
 }
 
 /**
- * A wall-mounted downlight on a +z face: a dark housing with a lens under it and a lit face to the street, the wash it
- * throws down the wall (`wash` across, below the lamp) and the pool on the apron, which starts at the wall base.
+ * A wall-mounted downlight on a +z face: a dark housing with a lens under it and a lit face to the street, the faint
+ * scallop it throws on the wall just under the lamp (`wash` across, `washLevel` of the group; a wash the height of the
+ * wall reads as a lit egg, so it stays short and dim) and the pool on the apron, which starts at the wall base.
  */
-export function wallPack(s, x, y, face, light, { pool = 2.2, level = 0.35, reach = 1.1, wash = 0.42 } = {}) {
+export function wallPack(s, x, y, face, light, { pool = 2.2, level = 0.35, reach = 1.1, wash = 0.42, washLevel = 0.12 } = {}) {
   s.trim([x, y, face + 0.15], [0.46, 0.16, 0.3], DARK_METAL);
   s.lit([x, y - 0.09, face + 0.17], [0.38, 0.03, 0.2], LENS, light);
   s.lit([x, y - 0.02, face + 0.305], [0.36, 0.08, 0.02], LENS, light, { level: 0.8 });
-  s.pool([x, (y - 0.1) / 2 + 0.1, face + 0.02], [wash, (y - 0.1) / 2], COOL, light, { level: 0.3, surface: 'wall' });
+  const along = Math.min(1.1, (y - 0.1) / 2);
+  if (wash > 0) s.pool([x, y - 0.15 - along * 0.7, face + 0.02], [wash, along], COOL, light, { level: washLevel, surface: 'wall' });
   s.pool([x, 0.03, face + reach], pool, COOL, light, { level });
 }
 
