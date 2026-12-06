@@ -99,6 +99,8 @@ float fcGlassF0 = 0.0;
 // light this fragment gets: window openings shade their own set-back frame and glass (see the window grid).
 vec3 fcSunW = vec3( 0.36, 0.8, 0.48 );
 float fcShade = 1.0;
+// Share of the pane in that sun shade (by day): the blinds, nets and room just behind the glass are darker there.
+float fcSunBand = 0.0;
 
 float fcHash( vec3 p ) {
   p = fract( p * vec3( 0.1031, 0.1030, 0.0973 ) );
@@ -224,6 +226,7 @@ void fcGlass( vec2 p, vec3 room, float kind, vec3 cell, vec2 glassUV, vec3 Vt, v
   env = mix( env, fcGround * 1.35 + fcHorizon * 0.12, step( r.y, skyline ) * 0.75 * step( 0.0, r.y ) );
   env *= mix( vec3( 1.0 ), fcGlassEnv, tinted );
   interior *= mix( vec3( 1.0 ), fcGlassRoom, tinted );
+  interior *= 1.0 - 0.45 * fcSunBand;
   // From further off a room is a dim hole behind a reflection: the interior fades as the window gets small.
   interior *= 1.0 - 0.5 * smoothstep( 0.0, 0.6, far ) * ( 1.0 - night );
   emit += interior * ( 1.0 - fres ) + env * fres * fcLight.w;
@@ -514,6 +517,13 @@ void fcFacade( vec3 tint ) {
       pane = mix( pane, coverage * 0.88, far );
       frame = mix( frame, coverage * 0.12, far );
       reveal *= 1.0 - far;
+      // The opening is a hole in the wall: its head and jambs hide the sky from the frame and glass next to them, and the
+      // head soffit (the reveal seen from below) is the darkest part of it.
+      float depth = recess * 1.8 + 0.05;
+      float headShade = 1.0 - smoothstep( 0.0, depth, y1 - frameW - g.y );
+      float jambShade = 1.0 - smoothstep( 0.0, depth * 0.55, hw - frameW - abs( g.x ) );
+      bool atHead = y1 - q.y < min( q.y - y0, hw - abs( q.x ) );
+      if ( scheme != 3 && !retail ) ao *= 1.0 - onPlane * clamp( 0.5 * headShade + 0.22 * jambShade, 0.0, 0.6 ) * ( 1.0 - far );
       // Sun shade inside the opening. The frame and glass sit one recess behind the wall face, so they are in shade wherever
       // the ray to the sun leaves through the wall rather than through the hole: an L of shade along the head and one
       // jamb, whose width follows the sun. From 30 to 120 m, where the reveal itself is a pixel wide, that L is what reads
@@ -528,11 +538,12 @@ void fcFacade( vec3 tint ) {
           float jamb = dTop < min( dBot, dSide ) ? 1.0 : dSide < dBot ? step( 0.0, q.x * sT.x ) : step( sT.y, 0.0 );
           float inShade = max( onPlane * ( 1.0 - sunLit ), reveal * jamb );
           float mean = coverage * clamp( abs( sunOff.y ) / max( y1 - y0, 0.1 ) + abs( sunOff.x ) / max( 2.0 * hw, 0.1 ), 0.0, 1.0 );
-          fcShade = 1.0 - 0.92 * mix( inShade, mean, far ) * ( 1.0 - fcLight.x );
+          fcSunBand = mix( inShade, mean, far ) * ( 1.0 - fcLight.x );
+          fcShade = 1.0 - 0.92 * fcSunBand;
         }
       }
       vec3 frameCol = scheme == 3 && !ground ? mullCol : ( flags & 64 ) != 0 || scheme >= 2 || retail ? vec3( 0.36, 0.38, 0.4 ) : trimTint * 1.05;
-      vec3 revealCol = alb * 0.62;
+      vec3 revealCol = alb * ( atHead ? 0.4 : 0.62 );
       if ( door ) {
         // Roll-up door: ribbed steel from the trim sheet in a dark steel jamb.
         vec2 tuv = fcTrimUV( q.x, fract( q.y ), 4.0, 6.0 );
@@ -557,12 +568,7 @@ void fcFacade( vec3 tint ) {
                  gAlb, gEmit, gRough );
         // The opening is a hole in the wall: its head and jambs shade the glass next to them and hide the sky there. From
         // across the street, where the jamb itself is thinner than a pixel, that shadow is what reads as depth.
-        if ( scheme != 3 && !retail ) {
-          float depth = recess * 1.8 + 0.05;
-          float headShade = 1.0 - smoothstep( 0.0, depth, y1 - frameW - g.y );
-          float jambShade = 1.0 - smoothstep( 0.0, depth * 0.55, hw - frameW - abs( g.x ) );
-          gEmit *= 1.0 - clamp( 0.62 * headShade + 0.3 * jambShade, 0.0, 0.72 ) * ( 1.0 - far );
-        }
+        if ( scheme != 3 && !retail ) gEmit *= 1.0 - clamp( 0.62 * headShade + 0.3 * jambShade, 0.0, 0.72 ) * ( 1.0 - far );
         alb = mix( alb, revealCol, reveal );
         alb = mix( alb, frameCol, frame );
         alb = mix( alb, gAlb, pane );
@@ -592,12 +598,14 @@ void fcFacade( vec3 tint ) {
           if ( k == 1 && ( ground || si > ns - 1.5 ) ) continue;
           float below = y0 - 0.1 + float( k ) * sh - q.y;
           float len = 1.3 + 1.6 * fcHash( vec3( bi, si + float( k ), seed * 5.0 ) );
-          float fade = step( 0.0, below ) * ( 1.0 - smoothstep( 0.0, len, below ) );
+          // Each sill sheds its own amount: some windows leave clean brick, a few heavy stains.
+          float fade = step( 0.0, below ) * ( 1.0 - smoothstep( 0.0, len, below ) )
+                     * ( 0.15 + 0.85 * fcHash( vec3( bi + 0.5, si + float( k ), seed * 9.0 ) ) );
           float ends = max( fcBand( q.x, - hw - 0.1, - hw + 0.12, 0.1 ), fcBand( q.x, hw - 0.12, hw + 0.1, 0.1 ) );
           tails = max( tails, max( ends, 0.4 * fcBand( q.x, - hw + 0.05, hw - 0.05, 0.25 ) ) * fade );
         }
         tails *= ( 1.0 - open ) * ( 0.55 + 0.45 * fcNoise( vec2( q.x * 6.0 + bi * 3.1, q.y * 0.8 + si ) ) );
-        alb *= 1.0 - 0.6 * min( 1.0, wear * 1.5 ) * tails * ( 1.0 - far );
+        alb *= 1.0 - 0.5 * min( 1.0, wear * 1.5 ) * tails * ( 1.0 - far );
       }
       // Shop sign over each shop front: a fascia panel (deep colours with light letters, or a light lightbox with dark ones)
       // or letters fixed straight to the wall, spelling a real shop name from the sign atlas; most are lit after dark.
