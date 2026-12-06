@@ -153,7 +153,7 @@ hand over hand (left hand with right knee). `climb` is a one-shot that hauls out
 the body stays in the water, the body presses up past them until the shoulders are about 0.6 m over the edge, a knee
 comes up onto it, and the body stands. The arms reach the hands to the edge with a two-bone solve on the rig
 (`ctx.rig`), at the place `CLIMB_EDGE` gives: `reach` 1.5 m over the feet through the reach, `press` 0.85 m when the
-press ends, `top` (the feet just over it) when the knee ends, and `forward` 0.5 m in front of the body's axis. Move the
+press ends, `top` (the feet just over it) when the knee ends, and `forward` 0.45 m in front of the body's axis. Move the
 body on the same timeline between those heights, steadily within each phase, and forward during `stand`, and the hands
 stay on the edge. A swimmer leaves a wake: a ring of froth every arm stroke (`strokeS`, 0.31 s). Place the character origin so
 the waterline sits `WATERLINE[clip] × hipHeight` above it. Authored or anim-graph clips can replace them by name.
