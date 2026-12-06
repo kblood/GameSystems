@@ -53,6 +53,7 @@ const FRAGMENT_HEAD = /* glsl */`
 #define FC_LAYERS ${LAYERS.length}
 #define FC_KINDS ${ROOM_KINDS.length}
 #define FC_TRIM ${LAYERS.indexOf('trim')}
+#define FC_MEMBRANE ${LAYERS.indexOf('membrane')}
 uniform highp sampler2DArray fcAlbedo;
 uniform highp sampler2DArray fcNormal;
 uniform highp sampler2DArray fcRooms;
@@ -208,11 +209,18 @@ void fcFacade( vec3 tint ) {
   vec2 fm = world ? vec2( dot( vFcWorld, Rw ), dot( vFcWorld, Bw ) ) : f;
   vec2 fw = max( fwidth( fm ), vec2( 1e-4 ) );
 
-  // Base material: the wall layer (the roof layer on top faces).
+  // Base material: the wall layer (the roof layer on top faces). A membrane roof does not take the wall colour: each
+  // building gets its own sheet, from white TPO through weathered grey to the odd dark bitumen deck.
   int base = layer;
-  if ( nL.y > 0.7 && vFcD.y > 0.5 && scheme != 6 && scheme != 7 ) base = int( vFcD.y - 0.5 );
+  bool roofTop = nL.y > 0.7 && vFcD.y > 0.5 && scheme != 5 && scheme != 7;
+  if ( roofTop ) base = int( vFcD.y - 0.5 );
+  vec3 baseTint = tint;
+  if ( roofTop && base == FC_MEMBRANE ) {
+    float rv = fcHash( vec3( seed * 31.7, 4.1, 1.3 ) );
+    baseTint = rv < 0.12 ? vec3( 0.2, 0.2, 0.21 ) : mix( vec3( 0.5, 0.5, 0.49 ), vec3( 0.8, 0.8, 0.78 ), ( rv - 0.12 ) / 0.88 );
+  }
   vec2 uv = fm * fcLayer[ base ].x + vec2( seed * 7.31, seed * 3.17 );
-  vec3 alb = fcLayerAlbedo( base, uv, tint );
+  vec3 alb = fcLayerAlbedo( base, uv, baseTint );
   float rough = 0.85;
   vec3 nT = vec3( 0.0, 0.0, 1.0 );
   if ( fcTier.y > 0.0 ) nT = fcLayerNormal( base, uv, rough );
@@ -233,14 +241,25 @@ void fcFacade( vec3 tint ) {
   bool street = ( flags & bit ) != 0;
   vec3 trimTint = mix( tint, vec3( 0.86, 0.85, 0.82 ), vFcD.w );
 
+  float rim = 0.0;
   if ( scheme == 6 ) {
-    // Coping or cornice: the trim sheet's cornice profile across the band, concrete on top.
+    // Coping or cornice: the trim sheet's cornice profile across the band. On top, a cap that carries a roof layer is
+    // the roof itself inside a 0.3 m coping rim of the cap's own material; without one the whole top is coping.
     if ( vertical ) {
       vec2 tuv = fcTrimUV( fm.x, f.y / max( H, 0.01 ), 0.0, 1.0 );
       alb = texture( fcAlbedo, vec3( tuv, float( FC_TRIM ) ) ).rgb * trimTint * 1.1;
       if ( fcTier.y > 0.0 ) nT = fcLayerNormal( FC_TRIM, tuv, rough );
       rough = 0.75;
       metal = 0.0;
+    } else if ( roofTop ) {
+      float edge = min( min( f.x, L - f.x ), min( f.y, H - f.y ) );
+      rim = 1.0 - clamp( ( edge - 0.3 ) / max( fw.x, 1e-4 ) + 0.5, 0.0, 1.0 );
+      if ( rim > 0.0 ) {
+        vec2 cuv = fm * fcLayer[ layer ].x;
+        alb = mix( alb, fcLayerAlbedo( layer, cuv, trimTint ) * 0.92, rim );
+        metal = mix( metal, fcLayer[ layer ].w, rim );
+        rough = mix( rough, 0.8, rim );
+      }
     }
   } else if ( scheme == 7 ) {
     // Awning: canvas from the trim sheet, striped if flagged, darker underneath.
@@ -415,11 +434,12 @@ void fcFacade( vec3 tint ) {
       nT = normalize( mix( nT, vec3( 0.0, - 0.5, 0.86 ), drip * ( 1.0 - far ) ) );
       alb *= 1.0 - 0.1 * wear * smoothstep( top + 0.6, top, f.y );
     }
-  } else if ( nL.y > 0.7 && vFcD.y > 0.5 ) {
-    // Membrane roof: one-metre rolls with lapped seams and ponding stains.
-    float seam = fcBand( fract( fm.x ), 0.0, 0.04, fw.x );
-    alb *= 1.0 - 0.07 * seam;
-    alb *= 1.0 - 0.12 * wear * smoothstep( 0.55, 0.8, fcNoise( fm * 0.35 + seed * 9.0 ) );
+  }
+  if ( roofTop && base == FC_MEMBRANE ) {
+    // Membrane roof: two-metre rolls with lapped seams and ponding stains, kept off the coping rim.
+    float seam = fcBand( fract( fm.x * 0.5 ), 0.0, 0.02, fw.x * 0.5 );
+    float pond = smoothstep( 0.55, 0.8, fcNoise( fm * 0.35 + seed * 9.0 ) );
+    alb *= 1.0 - ( 0.1 * seam + 0.16 * wear * pond ) * ( 1.0 - rim );
   }
 
   fcAlb = alb;

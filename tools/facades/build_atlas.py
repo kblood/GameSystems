@@ -40,7 +40,7 @@ LAYERS = [
     {'id': 'block', 'source': 'Bricks066', 'metres': [1.8, 1.8], 'tint': 1.0, 'ao': 0.8, 'normal': 1.0},
     {'id': 'metal-rib', 'source': 'CorrugatedSteel007A', 'metres': [1.8, 1.8], 'tint': 1.0, 'ao': 0.6, 'normal': 1.0, 'metal': 0.35},
     {'id': 'siding', 'source': 'WoodSiding009', 'metres': [1.2, 1.2], 'tint': 1.0, 'ao': 0.7, 'normal': 1.0},
-    {'id': 'membrane', 'source': 'Concrete036', 'metres': [4.0, 4.0], 'tint': 0.55, 'ao': 0.4, 'normal': 0.6},
+    {'id': 'membrane', 'source': 'Concrete036', 'metres': [4.0, 4.0], 'tint': 0.85, 'ao': 0.4, 'normal': 0.6},
     {'id': 'roof-tile', 'source': 'RoofingTiles006', 'metres': [2.0, 2.0], 'tint': 0.3, 'ao': 0.9, 'normal': 1.0},
     {'id': 'trim', 'source': None, 'metres': [1.0, 1.0], 'tint': 1.0, 'ao': 0.0, 'normal': 1.0},
 ]
