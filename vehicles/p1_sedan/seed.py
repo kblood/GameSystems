@@ -169,16 +169,20 @@ def make_graphics(lines):
     # fuel flap: left rear quarter (+x only, see the recipe)
     g['GS_FuelFlap'] = outline([(1.585, .715, .03), (1.745, .715, .03), (1.745, .868, .03), (1.585, .868, .03)])
 
-    # headlamps: slim, wrap the corner, one angled kink in the lower edge
-    sF = {y: s_side(y) for y in (-2.20, -2.16, -2.10, -2.06, -2.03, -1.98, -1.95, -1.80, -1.66, -1.62, -1.60, -1.50)}
-    g['GW_HeadL'] = outline([(.330, .712, .012), (.330, .752, .012), (.600, .764, .03), (sF[-2.20], .778, .04),
-                             (sF[-2.10], .792, .03), (sF[-2.03], .797, .006), (sF[-2.06], .784, .02),
-                             (sF[-2.16], .748, .01), (.660, .700, .04)])
+    # headlamps: wrap the corner, one angled kink in the lower edge, the outer tip running back into the hood line;
+    # 7-9 cm tall on the front face, bottom edge kept above the nose seam band (.625)
+    sF = {y: s_side(y) for y in (-2.22, -2.20, -2.16, -2.14, -2.10, -2.06, -2.05, -2.03, -2.02, -1.98, -1.95, -1.80,
+                                 -1.66, -1.62, -1.60, -1.50)}
+    g['GW_HeadL'] = outline([(.365, .730, .010), (.550, .737, .03), (sF[-2.20], .753, .04), (sF[-2.10], .767, .03),
+                             (sF[-2.02], .777, .006), (sF[-2.05], .760, .02), (sF[-2.14], .700, .015),
+                             (sF[-2.22], .664, .03), (.550, .656, .03), (.365, .658, .010)])
     # hood: plan outline, and its front edge drawn in the wrap view so it meets the lamps and the grille slot
     g['GT_Hood'] = outline([(-.25, -2.45, 0), (.90, -2.45, .02), (.895, -2.17, .04), (.800, -2.06, .06),
                             (.762, -1.90, .10), (.786, -1.50, .10), (.800, -1.10, .05), (.806, -0.945, .015),
                             (-.25, -0.940, 0)])
-    g['GW_HoodF'] = outline([(-.10, .746, 0), (.300, .746, .01), (.345, .730, .01), (sF[-2.06], .772, .02),
+    # (it runs just inside the lamp, so the lamp's top edge is the bonnet's front shut line, and leaves at the tip)
+    g['GW_HoodF'] = outline([(-.10, .752, 0), (.285, .752, .015), (.385, .713, .006), (.550, .731, .03),
+                             (sF[-2.20], .747, .04), (sF[-2.10], .761, .03), (sF[-2.02], .777, .004),
                              (sF[-1.95], .800, .04), (sF[-1.60], .830, .02), (3.0, .830, 0), (3.0, 3.0, 0),
                              (-.10, 3.0, 0)])
     g['GT_Cowl'] = outline([(-.25, -0.952, 0), (.830, -0.952, .01), (.830, -0.860, .01), (-.25, -0.860, 0)])
@@ -197,6 +201,9 @@ def make_graphics(lines):
     L_ = plan.length
     g['GW_TailL'] = outline([(sR[2.16], .962, .015), (L_ + .10, .967, 0), (L_ + .10, .940, 0), (L_ - .58, .935, .03),
                              (L_ - .76, .912, .015), (L_ - .80, .780, .02), (sR[2.18], .780, .02)])
+    # the clear reverse-lamp section in the lower part of the corner block (one two-colour lens, no gap)
+    g['GW_RevL'] = outline([(L_ - .888, .792, .006), (L_ - .816, .792, .006), (L_ - .816, .836, .006),
+                            (L_ - .888, .836, .006)])
 
     # bumpers: wrap-view regions; their top edges meet the hood, lamps and boot already cut
     g['GW_BumperF'] = outline([(-.10, -1.0, 0), (sF[-1.62], -1.0, 0), (sF[-1.66], .50, .02), (sF[-1.80], .615, .08),
@@ -212,10 +219,64 @@ def make_graphics(lines):
     # corner air inlets beside the intake (wrap view)
     g['GW_VentF'] = outline([(.640, .345, .02), (.715, .345, .02), (.740, .515, .02), (.655, .515, .02)])
     # front: upper grille slot and lower trapezoid intake (front view)
-    g['GF_Grille'] = outline([(-.25, .700, 0), (.262, .700, .016), (.262, .735, .016), (-.25, .735, 0)])
+    g['GF_Grille'] = outline([(-.25, .672, 0), (.300, .672, .016), (.300, .735, .016), (-.25, .735, 0)])
     g['GF_Intake'] = outline([(-.25, .285, 0), (.520, .285, .05), (.430, .548, .035), (-.25, .548, 0)])
     return g
 
+
+# ---------------------------------------------------------------- lamp internals (wrap view, design height)
+def make_lamps(lines):
+    """Lamp unit layout in the wrap view (s, z), the coordinates of GW_HeadL / GW_TailL; read by carkit.lamps.
+    head proj: [s, z, lens radius, bezel radius, yaw outward (deg)]; tail blades: [s0, s1, z, height];
+    chrome backdrops: [s0, s1, z0, z1, depth behind the lens]."""
+    L_ = PlanPath(Line('Width', lines['Width'])).length
+    head = {
+        'depth': .065,
+        # three projector eyes in chrome cups: two low-beam modules on the front face, a smaller high-beam one at
+        # the corner
+        'proj': [[.515, .704, .015, .021, 0.], [.655, .707, .016, .022, 4.], [.800, .706, .013, .018, 12.]],
+        'cup': .006,
+        # DRL light guide: up the inner end, along the lower edge, rising with the kink towards the tip
+        'drl': {'pts': [[.379, .714], [.379, .676], [.392, .668], [.550, .667], [.840, .6725], [.880, .678],
+                        [.957, .7105], [1.035, .760]], 'r': .004, 'depth': .012},
+        # amber indicator blade in a chrome trough under the top edge of the corner wrap
+        'ind': {'pts': [[.745, .7365], [.850, .742], [.950, .751]], 'h': .006, 'depth': .011},
+        'chrome': [],
+    }
+    tail = {
+        'depth': .055, 'lid_depth': .030, 'blade_depth': .014,
+        # contour light guide: along the top bar from the boot gap, round the corner, down the side edge
+        'guide': {'pts': [[L_ - .682, .951], [L_ - .810, .951], [L_ - .910, .951], [L_ - .929, .938],
+                          [L_ - .925, .880], [L_ - .914, .802]], 'r': .0035, 'depth': .010},
+        'lid_guide': {'pts': [[L_ - .658, .9515], [L_, .9535]], 'r': .0035, 'depth': .010},
+        'brake': [[L_ - .904, L_ - .774, .917, .008], [L_ - .904, L_ - .776, .899, .008],
+                  [L_ - .904, L_ - .781, .881, .008], [L_ - .904, L_ - .787, .863, .008]],
+        # amber indicator and reverse share the clear section (an amber lamp cannot shine through red)
+        'ind': [[L_ - .880, L_ - .826, .823, .007]],
+        'rev': [[L_ - .880, L_ - .826, .805, .007]],
+        'chrome': [[L_ - .914, L_ - .770, .868, .928, .026], [L_ - .892, L_ - .812, .790, .838, .026]],
+    }
+    return {'head': head, 'tail': tail}
+
+
+def _drop_lamps(lay):
+    """Lower every z of the lamp layout by DROP (the same stance drop as the graphics)."""
+    h, t = dict(lay['head']), dict(lay['tail'])
+    h['proj'] = [[s, z - DROP, a, b, c] for s, z, a, b, c in h['proj']]
+    for k in ('drl', 'ind'):
+        h[k] = dict(h[k], pts=[[s, z - DROP] for s, z in h[k]['pts']])
+    h['chrome'] = [[a, b, z0 - DROP, z1 - DROP, d] for a, b, z0, z1, d in h['chrome']]
+    for k in ('guide', 'lid_guide'):
+        t[k] = dict(t[k], pts=[[s, z - DROP] for s, z in t[k]['pts']])
+    for k in ('brake', 'ind', 'rev'):
+        t[k] = [[a, b, z - DROP, hh] for a, b, z, hh in t[k]]
+    t['chrome'] = [[a, b, z0 - DROP, z1 - DROP, d] for a, b, z0, z1, d in t['chrome']]
+    return {'head': h, 'tail': t}
+
+
+SEED['props']['lamps'] = _drop_lamps(make_lamps(SEED['lines']))
+# grille insert: slats across the upper slot, [s1 (out to), z, height, depth behind the opening]
+SEED['props']['grille'] = {'slats': [[.288, z - DROP, .005, .010] for z in (.6885, .7035, .7185)]}
 
 # stance: the graphics are drawn against the key lines at design height, then the whole body (lines and every
 # side / front / rear / wrap graphic) drops by DROP against the wheels; plan graphics and the arch circles stay put

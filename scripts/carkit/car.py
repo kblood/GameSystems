@@ -11,7 +11,8 @@ Graphic names the recipe reads (any may be missing; that cut is skipped):
   GW_BumperF/R      bumper covers                       GF_Grille, GF_Intake openings
   GS_FuelFlap       fuel flap (+x side only)
   GS_SillTrim, GF_Lip, GR_Diffuser, GW_VentF            black lower garnishes and corner air inlets
-  GW_ReflR          rear reflectors
+  GW_ReflR          rear reflectors                     GW_RevL   clear reverse section of the tail lens
+Lamp internals come from the design property 'lamps' (see lamps.py).
 """
 import numpy as np
 
@@ -20,7 +21,7 @@ from .surface import Surface
 from .design import smooth_max
 from .wheels import WheelSpec, build_wheelset
 from . import kits
-from . import closures, interior
+from . import closures, interior, lamps
 from .closures import SIDES
 
 # part ids on the shell's part layer
@@ -28,7 +29,8 @@ BODY, HOOD, TRUNK, DOOR_F, DOOR_R, BUMPER_F, BUMPER_R, WING, FUEL = 0, 1, 2, 3, 
 SILL, UNDER, REFL = 9, 18, 19
 HEAD, TAIL, TAIL_IN, GRILLE, INTAKE, COWL, LIP, DIFFUSER = 10, 11, 12, 13, 14, 15, 16, 17
 WINDSHIELD, BACKLIGHT, DLO_F, DLO_R, DLO_Q = 20, 21, 22, 23, 24
-FRAME_F, FRAME_R, HANDLE_F, HANDLE_R, HEAD_LED, TAIL_LED, TAIL_IN_LED = 30, 31, 32, 33, 34, 35, 36
+FRAME_F, FRAME_R, HANDLE_F, HANDLE_R = 30, 31, 32, 33
+REV = 37          # the clear reverse-lamp section inside the tail lens (no gap: one two-colour lens)
 
 G = .002          # half shut-line gap: 4 mm
 
@@ -108,11 +110,11 @@ def cut_body(D, sh):
     f_tail = lambda V: isect(g('GW_TailL').sdf(V), m_rear(V, 1.6))  # noqa: E731
     if g('GW_HeadL'):
         cut(sh, f_head, (BODY,), HEAD)
-        # light guide: a band just inside the lens outline (the daytime running light signature)
-        sh.field(f_head, [-.013, -.006], [(-.013, -.006, HEAD_LED), (-1e5, 1e5, 'keep')], allowed=(HEAD,))
     if g('GW_TailL'):
         cut(sh, f_tail, (BODY,), TAIL)
-        sh.field(f_tail, [-.012, -.005], [(-.012, -.005, TAIL_LED), (-1e5, 1e5, 'keep')], allowed=(TAIL,))
+        if g('GW_RevL'):
+            sh.field(lambda V: isect(g('GW_RevL').sdf(V), m_rear(V, 1.6)), [0.],
+                     [(-1e5, 0., REV), (0., 1e5, 'keep')], allowed=(TAIL,))
     if g('GF_Grille'):
         cut(sh, lambda V: isect(g('GF_Grille').sdf(V), m_front(V, -2.0)), (BODY,), GRILLE)
     if g('GF_Intake'):
@@ -142,7 +144,7 @@ def cut_body(D, sh):
         cut(sh, lambda V: isect(g('GT_Cowl').sdf(V), m_above(V, Lb, -.03)), (BODY,), COWL, gap=.0015)
     if g('GT_Trunk') and g('GR_Trunk'):
         cut(sh, lambda V: isect(g('GT_Trunk').sdf(V), g('GR_Trunk').sdf(V), m_rear(V, 1.5)),
-            (BODY, TAIL, TAIL_LED), {BODY: TRUNK, TAIL: TAIL_IN, TAIL_LED: TAIL_IN_LED})
+            (BODY, TAIL), {BODY: TRUNK, TAIL: TAIL_IN})
     if g('GW_BumperF'):
         cut(sh, lambda V: isect(g('GW_BumperF').sdf(V), m_front(V, -1.2)), (BODY,), BUMPER_F)
     if g('GW_BumperR'):
@@ -215,16 +217,6 @@ def make_parts(sh, M, body, flange=((.0015, .6), (.009, 0.))):
     for name, parts in GLASS.items():
         mk(name, parts, M['glass'], fl=None, inset=.002)
     mk('Cowl', (COWL,), M['satin'], fl=((.002, .3), (.03, 0.)), fmat=M['cavity'])
-    for lab, sd in SIDES:
-        mk('Lamp_Head_%s_Lens' % lab, (HEAD, HEAD_LED), M['lens'], sd, fl=None)
-        mk('Lamp_Head_%s_Housing' % lab, (HEAD,), M['reflector'], sd, fl=None, inset=.03)
-        mk('Lamp_Head_%s_LED' % lab, (HEAD_LED,), M['led'], sd, fl=None, inset=.010)
-        mk('Lamp_Tail_%s_Lens' % lab, (TAIL, TAIL_LED), M['lens_red'], sd, fl=None)
-        mk('Lamp_Tail_%s_Housing' % lab, (TAIL,), M['satin'], sd, fl=None, inset=.025)
-        mk('Lamp_Tail_%s_LED' % lab, (TAIL_LED,), M['led_red'], sd, fl=None, inset=.008)
-        mk('Lamp_TailLid_%s_Lens' % lab, (TAIL_IN, TAIL_IN_LED), M['lens_red'], sd, fl=None)
-        mk('Lamp_TailLid_%s_Housing' % lab, (TAIL_IN,), M['satin'], sd, fl=None, inset=.025)
-        mk('Lamp_TailLid_%s_LED' % lab, (TAIL_IN_LED,), M['led_red'], sd, fl=None, inset=.008)
     # grille and intake: open holes with a deep dark return and a recessed mesh backing
     mk('Grille_Backing', (GRILLE,), M['gloss'], fl=None, inset=.035)
     mk('Intake_Backing', (INTAKE,), M['satin'], fl=None, inset=.05)
@@ -284,6 +276,9 @@ def build(D, stage='clay', quality='lod0', paint=None):
         objs = make_parts(sh, M, body)
         shell = objs['Body_Shell']
         add_kits(D, bvh, M, body, objs)
+        lamp_nodes = lamps.build_lamps(D, sh, M, body, objs,
+                                       dict(HEAD=HEAD, TAIL=TAIL, TAIL_IN=TAIL_IN, REV=REV))
+        lamps.grille_slats(D, sh, GRILLE, M['gloss'], body, objs)
         if stage == 'full':
             inside = interior.build_interior(root, hp)
             pivots = closures.rig_closures(objs, root)
@@ -296,4 +291,5 @@ def build(D, stage='clay', quality='lod0', paint=None):
     painted = [o for o in objs.values() if o.type == 'MESH' and any(s.material == paint_mat for s in o.material_slots)]
     return dict(root=root, body=body, shell=shell, surface=surf, shell_mesh=sh, wheels=wheels, protos=protos,
                 objs=objs, body_objs=painted, all_body=list(objs.values()), pivots=locals().get('pivots', {}),
+                lamps=locals().get('lamp_nodes', {}),
                 interior=locals().get('inside'))
