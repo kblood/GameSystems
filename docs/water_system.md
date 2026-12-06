@@ -187,13 +187,14 @@ The surface:
 - **Foam.** Per style: `shoreFoam` (swash on a sloping shore) and `edgeFoam` (the lip at obstacle edges) in
   `WATER_LOOK`, so a pool, pond or fen has none and a canal a little. Whitecaps follow the local wave energy (the
   modulation), so a sheltered harbour has fewer than the sea beside it. Up to 12 obstacle edges nearest the camera
-  (within 160 m) are uniforms each frame; a lip is at least a few pixels wide, so a far pillar keeps its ring.
+  (within 160 m) are uniforms each frame; a lip is at least a few pixels wide, so a far pillar keeps its ring. A
+  solid line of foam runs in the last 0.2 m against each face, so a wall seen up close has a white join.
 - **Murk.** A per-vertex attribute from `world.murk` pulls the scattered colour towards a silt colour and shortens the
   visibility through the column.
 - **Tiers.** Detail normals: 0 on minimal, 3 on high. Shoreline swash foam, crest foam in a fresh wind, foam lips and
   foam rings around objects are on from low. Rain ripples are on from mid (fine rings close up, larger and sparser
-  rings at mid distance), and rain greys the reflection; the rings also lighten towards the sky, so they show on
-  water whose reflection is weak (a dark pond, a bright pool). Refraction (a framebuffer copy by the first tile drawn
+  rings at mid distance), and rain greys the reflection; the rings also lighten towards a pale grey between the sky and
+  the foam, so they show on water whose reflection is weak (a dark pond) or whose body is bright (a pool). Refraction (a framebuffer copy by the first tile drawn
   in a frame) is on mid and high. Caustics on the bed are high only.
 - **No recompiles.** Every tier feature is a uniform, so changing tier or weather never compiles a program.
 - **Beds.** `beds.apply` adds a wet band above the waterline that moves with the swash, a tint under water, and
@@ -208,7 +209,8 @@ The surface:
   the look's `clarity` and `murk`), so a 1.6 m pond is darker in the middle than at its edge. The `pond` look is
   olive and clear only at the very edge and dark green beyond it; a light or clear pond reads as a sunken lawn.
 - **Sheen.** A look's `sheen` (0 by default) mirrors more sky than water's F0 gives, more towards grazing:
-  `F += sheen × (1 − F) × (0.35 + 0.65 × (1 − cos θ))`. The `pond` (0.16) and `swamp` (0.14) looks have it. A small,
+  `F += sheen × (1 − F) × (0.15 + 0.85 × (1 − cos θ))`. The `pond` (0.42) and `swamp` (0.32) looks have it, so
+  from a park camera the far half of a pond takes the sky's blue and the near half shows its olive body. A small,
   murky body mirrors no banks or trees here, so from above it would otherwise read as a dark hole in the lawn. Open
   water keeps plain Fresnel. The `swamp` look is brown-green and opaque within a hand's depth.
 

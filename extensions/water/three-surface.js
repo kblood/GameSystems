@@ -221,11 +221,11 @@ void main() {
   float depthStill = max(vLevel - vBed, 0.0);
   float column = max(vWorld.y - vBed, 0.0);
   // Fresnel (Schlick, water F0 = 0.02) and a sky that brightens towards the horizon. Small still water (a pond, a fen)
-  // mirrors a little more sky than F0 gives (its look's sheen, more towards grazing): with no banks or trees mirrored in
-  // it, its dark, murky body would otherwise read as a hole in the lawn from above.
+  // mirrors more sky than F0 gives (its look's sheen), little straight down and most towards grazing: with no banks or
+  // trees mirrored in it, its dark, murky body would otherwise read as a hole in the lawn from above.
   float cosV = clamp(dot(N, V), 0.0, 1.0);
   float F = 0.02 + 0.98 * pow(1.0 - cosV, 5.0);
-  F += uLook.z * (1.0 - F) * (0.35 + 0.65 * (1.0 - cosV));
+  F += uLook.z * (1.0 - F) * (0.15 + 0.85 * (1.0 - cosV));
   vec3 R = reflect(-V, N);
   R.y = abs(R.y);
   vec3 sky = mix(uHorizon, uSky, smoothstep(0.0, 0.55, R.y));
@@ -258,7 +258,7 @@ void main() {
     foam += ringFoam * mix(0.6, 1.0, lace);
     // a lip where the water slaps a wall, a mole or a pillar
     if (uLook.y > 0.0) {
-      float lip = 0.0;
+      float lip = 0.0, core = 0.0;
       for (int i = 0; i < MAX_EDGES; i++) {
         if (i >= uEdgeCount) break;
         vec4 E = uEdgeA[i];
@@ -267,9 +267,12 @@ void main() {
         float d = length(p - E.xy - ab * h) - uEdgeR[i];
         // at least a few pixels wide on screen, so a far pillar still shows its ring
         lip = max(lip, 1.0 - smoothstep(0.0, 0.45 + 0.9 * calm + 2.5 * fw, d));
+        // and a solid line where the water meets the face, so a wall seen up close has a white join, not a hard seam
+        core = max(core, 1.0 - smoothstep(0.04, 0.22 + 1.5 * fw, d));
       }
       float pulse = 0.6 + 0.4 * sin(uTime * 1.9 + dot(p, vec2(0.37, 0.23)) + vnoise(p * 0.5) * 3.0);
       foam += lip * (0.55 + 0.45 * pulse) * mix(0.6, 1.0, lace) * uLook.y;
+      foam += core * (0.45 + 0.25 * pulse) * uLook.y;
     }
   } else {
     foam += (1.0 - smoothstep(0.0, 0.3, column)) * 0.5 * uLook.x + ringFoam * 0.5;
@@ -301,8 +304,8 @@ void main() {
     alpha = max(1.0 - tMin * (1.0 - F), max(lit.r, max(lit.g, lit.b)));
     col = lit / max(alpha, 0.001);
   }
-  // rain rings catch the overcast sky
-  col = mix(col, reflectD, clamp(rainMark, 0.0, 1.0) * 0.4);
+  // rain rings catch the overcast sky: a pale ring on any water, dark (a pond) or bright (a pool)
+  col = mix(col, mix(reflectD, foamD, 0.45), clamp(rainMark, 0.0, 1.0) * 0.5);
   col = mix(col, foamD, foam * 0.85);
   alpha = max(alpha, foam * 0.85);
   // Fade the waterline a touch so the shore is never a hard seam; still water thins out over a wider band, so the bed's
@@ -325,10 +328,11 @@ export const WATER_LOOK = Object.freeze({
   // olive and clear only in the first hand's depth at the edge, dark green beyond it, with a sky sheen: blue is absorbed
   // first, so the bed seen through turns olive (lighter or clearer, a shallow pond reads as a sunken lawn; darker, or
   // without the sheen, as a hole in it)
-  pond: { shallow: '#56613a', deep: '#33432a', scatter: '#d9d7a1', absorb: [0.42, 0.36, 0.78], clarity: 3.4, murk: 0.45, shoreFoam: 0, edgeFoam: 0.1, bed: '#6c7452', sheen: 0.16 },
-  pool: { shallow: '#5fd3e0', deep: '#1e8fb5', scatter: '#ffffff', absorb: [0.32, 0.06, 0.045], clarity: 0.55, murk: 0, shoreFoam: 0, edgeFoam: 0, bed: '#cfe9ec' },
+  pond: { shallow: '#56613a', deep: '#33432a', scatter: '#d9d7a1', absorb: [0.42, 0.36, 0.78], clarity: 3.4, murk: 0.45, shoreFoam: 0, edgeFoam: 0.1, bed: '#6c7452', sheen: 0.42 },
+  // the deep end bluer than the shallow one
+  pool: { shallow: '#5fd3e0', deep: '#1e8fb5', scatter: '#ffffff', absorb: [0.42, 0.08, 0.05], clarity: 0.7, murk: 0, shoreFoam: 0, edgeFoam: 0, bed: '#cfe9ec' },
   // brown-green and opaque within a hand's depth (peat and silt), with a sky sheen
-  swamp: { shallow: '#6f6c43', deep: '#55553c', scatter: '#d8c99a', absorb: [0.9, 0.55, 0.7], clarity: 2.6, murk: 0.9, shoreFoam: 0, edgeFoam: 0, bed: '#4f5034', sheen: 0.14 },
+  swamp: { shallow: '#6f6c43', deep: '#55553c', scatter: '#d8c99a', absorb: [0.9, 0.55, 0.7], clarity: 2.6, murk: 0.9, shoreFoam: 0, edgeFoam: 0, bed: '#4f5034', sheen: 0.32 },
 });
 
 const color = (THREE, value) => new THREE.Color(value);
