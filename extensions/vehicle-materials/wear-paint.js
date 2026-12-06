@@ -137,9 +137,13 @@ export function createField(size) {
   clearField(field);
   return field;
 }
+// One neutral texel as a 32-bit word in this machine's byte order, so a clear is one native fill. A car's first scratch takes a
+// field from the pool and clears it on the main thread: as a byte loop that was 2.6 ms of one frame at 512² in the GPU trace.
+const NEUTRAL_TEXEL = new Uint32Array(new Uint8Array([0, 0, FIELD_NEUTRAL, FIELD_NEUTRAL]).buffer)[0];
 export function clearField(field) {
   const { data } = field;
-  for (let i = 0; i < data.length; i += 4) { data[i] = 0; data[i + 1] = 0; data[i + 2] = FIELD_NEUTRAL; data[i + 3] = FIELD_NEUTRAL; }
+  if (data.byteOffset % 4 === 0 && data.length % 4 === 0) new Uint32Array(data.buffer, data.byteOffset, data.length / 4).fill(NEUTRAL_TEXEL);
+  else for (let i = 0; i < data.length; i += 4) { data[i] = 0; data[i + 1] = 0; data[i + 2] = FIELD_NEUTRAL; data[i + 3] = FIELD_NEUTRAL; }
   field.dirty = null;
 }
 // The texel rectangle changed since the last upload (x0, y0, x1, y1), for partial uploads.
