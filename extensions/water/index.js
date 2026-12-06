@@ -21,7 +21,7 @@ export { createWaveSet, seaStateTargets, wavePhases, displaceAt, normalAt, inver
 export { createShape, createBed, bakeGrid, gridHeight } from './bathymetry.js';
 export { createBuoyancy, createFlooding, boxPoints, capsulePoints } from './buoyancy.js';
 export { createSwimmer, SWIM_MODES, SOAK_REGIONS } from './swim.js';
-export { SWIM_CLIPS, WATERLINE, CLIMB_PHASES } from './swim-clips.js';
+export { SWIM_CLIPS, WATERLINE, CLIMB_PHASES, CLIMB_EDGE } from './swim-clips.js';
 export { createRng, subSeed } from './rng.js';
 
 /** What a game host asserts at load time. */

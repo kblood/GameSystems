@@ -13,7 +13,7 @@ clips, and a three.js renderer with quality tiers. The core is engine-free and d
 | `bathymetry.js` | shapes (rect, ellipse, polygon), beds (flat, plane, bowl, grid, regions, custom), `bakeGrid`, `gridHeight` |
 | `buoyancy.js` | `createBuoyancy` (many-point buoyancy and drag), `createFlooding`, `boxPoints`, `capsulePoints` |
 | `swim.js` | `createSwimmer`: dry, wading, swimming, diving, drowning; breath; per-region soaking |
-| `swim-clips.js` | `SWIM_CLIPS` (swim, tread, dive, climb, ladder) in the avatar clip format, `WATERLINE`, `CLIMB_PHASES` |
+| `swim-clips.js` | `SWIM_CLIPS` (swim, tread, dive, climb, ladder) in the avatar clip format, `WATERLINE`, `CLIMB_PHASES`, `CLIMB_EDGE` |
 | `three-surface.js` | the surface: one program, tiles with distance LODs, tier features as uniforms |
 | `three-bed.js` | bed / shore material hook (wet-sand band, depth tint, caustics) and bed geometry |
 | `three-effects.js` | pooled splash droplets, the underwater overlay |
@@ -151,9 +151,11 @@ egg-beater kick, shoulders clear. `dive` is an underwater pull and glide with a 
 hand over hand (left hand with right knee). `climb` is a one-shot that hauls out over an edge on the fixed timeline
 `CLIMB_PHASES` (`reach` 0.25 s, `press` 0.45 s, `knee` 0.25 s, `stand` 0.3 s): the hands go up onto the edge while
 the body stays in the water, the body presses up past them until the shoulders are about 0.6 m over the edge, a knee
-comes up onto it, and the body stands. Move the body on the same timeline (hold it for `reach`, raise it to about
-0.85 m under the edge during `press`, onto the edge during `knee`, forward during `stand`) and the hands stay on the
-edge. A swimmer leaves a wake: a ring of froth every arm stroke (`strokeS`, 0.31 s). Place the character origin so
+comes up onto it, and the body stands. The arms reach the hands to the edge with a two-bone solve on the rig
+(`ctx.rig`), at the place `CLIMB_EDGE` gives: `reach` 1.5 m over the feet through the reach, `press` 0.85 m when the
+press ends, `top` (the feet just over it) when the knee ends, and `forward` 0.5 m in front of the body's axis. Move the
+body on the same timeline between those heights, steadily within each phase, and forward during `stand`, and the hands
+stay on the edge. A swimmer leaves a wake: a ring of froth every arm stroke (`strokeS`, 0.31 s). Place the character origin so
 the waterline sits `WATERLINE[clip] × hipHeight` above it. Authored or anim-graph clips can replace them by name.
 
 ## Rendering (`createWaterVisuals`)
@@ -195,12 +197,14 @@ The surface:
   in a frame) is on mid and high. Caustics on the bed are high only.
 - **No recompiles.** Every tier feature is a uniform, so changing tier or weather never compiles a program.
 - **Beds.** `beds.apply` adds a wet band above the waterline that moves with the swash, a tint under water, and
-  caustics on high. With `bank` set, the bed turns to that colour just above the waterline, per pixel, so the edge of a
-  lawn round a pond follows the bed's contour rather than the mesh's triangles. `caustics` (0..1) is the bed's share
+  caustics on high. With `bank` set, the bed turns to that colour at the waterline, per pixel, so the edge of a lawn
+  round a pond follows the bed's contour rather than the mesh's triangles. The bank runs a hand's depth under the water
+  (drowned grass), so the margin reads as wet grass, not as a band of bare bed round the water. `caustics` (0..1) is the bed's share
   of the tier's caustics (little sunlight pattern reaches a murky pond's bed) and `tintDepth` the depth at which it
   has taken the water's tint in full (3 m; less for murky water).
 - **Depth colour.** Shallow turns to deep over several metres of clear sea, faster in murky water (the rate scales with
-  the look's `clarity` and `murk`), so a 1.6 m pond is darker in the middle than at its edge.
+  the look's `clarity` and `murk`), so a 1.6 m pond is darker in the middle than at its edge. The `pond` look is
+  dark and clear only at the very edge, so the sky's sheen reads on it; a light or clear pond reads as a sunken lawn.
 
 The effects:
 - **Splashes.** Pooled instanced droplets with ballistic motion on the GPU, spawned from `splash` and strong `wake`

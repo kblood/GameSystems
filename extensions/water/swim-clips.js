@@ -22,6 +22,7 @@ const rz = a => qAxisAngle([0, 0, 1], a);
 const phaseOf = (t, T) => (((t % T) + T) % T) / T;
 const smooth = x => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };
 const lerp = (a, b, s) => a + (b - a) * s;
+const clamp01 = x => Math.min(1, Math.max(0, x));
 
 /** Waterline height above the character origin, in hip heights, per clip. */
 export const WATERLINE = Object.freeze({ swim: 1.12, tread: 1.42, dive: 3, climb: 1.3 });
@@ -35,6 +36,14 @@ export const WATERLINE = Object.freeze({ swim: 1.12, tread: 1.42, dive: 3, climb
 export const CLIMB_PHASES = Object.freeze({ reach: 0.25, press: 0.45, knee: 0.25, stand: 0.3 });
 const CLIMB_DURATION = CLIMB_PHASES.reach + CLIMB_PHASES.press + CLIMB_PHASES.knee + CLIMB_PHASES.stand;
 
+/**
+ * Where the game holds the edge through a haul-out, in metres from the character origin: its height over the feet while
+ * the hands reach for it (`reach`), when the press ends (`press`) and when the knee phase ends (`top`, the feet just
+ * over it), and how far in front of the body's axis the hands land on it (`forward`). The clip reaches the hands to it,
+ * so a game that moves the body between these heights on CLIMB_PHASES (steadily within each phase) keeps them on the edge.
+ */
+export const CLIMB_EDGE = Object.freeze({ reach: 1.5, press: 0.85, top: -0.06, forward: 0.5 });
+
 function arm(ctx, side, { swing = 0, out = 10 * DEG, bend = 15 * DEG, wrist = 0 }) {
   const rig = ctx.rig;
   const d = rig?.dir?.leftUpperArm ?? [0.67, -0.74, 0];
@@ -47,6 +56,40 @@ function arm(ctx, side, { swing = 0, out = 10 * DEG, bend = 15 * DEG, wrist = 0 
     leftHand: rx(wrist),
   };
   return side === 'left' ? joints : mirrorPose({ joints }).joints;
+}
+
+/**
+ * Two-bone reach in the body's sagittal plane: the swing and elbow bend that put the wrist `forward` and `up` (m) from
+ * the shoulder, with the torso pitched forward by `pitch` and the arm abducted by `out` (rad; as arm() poses it: out
+ * first, then the swing, the elbow flexing forward). Out of reach, the straight arm points at the target.
+ */
+function reachArm(ctx, forward, up, pitch, out) {
+  const U = ctx.rig?.len?.leftUpperArm ?? 0.29, L = ctx.rig?.len?.leftLowerArm ?? 0.26;
+  const co = Math.cos(out), want = Math.hypot(forward, up);
+  // the wrist's distance from the shoulder in the sagittal plane grows with cos(bend): bisect for it
+  const reachOf = c => Math.hypot(co * (U + L * c), L * Math.sqrt(Math.max(0, 1 - c * c)));
+  let lo = -1, hi = 1;
+  for (let i = 0; i < 24; i++) { const m = (lo + hi) / 2; if (reachOf(m) < want) lo = m; else hi = m; }
+  const c = (lo + hi) / 2, bend = Math.acos(c);
+  const behind = Math.atan2(L * Math.sin(bend), co * (U + L * c));   // the wrist's angle forward of the upper arm
+  const phi = Math.atan2(forward, -up) + pitch;                       // the target's, from the torso's down axis
+  return { swing: behind - phi, bend };
+}
+
+/** The shoulder's [forward, up] in the character frame with the root moved `forward` and the torso joints pitched. */
+function shoulderAt(ctx, forward, pitches) {
+  const h = ctx.rig?.heads;
+  const chain = h && h.hips && h.spine && h.chest && h.upperChest && h.leftUpperArm
+    ? [h.hips, h.spine, h.chest, h.upperChest, h.leftUpperArm].map(p => [p[1], p[2]])
+    : [[0.98, 0], [1.08, 0], [1.22, 0], [1.34, 0], [1.42, -0.02]];
+  let y = chain[0][0], z = chain[0][1] + forward, a = 0;
+  for (let i = 1; i < chain.length; i++) {
+    a += pitches[i - 1];
+    const dy = chain[i][0] - chain[i - 1][0], dz = chain[i][1] - chain[i - 1][1];
+    y += dy * Math.cos(a) - dz * Math.sin(a);
+    z += dy * Math.sin(a) + dz * Math.cos(a);
+  }
+  return [z, y];
 }
 
 const leg = (side, { thigh = 0, knee = 0, foot = 0, spread = 0 }) => ({
@@ -133,35 +176,52 @@ const dive = {
   },
 };
 
-// Hauling out over a wall, a ladder's top or a pool edge, on CLIMB_PHASES: the hands go up onto the edge in front, the body
-// presses up past them (elbows bend as the chest comes level with the edge, then lock out), a knee comes up onto the edge
-// with the other leg trailing, and the body stands. A one-shot: it holds its last frame, and the game ends the climb.
+// Hauling out over a wall, a ladder's top or a pool edge, on CLIMB_PHASES: the hands go up onto the edge in front and stay
+// on it (a two-bone reach to where CLIMB_EDGE says the game holds the edge) while the body presses up past them, a knee
+// comes up onto the edge with the other leg trailing, and the body stands. A one-shot: it holds its last frame, and the
+// game ends the climb.
 const climb = {
   name: 'climb', loop: false, duration: CLIMB_DURATION,
   timing: () => ({ duration: CLIMB_DURATION, speed: 0, stride: 0, velocity: [0, 0, 0] }),
   contacts: () => ({ left: 0, right: 0 }),
   sample(t, ctx) {
-    const { reach, press, knee } = CLIMB_PHASES;
+    const { reach, press, knee, stand } = CLIMB_PHASES;
     const t1 = reach, t2 = t1 + press, t3 = t2 + knee;
-    const r = smooth(t / t1), s = smooth((t - t1) / press), k = smooth((t - t2) / knee), u = smooth((t - t3) / CLIMB_PHASES.stand);
-    // arms: forward and up onto the edge, then the body rises past the planted hands until the arms point down
-    const swing = t < t1 ? lerp(-50, -112, r) : t < t2 ? lerp(-112, -16, s) : t < t3 ? lerp(-16, 6, k) : lerp(6, -4, u);
-    const bend = t < t1 ? lerp(34, 24, r) : t < t2 ? lerp(24, 6, s) + 70 * Math.sin(Math.PI * s) : t < t3 ? lerp(6, 4, k) : lerp(4, 14, u);
-    const wrist = t < t1 ? lerp(0, -24, r) : t < t3 ? lerp(-24, -58, Math.min(1, s)) : lerp(-58, 0, u);
-    const armPose = { swing: swing * DEG, out: lerp(16, 9, u) * DEG, bend: bend * DEG, wrist: wrist * DEG };
-    // the torso leans over the edge as the body comes up, then straightens
-    const lean = t < t1 ? lerp(6, 10, r) : t < t2 ? lerp(10, 32, s) : t < t3 ? lerp(32, 38, k) : lerp(38, 5, u);
+    const r = smooth(t / t1), pl = clamp01((t - t1) / press), s = smooth(pl), kl = clamp01((t - t2) / knee), k = smooth(kl);
+    const u = smooth((t - t3) / stand);
+    // the edge over the feet, as the game moves the body: held through the reach, then rising steadily
+    const edge = t < t2 ? lerp(CLIMB_EDGE.reach, CLIMB_EDGE.press, pl) : lerp(CLIMB_EDGE.press, CLIMB_EDGE.top, kl);
+    // the torso stays nearly upright through the press (the arms do the work), leans over the edge for the knee, then
+    // straightens
+    const lean = t < t1 ? lerp(6, 10, r) : t < t2 ? lerp(10, 16, s) : t < t3 ? lerp(16, 40, k) : lerp(40, 5, u);
+    const spineBend = lerp(6, 10, s) * (1 - u);
+    const forward = t < t1 ? lerp(0.04, 0.1, r) : t < t2 ? 0.1 : t < t3 ? lerp(0.1, 0.18, k) : lerp(0.18, 0, u);
+    const pitches = [lean * DEG, spineBend * DEG, 4 * DEG, 2 * DEG];
+    const [shoulderZ, shoulderY] = shoulderAt(ctx, forward, pitches);
+    const pitch = pitches[0] + pitches[1] + pitches[2] + pitches[3];
+    // the hands go a little wider than the shoulders, elbows out, so they show beside the body from behind; they come
+    // in as the arms straighten at the top of the press (abducted, a straight arm reaches less far down)
+    const out = (t < t1 ? lerp(14, 30, r) : t < t2 ? lerp(30, 16, s) : t < t3 ? 16 : lerp(16, 9, u)) * DEG;
+    const onEdge = reachArm(ctx, CLIMB_EDGE.forward - shoulderZ, edge + 0.05 - shoulderY, pitch, out);
+    // the hands come up out of the water onto the edge, stay there, then drop to the sides as the body stands
+    const from = { swing: -50 * DEG, bend: 34 * DEG }, rest = { swing: -4 * DEG, bend: 14 * DEG };
+    const blend = (a, b, x) => ({ swing: lerp(a.swing, b.swing, x), bend: lerp(a.bend, b.bend, x) });
+    const hands = t < t1 ? blend(from, onEdge, r) : t < t3 ? onEdge : blend(onEdge, rest, u);
+    // the palm flat on the edge (the forearm's angle from straight down, back to level)
+    const forearm = -hands.swing + hands.bend - pitch;
+    const flat = Math.min(20 * DEG, Math.max(-75 * DEG, forearm - Math.PI / 2)) * 0.8;
+    const wrist = t < t1 ? flat * r : t < t3 ? flat : flat * (1 - u);
+    const armPose = { swing: hands.swing, out, bend: hands.bend, wrist };
     // legs: a gentle kick in the water, then the left knee up onto the edge with the right trailing, then standing
     const kick = t < t2 ? Math.sin(t * TAU * 1.6) * (1 - s) : 0;
     const lThigh = t < t2 ? -20 + 10 * kick : t < t3 ? lerp(-20, -100, k) : lerp(-100, -6, u);
     const lKnee = t < t2 ? 42 + 8 * kick : t < t3 ? lerp(42, 116, k) : lerp(116, 8, u);
     const rThigh = t < t2 ? 6 - 10 * kick : t < t3 ? lerp(6, 22, k) : lerp(22, 2, u);
     const rKnee = t < t2 ? 26 - 6 * kick : t < t3 ? lerp(26, 32, k) : lerp(32, 6, u);
-    const forward = t < t1 ? lerp(0.04, 0.16, r) : t < t3 ? 0.16 + 0.08 * Math.min(1, s) : lerp(0.24, 0, u);
     return {
       root: [0, 0, forward],
       joints: {
-        hips: rx(lean * DEG), spine: rx(lerp(6, 12, Math.min(1, s)) * (1 - u) * DEG), chest: rx(4 * DEG), upperChest: rx(2 * DEG),
+        hips: rx(pitches[0]), spine: rx(pitches[1]), chest: rx(pitches[2]), upperChest: rx(pitches[3]),
         neck: rx(lerp(-16, -4, u) * DEG), head: rx(lerp(-10, -4, u) * DEG),
         ...arm(ctx, 'left', armPose), ...arm(ctx, 'right', armPose),
         ...leg('left', { thigh: lThigh * DEG, knee: lKnee * DEG, foot: 20 * DEG, spread: 5 * DEG }),

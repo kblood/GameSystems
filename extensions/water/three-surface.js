@@ -319,8 +319,9 @@ export const WATER_LOOK = Object.freeze({
   canal: { shallow: '#3d7e6e', deep: '#12332f', scatter: '#c9d8b0', absorb: [0.6, 0.24, 0.22], clarity: 1.6, murk: 0.35, shoreFoam: 0.3, edgeFoam: 0.45, bed: '#5d5a4e' },
   river: { shallow: '#4a8c78', deep: '#173c37', scatter: '#d6dcb4', absorb: [0.55, 0.2, 0.18], clarity: 1.4, murk: 0.3, shoreFoam: 0.6, edgeFoam: 0.6, bed: '#6a6450' },
   lake: { shallow: '#4f9a86', deep: '#183f3d', scatter: '#e0e6c0', absorb: [0.5, 0.17, 0.15], clarity: 1.3, murk: 0.2, shoreFoam: 0.45, edgeFoam: 0.4, bed: '#6c6a4c' },
-  // olive and clear at the edge, darker in the middle: blue is absorbed first, so the bed seen through turns olive
-  pond: { shallow: '#6f7d4a', deep: '#29331f', scatter: '#d9d7a1', absorb: [0.42, 0.36, 0.78], clarity: 1.8, murk: 0.45, shoreFoam: 0, edgeFoam: 0.1, bed: '#6c7452' },
+  // olive and clear only in the first hand's depth at the edge, dark beyond it, so the sky's sheen shows on it: blue is
+  // absorbed first, so the bed seen through turns olive (lighter or clearer, a shallow pond reads as a sunken lawn)
+  pond: { shallow: '#56613a', deep: '#1d2416', scatter: '#d9d7a1', absorb: [0.42, 0.36, 0.78], clarity: 3.4, murk: 0.45, shoreFoam: 0, edgeFoam: 0.1, bed: '#6c7452' },
   pool: { shallow: '#5fd3e0', deep: '#1e8fb5', scatter: '#ffffff', absorb: [0.32, 0.06, 0.045], clarity: 0.55, murk: 0, shoreFoam: 0, edgeFoam: 0, bed: '#cfe9ec' },
   swamp: { shallow: '#5d6a3a', deep: '#252b16', scatter: '#b9a36a', absorb: [0.9, 0.55, 0.7], clarity: 2.6, murk: 0.9, shoreFoam: 0, edgeFoam: 0, bed: '#4f5034' },
 });
