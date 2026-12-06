@@ -143,9 +143,15 @@ def mirror(label, side, M, parent, root_pt, w=.225, h=.140, stalk=.022, normal=N
     # the back (glass seat) is every face whose verts all lie on the glass plane (before the toe-in)
     on_back = [abs(p[1] - yg) < 1e-9 for r in rings for p in r]
     back_faces = [all(on_back[v] for v in fc) for fc in faces]
+    # two-tone: a body-colour cap over a satin-black lower housing, parted along the front a little under the middle
+    # of the section (one body-colour shell all round read as a capsule); the parting is a sharp edge like the rim
+    jp = int(round(.60 * NF))
+    lower = [(not b) and (f % NP) >= jp and (f % NP) < NF for f, b in enumerate(back_faces)]
     cap = K.mesh_obj('Mirror_%s_Cap' % label, verts, faces, M['paint'], parent)
     cap.data.materials.append(M['gloss'])
-    cap.data.polygons.foreach_set('material_index', [1 if b else 0 for b in back_faces])
+    cap.data.materials.append(M['satin'])
+    cap.data.polygons.foreach_set('material_index', [1 if b else (2 if lw else 0)
+                                                     for b, lw in zip(back_faces, lower)])
     bm = bmesh.new()
     bm.from_mesh(cap.data)
     bmesh.ops.remove_doubles(bm, verts=bm.verts[:], dist=1e-6)
@@ -175,15 +181,16 @@ def mirror(label, side, M, parent, root_pt, w=.225, h=.140, stalk=.022, normal=N
     bm.to_mesh(glass.data)
     bm.free()
     glass.data.polygons.foreach_set('use_smooth', [False] * len(glass.data.polygons))
-    # neck: a short aero blade rising from the pad into the housing's inboard underside (6.6 cm long at the foot,
-    # 3.4 cm thick; thinner, it read as a stick); its foot is sheared to the leaning skin
+    # neck: a broad pedestal rising from the pad into the housing's inboard underside, 10 cm long at the foot and
+    # 8.4 cm under the housing, 4.4 cm thick at the foot (at 6.6 cm long and 3.4 thick it read as a gooseneck stalk
+    # holding a lollipop); its foot is sheared to the leaning skin
     arm_rings = []
     for i in range(17):
         u = i / 16
         k = K.smoothstep(0., 1., u)
         lx = -.004 + u * (xa + .036)
-        cy, cz = K.lerp(.002, yg - .040, k), K.lerp(.004, zb0 + .030, K.smoothstep(0., .8, u))
-        ay, az = K.lerp(.033, .026, k), K.lerp(.017, .012, k)
+        cy, cz = K.lerp(.002, yg - .044, k), K.lerp(.006, zb0 + .030, K.smoothstep(0., .8, u))
+        ay, az = K.lerp(.050, .042, k), K.lerp(.022, .015, k)
         rg = []
         for j in range(24):
             ph = 2 * math.pi * j / 24
@@ -193,8 +200,8 @@ def mirror(label, side, M, parent, root_pt, w=.225, h=.140, stalk=.022, normal=N
         arm_rings.append(rg)
     # (satin: a gloss-black neck mirrors the sky and reads as chrome)
     arm = K.loft_rings('Mirror_%s_Arm' % label, arm_rings, M['satin'], close_ends=True, parent=parent)
-    # pad: 6 cm along the door, flush on the skin
-    base = superellipsoid('Mirror_%s_Base' % label, .005, .032, .017, .55, .45, nu=28, nv=12, mat=M['satin'],
+    # pad: 10.8 cm along the door under the pedestal's foot, flush on the skin
+    base = superellipsoid('Mirror_%s_Base' % label, .005, .054, .025, .55, .45, nu=28, nv=12, mat=M['satin'],
                           parent=parent, flip_x=side < 0)
     base.location = W(.002, .002, .002)
     base.rotation_euler = (0., -side * lean, 0.)

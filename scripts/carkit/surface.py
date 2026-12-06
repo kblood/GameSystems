@@ -428,6 +428,12 @@ class Surface:
             band = np.exp(-((dd - r) / width) ** 2) * (dd > r * .6)
             side = sstep(.55, .80, x)
             up = 1 - sstep(cfg.get('flare_top', .86) - .10, cfg.get('flare_top', .86), z)
+            # flare_from (z0, z1): the flare fades in over z0..z1, so it stands out over the top of the arch and not
+            # at its fore and aft feet (at wheel-centre height a flare there is the widest point of the bumper
+            # corners, and the ends read pear-shaped in front and rear view)
+            lo = cfg.get('flare_from')
+            if lo:
+                up = up * sstep(lo[0], lo[1], z)
             X = X + amp * band * side * up
         return X, Y, Z
 

@@ -31,6 +31,7 @@ HEAD, TAIL, TAIL_IN, GRILLE, INTAKE, COWL, LIP, DIFFUSER = 10, 11, 12, 13, 14, 1
 WINDSHIELD, BACKLIGHT, DLO_F, DLO_R, DLO_Q = 20, 21, 22, 23, 24
 FRAME_F, FRAME_R, HANDLE_F, HANDLE_R = 30, 31, 32, 33
 REV = 37          # the clear reverse-lamp section inside the tail lens (no gap: one two-colour lens)
+TMP = 99          # scratch part: faces taken out of the body for a moment (mesh_rows)
 
 G = .002          # half shut-line gap: 4 mm
 
@@ -106,6 +107,19 @@ def cut_body(D, sh):
     if arches:
         sh.field(lambda V: isect(np.minimum.reduce([a.sdf(V) for a in arches]), m_out(V, .60)),
                  [0.], [(-1e5, 0., None), (0., 1e5, 'keep')])
+    # mesh rows: a graphic thinner than the rows of the mesh (the 2.3 cm light bar across the boot lid) can fall
+    # between two rows of vertices, and a cut only finds a zero crossing where an edge's two ends straddle it: across
+    # the lid the bar was never cut, so its guide stood in the paint. A level mesh line through the band first gives
+    # every column a vertex inside it. Each row: {'z', 'x': [x0, x1] (|x|), 'y': [y0, y1]}, final coordinates; the
+    # line is drawn only on body faces in that box (taken out as TMP and put back), so it ends inside the graphic.
+    # (The box reaches 15 cm above and below the row: faces are taken by their mean, and at 4 cm the tall faces on
+    # the tail face were left out, so the row came out in pieces.)
+    for row in D.props.get('mesh_rows') or []:
+        z0, (x0, x1), (y0, y1) = row['z'], row['x'], row['y']
+        sh.field(lambda V: np.maximum.reduce([np.abs(V['z'] - z0) - .15, np.abs(V['x']) - x1, x0 - np.abs(V['x']),
+                                              y0 - V['y'], V['y'] - y1]),
+                 [], [(-1e5, 0., TMP)], allowed=(BODY,))
+        sh.field(lambda V: V['z'] - z0, [0.], [(-1e5, 1e5, BODY)], allowed=(TMP,))
     f_head = lambda V: isect(g('GW_HeadL').sdf(V), m_front(V, -1.6), m_out(V, .05))  # noqa: E731
     f_tail = lambda V: isect(g('GW_TailL').sdf(V), m_rear(V, 1.6))  # noqa: E731
     if g('GW_HeadL'):
@@ -152,10 +166,13 @@ def cut_body(D, sh):
         cut(sh, lambda V: isect(g('GW_BumperF').sdf(V), m_front(V, -1.2)), (BODY,), BUMPER_F)
     if g('GW_BumperR'):
         cut(sh, lambda V: isect(g('GW_BumperR').sdf(V), m_rear(V, 1.2)), (BODY,), BUMPER_R)
+    # doors: the side mask is looser than the default (|nx| above .2, not .35): a body-side feature ledge turns its
+    # faces almost level for a few millimetres, and at .35 they dropped out of the door, leaving slits along it with
+    # deep painted returns inside the door (a dark line in the paint, folded charts in uv1)
     if g('GS_DoorF'):
-        cut(sh, lambda V: isect(g('GS_DoorF').sdf(V), m_side(V), m_out(V, .5)), (BODY,), DOOR_F)
+        cut(sh, lambda V: isect(g('GS_DoorF').sdf(V), m_side(V, .2), m_out(V, .5)), (BODY,), DOOR_F)
     if g('GS_DoorR'):
-        cut(sh, lambda V: isect(g('GS_DoorR').sdf(V), m_side(V), m_out(V, .5)), (BODY,), DOOR_R)
+        cut(sh, lambda V: isect(g('GS_DoorR').sdf(V), m_side(V, .2), m_out(V, .5)), (BODY,), DOOR_R)
     # front wing: what is left of the body side ahead of the front door, outboard of the bonnet
     if g('GS_DoorF'):
         y_door = float(g('GS_DoorF').bbox()[0][0])
