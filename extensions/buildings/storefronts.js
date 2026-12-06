@@ -43,6 +43,10 @@ function prints(s, random, x, dir, z0, z1, y, { w = 0.7, h = 0.9, gap = 0.55 } =
     const z = start + k * (w + gap);
     s.detail([x + dir * 0.015, y, z], [0.03, h, w], '#2c2a2e');
     s.detail([x + dir * 0.033, y, z], [0.006, h - 0.12, w - 0.12], pick(random, PRINTS));
+    // A picture, not a swatch: a ground band across the lower third and a subject standing on it.
+    const ground = (h - 0.12) * 0.34;
+    s.detail([x + dir * 0.037, y - (h - 0.12) / 2 + ground / 2, z], [0.004, ground, w - 0.12], pick(random, PRINTS));
+    s.detail([x + dir * 0.04, y - 0.02, z + (random() - 0.5) * (w - 0.5)], [0.004, (h - 0.12) * 0.45, (w - 0.12) * 0.3], pick(random, ['#2c2a2e', '#ece6d8', '#8a2f2a']));
   }
 }
 
@@ -64,15 +68,10 @@ function garment(s, [x, y, z], len, color) {
   s.detail([x, top - 0.08 - len / 2, z + 0.027], [0.018, len - 0.06, 0.004], dark);
 }
 
-/** A framed look-book banner facing +z: a backdrop and two figures in the season's colours. */
-function banner(s, random, [x, y, z], w) {
-  s.detail([x, y, z], [w, 0.85, 0.02], '#2c2a2e');
-  s.detail([x, y, z + 0.012], [w - 0.1, 0.75, 0.006], pick(random, PRINTS));
-  for (const dx of [-w / 4, w / 4]) {
-    s.detail([dx + x, y + 0.27, z + 0.018], [0.1, 0.12, 0.004], '#d8b89a');
-    s.detail([dx + x, y + 0.04, z + 0.018], [0.24, 0.32, 0.004], pick(random, RAIL));
-    s.detail([dx + x, y - 0.25, z + 0.018], [0.17, 0.26, 0.004], '#2a2a2e');
-  }
+/** A framed, lettered season banner facing +z, lit with the shop. */
+function banner(s, id, light, [x, y, z], w) {
+  s.detail([x, y, z], [w, 0.7, 0.02], '#2c2a2e');
+  s.sign(`${id}-season`, 'NEW SEASON', [x, y, z + 0.015], [w - 0.1, 0.6, 0.02], { light, background: '#6b2638', color: '#f3ead6' });
 }
 
 /**
@@ -176,7 +175,9 @@ export function storefrontRow(id, { random, name, units = null, depth = 18, cano
     const ux = (u.from + u.to) / 2, w = u.to - u.from;
     u.accent ??= pick(random, TRIM);
     u.name ??= namer.name(u.type);
-    s.trim([ux, CANOPY, zf + canopy - 0.05], [w, 0.4, 0.12], u.accent);
+    // The accent band is a dim panel on the unit's fascia light: at night a dark accent would read as a black slot in
+    // the lit row, so it keeps its colour the way a band under street and canopy light does.
+    s.lit([ux, CANOPY, zf + canopy - 0.05], [w, 0.4, 0.12], u.accent, `${id}:${u.id}-sign`, { level: 0.25 });
     for (const x of [u.door - w * 0.28, u.door + w * 0.28]) {
       s.lit([x, CANOPY - 0.016, cz], [0.34, 0.02, 0.34], LENS, L.walk);
       s.pool([x, CANOPY - 0.012, cz], [0.8, 0.6], '#fff4e2', L.walk, { level: 0.16, surface: 'ceiling' });
@@ -201,7 +202,7 @@ function unit(s, id, u, { random, zf, front, back, x0, x1, canopy }) {
   const room = ROOMS[u.type] ?? ROOM;
   // Street face: accent stall risers and sills under the glazing, the glazing, a glass door under a transom.
   u.glazing.forEach(([p, q], i) => {
-    s.trim([(p + q) / 2, SILL / 2, zf + 0.145], [q - p + 0.1, SILL, 0.03], u.accent);
+    s.lit([(p + q) / 2, SILL / 2, zf + 0.145], [q - p + 0.1, SILL, 0.03], u.accent, signLight, { level: 0.2 });
     s.trim([(p + q) / 2, SILL + 0.02, zf + 0.12], [q - p + 0.12, 0.05, 0.22], OFF_WHITE);
     glaze(s, `${id}:${u.id}-${i ? 'r' : 'l'}`, p, q, zf, SILL, HEAD, light, Math.max(1, Math.round((q - p) / 1.4)), SHOP_GLOW);
   });
@@ -513,7 +514,7 @@ function outfitter(ctx) {
   // Look-book prints over the rail, the till and the stock wall, a banner over the mirrors, a rug at the mirror.
   prints(s, random, a, 1, rz0, rz1, 2.65, { w: 0.8, h: 1.1 });
   prints(s, random, a, 1, pz + 0.3, rz0 - 0.3, 2.45, { w: 0.7, h: 0.9 });
-  banner(s, random, [two ? x - 0.725 : x, 3.15, pz + 0.06], two ? 2.75 : 1.3);
+  banner(s, ctx.id, ctx.light, [two ? x - 0.725 : x, 3.1, pz + 0.06], two ? 2.75 : 1.3);
   prints(s, random, b, -1, sz0, sz1, 2.9, { w: 0.8, h: 0.8 });
   s.detail([x, 0.026, spot - 0.1], [1.8, 0.004, 1.3], '#6a5040', { cover: true });
   // Mannequins in the windows.
@@ -572,7 +573,7 @@ function barber(ctx) {
   // It hangs off the pilaster at the unit line, clear of the glazing, its white body the lit part.
   const px = u.to === ctx.x1 ? u.to - 0.085 : u.to, pzz = zfOf(front) + 0.33;
   s.lit([px, 2.1, pzz], [0.17, 0.82, 0.17], '#f4f1ea', signLight, { level: 0.5 });
-  for (let k = 0; k < 5; k++) s.detail([px, 1.78 + k * 0.16, pzz], [0.18, 0.05, 0.18], k % 2 ? '#2e4a73' : '#c0392b', { pitch: 0.38 });
+  for (let k = 0; k < 5; k++) s.lit([px, 1.78 + k * 0.16, pzz], [0.18, 0.05, 0.18], k % 2 ? '#2e4a73' : '#c0392b', signLight, { level: 0.5, pitch: 0.38 });
   for (const y of [1.65, 2.55]) s.detail([px, y, pzz], [0.22, 0.08, 0.22], METAL);
   s.detail([px, 2.1, pzz - 0.17], [0.05, 0.05, 0.2], METAL);
   // A lettered price board over the mirrors, framed prints down both side walls.

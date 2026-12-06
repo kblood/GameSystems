@@ -411,6 +411,16 @@ export function parkingGarage(id, { random, name, kerb = 0.16, edge = 18 }) {
       s.pool([0, y + 0.03, z], 4.2, '#e8f2ff', L.deck, { level: 0.3 });
     }
   }
+  // Deck soffits: a covered lining under every deck (lit as indoors, so an underside reads as pale concrete and not as
+  // the ground's brown bounce light), leaving the ramp wells open and the entry band to its own lit soffit.
+  for (let i = 1; i < levels.length; i++) {
+    const w = wells[i], y = levels[i] - 0.306;
+    const pieces = [[-14.9, w.x0, -14.9, 14.9], [w.x1, 14.9, -14.9, 14.9], [w.x0, w.x1, -14.9, w.z0]];
+    if (i !== 1) pieces.push([w.x0, w.x1, w.z1, 14.9]);
+    for (const [x0, x1, z0, z1] of pieces) {
+      if (x1 - x0 > 0.05 && z1 - z0 > 0.05) s.detail([(x0 + x1) / 2, y, (z0 + z1) / 2], [x1 - x0, 0.008, z1 - z0], '#cfccc4', { cover: true });
+    }
+  }
   bays(0.008);
   for (const z of [-10.5, -3.5, 3.5, 10.5]) {
     s.lit([0, 3.2 - 0.33, z], [0.25, 0.05, 2.4], '#e8f2ff', L.deck);
@@ -435,7 +445,7 @@ export function parkingGarage(id, { random, name, kerb = 0.16, edge = 18 }) {
   for (const z of [10.8, 13.4]) {
     s.lit([rampX, levels[1] - 0.33, z], [0.25, 0.05, 2.0], '#e8f2ff', L.deck);
     s.pool([rampX, levels[1] - 0.315, z], [1.1, 1.7], '#e8f2ff', L.deck, { level: 0.25, surface: 'ceiling' });
-    s.pool([rampX, 0.035, z], 3.0, '#e8f2ff', L.deck, { level: 0.18 });
+    s.pool([rampX, 0.035, z], 3.0, '#e8f2ff', L.deck, { level: 0.12 });
   }
   for (const z of [6.5, 2.5, -1.5, -5]) {
     const y = levels[0] + (rz1 - z) / (rz1 - rz0) * (levels[1] - levels[0]);
