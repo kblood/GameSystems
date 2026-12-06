@@ -189,8 +189,16 @@ export function createGrimeBaker({ THREE }) {
       mesh.frustumCulled = false;
       scene.add(mesh);
     }
-    await renderer.compileAsync(scene, flatCamera);
-    geometry.dispose();
+    // Compile against a render target, as the bake draws: three keys a program on the output colour space and tone mapping,
+    // which are the canvas's with no target bound (sRGB, the renderer's tone mapping) and linear, none, for a target. Compiled
+    // for the canvas, every pass linked again at the first bake, inside a frame (the in-game MINIMAL smoke caught three).
+    // compile() runs synchronously inside compileAsync, so the target only needs binding for the call.
+    const target = new THREE.WebGLRenderTarget(1, 1);
+    const saved = renderer.getRenderTarget?.() ?? null;
+    let ready;
+    renderer.setRenderTarget?.(target);
+    try { ready = renderer.compileAsync(scene, flatCamera); } finally { renderer.setRenderTarget?.(saved); }
+    try { await ready; } finally { geometry.dispose(); target.dispose(); }
   }
 
   // Start a bake for a prepared model (wear.js record). Returns a job: `step(renderer, allows)` runs directions while
