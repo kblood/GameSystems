@@ -242,3 +242,8 @@ test('the shared building view limits hold: box counts stay a city can afford', 
   const limits = { 'gas-station-real': 800, 'motel-real': 1200, 'parking-garage-real': 1200, 'lockup-row-real': 200, 'warehouse-real': 700, 'tower-real': 1500, 'apartment-real': 2500, 'strip-centre-real': 1500, 'supermarket-real': 1000, 'house-real': 480 };
   for (const id of ids) assert.ok(built[id].boxes.length <= limits[id], `${id}: ${built[id].boxes.length} boxes`);
 });
+
+test('every garage a real archetype declares has a kind the garages registry accepts', async () => {
+  const { GARAGE_KINDS } = await import('../../extensions/garages/index.js');
+  for (const id of ids) for (const g of built[id].garages ?? []) assert.ok(GARAGE_KINDS.includes(g.kind), `${id}: ${g.kind}`);
+});

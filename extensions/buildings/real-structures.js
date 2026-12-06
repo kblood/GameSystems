@@ -318,7 +318,7 @@ export function lockupRowReal(id, { random, name, kerb = 0.16, edge = 11.5 }) {
     s.sign(`${unit}-number`, String(i + 1), [cx, H - 0.18, zf + 0.12], [0.5, 0.3, 0.02], { background: C.PLAQUE, color: '#1d2a36' });
     s.cell(unit, [cx, H / 2, (zb + zf) / 2], [UW - 0.3, H, UD - 0.3], [`${unit}-door`]);
     d.properties.push({ id: unit, kind: 'rent', label: `${name}, unit ${i + 1}`, rentPerDay: 40, safehouse: false, bed: null, door: `${unit}-door`, garage: unit, cell: unit });
-    d.garages.push({ id: unit, kind: 'lock-up', label: `${name}, unit ${i + 1}`, property: unit, slots: [{ id: 'bay', kind: 'car', at: [cx, 0, (zb + zf) / 2], yaw: PI }], tiers: [{ slots: 1, price: 0 }], entry: [cx, 0, zf + 3] });
+    d.garages.push({ id: unit, kind: 'lockup', label: `${name}, unit ${i + 1}`, property: unit, slots: [{ id: 'bay', kind: 'car', at: [cx, 0, (zb + zf) / 2], yaw: PI }], tiers: [{ slots: 1, price: 0 }], entry: [cx, 0, zf + 3] });
     s.spawn(`${id}:tenant-${i + 1}`, 'resident', [cx, 0, zf + 2.2], PI);
   }
   for (let i = 0; i < N; i++) {   // one wall pack over every door; the shutter below it is built as lit grey slats, no wall decal
