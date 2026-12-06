@@ -45,9 +45,11 @@ thin face is glass onto a room), `coping`, `awning`, `roof`. The window grid alw
 (`fitGrid` mirrors the shader), so no window is ever cut by a wall edge. Far away the grid fades to its average colour at the
 pixel scale, so it never shimmers and never pops.
 
-Details the shader adds on its own: punched windows get a sill with a drip shadow and a head (a darker soldier course on
-brick, a painted surround on stucco); block walls read as painted CMU (the tint dominates, the texture keeps the joints);
-curtain-wall floors are cut into open-plan spans of 3 to 6 bays, so one room spans several panes; rooms differ in daylight
+Details the shader adds on its own: punched windows are hung sashes (a meeting rail, a mullion on wide openings) with a
+sill, a drip shadow and a head (a darker soldier course on brick, a painted surround on stucco); concrete shows panel
+joints on its bays and storeys (every few metres on a plain wall) and form-tie holes up close; flat membrane roofs get
+seams and the odd painted rooftop unit; block walls read as painted CMU (the tint dominates, the texture keeps the joints);
+curtain-wall floors are cut into open-plan spans of 2 to 4 bays, so one room spans several panes; rooms differ in daylight
 brightness; the flat room pictures of LOW and MINIMAL shift a little with the view and per window, so a tower never shows
 one picture repeated; wear adds grime at the base with a ragged splash line and soft streaks down the wall.
 

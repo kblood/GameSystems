@@ -140,7 +140,9 @@ export function createBuildingRuntime({ emit = () => {}, onDoor = () => {}, onLi
           const reach = def.radius + (context.vehicle && def.vehicle ? 2 : 0);
           near = dx * dx + dz * dz <= reach * reach && Math.abs(viewer[1] - def.at[1]) < 3 && (!context.vehicle || def.vehicle);
         }
-        const locked = near && doorLocked(door);
+        // Hours and owner locks keep people out, never in: from inside a cell the door serves, it still opens.
+        const leaving = def.lock !== 'always' && door.manualLock == null && inside?.def.portals?.includes(def.id);
+        const locked = near && !leaving && doorLocked(door);
         if (near && locked && !door.denied) { door.denied = true; emit('door:locked', { door: def.id, building: door.building, lock: def.lock }); }
         if (!near) door.denied = false;
         wanted = near && !locked ? 1 : 0;

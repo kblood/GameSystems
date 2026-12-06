@@ -14,6 +14,7 @@ export * from './catalog.js';
 export { DENIED, isAllowed, createNamer, seeded } from './names.js';
 export { createShell, emptyDescriptor } from './grammar.js';
 export * from './generators.js';
+export { faceFrame, glaze, hollowWindow, wallPack } from './parts.js';
 export * from './layout.js';
 export * from './runtime.js';
 export * from './property.js';
