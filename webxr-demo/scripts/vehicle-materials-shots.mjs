@@ -1,6 +1,6 @@
 // Fixed-camera shots of the vehicle materials lab (vehicle-materials.html) for the M1-E look gate, plus the A7 checks: the program
 // count after the warm-up and after every damage, finish, grime and livery action (it must not grow), and the frame time.
-//   node scripts/vehicle-materials-shots.mjs [--plan look|damage|finishes|all] [--car aster_sedan,halden_suv] [--tier HIGH,MINIMAL]
+//   node scripts/vehicle-materials-shots.mjs [--plan look|damage|finishes|liveries|all] [--car aster_sedan,halden_suv] [--tier HIGH,MINIMAL]
 //     [--env sky|room] [--out vehicle-materials/<name>] [--port 5497] [--gpu] [--size 1280x800] [--baseline]
 // --baseline draws the A/B side: the cars as the game drew them before M1-E (no vehicle-materials); only pristine and dents shoot.
 // --gpu runs Chrome on the GPU (otherwise SwiftShader) and holds the OpenCity shared .build-lock when OPENCITY_LOCK_ROOT is set.
@@ -149,6 +149,13 @@ try {
         console.log(`${car} ${tier} damaged frame mean ${frame.meanMs.toFixed(2)} ms p95 ${frame.p95Ms.toFixed(2)} ms cpu ${frame.cpuMs.toFixed(2)} ms`);
         await fresh();
         await lab(() => window.__lab.setGrime(0, 0));
+        for (const livery of ['twotone', 'stripes', 'decal']) {
+          await act(car, tier, `livery_${livery}`, () => lab(l => window.__lab.setLivery(l), livery));
+          await shot(car, tier, `09_livery_${livery}`, ['front3q']);
+        }
+      }
+      // The liveries alone, on the pristine car: a quick re-shoot after a livery or decal change.
+      if (plan === 'liveries' && !baseline) {
         for (const livery of ['twotone', 'stripes', 'decal']) {
           await act(car, tier, `livery_${livery}`, () => lab(l => window.__lab.setLivery(l), livery));
           await shot(car, tier, `09_livery_${livery}`, ['front3q']);

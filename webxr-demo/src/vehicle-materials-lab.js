@@ -248,14 +248,25 @@ function bodyHit(make, fractions) {
   }
   return null;
 }
-// A flank point (z and y as fractions of the box) whose square of half-size `half` around it lies on one body mesh.
-function panelHit(zs, ys, half) {
+// A flank spot for a round decal of diameter `size`: the first point (z and y as fractions of the box, best first) where the centre
+// and a ring of rays at the decal's rim and half-rim all meet one body mesh, facing within 25° of the centre. Doors, hood and trim
+// are separate meshes, so the decal never straddles a door gap, runs over a rubbing strip or spills onto the sill below a door.
+function panelHit(zs, ys, size) {
   const cast = (y, z) => outerHit([box.max.x + 1, y, z], [-1, 0, 0]);
+  const normalOf = hit => hit.face.normal.clone().transformDirection(hit.object.matrixWorld);
+  const ring = [];
+  for (const [radius, count] of [[0.5, 16], [0.25, 8]]) {
+    for (let i = 0; i < count; i++) ring.push([Math.sin(i / count * 2 * Math.PI) * radius * size, Math.cos(i / count * 2 * Math.PI) * radius * size]);
+  }
   for (const zf of zs) for (const yf of ys) {
     const y = side(yf), z = along(zf), hit = cast(y, z);
     if (!hit || !materialsOf(hit.object).some(isBody)) continue;
-    if (![[-1, -1], [1, -1], [-1, 1], [1, 1]].every(([dy, dz]) => cast(y + dy * half, z + dz * half)?.object === hit.object)) continue;
-    return { point: hit.point.toArray(), normal: hit.face.normal.clone().transformDirection(hit.object.matrixWorld).toArray() };
+    const normal = normalOf(hit);
+    if (!ring.every(([dy, dz]) => {
+      const at = cast(y + dy, z + dz);
+      return at?.object === hit.object && normalOf(at).dot(normal) > 0.9;
+    })) continue;
+    return { point: hit.point.toArray(), normal: normal.toArray(), size };
   }
   return null;
 }
@@ -347,14 +358,17 @@ const LIVERIES = {
   none: null,
   twotone: () => ({ secondary: { color: '#ece8de', mask: 'roof' } }),
   stripes: () => ({ stripes: [{ color: '#f3f3f0', width: 0.2, offset: 0, gap: 0.07 }] }),
-  // On the flank near mid-length, on one panel: the first spot where the decal's centre and its four corners all meet the same
-  // body mesh, so it never straddles a door gap (a mirror arm or a step can stand wider than the panel).
+  // On the flank near mid-length, on one panel (see panelHit): the largest of a few sizes that fits, since a low sedan's door
+  // between its rubbing strip and window line is shallower than an SUV's.
   decal: () => {
     const middle = (box.min.z + box.max.z) / 2;
-    const hit = panelHit([0.5, 0.44, 0.56, 0.38, 0.62, 0.32, 0.68], [0.45, 0.5, 0.4, 0.55, 0.35], 0.3)
-      ?? bodyHit(y => [[box.max.x + 1, y, middle], [-1, 0, 0]], [0.45, 0.5, 0.4, 0.55, 0.35]);
+    const zs = [0.5, 0.44, 0.56, 0.38, 0.62, 0.32, 0.68], ys = [0.45, 0.5, 0.4, 0.55, 0.35, 0.6, 0.3, 0.65];
+    let hit = null;
+    for (const size of [0.55, 0.46, 0.38, 0.32]) if ((hit = panelHit(zs, ys, size))) break;
+    hit ??= bodyHit(y => [[box.max.x + 1, y, middle], [-1, 0, 0]], [0.45, 0.5, 0.4, 0.55, 0.35]);
+    const size = hit?.size ?? 0.4;
     return { decals: [{ image: decalImage(), point: hit?.point ?? [box.max.x, side(0.45), middle], normal: [1, 0, 0],
-      size: [0.55, 0.55], mirror: true }] };
+      size: [size, size], mirror: true }] };
   },
   // A printed wrap: a colour run nose to tail with a twin stripe over it (the wrap finish's look shot).
   fade: () => ({ fade: { from: '#f2b01e', to: '#c2185b', axis: 'z' }, stripes: [{ color: '#1a1c1e', width: 0.12, offset: 0, gap: 0.05 }] }),
