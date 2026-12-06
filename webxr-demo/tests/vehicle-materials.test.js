@@ -481,6 +481,32 @@ test('a generated atlas keeps the authored UV1 for the maps baked into it (an oc
   materials.dispose();
 });
 
+test('a part outside the atlas keeps its material\'s vertex layout (constant uv1 and uv2), so it batches with the charted parts', () => {
+  const source = toyCar();
+  const body = source.getObjectByName('Body');
+  body.geometry.setAttribute('uv1', body.geometry.attributes.uv.clone()); // authored, fails the contract: moves to uv2
+  body.material.aoMap = Object.assign(new THREE.Texture(), { channel: 1 });
+  const wheel = new THREE.Group();
+  wheel.name = 'Wheel_FL';
+  const trim = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.1, 0.6), body.material); // the body's material, in a wheel: not charted
+  trim.name = 'Arch_Trim';
+  wheel.add(trim);
+  source.add(wheel);
+  source.updateMatrixWorld(true);
+  const layout = mesh => Object.keys(mesh.geometry.attributes).sort().join();
+  const materials = createVehicleMaterials({ THREE, scene: new THREE.Scene(), quality: 'HIGH', bake: false });
+  materials.prepare(source, { file: 'toy.glb' });
+  const record = materials.wear.modelOf(source);
+  assert.ok(record.meshes.includes(body) && !record.meshes.includes(trim), 'the trim stays out of the atlas');
+  assert.equal(layout(trim), layout(body), 'one layout per material');
+  for (const name of ['uv1', 'uv2']) {
+    const attribute = trim.geometry.attributes[name];
+    for (let i = 0; i < attribute.count; i++) assert.ok(attribute.getX(i) === 0 && attribute.getY(i) === 0, `${name} is constant (0, 0)`);
+  }
+  assert.ok(materials.wear.stats.filledUV >= 2);
+  materials.dispose();
+});
+
 test('createVehicleMaterials: a source is prepared once, cars share its programs, damage paints the wear field and cracks glass', () => {
   let clock = 0;
   const scene = new THREE.Scene();

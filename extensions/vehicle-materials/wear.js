@@ -114,6 +114,34 @@ export function keepAuthoredUV1(scene, relaid, wearMaterials = new Set()) {
   return moved.size;
 }
 
+// Every mesh that wears a material of the atlas gets the UV attributes its charted meshes have. A part left out of the atlas (trim in
+// a wheel arch, a caliper, the cargo bay) takes a constant uv1, and a constant uv2 where the material's charted meshes have one. It
+// reads (0, 0) as it did with no attribute (a missing attribute reads 0, and the paint draws UV1 features only where the UV varies),
+// but each material keeps one vertex layout: the vehicle renderer batches by material and layout, and the split cost one more
+// instanced draw per material and car (+23 draws in the GPU bench's drive). Returns the number of attributes added.
+export function matchUVLayout(THREE, scene, charted) {
+  const names = new Map();
+  for (const mesh of charted) {
+    for (const material of materialsOf(mesh)) {
+      if (!names.has(material)) names.set(material, new Set());
+      for (const name of ['uv1', 'uv2']) if (mesh.geometry.attributes[name]) names.get(material).add(name);
+    }
+  }
+  let added = 0;
+  scene.traverse(node => {
+    if (!node.isMesh || node.isInstancedMesh) return;
+    const { attributes } = node.geometry;
+    for (const material of materialsOf(node)) {
+      for (const name of names.get(material) ?? []) {
+        if (attributes[name]) continue;
+        node.geometry.setAttribute(name, new THREE.BufferAttribute(new Float32Array(attributes.position.count * 2), 2));
+        added++;
+      }
+    }
+  });
+  return added;
+}
+
 function positionsOf(geometry) {
   const attribute = geometry.attributes.position;
   const read = rawReader(attribute);
@@ -167,7 +195,7 @@ export function createWearSystem({ THREE, shared, quality = 'MEDIUM', budget, no
   const pool = createMaskPool({ make, clear: clearField });
   const skins = new Set();
   const records = new Set();         // every prepared model (strong: a renderer keeps its sources for its lifetime)
-  const stats = { prepared: 0, generatedUV1: 0, authoredUV1: 0, movedTextures: 0, prepareMs: 0, strokePaints: 0, strokeSlices: 0, strokeMs: 0, uploads: 0, deferred: 0 };
+  const stats = { prepared: 0, generatedUV1: 0, authoredUV1: 0, movedTextures: 0, filledUV: 0, prepareMs: 0, strokePaints: 0, strokeSlices: 0, strokeMs: 0, uploads: 0, deferred: 0 };
   const beginFrame = () => budget.begin(frame ? frame() : Math.floor(now() / 8));
 
   // ---- models -------------------------------------------------------------------------------------------------------------------
@@ -246,6 +274,7 @@ export function createWearSystem({ THREE, shared, quality = 'MEDIUM', budget, no
       metresPerUV = generated.metresPerUV;
       stats.generatedUV1++;
     }
+    stats.filledUV += matchUVLayout(THREE, scene, meshes);
     record.uv1 = authored?.ok ? 'authored' : 'generated';
     record.metresPerUV = metresPerUV;
     record.index = createSurfaceIndex(parts.map(part => ({

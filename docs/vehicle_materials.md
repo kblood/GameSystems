@@ -92,6 +92,11 @@ shader, dump it with `WEBGL_debug_shaders` and time D3DCompile on the "compiler 
 When a model has no `uv1`, or one that fails the contract, `prepare` generates a box-projected atlas (the authored one, if any, moves to `uv2`, and the maps that read it follow). That takes 80–130 ms for
 each model at load, on the main thread.
 
+A mesh left out of the atlas (trim in a wheel arch, a caliper, the cargo bay) that shares a material with charted meshes gets a
+constant `uv1` (and `uv2` where those meshes have one) at (0, 0), which reads as no attribute did (`stats.filledUV` counts them).
+The vehicle renderer batches by material and vertex layout, so without it each such material split into one more instanced draw
+per car (+23 draws in OpenCity's drive bench).
+
 ## Integration with vehicle-render (`materials.hooks`)
 - `onSourceLoaded`: prepares every LOD. It installs the paint patch, the model's finish (`finishFor`, by default taken from the
   authored material), UV1 and the surface index (near LOD), the glass patch, and queues the bake.
