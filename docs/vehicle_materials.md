@@ -14,7 +14,8 @@ materials.update(renderer, dt);                        // bakes, livery paints a
 if (materials.busy) requestAnotherFrame();             // on-demand hosts: true only while work still needs frames
 ```
 `prewarm` is optional: before the first bake `update` compiles the bake programs with `compileAsync` itself and bakes a few frames
-later. MINIMAL bakes only the dirt and mud affinities (no AO directions: five full-target passes at 256²), so its grime follows
+later. The compile binds a render target, because three keys a program on the output colour space and tone mapping: compiled for
+the canvas, every bake pass linked again inside the first bake's frame. MINIMAL bakes only the dirt and mud affinities (no AO directions: five full-target passes at 256²), so its grime follows
 the sills and the wheels instead of only the surface's facing; when the tier rises past MINIMAL those models bake again with AO,
 and their affinity map serves until the new one lands. `release(root)` forgets a source the host unloaded and frees its map.
 

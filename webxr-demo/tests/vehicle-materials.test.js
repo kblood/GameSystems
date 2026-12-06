@@ -620,11 +620,20 @@ test('MINIMAL bakes the affinities alone, the bake programs prewarm off the fram
   materials.prepare(source);
   assert.equal(materials.busy, true, 'MINIMAL bakes the dirt and mud affinities (no AO directions)');
   assert.deepEqual(materials.baking, { progress: 0, queued: 1 });
-  let compiles = 0;
-  const renderer = { compileAsync: async () => { compiles++; } };
+  let compiles = 0, target = null;
+  const bound = [];
+  const renderer = {
+    compileAsync: async () => { compiles++; bound.push(target); },
+    getRenderTarget: () => target,
+    setRenderTarget: next => { target = next; },
+  };
   materials.update(renderer, 0.016);
   await new Promise(resolve => setTimeout(resolve, 0));
   assert.ok(compiles >= 1, 'the bake programs compile with compileAsync before the first bake');
+  // The bake draws into targets, and three keys programs on the target's colour space and tone mapping: compiled for the
+  // canvas, they linked again inside the first bake's frame.
+  assert.ok(bound.every(at => at?.isWebGLRenderTarget), 'the bake programs compile against a render target');
+  assert.equal(target, null, 'the canvas is bound again after the compile');
   materials.release(source);
   assert.equal(materials.baking, null);
   assert.equal(materials.wear.modelOf(source), null);
