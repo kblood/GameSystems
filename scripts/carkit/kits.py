@@ -76,92 +76,124 @@ def _hull2(P):
     return lo[:-1] + hi[:-1]
 
 
-def mirror(label, side, M, parent, root_pt, w=.22, h=.14, stalk=.035):
-    """Door mirror: a lofted aero head (body-colour cap, black rim round a flat glass) on a short black foot that
-    rises from a pad on the door skin. root_pt: (x, y, z) on the door skin under the DLO's front corner, +x side;
-    side = -1 builds the left one. The head is w wide and h tall at its inboard end, a trapezoid in rear view (its
-    lower edge rises outboard), and stands `stalk` off the skin. Local frame: lx outward from the skin, +y
+def mirror(label, side, M, parent, root_pt, w=.21, h=.135, stalk=.022, normal=None, toe=5.):
+    """Door mirror: a wedge housing (body-colour shell, black rim round a flat glass) on a slim black blade that
+    rises from a 6 cm pad on the door skin just under the belt. root_pt: (x, y, z) on the door skin, +x side;
+    side = -1 builds the left one; normal: the skin normal there (the pad and the blade's foot lie flush with it).
+
+    The housing is w long (outboard), h tall at its inboard end and a D in section: a flat back (the glass) and a full
+    front that meets it in a sharp rim all round (the trailing edge). In rear view it is a trapezoid, its lower edge
+    rising 3 cm outboard and the outer end round; in plan the front sweeps back into the outer end. It is toed in by
+    `toe` degrees (outer end rearward, the glass facing the driver). Local frame: lx outward from the skin, +y
     rearward, z up."""
+    import bmesh
     x0, y0, z0 = root_pt
-    xa, xb = stalk, stalk + w           # head: inboard and outboard ends, outward from the skin
-    zh, yg = h / 2 + .015, .030         # head centre above the root; glass plane behind the root
-    NR, NP = 32, 36
+    lean = 0.
+    if normal is not None:              # (the +x side's normal)
+        n = Vector(normal)
+        if n.x < 0:
+            n = -n
+        lean = math.atan2(n.z, n.x)       # the skin leaning inboard going up: its normal tips upward
+    tl = math.tan(lean)
+    xa, xb = stalk, stalk + w             # housing: inboard and outboard ends, outward from the skin
+    yg, zb0 = .030, .028                  # glass plane behind the root; housing's inboard lower edge above it
+    ta = math.radians(toe)
+    NR, NF, NB = 36, 30, 8
 
     def W(lx, ly, lz):
         return (side * (x0 + lx), y0 + ly, z0 + lz)
 
-    def head_ring(t):
-        f = (1 - abs(2 * t - 1) ** 6.0) ** (1 / 6.0)          # ends rounded off only at the very tips
-        D = .054 + .022 * math.sin(math.pi * min(1., t * 1.15))  # depth ahead of the glass, fullest outboard
-        zt, zb = zh + h / 2 - .004 * t * t, zh - h / 2 + .030 * t ** 1.5  # lower edge rises outboard
-        zc, cz = (zt + zb) / 2, (zt - zb) / 2
-        yc, by = yg - .30 * D, .70 * D
-        ring = []
-        for j in range(NP):
-            ph = 2 * math.pi * j / NP
+    def T(lx, ly, lz):                    # toe-in: yaw about the housing's inboard end on the glass plane
+        dx, dy = lx - xa, ly - yg
+        return (xa + dx * math.cos(ta) - dy * math.sin(ta), yg + dx * math.sin(ta) + dy * math.cos(ta), lz)
+
+    def ends(lx):
+        """Shrink factor of the section: a round outer end (r 5.5 cm), a tight inboard one (r 2 cm)."""
+        f = 1.
+        for d, r, e in ((xb - lx, .055, 2.4), (lx - xa, .020, 4.)):
+            if d < r:
+                f *= max(0., 1. - (1. - max(d, 0.) / r) ** e) ** (1. / e)
+        return f
+
+    def ring(t):
+        lx = xa + t * w
+        f = ends(lx)
+        zt, zb = zb0 + h - .010 * t * t, zb0 + .032 * t ** 1.4   # top falls 1 cm, lower edge rises 3.2 cm outboard
+        zc, cz = (zt + zb) / 2, f * (zt - zb) / 2
+        D = f * (.090 - .030 * t)                                # depth ahead of the glass, sweeping back outboard
+        pts = []
+        for k in range(NF + 1):                                  # front: top rim -> bottom rim
+            ph = math.pi * k / NF
             c, s = math.cos(ph), math.sin(ph)
-            # front half round (n 2.3), the rear rim squarer (n 4) so the glass is big; lower front tucked back
-            cy, sz = _se(c, s, 2.3 if c < 0 else 4.0)
-            y = yc + f * by * cy
-            if c < 0 and s < 0:
-                y += .012 * f * (-c) * (-s)
-            ring.append((xa + t * (xb - xa), min(y, yg), zc + f * cz * sz))
-        return ring
-    rings = [head_ring(.5 - .5 * math.cos(math.pi * i / NR)) for i in range(NR + 1)]
-    verts = [W(*p) for r in rings for p in r]
+            # full section (n 2.6), the cap a little fuller than the lower half, the lower front tucked back
+            y = yg - D * (1. + .08 * c) * s ** (2. / 2.6) + .012 * f * max(0., -c) * s
+            pts.append((lx, y, zc + cz * c))
+        for k in range(1, NB):                                   # flat back: bottom -> top
+            pts.append((lx, yg, zc - cz + 2 * cz * k / NB))
+        return pts
+    rings = [ring(.5 - .5 * math.cos(math.pi * i / NR)) for i in range(NR + 1)]
+    NP = NF + NB
+    verts = [W(*T(*p)) for r in rings for p in r]
     faces = [[i * NP + j, i * NP + (j + 1) % NP, (i + 1) * NP + (j + 1) % NP, (i + 1) * NP + j]
              for i in range(NR) for j in range(NP)]
-    import bmesh
+    # the back (glass seat) is every face whose verts all lie on the glass plane (before the toe-in)
+    on_back = [abs(p[1] - yg) < 1e-9 for r in rings for p in r]
+    back_faces = [all(on_back[v] for v in fc) for fc in faces]
     cap = K.mesh_obj('Mirror_%s_Cap' % label, verts, faces, M['paint'], parent)
     cap.data.materials.append(M['gloss'])
+    cap.data.polygons.foreach_set('material_index', [1 if b else 0 for b in back_faces])
     bm = bmesh.new()
     bm.from_mesh(cap.data)
     bmesh.ops.remove_doubles(bm, verts=bm.verts[:], dist=1e-6)
     bmesh.ops.dissolve_degenerate(bm, dist=1e-7, edges=bm.edges[:])
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
-    yb = y0 + yg - 1e-6
-    for fc in bm.faces:                  # the flat back is the black rim the glass sits in
-        if all(v.co.y >= yb for v in fc.verts):
-            fc.material_index = 1
+    # the rim is a sharp edge: split the shell from the flat back so the normals break there
+    bmesh.ops.split_edges(bm, edges=[e for e in bm.edges if len(e.link_faces) == 2
+                                     and e.link_faces[0].material_index != e.link_faces[1].material_index])
     bm.to_mesh(cap.data)
     bm.free()
-    # glass: the flat back's outline, 5 mm in from the rim, 1 mm proud of it
-    back = [(p[0], p[2]) for r in rings for p in r if p[1] >= yg - 1e-9]
+    # glass: the back's outline, 5 mm in from the rim, 1 mm proud of it
+    back = [(p[0], p[2]) for r in rings for p in r if abs(p[1] - yg) < 1e-9]
     hull = K.offset_poly(_hull2(back), -.005)
     cx = sum(p[0] for p in hull) / len(hull)
     cz_ = sum(p[1] for p in hull) / len(hull)
-    gv = [W(cx, yg + .001, cz_)] + [W(u, yg + .001, v) for u, v in hull]
+    gv = [W(*T(cx, yg + .001, cz_))] + [W(*T(u, yg + .001, v)) for u, v in hull]
     gf = [[0, 1 + k, 1 + (k + 1) % len(hull)] for k in range(len(hull))]
     glass = K.mesh_obj('Mirror_%s_Glass' % label, gv, gf,
                        K.material('Mirror_Glass', (.85, .87, .9), .02, 1.), parent, smooth=False)
-    K.orient_outward(glass)
-    glass.data.polygons.foreach_set('use_smooth', [False] * len(glass.data.polygons))
+    gn = Vector((side * math.sin(-ta), math.cos(ta), 0.))       # rearward, turned toward the car
     bm = bmesh.new()
     bm.from_mesh(glass.data)
-    for fc in bm.faces:                  # face rearward (+y)
-        if fc.normal.y < 0:
+    for fc in bm.faces:
+        fc.normal_update()
+        if fc.normal.dot(gn) < 0:
             fc.normal_flip()
     bm.to_mesh(glass.data)
     bm.free()
-    # foot: a flat aero blade from the door pad up into the head's inboard underside
+    glass.data.polygons.foreach_set('use_smooth', [False] * len(glass.data.polygons))
+    # neck: a short aero blade rising from the pad into the housing's inboard underside (6.6 cm long at the foot,
+    # 3.4 cm thick; thinner, it read as a stick); its foot is sheared to the leaning skin
     arm_rings = []
-    for i in range(15):
-        u = i / 14
+    for i in range(17):
+        u = i / 16
         k = K.smoothstep(0., 1., u)
-        lx = -.006 + u * (xa + .051)
-        cy, cz = K.lerp(.006, -.008, k), K.lerp(.014, zh - h / 2 + .022, k)
-        ay, az = K.lerp(.048, .028, k), K.lerp(.024, .014, k)
-        ring = []
+        lx = -.004 + u * (xa + .036)
+        cy, cz = K.lerp(.002, yg - .040, k), K.lerp(.004, zb0 + .030, K.smoothstep(0., .8, u))
+        ay, az = K.lerp(.033, .026, k), K.lerp(.017, .012, k)
+        rg = []
         for j in range(24):
             ph = 2 * math.pi * j / 24
             c, s = _se(math.cos(ph), math.sin(ph), 2.4)
-            ring.append(W(lx, cy + ay * c, cz + az * s))
-        arm_rings.append(ring)
-    # (satin: a gloss-black foot mirrors the sky and reads as a chrome stalk)
+            lz = cz + az * s
+            rg.append(W(lx - (1. - k) * lz * tl, cy + ay * c, lz))
+        arm_rings.append(rg)
+    # (satin: a gloss-black neck mirrors the sky and reads as chrome)
     arm = K.loft_rings('Mirror_%s_Arm' % label, arm_rings, M['satin'], close_ends=True, parent=parent)
-    base = superellipsoid('Mirror_%s_Base' % label, .010, .056, .028, .55, .55, nu=24, nv=12, mat=M['satin'],
+    # pad: 6 cm along the door, flush on the skin
+    base = superellipsoid('Mirror_%s_Base' % label, .005, .032, .017, .55, .45, nu=28, nv=12, mat=M['satin'],
                           parent=parent, flip_x=side < 0)
-    base.location = (side * (x0 + .001), y0 + .006, z0 + .014)
+    base.location = W(.002, .002, .002)
+    base.rotation_euler = (0., -side * lean, 0.)
     return [cap, glass, base, arm]
 
 

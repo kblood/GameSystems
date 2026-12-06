@@ -129,7 +129,9 @@ SEED = {
                     'sill_face': .070, 'gh_grow': .26, 'smooth_u': .04, 'door_crown': .010, 'tuck': .018,
                     'crease_fade': [-2.04, -1.80, 2.14, 2.24], 'sill_fade': [-2.05, -1.80, 1.80, 2.05],
                     'end_shrink': .25},
-        'kits': {'mirror': [-0.620, .935 - DROP], 'plate_front': .466 - DROP, 'plate_rear': .690 - DROP,
+        # door mirror: [y, z] of its pad on the door skin, 2.5 cm under the belt and ahead of the side glass's
+        # front corner (the sail ahead of the glass is only 2 cm tall here, too small to carry it)
+        'kits': {'mirror': [-0.660, .953 - DROP], 'plate_front': .466 - DROP, 'plate_rear': .690 - DROP,
                  # parked tandem wipers: [pivot x, pivot y, blade x0, x1, blade y]
                  'wipers': [[-.46, -0.905, -.44, .20, -0.842], [.17, -0.905, .21, .66, -0.832]]},
         # runtime sidecars (scripts/carkit/export.py): vehicle.json schema 2, seats.json, catalog entry. Seat points
@@ -162,7 +164,8 @@ SEED = {
             # p = 1 (fifth entry): a plain parabola across the tail; the default bell turned concave towards the
             # corners and dished the boot lid
             'bow_rear': [.05, 1.0, 2.30, 1.85, 1.],
-            'flares': [[YF, .330, .400, .010, .07], [YR, .330, .400, .012, .08]],
+            # arch flares: 1.8 / 2 cm (at 1 / 1.2 cm the arches read as plain holes, the stance weak)
+            'flares': [[YF, .330, .400, .018, .07], [YR, .330, .400, .020, .08]],
             'flare_top': .86 - DROP,
             'swages': [],   # a body-side swage (y0, z0, y1, z1, depth, width, ramp) read as a dent at .010; left out
             # ledges (final coordinates): a crisp step with a soft ramp above it. Side: a lower feature line rising
@@ -273,9 +276,24 @@ def _face_lift(k, pts):
 SEED['lines'] = {k: _face_lift(k, v) for k, v in SEED['lines'].items()}
 
 
+# the nose face stood vertical from the bumper to the bonnet (a flat wall round a cage grille): above FRONT_Z0 it rakes
+# back with height, FRAKE metres per metre (about 27 degrees), rounded in over the first FRONT_A metres, and ramped in
+# along the drawn station from FRONT_Y0 to the tip (the first half of a smootherstep, as at the tail); the grille and
+# lamps lean back with the face. Front graphics are drawn in the wrap and front views and stay on the surface.
+# The rake starts at the nose seam (z .652 before the stance drop), where the centre profile's Top and Bottom lines
+# meet. Started lower (at .47), it pushed the face below the seam ahead of the seam itself: the Bottom line then ran
+# forward before turning back, a line read as a function of y drops that part, and the lower nose came out as a flat
+# lobe with a fold from the lamps' inner ends down to the grille's lower corners and a tear at those corners.
+FRAKE, FRONT_Z0, FRONT_A, FRONT_Y0, TIP_Y = .50, .63, .08, -1.85, -2.30
+
+
+def frake(y, z):
+    return FRAKE * _rake(z - FRONT_Z0, FRONT_A) * 2. * _ss5(FRONT_Y0, 2. * TIP_Y - FRONT_Y0, y)
+
+
 def warp(x, y, z):
     y2, z2 = tail(rcorner(x, nose(corner(x, y))), z)
-    return x, y2, z2
+    return x, y2 + frake(y, z2), z2
 
 
 # the plan before the rear pull: rear graphics and lamp internals are drawn on it (rear_wrap() moves them)
@@ -382,15 +400,17 @@ def make_graphics(lines):
     g['GR_Trunk'] = outline([(-.25, .615, 0), (.58, .615, .04), (.662, .685, .03), (.672, 1.60, 0), (-.25, 1.60, 0)])
     # taillamps: L shape, wrap the corner; the inner part rides on the boot lid
     RS, s_rear = rear_wrap(plan)
-    sR = {y: s_rear(y) for y in (1.62, 1.66, 1.68, 1.80, 1.84, 2.00, 2.16, 2.18, 2.20)}
+    sR = {y: s_rear(y) for y in (1.62, 1.66, 1.68, 1.80, 1.84, 2.00, 2.06, 2.09, 2.20)}
     L_ = plan.length
-    # (the bar's top edge is level: rising to the centre line it met its mirror image in a kink)
-    g['GW_TailL'] = outline([(sR[2.16], tlift(.965), .015), (L_ + .10, tlift(.965), 0), (L_ + .10, tlift(.940), 0),
+    # (the bar's top edge is level: rising to the centre line it met its mirror image in a kink.) The corner block
+    # wraps 10 cm further onto the quarter than it did (to drawn station 2.06 / 2.09): ending at 2.16 it read as a
+    # flat-faced box stuck on the corner in side view, and the contour guide ran outside it under the paint
+    g['GW_TailL'] = outline([(sR[2.06], tlift(.965), .015), (L_ + .10, tlift(.965), 0), (L_ + .10, tlift(.940), 0),
                              (RS(.58), tlift(.935), .03), (RS(.76), tlift(.912), .015), (RS(.80), tlift(.780), .02),
-                             (sR[2.18], tlift(.780), .02)])
+                             (sR[2.09], tlift(.780), .02)])
     # the clear reverse-lamp section in the lower part of the corner block (one two-colour lens, no gap)
-    g['GW_RevL'] = outline([(RS(.888), tlift(.792), .006), (RS(.816), tlift(.792), .006),
-                            (RS(.816), tlift(.836), .006), (RS(.888), tlift(.836), .006)])
+    g['GW_RevL'] = outline([(RS(.955), tlift(.792), .006), (RS(.816), tlift(.792), .006),
+                            (RS(.816), tlift(.846), .006), (RS(.955), tlift(.846), .006)])
 
     # bumpers: wrap-view regions; their top edges meet the hood, lamps and boot already cut
     g['GW_BumperF'] = outline([(-.10, -1.0, 0), (sF[-1.62], -1.0, 0), (sF[-1.66], .50, .02), (sF[-1.80], .615, .08),
@@ -401,15 +421,17 @@ def make_graphics(lines):
     # black lower garnishes: side sill (ends inside both wheel openings), front lip, rear diffuser
     g['GS_SillTrim'] = outline([(-1.10, -1.0, 0), (1.10, -1.0, 0), (1.10, .296, 0), (-1.10, .282, 0)])
     g['GF_Lip'] = outline([(-.25, -1.0, 0), (.69, -1.0, 0), (.69, .246, .03), (.42, .236, .12), (-.25, .236, 0)])
-    g['GR_Diffuser'] = outline([(-.25, -1.0, 0), (.66, -1.0, 0), (.66, .350, .04), (.48, .398, .12),
-                                (-.25, .398, 0)])
+    # (the diffuser stood 40 cm deep in the rear view, an oversized black oval under the bumper: now its top is 5 cm lower)
+    g['GR_Diffuser'] = outline([(-.25, -1.0, 0), (.66, -1.0, 0), (.66, .310, .04), (.48, .348, .12),
+                                (-.25, .348, 0)])
     # front: an upper grille between the lamps over a slim, wide lower intake, the plate on the body band between
-    # them (one tall shield read as a tacked-on 2000s grille). The grille's upper corners reach up beside the lamps'
-    # inner ends (1.3 cm of body between) and its sides draw in a little to the bottom; the nose seam (z = fl(.625))
-    # runs across inside it, no edge runs along it. The intake turns up a little at its outer ends (no separate
+    # them (one tall shield read as a tacked-on 2000s grille). The grille's upper corners sit beside the lamps' inner
+    # ends (2 cm of body between); the nose seam (z = fl(.625)) runs across inside it, no edge runs along it. The intake turns up a little at its outer ends (no separate
     # corner slots: those read as pasted on)
-    g['GF_Grille'] = outline([(-.25, .548, 0), (.318, .548, .035), (.352, .640, .03), (.352, .772, .012),
-                              (-.25, .772, 0)])
+    # The grille's top runs 1.4 cm under the bonnet edge (3 cm of body there read as a plinth under it), and its
+    # sides flare out below the lamps' inner ends: 68 cm across the top, 82 across the bottom.
+    g['GF_Grille'] = outline([(-.25, .548, 0), (.410, .548, .035), (.372, .640, .025), (.346, .700, .02),
+                              (.338, .790, .008), (-.25, .790, 0)])
     g['GF_Intake'] = outline([(-.25, .272, 0), (.500, .272, .04), (.600, .300, .03), (.652, .360, .02),
                               (.662, .500, .02), (.628, .528, .015), (.590, .470, .03), (.548, .400, .03),
                               (.440, .385, .03), (-.25, .385, 0)])
@@ -443,7 +465,9 @@ def make_lamps(lines):
         # two rectangular LED modules (5 x 3 cm, 4.5 cm deep: low and high beam) in the full-height part of the lamp,
         # inboard of its lower-edge kink at sF[-2.22]; [s, z, half width, half height, yaw outward (deg)]
         'mod': [[.485, .704, .025, .015, 0.], [.592, .706, .025, .015, 6.]],
-        'mod_depth': .045, 'seat_clr': .010,
+        # (level modules on this raked lens stood with their lower halves behind the chrome mask: two dark hooks
+        # hanging from its top edge; tilted with 70 % of the lens rake their faces clear it)
+        'mod_depth': .045, 'seat_clr': .010, 'mod_pitch': .70,
         # DRL light guide: up the inner end, along the lower edge, rising with the kink towards the tip
         # (its inner corner turns on about 2 cm: at 1 cm it read as a bent tube)
         'drl': {'pts': pts([[.379, .716], [.379, .694], [.382, .680], [.391, .671], [.408, .667], [.550, .667],
@@ -458,15 +482,15 @@ def make_lamps(lines):
     tail = {
         'depth': .055, 'lid_depth': .030, 'blade_depth': .014,
         # contour light guide: along the top bar from the boot gap, round the corner, down the side edge
-        'guide': {'pts': [[RS(.682), .951], [RS(.810), .951], [RS(.910), .951], [RS(.929), .938],
-                          [RS(.925), .880], [RS(.914), .802]], 'r': .0035, 'depth': .010},
+        'guide': {'pts': [[RS(.682), .951], [RS(.810), .951], [RS(.960), .951], [RS(.985), .938],
+                          [RS(.975), .880], [RS(.960), .802]], 'r': .0035, 'depth': .010},
         'lid_guide': {'pts': [[RS(.658), .9525], [L_, .9525]], 'r': .0035, 'depth': .010},
-        'brake': [[RS(.904), RS(.774), .917, .008], [RS(.904), RS(.776), .899, .008],
-                  [RS(.904), RS(.781), .881, .008], [RS(.904), RS(.787), .863, .008]],
+        'brake': [[RS(.955), RS(.774), .917, .008], [RS(.955), RS(.776), .899, .008],
+                  [RS(.955), RS(.781), .881, .008], [RS(.955), RS(.787), .863, .008]],
         # amber indicator and reverse share the clear section (an amber lamp cannot shine through red)
-        'ind': [[RS(.880), RS(.826), .823, .007]],
-        'rev': [[RS(.880), RS(.826), .805, .007]],
-        'chrome': [[RS(.914), RS(.770), .868, .928, .026], [RS(.892), RS(.812), .790, .838, .026]],
+        'ind': [[RS(.950), RS(.826), .829, .007]],
+        'rev': [[RS(.950), RS(.826), .809, .007]],
+        'chrome': [[RS(.965), RS(.770), .868, .928, .026], [RS(.960), RS(.812), .790, .848, .026]],
     }
     return {'head': head, 'tail': tail}
 

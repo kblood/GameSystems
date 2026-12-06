@@ -244,10 +244,10 @@ def add_kits(D, bvh, M, body, objs):
     mr = k.get('mirror')
     if mr:
         y, z = mr
-        hit, _ = kits.surface_hit(bvh, (2.0, y, z), (-1, 0, 0))
+        hit, nrm = kits.surface_hit(bvh, (2.0, y, z), (-1, 0, 0))
         if hit is not None:
             for lab, sd in SIDES:
-                for o in kits.mirror(lab, sd, M, body, (hit.x, y, z)):
+                for o in kits.mirror(lab, sd, M, body, (hit.x, y, z), normal=nrm):
                     objs[o.name] = o
     if k.get('wipers'):
         for o in kits.wipers(bvh, M, body, k['wipers']):

@@ -522,9 +522,12 @@ def build_lamps(D, sh, M, body, objs, parts, lit=('drl', 'tail')):
                 unit += st
                 emit.append(em)
             for i, (s, z, hw, hh, yaw) in enumerate(hl.get('mod', [])):
-                C0, _ = wm_h.at([s], [z], sd)
+                C0, N0 = wm_h.at([s], [z], sd)
                 y = math.radians(yaw)
-                a = Vector((math.sin(y) * sd, -math.cos(y), 0.))
+                # mod_pitch: the fraction of the lens rake the module face follows (on a raked lens a level module
+                # stands with its lower half behind anything laid at a fixed depth under the lens)
+                p = hl.get('mod_pitch', 0.) * math.asin(max(-1., min(1., float(N0[0][2]))))
+                a = Vector((math.sin(y) * sd * math.cos(p), -math.cos(y) * math.cos(p), math.sin(p)))
                 C = seat(bvh, Vector(C0[0]), a, math.hypot(hw, hh) + .006, hl.get('seat_clr', .006))
                 st, em = module('Lamp_Head_%s_M%d' % (lab, i), C, a, hw, hh, P, hl.get('mod_depth', .045))
                 unit += st
