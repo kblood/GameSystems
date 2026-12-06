@@ -46,7 +46,7 @@ export const ARCHETYPES = Object.freeze({
   'lockup-garage': { family: 'lockup-garage', category: 'garages', lot: [13.5, 9], businesses: [], naming: 'lockup-garage', label: 'Lock-up garage row' },
   'garage-warehouse': { family: 'garage-warehouse', category: 'garages', lot: [16, 15], businesses: [], naming: 'garage-warehouse', label: 'Warehouse garage' },
   'safehouse-garage': { family: 'safehouse-garage', category: 'garages', lot: [14, 14], businesses: [], naming: 'safehouse-garage', label: 'Safehouse with garage' },
-  'storefront-row': { family: 'storefront', category: 'commercial', lot: [29, 8.6], naming: 'storefront-row', label: 'Row of storefront units',
+  'storefront-row': { family: 'storefront', category: 'commercial', lot: [29, 19.8], naming: 'storefront-row', label: 'Row of storefront units',
     businesses: ['convenience', 'cafe', 'bakery', 'pizza', 'fast-food', 'liquor', 'pharmacy', 'hardware', 'electronics', 'phone', 'bike-shop',
       'laundromat', 'dry-cleaner', 'nail-salon', 'barber', 'clothing', 'tattoo', 'pet-store', 'pawn', 'gun-store', 'post-office', 'bar'] },
 });

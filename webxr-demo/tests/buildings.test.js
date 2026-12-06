@@ -344,6 +344,12 @@ test('storefront row: walk-in units keep their doors, counter zones and mirror s
     if (u.hours) assert.deepEqual(slot.hours, u.hours);
   }
   assert.equal(d.businesses.find(b => b.id === 'row:guns').kiosk, 'armory', 'slot extras pass through');
+  // Each shop is its own room: a solid party wall closes every unit line from the back wall to the front wall.
+  for (const x of [-7.0, -0.6, 7.4]) {
+    const wall = solids.filter(b => Math.abs(b.at[0] - x) < 0.01 && b.size[0] >= 0.15 && b.at[1] - b.size[1] / 2 <= 0.01 && b.at[1] + b.size[1] / 2 >= 3);
+    const span = wall.reduce((sum, b) => sum + b.size[2], 0);
+    assert.ok(span > 6.4, `party wall at x ${x}: ${span.toFixed(2)} m`);
+  }
   // Counter trades: the customer side of the counter is free (the host's hit zones live there).
   assert.deepEqual(blocked(-13.8, -7.9, -1.38 + 0.02, 1.6), [], 'armory customer zone');
   assert.deepEqual(blocked(1.22, 5.58, -0.42 + 0.02, 1.2), [], 'market customer zone');

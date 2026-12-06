@@ -8,10 +8,16 @@ import {
   CONCRETE, DARK_METAL, GLASS_FRAME, LENS, METAL, OFF_WHITE, PI, PLAQUE, STOCK, STUCCO, TRIM, faceFrame, glaze, hollowWindow, pick, slot,
 } from './parts.js';
 
-const GROUND = 4.2;      // ground storey (shops)
-const UPPER = 7.5;       // top of the upper storey
-const CEILING = 3.55;    // shop ceiling lining
-const SHOP_GLOW = 0.15;  // glass glow share in front of a lit shop: the room is lit, so the glass stays clear
+// Real-world dimensions (metres; a retail ground floor is 4.5-6 floor to floor, an upper storey 3-4).
+const GROUND = 5.0;           // retail floor to floor
+const UPPER = GROUND + 3.6;   // top of the one upper storey (offices and flats, not entered)
+const CEILING = 3.9;          // suspended shop ceiling, a service plenum above it
+const SILL = 0.45, HEAD = 3.2; // shop glazing: stall riser to head rail; a transom band runs above the door to the head
+const DOOR = [1.1, 2.45];     // glass shop door leaf (a 42-inch commercial leaf, 8 ft high)
+const CANOPY = 3.85;          // eyebrow canopy underside, just over the head rail
+const SIGN = 4.42;            // box sign centre, on the band between the canopy and the floor line
+const WINDOW = { sill: 0.9, head: 2.45, width: 1.2 }; // upper windows, from the upper floor
+const SHOP_GLOW = 0.15;       // glass glow share in front of a lit shop: the room is lit, so the glass stays clear
 const ROOMS = {
   convenience: { floor: '#d8d4c8', wall: '#ece7dc' },
   'gun-store': { floor: '#6e5c4b', wall: '#bfae94' },
@@ -37,7 +43,7 @@ function defaultUnits(width = 28.4, types = ['convenience', 'cafe', 'laundromat'
  * type's trading hours and `slot` adds fields to the unit's business slot (a host's own ids). Unit names come from the
  * namer when a unit has none.
  */
-export function storefrontRow(id, { random, name, units = null, depth = 6.8, canopy = 1.5 }) {
+export function storefrontRow(id, { random, name, units = null, depth = 18, canopy = 1.5 }) {
   const d = emptyDescriptor(id, 'storefront-row');
   const s = createShell(d);
   const namer = createNamer(random);
@@ -56,28 +62,30 @@ export function storefrontRow(id, { random, name, units = null, depth = 6.8, can
   for (const u of list) {
     u.door ??= (u.from + u.to) / 2;
     u.glazing = [[u.from + 0.35, u.door - 0.75], [u.door + 0.75, u.to - 0.35]].filter(([p, q]) => q - p > 0.6);
-    for (const [p, q] of u.glazing) openings.push({ from: p - x0, to: q - x0, bottom: 0.5, top: 3.0 });
-    openings.push({ from: u.door - 0.6 - x0, to: u.door + 0.6 - x0, bottom: 0, top: 3.0 });
+    for (const [p, q] of u.glazing) openings.push({ from: p - x0, to: q - x0, bottom: SILL, top: HEAD });
+    openings.push({ from: u.door - 0.6 - x0, to: u.door + 0.6 - x0, bottom: 0, top: HEAD });
   }
   s.wall(x0, zf, x1, zf, 0, GROUND, 0.25, wall, openings);
-  // Upper storey: evenly spaced windows on the street and the back, one in each end wall.
+  // Upper storey: evenly spaced windows on the street and the back, end walls glazed every few metres too.
+  const wb = GROUND + WINDOW.sill, wt = GROUND + WINDOW.head, wy = (wb + wt) / 2, ww = WINDOW.width, wh = wt - wb;
   const count = Math.max(2, Math.round((x1 - x0) / 2.6)), pitch = (x1 - x0) / count;
   const uppers = Array.from({ length: count }, (_, i) => x0 + pitch * (i + 0.5));
-  const upperHoles = uppers.map(x => ({ from: x - 0.65 - x0, to: x + 0.65 - x0, bottom: 5.0, top: 6.6 }));
+  const upperHoles = uppers.map(x => ({ from: x - ww / 2 - x0, to: x + ww / 2 - x0, bottom: wb, top: wt }));
   s.wall(x0, zf, x1, zf, GROUND, UPPER - GROUND, 0.25, wall, upperHoles.map(h => ({ ...h, bottom: h.bottom - GROUND, top: h.top - GROUND })));
   s.wall(x0, zb, x1, zb, 0, UPPER, 0.25, wall, upperHoles);
-  const zm = (zb + zf) / 2;
-  for (const x of [x0, x1]) s.wall(x, zb, x, zf, 0, UPPER, 0.25, wall, [{ from: zm - 0.65 - zb, to: zm + 0.65 - zb, bottom: 5.0, top: 6.6 }]);
+  const sideCount = Math.max(1, Math.round((zf - zb) / 4.5)), sidePitch = (zf - zb) / sideCount;
+  const sides = Array.from({ length: sideCount }, (_, i) => zb + sidePitch * (i + 0.5));
+  for (const x of [x0, x1]) s.wall(x, zb, x, zf, 0, UPPER, 0.25, wall, sides.map(z => ({ from: z - ww / 2 - zb, to: z + ww / 2 - zb, bottom: wb, top: wt })));
   uppers.forEach((x, i) => {
     for (const [z, facing] of [[zf, 1], [zb, -1]]) {
-      s.pane(`${id}:upper-${facing > 0 ? 'f' : 'b'}${i + 1}`, [x, 5.8, z], [1.22, 1.52, 0.05], { light: L.windows, level: pick(random, [0.05, 0.3, 0.55]) });
-      hollowWindow(s, x, 5.8, z, 1.3, 1.6, { face: faceFrame('z', z, facing) });
+      s.pane(`${id}:upper-${facing > 0 ? 'f' : 'b'}${i + 1}`, [x, wy, z], [ww - 0.08, wh - 0.08, 0.05], { light: L.windows, level: pick(random, [0.05, 0.3, 0.55]) });
+      hollowWindow(s, x, wy, z, ww, wh, { face: faceFrame('z', z, facing) });
     }
   });
-  for (const [x, facing] of [[x0, -1], [x1, 1]]) {
-    s.pane(`${id}:upper-${facing > 0 ? 'e' : 'w'}`, [x, 5.8, zm], [0.05, 1.52, 1.22], { light: L.windows, level: 0.3 });
-    hollowWindow(s, zm, 5.8, null, 1.3, 1.6, { face: faceFrame('x', x, facing) });
-  }
+  for (const [x, facing] of [[x0, -1], [x1, 1]]) sides.forEach((z, i) => {
+    s.pane(`${id}:upper-${facing > 0 ? 'e' : 'w'}${i + 1}`, [x, wy, z], [0.05, wh - 0.08, ww - 0.08], { light: L.windows, level: pick(random, [0.05, 0.3]) });
+    hollowWindow(s, z, wy, null, ww, wh, { face: faceFrame('x', x, facing) });
+  });
   // Roof: slab, cornice, parapet with three streamline bands and a stepped centre pediment carrying the name.
   s.slab(x0 - 0.15, x1 + 0.15, zb - 0.15, zf + 0.15, UPPER + 0.3, 0.3, CONCRETE);
   s.trim([cx, UPPER + 0.15, zf + 0.2], [x1 - x0 + 0.5, 0.3, 0.2], OFF_WHITE);
@@ -98,6 +106,8 @@ export function storefrontRow(id, { random, name, units = null, depth = 6.8, can
     s.trim([at, (GROUND + 0.1) / 2, zf + 0.175], [0.42, GROUND + 0.1, 0.1], OFF_WHITE);
   }
   s.trim([cx, GROUND + 0.05, zf + 0.17], [x1 - x0 + 0.3, 0.2, 0.12], OFF_WHITE);
+  // Party walls between the units, up to the floor line: each shop is its own room (the linings dress their faces).
+  for (const x of lines) if (x !== x0 && x !== x1) s.wall(x, zb + 0.125, x, zf - 0.125, 0, GROUND, 0.2, wall);
   // Back: a service door per unit and a lamp over it.
   for (const u of list) {
     const x = Math.min(u.to - 0.9, u.door + 1.6);
@@ -109,16 +119,16 @@ export function storefrontRow(id, { random, name, units = null, depth = 6.8, can
   }
   // Eyebrow canopy (visual: the camera passes under it), lined underneath and lit along the walk.
   const cz = zf + 0.125 + (canopy - 0.125) / 2, cd = canopy - 0.125;
-  s.trim([cx, 3.33, cz], [x1 - x0 + 0.2, 0.06, cd], '#ebe7dd');
-  s.detail([cx, 3.296, cz], [x1 - x0 + 0.18, 0.008, cd - 0.02], '#e2dfd6', { cover: true });
+  s.trim([cx, CANOPY + 0.03, cz], [x1 - x0 + 0.2, 0.06, cd], '#ebe7dd');
+  s.detail([cx, CANOPY - 0.004, cz], [x1 - x0 + 0.18, 0.008, cd - 0.02], '#e2dfd6', { cover: true });
   for (const u of list) {
     const ux = (u.from + u.to) / 2, w = u.to - u.from;
     u.accent ??= pick(random, TRIM);
     u.name ??= namer.name(u.type);
-    s.trim([ux, 3.3, zf + canopy - 0.03], [w, 0.2, 0.06], u.accent);
+    s.trim([ux, CANOPY, zf + canopy - 0.03], [w, 0.2, 0.06], u.accent);
     for (const x of [u.door - w * 0.28, u.door + w * 0.28]) {
-      s.lit([x, 3.284, cz], [0.34, 0.02, 0.34], LENS, L.walk);
-      s.pool([x, 3.288, cz], [0.8, 0.6], '#fff4e2', L.walk, { level: 0.22, surface: 'ceiling' });
+      s.lit([x, CANOPY - 0.016, cz], [0.34, 0.02, 0.34], LENS, L.walk);
+      s.pool([x, CANOPY - 0.012, cz], [0.8, 0.6], '#fff4e2', L.walk, { level: 0.22, surface: 'ceiling' });
       s.pool([x, 0.03, cz + 0.2], 1.7, '#fff1da', L.walk, { level: 0.3 });
     }
     unit(s, id, u, { random, zf, front, back, x0, x1 });
@@ -136,29 +146,32 @@ function unit(s, id, u, { random, zf, front, back, x0, x1 }) {
   const room = ROOMS[u.type] ?? ROOM;
   // Street face: accent stall risers and sills under the glazing, the glazing, a glass door under a transom.
   u.glazing.forEach(([p, q], i) => {
-    s.trim([(p + q) / 2, 0.25, zf + 0.145], [q - p + 0.1, 0.5, 0.03], u.accent);
-    s.trim([(p + q) / 2, 0.52, zf + 0.12], [q - p + 0.12, 0.05, 0.22], OFF_WHITE);
-    glaze(s, `${id}:${u.id}-${i ? 'r' : 'l'}`, p, q, zf, 0.5, 3.0, light, Math.max(1, Math.round((q - p) / 1.4)), SHOP_GLOW);
+    s.trim([(p + q) / 2, SILL / 2, zf + 0.145], [q - p + 0.1, SILL, 0.03], u.accent);
+    s.trim([(p + q) / 2, SILL + 0.02, zf + 0.12], [q - p + 0.12, 0.05, 0.22], OFF_WHITE);
+    glaze(s, `${id}:${u.id}-${i ? 'r' : 'l'}`, p, q, zf, SILL, HEAD, light, Math.max(1, Math.round((q - p) / 1.4)), SHOP_GLOW);
   });
-  s.trim([ux, 3.06, zf + 0.06], [u.to - u.from - 0.5, 0.12, 0.16], GLASS_FRAME);
-  s.door(doorId, { kind: 'hinge', at: [u.door, 1.15, zf], size: [1.2, 2.3, 0.06], hinge: -1, lock: 'hours', business: slotId,
+  s.trim([ux, HEAD + 0.06, zf + 0.06], [u.to - u.from - 0.5, 0.12, 0.16], GLASS_FRAME);
+  s.door(doorId, { kind: 'hinge', at: [u.door, DOOR[1] / 2, zf], size: [DOOR[0], DOOR[1], 0.06], hinge: -1, lock: 'hours', business: slotId,
     radius: 2.4, color: '#9fc0cc', glass: true });
-  for (const side of [-1, 1]) s.trim([u.door + side * 0.64, 1.5, zf], [0.08, 3.0, 0.14], GLASS_FRAME);
-  s.trim([u.door, 2.34, zf], [1.2, 0.08, 0.14], GLASS_FRAME);
-  s.pane(`${id}:${u.id}-transom`, [u.door, 2.68, zf], [1.16, 0.6, 0.05], { light, level: SHOP_GLOW });
+  for (const side of [-1, 1]) s.trim([u.door + side * 0.6, HEAD / 2, zf], [0.1, HEAD, 0.14], GLASS_FRAME);
+  s.trim([u.door, DOOR[1] + 0.04, zf], [1.2, 0.08, 0.14], GLASS_FRAME);
+  const transom = HEAD - DOOR[1] - 0.1;
+  s.pane(`${id}:${u.id}-transom`, [u.door, DOOR[1] + 0.08 + transom / 2, zf], [1.1, transom, 0.05], { light, level: SHOP_GLOW });
   const last = u.glazing.at(-1);
   if (last) s.sign(`${id}:${u.id}-open`, 'OPEN', [(last[0] + last[1]) / 2, 2.35, front - 0.2], [0.7, 0.26, 0.02],
     { light: signLight, background: '#1d2a36', color: '#ff6a5a' });
   // Box sign on the band over the canopy.
-  s.trim([ux, 3.77, zf + 0.16], [u.to - u.from - 0.6, 0.7, 0.06], u.accent);
-  s.sign(`${id}:${u.id}-sign`, u.name.toUpperCase(), [ux, 3.77, zf + 0.2], [u.to - u.from - 0.9, 0.52, 0.04], { light: signLight, background: u.accent });
-  // The room: floor, ceiling and wall linings (lit as indoors), the strip over the glazing, two ceiling panels.
+  s.trim([ux, SIGN, zf + 0.16], [u.to - u.from - 0.6, 0.82, 0.06], u.accent);
+  s.sign(`${id}:${u.id}-sign`, u.name.toUpperCase(), [ux, SIGN, zf + 0.2], [u.to - u.from - 0.9, 0.62, 0.04], { light: signLight, background: u.accent });
+  // The room: floor, ceiling and wall linings (lit as indoors), the strip over the glazing, a ceiling panel every 3 m.
   s.detail([rx, 0.012, rz], [rw, 0.02, rd], room.floor, { cover: true });
   s.detail([rx, CEILING + 0.02, rz], [rw, 0.04, rd], '#ece8de', { cover: true });
   for (const x of [a + 0.01, b - 0.01]) s.detail([x, CEILING / 2, rz], [0.02, CEILING, rd], room.wall, { cover: true });
   s.detail([rx, CEILING / 2, back + 0.01], [rw, CEILING, 0.02], room.wall, { cover: true });
-  s.detail([rx, (3.0 + CEILING) / 2, front - 0.012], [rw, CEILING - 3.0, 0.02], room.wall, { cover: true });
-  for (const z of [back + rd * 0.3, back + rd * 0.72]) {
+  s.detail([rx, (HEAD + CEILING) / 2, front - 0.012], [rw, CEILING - HEAD, 0.02], room.wall, { cover: true });
+  const panels = Math.max(2, Math.round(rd / 3));
+  for (let k = 0; k < panels; k++) {
+    const z = back + rd * (k + 0.5) / panels;
     s.lit([rx, CEILING - 0.01, z], [Math.min(2.6, rw - 1.6), 0.04, 0.55], '#fff6e4', light);
     s.pool([rx, 0.035, z], 2.7, '#fff1da', light, { level: 0.3 });
   }
@@ -209,9 +222,17 @@ function market(ctx) {
   s.detail([x + cw * 0.28 + 0.45, 1.1, cz + 0.22], [0.12, 0.08, 0.18], '#3d4549');
   s.detail([x - cw * 0.25, 0.55, cz + 0.37], [1.3, 0.8, 0.04], '#c8c2b4');
   for (let r = 0; r < 3; r++) stockRow(ctx, x - cw * 0.25 - 0.6, x - cw * 0.25 + 0.6, 0.22 + r * 0.25, cz + 0.4, { h: 0.18, face: 0.04 });
-  // Behind the clerk: stocked wall shelving under a lit menu board.
+  // Behind the clerk: stocked wall shelving under a lit menu board, and in a deep shop an island gondola between them.
   backShelves(ctx, a + 1.0, b - 1.1);
   s.lit([x, 2.78, back + 0.04], [2.6, 0.55, 0.04], '#f4e2b8', light, { level: 0.7 });
+  const iz0 = back + 1.6, iz1 = cz - 2.0;
+  if (iz1 - iz0 >= 1.2) {
+    const ix = (a + b) / 2;
+    s.detail([ix, 0.75, (iz0 + iz1) / 2], [0.9, 1.5, iz1 - iz0], '#d1cec4', { solid: true });
+    for (const side of [-1, 1]) for (const y of [0.45, 0.9, 1.3]) {
+      for (let z = iz0 + 0.3; z < iz1 - 0.2; z += 0.6) s.detail([ix + side * 0.47, y - 0.14 + 0.12, z], [0.05, 0.24, 0.5], pick(random, STOCK));
+    }
+  }
   // A lit fridge wall on one side, a stocked gondola on the other, low displays under the glazing.
   const fz0 = back + 0.1, fz1 = front - 1.2, fm = (fz0 + fz1) / 2;
   s.detail([a + 0.35, 1.15, fm], [0.7, 2.3, fz1 - fz0], '#c9ccd0', { solid: true });
@@ -246,8 +267,16 @@ function market(ctx) {
 }
 
 function armory(ctx) {
-  const { s, random, u, a, b, front, back, light } = ctx;
-  const cz = u.anchor ?? back + 2.2, cw = Math.min(5.6, b - a - 1.2), x = u.door;
+  const { s, random, u, a, b, front, light, rx, room } = ctx;
+  const cz = u.anchor ?? ctx.back + 2.2, cw = Math.min(5.6, b - a - 1.2), x = u.door;
+  // A deep shop keeps its sales floor and puts a stock room behind a partition 2.4 m behind the counter (staff door).
+  let back = ctx.back;
+  if (cz - 2.4 - back > 1.5) {
+    back = cz - 2.4;
+    s.detail([rx, CEILING / 2, back - 0.06], [ctx.rw, CEILING, 0.12], room.wall, { solid: true, cover: true });
+    s.detail([a + 0.75, 1.05, back + 0.015], [0.9, 2.1, 0.03], '#5b4a3c');
+    s.detail([a + 1.05, 1.0, back + 0.04], [0.04, 0.12, 0.04], METAL);
+  }
   // A glass display counter: a dark cabinet, a lit case of handguns, a glass top.
   s.detail([x, 0.275, cz], [cw, 0.55, 0.8], '#3d322b', { solid: true });
   s.detail([x, 0.78, cz], [cw, 0.46, 0.8], '#9db3b8', { solid: true });
