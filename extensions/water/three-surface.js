@@ -328,11 +328,11 @@ export const WATER_LOOK = Object.freeze({
   // olive and clear only in the first hand's depth at the edge, dark green beyond it, with a sky sheen: blue is absorbed
   // first, so the bed seen through turns olive (lighter or clearer, a shallow pond reads as a sunken lawn; darker, or
   // without the sheen, as a hole in it)
-  pond: { shallow: '#56613a', deep: '#33432a', scatter: '#d9d7a1', absorb: [0.42, 0.36, 0.78], clarity: 3.4, murk: 0.45, shoreFoam: 0, edgeFoam: 0.1, bed: '#6c7452', sheen: 0.42 },
+  pond: { shallow: '#56613a', deep: '#33432a', scatter: '#d9d7a1', absorb: [0.42, 0.36, 0.78], clarity: 3.4, murk: 0.45, shoreFoam: 0, edgeFoam: 0.1, bed: '#6c7452', sheen: 0.7 },
   // the deep end bluer than the shallow one
   pool: { shallow: '#5fd3e0', deep: '#1e8fb5', scatter: '#ffffff', absorb: [0.42, 0.08, 0.05], clarity: 0.7, murk: 0, shoreFoam: 0, edgeFoam: 0, bed: '#cfe9ec' },
   // brown-green and opaque within a hand's depth (peat and silt), with a sky sheen
-  swamp: { shallow: '#6f6c43', deep: '#55553c', scatter: '#d8c99a', absorb: [0.9, 0.55, 0.7], clarity: 2.6, murk: 0.9, shoreFoam: 0, edgeFoam: 0, bed: '#4f5034', sheen: 0.32 },
+  swamp: { shallow: '#6f6c43', deep: '#55553c', scatter: '#d8c99a', absorb: [0.9, 0.55, 0.7], clarity: 2.6, murk: 0.9, shoreFoam: 0, edgeFoam: 0, bed: '#4f5034', sheen: 0.5 },
 });
 
 const color = (THREE, value) => new THREE.Color(value);
