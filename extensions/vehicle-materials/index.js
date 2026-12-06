@@ -87,6 +87,15 @@ export function createVehicleMaterials({ THREE, scene, quality = 'MEDIUM', now =
         installGlass(material, { THREE, kind: kind === 'lamp' ? GLASS_KINDS.acrylic : GLASS_KINDS.tempered });
       }
     });
+    // The crash marks' attribute (vehicle-damage crumple.js fills it when a dent lands): on every mesh a paint program draws, all zero
+    // until then. One byte a component, shared by every car of the model until the crumple clones a struck mesh.
+    root.traverse(node => {
+      if (!node.isMesh || node.isInstancedMesh || !materialsOf(node).some(isPaintPatched)) return;
+      const geometry = node.geometry;
+      if (!geometry.attributes.crumple) {
+        geometry.setAttribute('crumple', new THREE.BufferAttribute(new Uint8Array(geometry.attributes.position.count * 2), 2, true));
+      }
+    });
     // Queued on every tier: MINIMAL holds the queue and bakes it if the tier rises.
     if (bake && !distant && record.index) bakes.push(record);
     return [];

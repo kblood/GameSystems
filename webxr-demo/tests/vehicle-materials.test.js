@@ -8,7 +8,7 @@ import {
   startStroke, relayoutGeometry, installGlass, crackGlass, clearGlass, glassKind, GLASS_KINDS, createVehicleMaterials, paintLivery, createGlassBursts,
   createGlassSkin,
   syncFollowers, markCarMaterial, isBodyPaint, isBodyPaintName, takesLivery,
-  createLiveryTexture, installPaint, paintUniformsOf, isPaintPatched, createPaintShared, applyFinish, applyTint,
+  createLiveryTexture, compileLivery, installPaint, paintUniformsOf, isPaintPatched, createPaintShared, applyFinish, applyTint,
 } from '../../extensions/vehicle-materials/index.js';
 import { patchPaintShader } from '../../extensions/vehicle-materials/paint-material.js';
 import { createGrimeBaker } from '../../extensions/vehicle-materials/ao-bake.js';
@@ -292,8 +292,9 @@ test('the paint and glass patches find every hook in three r170 and chain with a
   const calls = name => paint.fragmentShader.split(new RegExp(`\\b${name}\\(`)).length - 1 - 1;   // minus the definition
   assert.deepEqual({ ocLines: calls('ocLines'), ocStreaks: calls('ocStreaks'), ocLineFamilies: calls('ocLineFamilies'),
     ocNoise: calls('ocNoise'), ocNoiseGrad: calls('ocNoiseGrad'), ocCubic: calls('ocCubic') },
-  { ocLines: 1, ocStreaks: 1, ocLineFamilies: 1, ocNoise: 4, ocNoiseGrad: 1, ocCubic: 2 });
-  assert.equal(paint.fragmentShader.match(/ocLoops\(/g).length - 1, 5, 'the loops run through ocLoops (trip counts FXC cannot unroll)');
+  // ocNoise: the wear field, the line gaps, the gouge chips and the crash patches, each one loop body.
+  { ocLines: 1, ocStreaks: 1, ocLineFamilies: 1, ocNoise: 6, ocNoiseGrad: 1, ocCubic: 2 });
+  assert.equal(paint.fragmentShader.match(/ocLoops\(/g).length - 1, 7, 'the loops run through ocLoops (trip counts FXC cannot unroll)');
   const material = new THREE.MeshPhysicalMaterial({ name: 'Paint' });
   const shared = createPaintShared(THREE);
   installPaint(material, { THREE, shared });
@@ -811,4 +812,88 @@ test('a decal is filtered over each livery texel, so its hard edge paints partia
   }
   assert.ok(solid > 20, `decal texels ${solid}`);
   assert.ok(partial >= 4, `edge texels with partial coverage ${partial}`);
+});
+
+// The Vireo's tail lamps: one mesh holds both covers, 1.4 m apart. A crash on the corner of one cracked a 14 cm patch there, and the
+// lamp read as whole beside the crazed one (blind review 10). The crack centres towards the struck cover and spans most of it.
+test('a crash on the corner of one lamp cover of a merged mesh cracks most of that cover, centred on it', () => {
+  const root = Object.assign(new THREE.Group(), { name: 'Vireo' });
+  const quad = (cx, cy) => [cx - 0.15, cy - 0.1, 2, cx + 0.15, cy - 0.1, 2, cx + 0.15, cy + 0.1, 2,
+    cx - 0.15, cy - 0.1, 2, cx + 0.15, cy + 0.1, 2, cx - 0.15, cy + 0.1, 2];
+  const covers = new THREE.BufferGeometry();
+  covers.setAttribute('position', new THREE.BufferAttribute(new Float32Array([...quad(-0.7, 0.65), ...quad(0.7, 0.65)]), 3));
+  covers.computeVertexNormals();
+  const lens = new THREE.Mesh(covers, new THREE.MeshStandardMaterial({ name: 'Lamp_Lens_Red', transparent: true, opacity: 0.3 }));
+  lens.name = 'Vireo__Lamp_Lens_Red';
+  root.add(lens);
+  installGlass(lens.material, { THREE, kind: GLASS_KINDS.acrylic });
+  root.updateMatrixWorld(true);
+  const skin = createGlassSkin({ THREE, root, tier: { shards: 0 } });
+  const hit = [-0.83, 0.57, 2.05];
+  assert.equal(skin.paint(lens, { kind: 'lamp', point: hit, depth: 0.1 }), true);
+  const crack = glassUniformsOf(lens.material).uOcCrack.value[0];
+  const offCentre = Math.hypot(crack.x + 0.7, crack.y - 0.65), hitOff = Math.hypot(hit[0] + 0.7, hit[1] - 0.65);
+  assert.ok(offCentre < hitOff * 0.6, `towards the cover's centre: ${offCentre.toFixed(3)} m off it, the hit ${hitOff.toFixed(3)}`);
+  assert.ok(crack.x < -0.55, 'on the struck cover');
+  // Half the cover's diagonal is 0.18 m: the crack reaches most of it from the centre, not a 14 cm patch at the corner.
+  assert.ok(crack.w >= 0.14, `radius ${crack.w.toFixed(3)}`);
+  skin.dispose();
+});
+
+// The Tolvan's stripes ran down the nose onto the grille slats and ended ragged where the hood turned down (blind review 10). They
+// paint only the top surface, nothing under an overhang, and end in a straight cut a little before the surface turns down.
+test('a stripe spans the tops it runs over and ends cleanly: not under the roof, not on a slat in front of the nose', () => {
+  const boxes = [[1.8, 0.8, 4, 0, 0.4, 0], [1.4, 0.5, 1.6, 0, 1.05, 0], [1.2, 0.02, 0.05, 0, 0.5, 2.1]].map(([w, h, d, x, y, z]) => {
+    const geometry = new THREE.BoxGeometry(w, h, d, 4, 2, 8);
+    geometry.translate(x, y, z);
+    return geometry;
+  });
+  const parts = boxes.map(geometry => ({ positions: geometry.attributes.position.array, index: geometry.index.array, matrix: null }));
+  const generated = generateBoxUV1(parts);
+  const laid = boxes.map((geometry, i) => {
+    relayoutGeometry(THREE, geometry, generated.parts[i]);
+    const part = { positions: geometry.attributes.position.array, index: geometry.index.array, matrix: null, uv1: generated.parts[i].uv1 };
+    return { positions: modelPositions(part), index: part.index, uv1: part.uv1, normals: geometry.attributes.normal.array };
+  });
+  const index = createSurfaceIndex(laid);
+  const { layers, surface } = compileLivery({ stripes: [{ color: '#00ff00', width: 0.3 }, { color: '#0000ff', width: 0.2, from: -0.5, to: 0.5 }] }, index);
+  assert.ok(Math.abs(surface.at(0, 0) - 1.3) < 1e-3, 'the roof is the top over the cabin (the hood under it takes no stripe)');
+  assert.ok(Math.abs(surface.at(0, 1.5) - 0.8) < 1e-3, 'the hood is the top in front of it');
+  const [full, part] = layers.filter(layer => layer.type === 'stripe');
+  assert.equal(full.spans.length, 1, `one span over the roof and hood, none on the slat: ${JSON.stringify(full.spans)}`);
+  const [a, b] = full.spans[0];
+  assert.ok(a > -2 && a < -1.9 && b < 2 && b > 1.9, `ends set back from the nose and tail: ${a.toFixed(3)}..${b.toFixed(3)}`);
+  assert.deepEqual(part.spans, [[-0.5, 0.5]], 'from / to cut the span');
+});
+
+// A gash is torn along the way the bodies moved: its marks run long along the slide. Round, it read as a pale stamped disc.
+test('a gash marks a long narrow patch along its slide; a scuff a round one', () => {
+  const { index } = slab();
+  const size = 1024;
+  const spread = kind => {
+    const field = createField(size);
+    paintStroke(field, index, makeStroke(kind, [0.9, 0.6, -0.1], [0.9, 0.6, 0.1], [1, 0, 0], 0.2, 0.8, 5));
+    const { P, U, N, count } = index;
+    const ys = [], zs = [];
+    for (let k = 0; k < count; k++) {
+      if (N[k * 3] < 0.99) continue;
+      const X = [0, 1, 2].map(c => U[k * 6 + c * 2] * size - 0.5), Y = [0, 1, 2].map(c => U[k * 6 + c * 2 + 1] * size - 0.5);
+      const det = (X[1] - X[0]) * (Y[2] - Y[0]) - (X[2] - X[0]) * (Y[1] - Y[0]);
+      for (let y = Math.ceil(Math.min(...Y)); y <= Math.floor(Math.max(...Y)); y++) for (let x = Math.ceil(Math.min(...X)); x <= Math.floor(Math.max(...X)); x++) {
+        const l1 = ((x - X[0]) * (Y[2] - Y[0]) - (X[2] - X[0]) * (y - Y[0])) / det, l2 = ((X[1] - X[0]) * (y - Y[0]) - (x - X[0]) * (Y[1] - Y[0])) / det;
+        if (l1 < 0 || l2 < 0 || l1 + l2 > 1) continue;
+        const at = (y * size + x) * 4;
+        if (!field.data[at] && !field.data[at + 1]) continue;
+        ys.push(P[k * 9 + 1] * (1 - l1 - l2) + P[k * 9 + 4] * l1 + P[k * 9 + 7] * l2);
+        zs.push(P[k * 9 + 2] * (1 - l1 - l2) + P[k * 9 + 5] * l1 + P[k * 9 + 8] * l2);
+      }
+    }
+    const deviation = values => { const mean = values.reduce((sum, v) => sum + v, 0) / values.length;
+      return Math.sqrt(values.reduce((sum, v) => sum + (v - mean) ** 2, 0) / values.length); };
+    assert.ok(ys.length > 30, `marked texels ${ys.length}`);
+    return deviation(zs) / deviation(ys);
+  };
+  const gash = spread(STROKE_KINDS.gash), scuff = spread(STROKE_KINDS.scuff);
+  assert.ok(gash > 1.6, `a gash runs along its slide (spread along / across ${gash.toFixed(2)})`);
+  assert.ok(gash > scuff * 1.3, `longer than a scuff's (${scuff.toFixed(2)})`);
 });

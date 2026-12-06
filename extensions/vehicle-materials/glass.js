@@ -16,7 +16,7 @@
 export const GLASS_PROGRAM_KEY = 'oc-vm-glass-1';
 export const GLASS_KINDS = Object.freeze({ laminated: 0, tempered: 1, acrylic: 2 });
 const MAX_CRACKS = 4;
-// A mesh whose box diagonal is under this is one lamp (or its cover); a larger one spans several.
+// A mesh (or one connected piece of a mesh) whose box diagonal is under this is one lamp or its cover; a larger one spans several.
 const LAMP_SIZE = 0.8;
 const WINDSCREEN = /windshield|windscreen/i;
 // `(?<!back)light`: a rear window is often called the backlight (A8 carkit Glass_Backlight); it is tempered, not a lamp cover.
@@ -57,45 +57,56 @@ const FRAGMENT_DECLARE = `
     t1 = normalize(abs(n.y) < 0.9 ? cross(n, vec3(0.0, 1.0, 0.0)) : cross(n, vec3(1.0, 0.0, 0.0)));
     t2 = cross(n, t1);
   }
-  // One spoke family, nearest spokes i0 and i0 + 1, and the web's ring chords between them.
+  // Where spoke "idx" (unwrapped index, so the sector maths needs no wrap) crosses radius "r", in spoke units: its jitter and its
+  // wander, the same as the spoke lines below, so a ring's corner sits on the spoke it is drawn to.
+  float ocGSpokeAt(float idx, float k, float seed, float r) {
+    float i = mod(idx, k);
+    return idx + (ocGH(i, seed) - 0.5) * 0.3 + (ocGN(r * 22.0, i + seed * 3.0) - 0.5) * 0.3 * smoothstep(0.0, 0.05, r);
+  }
+  float ocGSpokeLen(float idx, float k, float seed, float R) { return R * (0.5 + 0.5 * ocGH(mod(idx, k), seed + 3.0)); }
+  float ocGCorner(float idx, float k, float seed, float rr, float fr) { return rr * (0.85 + 0.3 * ocGH(mod(idx, k), seed + fr * 7.0)); }
+  // One spoke family, nearest spokes i0 and i0 + 1, and the web's rings across the pixel's sector.
   float ocGStar(vec2 q, float R, vec4 info, float detail, out float hole) {
+    // The pixel's footprint in the pane (metres), taken before any branch: the line widths below come from it, not from the
+    // derivative of a folded distance (|g| has none at a line's centre, which drew thin cracks as dotted lines in blind review 10).
+    float fwQ = max(length(fwidth(q)) * 0.75, 1e-6);
     float dist = length(q);
     hole = 0.0;
     if (dist > R * 1.05) return 0.0;
     float seed = info.x, web = info.y;
     float k = 7.0 + mod(seed, 7.0);
     float f = (atan(q.y, q.x) / 6.2831853 + 0.5) * k;
-    float i0 = floor(f), t = f - i0;
-    float fwDist = fwidth(dist);
+    float i0 = floor(f);
     float w = mix(0.0016, 0.0026, web);
     float lines = 0.0;
     for (int s = 0; s < 2; s++) {
-      float i = mod(i0 + float(s), k);
-      float jit = (ocGH(i, seed) - 0.5) * 0.6;
-      float wander = (ocGN(dist * 22.0, i + seed * 3.0) - 0.5) * 0.3 * smoothstep(0.0, 0.05, dist);
-      float g = f - (i0 + float(s)) - jit * 0.5 - wander;
-      float lateral = abs(g) / k * 6.2831853 * dist;
-      float len = R * (0.5 + 0.5 * ocGH(i, seed + 3.0));
-      float fwLat = fwidth(lateral);
-      lines = max(lines, ocGLine(lateral, w, fwLat) * (1.0 - smoothstep(len * 0.8, len, dist)));
+      float idx = i0 + float(s);
+      float lateral = abs(f - ocGSpokeAt(idx, k, seed, dist)) / k * 6.2831853 * dist;
+      float len = ocGSpokeLen(idx, k, seed, R);
+      lines = max(lines, ocGLine(lateral, w, fwQ) * (1.0 - smoothstep(len * 0.8, len, dist)));
       // A faint scatter halo along the line, which is what reads from a few metres away.
       // (Not at the centre, where every spoke's halo overlaps into a glowing blob.)
-      lines = max(lines, 0.3 * ocGLine(lateral, w * 4.0, fwLat) * (1.0 - smoothstep(len * 0.6, len, dist)) * smoothstep(R * 0.05, R * 0.2, dist));
+      lines = max(lines, 0.3 * ocGLine(lateral, w * 4.0, fwQ) * (1.0 - smoothstep(len * 0.6, len, dist)) * smoothstep(R * 0.05, R * 0.2, dist));
     }
-    // The web: straight chords from spoke to spoke (a ring is a polygon, each corner at its own radius), some missing.
+    // The web: concentric rings, each an arc from spoke to spoke with its corners at their own radii (so not a perfect circle). A
+    // segment is drawn only where both its spokes reach past it, and it ends on them: straight chords between the nominal spoke
+    // angles, some past the spokes' ends, read as loose, stretched polygons in blind review 10. The inner ring is whole; the outer
+    // ones may miss a segment.
     int rings = int(info.z);
-    float ia = mod(i0, k), ib = mod(i0 + 1.0, k);
-    float aa = (i0 / k - 0.5) * 6.2831853, ab = ((i0 + 1.0) / k - 0.5) * 6.2831853;
-    vec2 da = vec2(cos(aa), sin(aa)), db = vec2(cos(ab), sin(ab));
     for (int r = 0; r < 6; r++) {
       if (r >= rings) break;
       float fr = float(r);
-      float ra = R * (fr + 0.7) / (info.z + 0.6) * (0.65 + 0.7 * ocGH(ia, seed + fr * 7.0));
-      float rb = R * (fr + 0.7) / (info.z + 0.6) * (0.65 + 0.7 * ocGH(ib, seed + fr * 7.0));
-      vec2 pa = da * ra, pb = db * rb, ba = pb - pa;
-      float d = length(q - pa - ba * clamp(dot(q - pa, ba) / max(dot(ba, ba), 1e-8), 0.0, 1.0));
-      float present = step(ocGH(ia, seed + fr * 13.0 + 5.0), web * (1.0 - fr / (info.z + 1.0) * 0.5));
-      lines = max(lines, ocGLine(d, w * 0.8, fwDist) * present);
+      float rr = R * (0.16 + 0.6 * (fr + 0.5) / info.z);
+      // Which side of the two nearest spokes the pixel is at this radius (a spoke wanders up to 0.3 of a sector off its slot).
+      float sA = ocGSpokeAt(i0, k, seed, ocGCorner(i0, k, seed, rr, fr));
+      float sB = ocGSpokeAt(i0 + 1.0, k, seed, ocGCorner(i0 + 1.0, k, seed, rr, fr));
+      float lo = i0 + (f < sA ? -1.0 : (f > sB ? 1.0 : 0.0));
+      float rLo = ocGCorner(lo, k, seed, rr, fr), rHi = ocGCorner(lo + 1.0, k, seed, rr, fr);
+      float sLo = ocGSpokeAt(lo, k, seed, rLo), sHi = ocGSpokeAt(lo + 1.0, k, seed, rHi);
+      float ring = mix(rLo, rHi, clamp((f - sLo) / max(sHi - sLo, 1e-3), 0.0, 1.0));
+      float reach = step(rLo, ocGSpokeLen(lo, k, seed, R) * 0.8) * step(rHi, ocGSpokeLen(lo + 1.0, k, seed, R) * 0.8);
+      float present = r == 0 ? 1.0 : step(ocGH(mod(lo, k), seed + fr * 13.0 + 5.0), 0.55 + 0.45 * web);
+      lines = max(lines, ocGLine(abs(dist - ring), w * 0.8, fwQ) * reach * present);
     }
     // The crushed centre: pulverised glass, a small white rosette.
     float crush = 0.8 * (1.0 - smoothstep(R * 0.015 + 0.003, R * 0.035 + 0.008, dist));
@@ -242,7 +253,8 @@ export function installGlass(material, { THREE, kind = GLASS_KINDS.tempered, fro
 // dense web at 1; a laminated pane takes up to four separate hits, the newest replacing the oldest. Tempered panes craze all over,
 // evenly, instead (they cannot crack partially; no star, no spokes). `opaque`: an emissive lamp with no cover: a sparser web of dark
 // fractures, and a hole that shows the dark housing. Returns the crack index (0 for a tempered pane), or -1.
-export function crackGlass(material, { point, normal = null, severity = 0.5, seed = 1, tier, kind, opaque = false } = {}) {
+// `span`: half the diagonal of the lamp cover that broke (m), when it is known: an acrylic crack reaches most of the way across it.
+export function crackGlass(material, { point, normal = null, severity = 0.5, seed = 1, tier, kind, opaque = false, span = 0 } = {}) {
   const entry = installed.get(material);
   if (!entry || !point) return -1;
   const { uniforms } = entry;
@@ -256,7 +268,9 @@ export function crackGlass(material, { point, normal = null, severity = 0.5, see
   const at = Math.min(MAX_CRACKS - 1, glass.y | 0);
   const slot = glass.y >= MAX_CRACKS ? (seed >>> 0) % MAX_CRACKS : at;
   // A lamp cover's crack spans most of a headlamp (~0.14 m at a crash's severity; at ~0.1 a small lamp still read as whole).
-  const radius = glassKindValue === GLASS_KINDS.acrylic ? 0.05 + severity * 0.1 : 0.12 + severity * 0.38;
+  // Across most of the cover when its size is known: a 14 cm crack on a headlamp of a merged lamp mesh read as a whole lamp
+  // against a crazed one (blind review 10).
+  const radius = glassKindValue === GLASS_KINDS.acrylic ? Math.max(0.05 + severity * 0.1, Math.min(0.3, span * 0.8)) : 0.12 + severity * 0.38;
   uniforms.uOcCrack.value[slot].set(point[0], point[1], point[2], radius);
   // An opaque lamp's pod is small and its fractures dark: a full web of rings over it read as one blot, so it keeps a sparse one.
   // Its emitter is dead across most of the hit (the hole: the dark housing, the glow cut), not lit round a small hole: a crumpled
@@ -440,7 +454,8 @@ export function createGlassSkin({ THREE, root, tier, bursts, now = () => perform
   const sillCubes = [];
   const last = new THREE.Vector3(), velocity = new THREE.Vector3();
   const toRoot = new THREE.Matrix4(), rootInverse = new THREE.Matrix4(), centre = new THREE.Vector3();
-  let seed = 1, lastAt = -1, disposed = false, lampSurface = null;
+  let seed = 1, lastAt = -1, disposed = false, lampSurface = null, bestTriangle = -1;
+  const islandCache = new WeakMap();   // geometry -> { of: triangle -> island, boxes: island -> Box3 }
 
   // A pane with nothing in its name to go by that lies over a lamp is that lamp's cover (the Mote's headlamps sit behind a mesh
   // whose only material is "Glass"), so it breaks as acrylic, not tempered: most of its area within ~8 cm of a lamp's surface.
@@ -504,10 +519,41 @@ export function createGlassSkin({ THREE, root, tier, bursts, now = () => perform
       triangle.c.fromBufferAttribute(position, index ? index.getX(t * 3 + 2) : t * 3 + 2);
       triangle.closestPointToPoint(at, closest);
       const distance = closest.distanceToSquared(at);
-      if (distance < nearest) { nearest = distance; best.copy(closest); triangle.getNormal(normal); }
+      if (distance < nearest) { nearest = distance; best.copy(closest); triangle.getNormal(normal); bestTriangle = t; }
     }
     if (nearest < Infinity) at.copy(best);
     return at;
+  }
+  // The connected pieces of a mesh (welded by position, so a UV seam does not split one) and each one's box: a lamp mesh merged
+  // across the car holds one cover per piece. Once per geometry, on its first break.
+  function islandsOf(geometry) {
+    let found = islandCache.get(geometry);
+    if (found) return found;
+    const position = geometry.attributes.position, index = geometry.index;
+    const triangles = (index ? index.count : position.count) / 3 | 0;
+    const welded = new Map(), parent = [];
+    const find = a => { while (parent[a] !== a) a = parent[a] = parent[parent[a]]; return a; };
+    const corners = new Int32Array(triangles * 3);
+    for (let c = 0; c < corners.length; c++) {
+      const vertex = index ? index.getX(c) : c;
+      const key = `${Math.round(position.getX(vertex) * 1e4)},${Math.round(position.getY(vertex) * 1e4)},${Math.round(position.getZ(vertex) * 1e4)}`;
+      let id = welded.get(key);
+      if (id === undefined) { id = parent.length; parent.push(id); welded.set(key, id); }
+      corners[c] = id;
+    }
+    for (let c = 0; c < corners.length; c += 3) {
+      const a = find(corners[c]);
+      for (const other of [corners[c + 1], corners[c + 2]]) { const b = find(other); if (a !== b) parent[b] = a; }
+    }
+    const of = new Int32Array(triangles), boxes = new Map();
+    for (let t = 0; t < triangles; t++) {
+      const island = of[t] = find(corners[t * 3]);
+      const islandBox = boxes.get(island) ?? boxes.set(island, new THREE.Box3()).get(island);
+      for (let j = 0; j < 3; j++) islandBox.expandByPoint(closest.fromBufferAttribute(position, index ? index.getX(t * 3 + j) : t * 3 + j));
+    }
+    found = { of, boxes };
+    islandCache.set(geometry, found);
+    return found;
   }
   function paint(mesh, { crack = false, kind: hitKind, point, depth = 0.04 } = {}) {
     if (disposed || !mesh?.isMesh || ![mesh.material].flat().some(isGlassPatched)) return false;
@@ -537,17 +583,27 @@ export function createGlassSkin({ THREE, root, tier, bursts, now = () => perform
     normal.set(0, 0, 0);
     snapOnto(geometry, local);
     // A lamp cover breaks across its face: a crumple that reaches it from outside its box was pulled onto a corner, often one hidden
-    // behind the bumper, where a small crack left the lamp looking whole (blind review 8). Half way to the cover's centre instead.
-    // Only for a lamp-sized mesh: the Aster's white LEDs are one mesh across the whole nose, and half way to its centre pulled a
-    // crash's crack off the struck headlamp onto the grille (blind review 9).
+    // behind the bumper, where a small crack left the lamp looking whole (blind review 8). Half way to the cover's centre instead,
+    // and the crack sized to it. The cover is the mesh when it is lamp-sized, else the connected piece the hit landed on (the
+    // Vireo's lenses are one mesh across the car: blind review 10); a piece that is no lamp either (the Aster's white LEDs run
+    // across the whole nose, and their centre pulled a crash's crack onto the grille: blind review 9) keeps the hit where it is.
     const acrylic = pane.kind === GLASS_KINDS.acrylic;
-    const lampSized = geometry.boundingBox.getSize(closest).length() < LAMP_SIZE;
-    if (acrylic && lampSized) snapOnto(geometry, local.lerp(geometry.boundingBox.getCenter(closest), 0.5));
+    let cover = null;
+    if (acrylic) {
+      if (geometry.boundingBox.getSize(closest).length() < LAMP_SIZE) cover = geometry.boundingBox;
+      else if (bestTriangle >= 0) {
+        const islands = islandsOf(geometry);
+        const piece = islands.boxes.get(islands.of[bestTriangle]);
+        if (piece && piece.getSize(closest).length() < LAMP_SIZE) cover = piece;
+      }
+    }
+    const span = cover ? cover.getSize(closest).length() / 2 : 0;
+    if (cover) snapOnto(geometry, local.lerp(cover.getCenter(closest), 0.5));
     const severity = lamp || acrylic ? Math.max(0.85, Math.min(1, depth / 0.12)) : Math.min(1, Math.max(0.25, depth / 0.12));
     seed = (seed * 1103515245 + 12345) >>> 0;
     for (const copy of pane.copies) {
       crackGlass(copy, {
-        point: local.toArray(), normal: normal.toArray(), severity, seed: seed % 9973, tier, kind: pane.kind,
+        point: local.toArray(), normal: normal.toArray(), severity, seed: seed % 9973, tier, kind: pane.kind, span,
         opaque: !copy.transparent && !(copy.transmission > 0),
       });
     }

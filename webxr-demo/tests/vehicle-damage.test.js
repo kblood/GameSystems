@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
 import { accumulateDamage, captureDamage, crushExcess, engineMisfire, engineStage, impactAmount, newDamage, restoreDamage } from '../../extensions/vehicle-damage/index.js';
-import { DAMAGE_BUDGETS, classifyMesh, crumpleDepth, partDamage } from '../../extensions/vehicle-damage/deformation.js';
+import { DAMAGE_BUDGETS, classifyMesh, createCrumple, crumpleDepth, partDamage } from '../../extensions/vehicle-damage/deformation.js';
+import { CRUMPLE_MARK_DEPTH_M, FRAME_BREAK_M } from '../../extensions/vehicle-damage/crumple.js';
 import { createDamageDebris, createDamageVisual } from '../../extensions/vehicle-damage/visuals.js';
 import { createEngineSmoke } from '../../extensions/vehicle-damage/engine-smoke.js';
 
@@ -432,4 +433,62 @@ test('engine smoke can build and draw its puff mesh ahead of the first puff', ()
   assert.equal(scene.children.length, 1, 'a second warm reuses the mesh');
   assert.equal(smoke.stats().particles, 0);
   smoke.dispose();
+});
+
+// The Aster's windscreen stayed whole after a nose crash that folded its scuttle: the pane's own vertices (a few big triangles) sat
+// outside the dent while the metal round it crushed. Crushed frame metal breaks the pane (FRAME_BREAK_M).
+test('a pane breaks when the metal around it is crushed, even where its own corners did not move', () => {
+  const run = (localPoint, localNormal) => {
+    const { root } = boxCar();
+    const pane = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 0.8), new THREE.MeshStandardMaterial({ transparent: true, opacity: 0.3 }));
+    pane.name = 'Windscreen';
+    pane.position.set(0, 1.15, 2.21);
+    root.add(pane);
+    const broke = [];
+    const crumple = createCrumple({ THREE, root, onBreak: (node, kind, hit) => broke.push({ node, kind, hit }) });
+    const before = pane.geometry.attributes.position.array.slice();
+    crumple.hit({ localPoint, localNormal, deltaV: 3, crash: 1 });
+    assert.deepEqual(pane.geometry.attributes.position.array, before, 'the pane itself is not crushed');
+    assert.deepEqual(pane.position.toArray(), [0, 1.15, 2.21], 'nor moved as one piece');
+    crumple.dispose();
+    return { pane, broke };
+  };
+  const { pane, broke } = run([0, 1.15, 2.2], [0, 0, 1]);
+  assert.equal(broke.length, 1);
+  assert.equal(broke[0].node, pane);
+  assert.equal(broke[0].kind, 'glass');
+  assert.ok(broke[0].hit.depth >= FRAME_BREAK_M, `frame crush ${broke[0].hit.depth}`);
+  assert.deepEqual(broke[0].hit.point, [0, 1.15, 2.2]);
+  assert.equal(run([0, 1.0, -2.2], [0, 0, -1]).broke.length, 0, 'a rear hit leaves the windscreen whole');
+});
+
+// The paint draws crash marks from the "crumple" attribute (vehicle-materials adds it): x the crush facing the hit, y the fold strain.
+test('a crush writes the crash marks into the crumple attribute, the same on both sides of a seam, and only where it exists', () => {
+  const { root, mesh, geometry } = boxCar();
+  geometry.setAttribute('crumple', new THREE.BufferAttribute(new Uint8Array(geometry.attributes.position.count * 2), 2, true));
+  const plain = boxCar([1.8, 1.3, 4.4], 'Bumper');
+  plain.mesh.position.z = 3;
+  root.add(plain.root);
+  const crumple = createCrumple({ THREE, root });
+  crumple.hit({ localPoint: [0.3, 0.8, 2.2], localNormal: [0, 0, 1], deltaV: 11, crash: 1 });
+  assert.notEqual(mesh.geometry, geometry);
+  const marks = mesh.geometry.attributes.crumple, rest = geometry.attributes.position;
+  let facing = 0, folded = 0, deep = 0;
+  const groups = new Map();
+  for (let i = 0; i < marks.count; i++) {
+    const x = marks.getX(i), y = marks.getY(i);
+    if (rest.getZ(i) > 2.19 && x > 0) facing++;
+    if (x >= 0.99) deep++;
+    if (y > 0.02) folded++;
+    if (rest.getZ(i) < -1.5) assert.equal(x + y, 0, 'the rear is clean');
+    const key = [rest.getX(i), rest.getY(i), rest.getZ(i)].map(value => Math.round(value * 1e4)).join();
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(y);
+  }
+  assert.ok(facing > 20, `front vertices marked ${facing}`);
+  assert.ok(deep > 0, `a wall-speed crush saturates x at ${CRUMPLE_MARK_DEPTH_M} m`);
+  assert.ok(folded > 20, `folded vertices ${folded}`);
+  for (const [key, ys] of groups) assert.ok(ys.every(y => y === ys[0]), `one fold mark at ${key}: ${ys}`);
+  assert.equal(plain.mesh.geometry.attributes.crumple, undefined, 'a mesh without the attribute gets none');
+  crumple.dispose();
 });

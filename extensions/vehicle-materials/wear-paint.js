@@ -230,10 +230,11 @@ function lumpTable(seed, r) {
   }
   return lumps;
 }
-function patchBrush(cx, cy, radius, { strength, gouge, seed }) {
+// `stretch` draws the lump that many times longer along d (x) than across it.
+function patchBrush(cx, cy, radius, { strength, gouge, seed, stretch = 1 }) {
   const r = Math.max(0.015, radius), lumps = lumpTable(seed, r);
-  return { cx, cy, r, eval(x, y, out) {
-    const rx = x - cx, ry = y - cy, distance = Math.hypot(rx, ry);
+  return { cx, cy, r: r * stretch, eval(x, y, out) {
+    const rx = (x - cx) / stretch, ry = y - cy, distance = Math.hypot(rx, ry);
     if (distance >= r * 1.15) return false;
     const f = (Math.atan2(ry, rx) / (Math.PI * 2) + 0.5) * LUMP_STEPS, i = Math.min(LUMP_STEPS - 1, f | 0), t = f - i;
     const off = distance / (lumps[i] + (lumps[i + 1] - lumps[i]) * t);
@@ -249,15 +250,22 @@ function impactBrush(stroke) {
     const patch = patchBrush(0, 0, w * 0.7, { strength: s * 0.8, gouge: s * 0.15, seed });
     return { reach: patch.r * 1.2, radius: patch.r * 1.2, eval: patch.eval };
   }
+  // A gash is torn along the way the bodies moved: its lumps are long and narrow along d and spread along it, with a lighter haze
+  // than their gouges. Round, with the full haze, a gash read as a pale stamped disc from a few metres and as a block of short
+  // dashes close up (blind review 10).
+  const gash = k === STROKE_KINDS.gash;
   const patches = [];
   const lumps = 2 + (seed % 2);
   for (let i = 0; i < lumps; i++) {
     const around = hash01(seed, i, 35) * Math.PI * 2, spread = w * 0.3 * Math.sqrt(hash01(seed, i, 34));
-    patches.push(patchBrush(Math.cos(around) * spread, Math.sin(around) * spread, w * (0.35 + hash01(seed, i, 33) * 0.2),
-      { strength: s * 0.8, gouge: s * (0.45 + hash01(seed, i, 36) * 0.4), seed: seed + i * 29 }));
+    const size = gash ? w * (0.2 + hash01(seed, i, 33) * 0.12) : w * (0.35 + hash01(seed, i, 33) * 0.2);
+    patches.push(patchBrush(Math.cos(around) * spread * (gash ? 1.6 : 1), Math.sin(around) * spread * (gash ? 0.45 : 1), size,
+      { strength: s * (gash ? 0.5 : 0.8), gouge: s * (0.45 + hash01(seed, i, 36) * 0.4), seed: seed + i * 29, stretch: gash ? 2.6 : 1 }));
   }
   const best = { scuff: 0, gouge: 0 }, one = { scuff: 0, gouge: 0 };
-  return { reach: w * 1.1, radius: w * 1.1, eval(x, y, out) {
+  // (A gash lump reaches 1.44 w along d: 0.48 w of spread plus 1.15 x 0.32 w x 2.6 of lump.)
+  const reach = w * (gash ? 1.5 : 1.1);
+  return { reach, radius: reach, eval(x, y, out) {
     let hit = false;
     best.scuff = best.gouge = 0;
     for (const patch of patches) {

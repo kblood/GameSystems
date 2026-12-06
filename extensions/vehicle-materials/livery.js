@@ -39,6 +39,56 @@ function bounds(index) {
   return { min, max };
 }
 
+// The top of the body seen from above: the highest upward face over each TOP_CELL square of (x, z), and how far it faces up. A
+// stripe runs only on it, in straight-ended spans along z where its lines lie on faces turned up by STRIPE_FACING or more.
+// Cut face by face instead (a facing test per triangle), a stripe ended in a torn edge where a curved header turned down, and it
+// reappeared on the top faces of grille slats under the truck's cab (blind review 10).
+const TOP_CELL = 0.03, TOP_TOLERANCE = 0.05, STRIPE_FACING = 0.5, STRIPE_INSET = 0.02, STRIPE_MIN = 0.15;
+function topSurface(index, box) {
+  const { P, N, S, count } = index;
+  const nx = Math.max(1, Math.ceil((box.max[0] - box.min[0]) / TOP_CELL));
+  const nz = Math.max(1, Math.ceil((box.max[2] - box.min[2]) / TOP_CELL));
+  const top = new Float32Array(nx * nz).fill(-Infinity), facing = new Float32Array(nx * nz);
+  const column = x => Math.min(nx - 1, Math.max(0, Math.floor((x - box.min[0]) / TOP_CELL)));
+  const row = z => Math.min(nz - 1, Math.max(0, Math.floor((z - box.min[2]) / TOP_CELL)));
+  const put = (i, k, y, up) => { const c = k * nx + i; if (y > top[c]) { top[c] = y; facing[c] = up; } };
+  for (let t = 0; t < count; t++) {
+    const up = S?.[t] ? Math.abs(N[t * 3 + 1]) : N[t * 3 + 1];
+    if (up < 0.05) continue;
+    const o = t * 9;
+    const ax = P[o], ay = P[o + 1], az = P[o + 2], bx = P[o + 3], by = P[o + 4], bz = P[o + 5];
+    const qx = P[o + 6], qy = P[o + 7], qz = P[o + 8];
+    put(column(ax), row(az), ay, up); put(column(bx), row(bz), by, up); put(column(qx), row(qz), qy, up);
+    const area = (bx - ax) * (qz - az) - (qx - ax) * (bz - az);
+    if (Math.abs(area) < 1e-12) continue;
+    const i1 = column(Math.max(ax, bx, qx)), k1 = row(Math.max(az, bz, qz));
+    for (let k = row(Math.min(az, bz, qz)); k <= k1; k++) {
+      const pz = box.min[2] + (k + 0.5) * TOP_CELL;
+      for (let i = column(Math.min(ax, bx, qx)); i <= i1; i++) {
+        const px = box.min[0] + (i + 0.5) * TOP_CELL;
+        const b1 = ((px - ax) * (qz - az) - (qx - ax) * (pz - az)) / area;
+        const b2 = ((bx - ax) * (pz - az) - (px - ax) * (bz - az)) / area;
+        if (b1 < 0 || b2 < 0 || b1 + b2 > 1) continue;
+        put(i, k, ay * (1 - b1 - b2) + by * b1 + qy * b2, up);
+      }
+    }
+  }
+  return { top, facing, nx, nz, column, row, minZ: box.min[2], at: (x, z) => top[row(z) * nx + column(x)] };
+}
+// Where a stripe's lines (x positions) all lie on the top surface facing up: [z0, z1] spans, set back off the curve where the surface
+// turns down, without slivers, inside the stripe's own from / to.
+function stripeSpans(surface, xs, from, to) {
+  const spans = [];
+  let start = null;
+  for (let k = 0; k <= surface.nz; k++) {
+    const on = k < surface.nz && xs.every(x => surface.facing[k * surface.nx + surface.column(x)] >= STRIPE_FACING);
+    const z = surface.minZ + k * TOP_CELL;
+    if (on && start === null) start = z;
+    if (!on && start !== null) { spans.push([start, z]); start = null; }
+  }
+  return spans.map(([a, b]) => [Math.max(a + STRIPE_INSET, from), Math.min(b - STRIPE_INSET, to)]).filter(([a, b]) => b - a > STRIPE_MIN);
+}
+
 // The design, compiled to plain numbers once.
 export function compileLivery(design = {}, index) {
   const box = bounds(index);
@@ -57,9 +107,13 @@ export function compileLivery(design = {}, index) {
     const line = box.min[1] + height * (secondary.line ?? DEFAULT_LINE[secondary.mask] ?? 0.5);
     layers.push({ type: 'mask', above: secondary.mask === 'roof', line, color: rgb(secondary.color) });
   }
+  const surface = design.stripes?.length && index?.count ? topSurface(index, box) : null;
   for (const stripe of design.stripes ?? []) {
-    layers.push({ type: 'stripe', color: rgb(stripe.color), half: (stripe.width ?? 0.25) / 2, offset: stripe.offset ?? 0,
-      gap: stripe.gap ?? 0, from: stripe.from ?? -Infinity, to: stripe.to ?? Infinity });
+    const half = (stripe.width ?? 0.25) / 2, offset = stripe.offset ?? 0, gap = stripe.gap ?? 0;
+    const from = stripe.from ?? -Infinity, to = stripe.to ?? Infinity;
+    const xs = gap > 0 ? [offset - gap / 2 - half, offset + gap / 2 + half] : [offset];
+    layers.push({ type: 'stripe', color: rgb(stripe.color), half, offset, gap, from, to,
+      spans: surface ? stripeSpans(surface, xs, from, to) : [[from, to]] });
   }
   for (const decal of design.decals ?? []) {
     const placements = decal.mirror ? [decal, { ...decal, point: [-decal.point[0], decal.point[1], decal.point[2]],
@@ -76,7 +130,7 @@ export function compileLivery(design = {}, index) {
         half: [(placed.size?.[0] ?? 0.5) / 2, (placed.size?.[1] ?? 0.5) / 2], depth: placed.depth ?? 0.3, flip: Boolean(placed.flip) });
     }
   }
-  return { layers, box };
+  return { layers, box, surface };
 }
 
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -123,12 +177,16 @@ function shade(compiled, x, y, z, nx, ny, nz, fw, out, twoSided = false) {
       over(layer.color, Math.min(1, Math.max(0, s / fw + 0.5)));
     } else if (layer.type === 'stripe') {
       // The tops only. Down the nose and tail a stripe ran over the dark returns of the hood and onto the lower lip, where it read
-      // as paint on the black grille in the blind review.
+      // as paint on the black grille in the blind review. On the top surface (nothing under an overhang), inside one of its spans,
+      // each end a straight cut across the stripe (see topSurface).
       if (ny < 0.3) continue;
-      if (z < layer.from || z > layer.to) continue;
+      if (compiled.surface && y < compiled.surface.at(x, z) - TOP_TOLERANCE) continue;
+      let along = 0;
+      for (const [a, b] of layer.spans) along = Math.max(along, Math.min(1, Math.max(0, (z - a) / fw + 0.5), Math.max(0, (b - z) / fw + 0.5)));
+      if (along <= 0) continue;
       const lateral = Math.abs(x - layer.offset);
       const inner = layer.gap > 0 ? Math.abs(lateral - (layer.gap / 2 + layer.half)) : lateral;
-      over(layer.color, Math.min(1, Math.max(0, (layer.half - inner) / fw + 0.5)));
+      over(layer.color, Math.min(1, Math.max(0, (layer.half - inner) / fw + 0.5)) * along);
     } else {
       const facing = nx * layer.n[0] + ny * layer.n[1] + nz * layer.n[2];
       if ((twoSided ? Math.abs(facing) : facing) < 0.3) continue;
