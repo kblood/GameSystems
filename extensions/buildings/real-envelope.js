@@ -76,7 +76,7 @@ export function envelope(s, id, faces, { wall, thick = 0.25, light = null, rando
         leafDetail(s, (t, y, out) => pos(t, y, thick / 2 + out), alongX, mid, w, base + (b.raise ?? 0), dw[1], b, frame, lite);
         entranceGlow(b, mid, dw[1]);
       }
-      s.wall(ox, oz, ox + ux * f.length, oz + uz * f.length, base, h, thick, wall, holes.map(({ from, to, bottom, top }) => ({ from, to, bottom, top })));
+      s.wall(ox, oz, ox + ux * f.length, oz + uz * f.length, base, h, thick, wall, holes.map(({ from, to, bottom, top }) => ({ from, to, bottom, top })), { facade: 'wall' });
       for (const o of holes) {
         const { b } = o, w = o.to - o.from, mid = (o.from + o.to) / 2, ph = o.top - o.bottom;
         const glow = light ? (b.glow ? true : (random ? random() < lit : true)) : false;
@@ -106,10 +106,12 @@ export function envelope(s, id, faces, { wall, thick = 0.25, light = null, rando
           continue;
         }
         const n = (b.kind === 'ribbon' || b.kind === 'curtain') && b.merged && b.paneGroup ? Math.ceil(b.merged / b.paneGroup) : 1;
+        // The room behind each pane, for R7-4's interior-mapped glass: one bay wide, a storey tall, the pane's bottom edge above its floor.
+        const room = b.card ? { card: b.card, room: [Math.round(b.width / (b.merged ?? 1) * 1000) / 1000, Math.round(h * 1000) / 1000, Math.round((o.bottom + 0.04) * 1000) / 1000] } : null;
         for (let i = 0; i < n; i++) {
           const pw = w / n, g = light ? (b.glow ? true : (random ? random() < lit : true)) : false;
           const px = n > 1 ? { ...(g ? { light, level: litBand * (0.7 + (random ? random() * 0.6 : 0.3)) } : {}) } : paneExtra;
-          s.pane(`${id}:${f.id}-${r.id}-${k}-${b.from}${n > 1 ? `-${i}` : ''}`, pos(o.from + pw * (i + 0.5), base + o.bottom + ph / 2, 0), paneSize(pw - 0.08, ph - 0.08), px);
+          s.pane(`${id}:${f.id}-${r.id}-${k}-${b.from}${n > 1 ? `-${i}` : ''}`, pos(o.from + pw * (i + 0.5), base + o.bottom + ph / 2, 0), paneSize(pw - 0.08, ph - 0.08), room ? { ...px, facade: room } : px);
         }
         if (b.kind === 'storefront' || b.kind === 'curtain') {
           s.trim(pos(o.from, base + o.bottom + ph / 2, 0), trimSize(0.08, ph), frame);
@@ -198,6 +200,6 @@ export function floors(s, [x0, x1, zb, zf], levels, color = C.CONCRETE, { holes 
 }
 
 export function roofEdge(s, [x0, x1, zb, zf], y, parapet, color, thickness = 0.25) {
-  s.slab(x0 - 0.1, x1 + 0.1, zb - 0.1, zf + 0.1, y + 0.3, 0.3, C.CONCRETE);
+  s.slab(x0 - 0.1, x1 + 0.1, zb - 0.1, zf + 0.1, y + 0.3, 0.3, C.CONCRETE, [], { facade: 'roof' });
   for (const [a, b, c, e] of [[x0, zb, x1, zb], [x0, zf, x1, zf], [x0, zb, x0, zf], [x1, zb, x1, zf]]) s.rail(a, b, c, e, y + 0.3, parapet, color, thickness);
 }

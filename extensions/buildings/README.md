@@ -173,6 +173,10 @@ Conventions (lot space, metres, y up; `placeDescriptor` moves `origin` and adds 
   also takes `backing: { depth, color }`: a visual back wall behind the glazing of the upper rows until interior cards replace it.
 - `card` names the interior-mapping room card for a window: `apartment`, `office`, `hotel`, `shop`, `storage`, `lobby`, `garage`,
   `dark` (a shut room), `none` (flat glass). `balcony: depth` is the slab depth. A blank bay may carry `panel` (a style override).
+- `envelope()` tags what it builds for the facade renderer (`extensions/facades`, `kitSite`): its wall pieces carry
+  `facade: 'wall'`, the `roofEdge` slab `facade: 'roof'`, and a pane of a bay with a `card` carries
+  `facade: { card, room: [width, height, sill] }`: the room it looks into (one bay wide, a storey tall) and the height of the
+  pane's bottom edge above that room's floor.
 - Heights inside a face are the storey table's; `face.height` is the face's top, `totalHeight` the building's.
 
 Verified by the tests: bays contiguous, rows inside faces, every `door` exists with a matching use and fits its bay, storey

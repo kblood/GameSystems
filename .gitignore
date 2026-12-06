@@ -44,3 +44,6 @@ extensions/character-vrm/assets/
 
 # node tool dependencies
 tools/lod/node_modules/
+
+# facade atlas download cache (tools/facades/build_atlas.py)
+tools/facades/cache/
