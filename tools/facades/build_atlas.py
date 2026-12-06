@@ -35,11 +35,11 @@ AGENT = 'Mozilla/5.0 (asset-build)'
 # normal: normal strength the shader starts from. crop: [x0, y0, x1, y1] share of the source to keep (tile-exact crops only).
 LAYERS = [
     {'id': 'stucco', 'source': 'Plaster003', 'metres': [2.4, 2.4], 'tint': 1.0, 'ao': 0.5, 'normal': 0.9},
-    {'id': 'concrete', 'source': 'Concrete034', 'metres': [3.0, 3.0], 'tint': 1.0, 'ao': 0.5, 'normal': 0.8},
+    {'id': 'concrete', 'source': 'Concrete034', 'metres': [3.0, 3.0], 'tint': 1.0, 'ao': 0.5, 'normal': 0.55},
     {'id': 'brick', 'source': 'Bricks085', 'metres': [1.1, 1.1], 'tint': 0.35, 'ao': 0.8, 'normal': 1.0},
     {'id': 'block', 'source': 'Bricks066', 'metres': [1.8, 1.8], 'tint': 1.0, 'ao': 0.8, 'normal': 1.0},
     {'id': 'metal-rib', 'source': 'CorrugatedSteel007A', 'metres': [1.8, 1.8], 'tint': 1.0, 'ao': 0.6, 'normal': 1.0, 'metal': 0.35},
-    {'id': 'siding', 'source': 'WoodSiding009', 'metres': [1.8, 1.8], 'tint': 1.0, 'ao': 0.7, 'normal': 1.0},
+    {'id': 'siding', 'source': 'WoodSiding009', 'metres': [1.2, 1.2], 'tint': 1.0, 'ao': 0.7, 'normal': 1.0},
     {'id': 'membrane', 'source': 'Concrete036', 'metres': [4.0, 4.0], 'tint': 0.55, 'ao': 0.4, 'normal': 0.6},
     {'id': 'roof-tile', 'source': 'RoofingTiles006', 'metres': [2.0, 2.0], 'tint': 0.3, 'ao': 0.9, 'normal': 1.0},
     {'id': 'trim', 'source': None, 'metres': [1.0, 1.0], 'tint': 1.0, 'ao': 0.0, 'normal': 1.0},

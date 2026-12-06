@@ -156,15 +156,17 @@ void fcGlass( vec2 p, vec3 room, float kind, vec3 cell, vec2 glassUV, vec3 Vt, v
     interior = textureLod( fcRooms, vec3( uv, layer ), lod ).rgb * level * lamp;
     // Blinds (pulled down from the top) or curtains (drawn in from the sides), just behind the glass.
     float slat = mix( 0.78 + 0.22 * smoothstep( 0.25, 0.75, fract( p.y / 0.04 ) ), 0.9, clamp( fwidth( p.y ) / 0.03, 0.0, 1.0 ) );
-    float blinds = step( h3, 0.28 ) * step( 1.0 - ( 0.2 + 0.8 * fract( h3 * 7.31 ) ), glassUV.y );
-    float side = 0.1 + 0.28 * fract( h3 * 13.7 );
-    float curtain = step( 0.28, h3 ) * step( h3, 0.46 ) * max( step( glassUV.x, side ), step( 1.0 - side * 0.85, glassUV.x ) );
+    // About one window in five has its blinds part way down, one in seven its curtains part drawn.
+    float blinds = step( h3, 0.2 ) * step( 1.0 - ( 0.15 + 0.7 * fract( h3 * 7.31 ) ), glassUV.y );
+    float side = 0.08 + 0.24 * fract( h3 * 13.7 );
+    float curtain = step( 0.2, h3 ) * step( h3, 0.34 ) * max( step( glassUV.x, side ), step( 1.0 - side * 0.85, glassUV.x ) );
     vec3 fabric = mix( vec3( 0.78, 0.72, 0.62 ), mix( vec3( 0.45, 0.5, 0.58 ), vec3( 0.55, 0.32, 0.25 ), step( 0.5, fract( h3 * 5.1 ) ) ),
                        step( 0.4, fract( h3 * 3.3 ) ) );
     float folds = 0.82 + 0.18 * sin( glassUV.x * 60.0 + h3 * 9.0 );
     float shade = max( blinds, curtain );
-    vec3 cover = blinds > 0.5 ? vec3( 0.86, 0.84, 0.78 ) * slat : fabric * folds;
-    float coverLight = mix( fcLight.y * 1.8, mix( 0.02, fcLight.z * 0.55, lit ), night );
+    vec3 cover = blinds > 0.5 ? vec3( 0.74, 0.72, 0.67 ) * slat : fabric * folds;
+    // A blind or curtain is lit from behind the glass: dimmer than a sunlit wall by day, a soft glow at night.
+    float coverLight = mix( fcLight.y * 0.95, mix( 0.02, fcLight.z * 0.32, lit ), night );
     interior = mix( interior, cover * coverLight * lamp, shade * ( 1.0 - 0.5 * far ) );
   }
   // Each pane sits a hair off true, so neighbouring panes reflect slightly different skies.

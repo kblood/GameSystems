@@ -31,7 +31,7 @@
     3.0
    ],
    "tint": 1.0,
-   "normal": 0.8,
+   "normal": 0.55,
    "metal": 0.0,
    "mean": [
     0.4817,
@@ -95,8 +95,8 @@
    "index": 5,
    "id": "siding",
    "metres": [
-    1.8,
-    1.8
+    1.2,
+    1.2
    ],
    "tint": 1.0,
    "normal": 1.0,

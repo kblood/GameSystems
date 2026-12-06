@@ -59,7 +59,9 @@ Layers: stucco, concrete, brick, block, metal-rib, siding, membrane, roof-tile (
 Rebuild: `python tools/facades/build_atlas.py` (downloads into `tools/facades/cache/`, gitignored), render the rooms with
 `blender --factory-startup -b --python tools/blender/facade_rooms.py` (Poly Haven models and ambientCG floors, all CC0-1.0,
 Cycles), then `python tools/facades/pack_rooms.py`. The Blender script builds every scene from code, so it is the room
-cards' source; no .blend is kept.
+cards' source; no .blend is kept. The full-size renders the atlas was packed from are in the asset remote
+(docs/ASSET_SOURCES.md) at `textures/facade-rooms/`: `node tools/asset-sources/fetch.mjs --only textures/facade-rooms`, then
+`pack_rooms.py --renders .asset-sources/textures/facade-rooms` repacks without rendering.
 
 ## Tiers (`FACADE_TIERS`)
 
