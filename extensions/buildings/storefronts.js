@@ -19,12 +19,12 @@ const SIGN = 0.82;            // box sign height: it stands on the canopy's fron
 const WINDOW = { sill: 0.9, head: 2.45, width: 1.2 }; // upper windows, from the upper floor
 const SHOP_GLOW = 0.15;       // glass glow share in front of a lit shop: the room is lit, so the glass stays clear
 const ROOMS = {
-  convenience: { floor: '#c9c4b7', wall: '#ece7dc' },
+  convenience: { floor: '#bcb7aa', wall: '#ece7dc' },
   'gun-store': { floor: '#6e5c4b', wall: '#bfae94' },
-  clothing: { floor: '#cdbb9f', wall: '#efe8dc' },
-  barber: { floor: '#d2cbbd', wall: '#dfe7e4' },
+  clothing: { floor: '#c0ae92', wall: '#efe8dc' },
+  barber: { floor: '#c6bfb1', wall: '#dfe7e4' },
 };
-const ROOM = { floor: '#c8c3b7', wall: '#ece6da' };
+const ROOM = { floor: '#bab5a9', wall: '#ece6da' };
 const CLOTHES = ['#9a4a2c', '#23304a', '#e9e1cf', '#4f5634', '#6b2638', '#c39a35', '#3d5f8c', '#d9a6a0'];
 const PRINTS = ['#b5654a', '#3a6f8f', '#d9b45a', '#5f7f5a', '#8a5a7a', '#c7c2b4', '#2f4f5f'];
 
@@ -191,7 +191,8 @@ function unit(s, id, u, { random, zf, front, back, x0, x1, canopy }) {
   for (let k = 0; k < panels; k++) {
     const z = back + rd * (k + 0.5) / panels;
     s.lit([rx, CEILING - 0.01, z], [Math.min(2.6, rw - 1.6), 0.04, 0.55], '#fff6e4', light);
-    s.pool([rx, 0.035, z], 2.7, '#fff1da', light, { level: 0.16 });
+    // Faint: the panels overlap along a deep room, and a host's own interior light already lights the floor.
+    s.pool([rx, 0.035, z], 2.7, '#fff1da', light, { level: 0.08 });
   }
   const ctx = { s, random, u, a, b, front, back, rx, rz, rw, light, signLight, room };
   const dressed = (DRESS[u.type] ?? counterShop)(ctx);
@@ -357,7 +358,9 @@ function mirrorWall(ctx, mirror, stations, { shelf = false } = {}) {
   s.detail([rx, CEILING / 2, pz], [rw, CEILING, 0.1], room.wall, { solid: true, cover: true });
   for (const x of stations) {
     s.detail([x, 1.5, pz + 0.055], [1.3, 2.1, 0.015], '#2c2a2e');
-    s.detail([x, 1.5, pz + 0.065], [1.14, 1.94, 0.015], '#dce6ea');
+    s.detail([x, 1.5, pz + 0.065], [1.14, 1.94, 0.015], '#b9c8cf');
+    // Two pale sheen bands: flat colour alone reads as a grey panel, the bands read as glass.
+    for (const [dx, w] of [[0.2, 0.22], [0.42, 0.07]]) s.detail([x + dx, 1.5, pz + 0.075], [w, 1.94, 0.004], '#e8f0f3');
     s.lit([x, 2.62, pz + 0.08], [1.2, 0.07, 0.04], '#fff6e4', light, { level: 0.9 });
   }
   if (!shelf) return pz;

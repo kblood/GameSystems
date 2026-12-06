@@ -305,6 +305,19 @@ test('sign atlas packs unique faces and paints through an injected context', () 
   assert.equal(calls.filter(([k]) => k === 'fillText').length, atlas.entries.size);
 });
 
+test('a full sign atlas lowers its density instead of dropping signs', () => {
+  const signs = Array.from({ length: 60 }, (_, i) => ({ style: 'box', text: `SIGN ${i}`, size: [8, 0.9, 0.04], background: '#1d2a36', color: '#f3ead6' }));
+  const roomy = layoutAtlas(signs, { width: 2048, maxHeight: 4096 });
+  assert.equal(roomy.pixelsPerMetre, 96, 'room enough: full density');
+  const tight = layoutAtlas(signs, { width: 1024, maxHeight: 1024 });
+  assert.equal(tight.overflow.length, 0, 'every face placed');
+  assert.equal(tight.entries.size, 60);
+  assert.ok(tight.pixelsPerMetre < 96 && tight.pixelsPerMetre >= 32, `density stepped down to ${tight.pixelsPerMetre}`);
+  const hopeless = layoutAtlas(signs, { width: 256, maxHeight: 256 });
+  assert.equal(hopeless.pixelsPerMetre, 32, 'stops at the floor');
+  assert.ok(hopeless.overflow.length > 0, 'and reports what still does not fit');
+});
+
 test('the business extension binds every kit business slot', async () => {
   const { createBusinessSystem } = await import('../../extensions/business/system.js');
   const system = createBusinessSystem({ random: () => 0.5 });
