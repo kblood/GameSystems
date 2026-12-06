@@ -7,6 +7,8 @@
 //   peel     clear-coat orange peel: a faint long-wave ripple in the coat's reflection, close up only
 //   wear     the scratch field (wear-paint.js) drawn as fine lines, gouges through to primer and bare metal, and a scuffed haze; the
 //            lines are laid out across the stroke in metres (the field's phase), so they run straight over triangles and seams
+//   crash    scrapes and cracked paint where the body crumpled, from the `crumple` vertex attribute vehicle-damage's crumple.js fills
+//            (x the crush facing the hit, y the fold strain), so they sit in the dent and bend with it
 //   grime    the model's AO/affinity map (R ambient occlusion, G dirt, B mud) times the car's dirt and mud levels, broken up by noise
 //   livery   a per-car RGBA texture in UV1: a wrap, a two-tone split, decals
 //   sky      without an environment map (OpenCity has none) metals and the clear coat reflect a small analytic sky instead of black;
@@ -20,9 +22,12 @@ const VERTEX_DECLARE = `
   #ifndef USE_UV1
     attribute vec2 uv1;
   #endif
-  varying vec2 vOcUv1;`;
+  varying vec2 vOcUv1;
+  attribute vec2 crumple;
+  varying vec2 vOcCrumple;`;
 const VERTEX_BODY = `
-  vOcUv1 = uv1;`;
+  vOcUv1 = uv1;
+  vOcCrumple = crumple;`;
 
 const FRAGMENT_DECLARE = `
   uniform sampler2D uOcField;
@@ -37,6 +42,7 @@ const FRAGMENT_DECLARE = `
   uniform vec3 uOcSkyHorizon;
   uniform vec3 uOcSkyGround;
   varying vec2 vOcUv1;
+  varying vec2 vOcCrumple;
   float ocCoat, ocPrimer, ocMetal, ocDark, ocHaze, ocAO, ocDirtAmt, ocMudAmt, ocFlakeOn;
   vec2 ocTilt, ocP, ocDpx, ocDpy, ocPh, ocAcrossDir;
   float ocAcross, ocAcrossFw, ocLineOn, ocPixM;
@@ -97,7 +103,7 @@ const FRAGMENT_DECLARE = `
   // width the line width as a share of the spacing. A noise of the surface position (offset per line, so neighbours break apart)
   // sets the line's width along it: nothing where it is low, swelling to full where it is high, so every run tapers to a point at
   // both ends. (A step there cut square ends: thick bright bars with hard ends, read as a stretched mask in the blind review.)
-  float ocLines(float acr, float fw, float spacing, float runs, float presence, float width, uint salt,
+  float ocLines(float acr, float fw, float spacing, float runs, float presence, float width, float rag, uint salt,
       out float depth, out float across, out float halo, out float crisp) {
     float cell = floor(acr / spacing);
     uint c = uint(int(cell) + 4096);
@@ -109,7 +115,12 @@ const FRAGMENT_DECLARE = `
     // A line tapers out where its stroke thins (its own threshold on the presence), so its end is a point, not a cut: lines that all
     // stopped at one contour stacked their ends into a stair along the mark's edge in blind review 7.
     float live = smoothstep(ocUnit(a.x) - 0.04, ocUnit(a.x) + 0.16, presence);
-    float w = w0 * smoothstep(0.12, 0.42, gap) * live;
+    // A gouge ("rag" 1) is torn, not drawn: an even width, chipped along its edges (a ~1 cm noise), that tapers only at the ends of
+    // its run. Swelling and thinning with the run noise it was a row of smooth, pointed lozenges, read as chrome trim in blind
+    // review 10.
+    float taper = mix(smoothstep(0.12, 0.42, gap), smoothstep(0.1, 0.2, gap), rag);
+    float chip = rag > 0.0 ? 1.0 - rag * 0.5 + rag * 0.8 * ocNoise(ocP * 95.0 + vec2(ocUnit(a.y), ocUnit(b.x)) * 61.0, salt + 7u) : 1.0;
+    float w = w0 * taper * chip * live;
     float dist = acr - cell * spacing - mix(w0, spacing - w0, ocUnit(a.y));
     across = clamp(dist / max(w * 0.5, 1e-6), -1.0, 1.0);
     float line = clamp((w * 0.5 + fw * 0.5 - abs(dist)) / fw, 0.0, 1.0) * min(1.0, w / fw) * live;
@@ -127,15 +138,17 @@ const FRAGMENT_DECLARE = `
   // A firm mark's gouges come through often (1.3 of its gouge share; at 0.6 nearly every mark read as clear-coat white, blind
   // review 7). Gouges sit a 28 mm cell apart, 4-11 mm wide: at 14 mm (1.5-5 mm wide) a gash was a comb of thin tan lines that read
   // as more scratches, not as cuts to primer and metal, and from a few metres they fell back to their faint mean (blind review 8).
+  // At 4-11 mm, every cell holding one, with a bright metal floor half their width, a gash was a stamp of silver lozenges (blind
+  // review 10): now 2.5-7 mm, about half the cells, runs twice as long, the metal a narrow dull strip down a grey primer groove.
   // Where a mark gouges, its fine lines thin out, so the cuts are what it shows rather than one more pale patch.
   void ocLineFamilies(float scuff, float gouge) {
     int families = ocLoops(2);
     for (int family = 0; family < families; family++) {
       bool fine = family == 0;
       float depth, across, halo, crisp;
-      float line = ocLines(ocAcross, ocAcrossFw, fine ? 0.004 : 0.028, fine ? 0.22 : 0.16,
-        (fine ? smoothstep(0.05, 0.65, scuff) * (1.0 - 0.5 * smoothstep(0.25, 0.7, gouge)) : min(1.0, gouge * 1.3)) * ocLineOn,
-        fine ? 0.42 : 0.4, fine ? 64u : 71u, depth, across, halo, crisp);
+      float line = ocLines(ocAcross, ocAcrossFw, fine ? 0.004 : 0.028, fine ? 0.22 : 0.32,
+        (fine ? smoothstep(0.05, 0.65, scuff) * (1.0 - 0.5 * smoothstep(0.25, 0.7, gouge)) : min(1.0, gouge * 1.3) * 0.55) * ocLineOn,
+        fine ? 0.42 : 0.26, fine ? 0.0 : 1.0, fine ? 64u : 71u, depth, across, halo, crisp);
       if (fine) {
         line *= smoothstep(0.03, 0.3, scuff);
         float primer = step(1.0 - scuff * 0.35, depth);
@@ -143,7 +156,7 @@ const FRAGMENT_DECLARE = `
         ocPrimer = max(ocPrimer, line * primer * 0.85);
         ocTilt += ocAcrossDir * across * line * crisp * 0.35;
       } else {
-        float core = mix(1.0 - smoothstep(0.3, 0.6, abs(across)), 0.4, 1.0 - crisp) * step(0.25, depth);
+        float core = mix(1.0 - smoothstep(0.12, 0.34, abs(across)), 0.25, 1.0 - crisp) * step(0.3, depth);
         ocMetal = max(ocMetal, line * core);
         ocPrimer = max(ocPrimer, line * (1.0 - core));
         float wall = mix(smoothstep(0.1, 0.8, across), 0.3, 1.0 - crisp);
@@ -185,6 +198,53 @@ const FRAGMENT_DECLARE = `
     // the lines blur at any distance, and the whole scuff's haze there stood as a pale bar up the gap (blind review 8).
     float ocCore = mix(smoothstep(0.2, 0.8, scuff), scuff, smoothstep(0.001, 0.003, ocPixM));
     ocHaze = ocCore * smoothstep(0.15, 0.85, noise.y + scuff * 0.25);
+  }
+  // Crash marks where the body crumpled. vehicle-damage crumple.js fills the "crumple" attribute (x the crush a spot took facing the
+  // hit, 1 at 25 cm; y its fold strain, how far the metal there stretched or squeezed): they are in the mesh, so they bend with the
+  // dent and cannot float off it (blind review 10: strokes laid on the whole panel ran straight across a folded wing, and crumpled
+  // noses had no marks at all). The face that hit is ground matte and pale in patches, through to primer and then metal where it
+  // was crushed furthest; along the folds the paint cracks into ~14 mm flakes and some fall off to primer or metal. Plastic has no
+  // primer: it whitens where it was stressed and scuffs pale where it hit. No derivatives in here (the branch is per pixel): the
+  // filter widths come from ocPixM.
+  void ocCrash() {
+    vec2 c = vOcCrumple;
+    if (c.x + c.y < 0.012) return;
+    float contact = smoothstep(0.03, 0.32, c.x);
+    float fold = smoothstep(0.03, 0.25, c.y);
+    vec2 p = ocP * ocHasUv;
+    // The patches' two octaves and the flakes' nine cells are loop bodies (see ocLoops).
+    float patchy = 0.0;
+    int octaves = ocLoops(2);
+    for (int k = 0; k < octaves; k++) patchy += ocNoise(p * (k == 0 ? 30.0 : 110.0), k == 0 ? 41u : 43u) * (k == 0 ? 0.6 : 0.4);
+    // The flakes: cells of a jittered grid (Voronoi F1 and F2); their edges are the cracks.
+    float cell = 0.014;
+    vec2 g = p / cell, ig = floor(g), fg = g - ig;
+    float f1 = 8.0, f2 = 8.0, id = 1.0;
+    int cells = ocLoops(9);
+    for (int k = 0; k < cells; k++) {
+      vec2 o = vec2(float(k % 3 - 1), float(k / 3 - 1));
+      uvec3 h = ocHash(uvec3(uvec2(ivec2(ig + o) + 32768), 47u));
+      float d = length(o + vec2(ocUnit(h.x), ocUnit(h.y)) * 0.8 + 0.1 - fg);
+      if (d < f1) { f2 = f1; f1 = d; id = ocUnit(h.z); } else if (d < f2) f2 = d;
+    }
+    float px = max(ocPixM, 1e-5);
+    float far = smoothstep(cell * 0.25, cell, px);
+    float edge = (f2 - f1) * cell, crackW = 0.0007;
+    float crack = mix(clamp((crackW * 0.5 + px * 0.5 - edge) / px, 0.0, 1.0) * min(1.0, crackW / px), crackW * 3.0 / cell, far) * fold;
+    float share = fold * (0.4 + 0.5 * patchy);
+    float flaked = mix(step(id, share * 0.55), share * 0.55, far);
+    float bared = mix(step(id, share * 0.15), share * 0.15, far);
+    float scrape = contact * patchy;
+    float haze = contact * (0.55 + 0.45 * patchy);
+    if (uOcWear.z > 0.5) {
+      ocHaze = max(ocHaze, max(haze, fold * (0.45 + 0.55 * patchy)));
+      ocCoat = max(ocCoat, min(1.0, crack * 0.7 + flaked * 0.4));
+      return;
+    }
+    ocHaze = max(ocHaze, haze);
+    ocPrimer = max(ocPrimer, max(smoothstep(0.32, 0.4, scrape), flaked));
+    ocMetal = max(ocMetal, max(smoothstep(0.5, 0.58, scrape), bared));
+    ocDark = max(ocDark, crack * 0.85);
   }
   // A view-space tangent frame of UV1 in metres (the cotangent frame of three's perturbNormal2Arb).
   void ocFrame(vec3 n, out vec3 T, out vec3 B) {
@@ -301,6 +361,7 @@ const COLOR = `
       diffuseColor.rgb *= mix(vec3(1.0), uOcFlop.rgb, uOcFlop.w * ocShift);
     }
     ocWear(ocField);
+    ocCrash();
     vec3 ocBase = diffuseColor.rgb;
     float ocLum = dot(ocBase, vec3(0.2126, 0.7152, 0.0722));
     // Scuffed clear coat scatters (a matte, paler, greyer version of the colour, a little of its hue kept); fine lines paler still;
@@ -310,9 +371,9 @@ const COLOR = `
     vec3 ocScuffed = mix(ocBase, mix(vec3(ocLum) * 1.1 + 0.1, ocBase * 1.8 + vec3(ocLum) * 0.5 + 0.05, 0.35), 0.75);
     ocBase = mix(ocBase, ocScuffed, clamp(ocHaze * 0.6, 0.0, 1.0));
     ocBase = mix(ocBase, min(mix(vec3(ocLum) * 1.15 + 0.24, ocBase * 2.4 + vec3(ocLum) * 0.5 + 0.1, 0.35), vec3(0.85)), ocCoat * 0.85);
-    ocBase = mix(ocBase, vec3(0.27, 0.27, 0.265), ocPrimer);
-    ocBase = mix(ocBase, vec3(0.7, 0.7, 0.72), ocMetal);
-    ocBase *= 1.0 - ocDark * 0.6;
+    ocBase = mix(ocBase, vec3(0.2, 0.2, 0.195), ocPrimer);
+    ocBase = mix(ocBase, vec3(0.5, 0.5, 0.52), ocMetal);
+    ocBase *= 1.0 - ocDark * 0.75;
     // Dirt (dry road film) and mud from the model's affinity map, or from the surface's facing where there is none.
     vec3 ocWorldN = normalize((vec4(normalize(vNormal), 0.0) * viewMatrix).xyz);
     float ocUseMap = uOcModel.y * ocHasUv;
@@ -362,7 +423,7 @@ const ROUGHNESS = `
   roughnessFactor = mix(roughnessFactor, 0.6, max(ocHaze * 0.7, ocCoat));
   roughnessFactor = mix(roughnessFactor, 0.85, ocPrimer);
   // Bare steel in a gouge is torn, not polished: rough enough to catch the sky and read bright, not mirror the street dark.
-  roughnessFactor = mix(roughnessFactor, 0.32, ocMetal);
+  roughnessFactor = mix(roughnessFactor, 0.42, ocMetal);
   roughnessFactor = mix(roughnessFactor, 0.78, ocDirtAmt);
   roughnessFactor = mix(roughnessFactor, 0.9, ocMudAmt);
   // Metallic flakes: one random facet per flake cell (UV1 metres), its tilt resolved only while a pixel spans few flakes.
@@ -599,6 +660,8 @@ export function installPaint(material, { THREE, shared, kind = PAINT_KINDS.paint
     patchPaintShader(shader, uniforms);
   };
   material.customProgramCacheKey = function () { return `${ownKey ? key.call(this) : ''}|${PAINT_PROGRAM_KEY}`; };
+  // A mesh with no `crumple` attribute reads zero (prepare gives the model's meshes one; this covers any other geometry).
+  material.defaultAttributeValues = { ...(material.defaultAttributeValues ?? {}), crumple: [0, 0] };
   const cloneBefore = Object.hasOwn(material, 'clone') ? material.clone : null;
   material.clone = function () {
     const copy = cloneBefore ? cloneBefore.call(this) : Object.getPrototypeOf(this).clone.call(this);
