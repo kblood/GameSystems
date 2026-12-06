@@ -213,7 +213,7 @@ export function createVehicleRenderer(baseURL, onLOD, { emit, compile, resolveMo
         },
         release(root) {
           if (root === batchedRoot) {
-            setBatched?.(false);
+            batch(false);
             setBatched = batchedRoot = undefined;
           }
           if (kit?.root.parent === root) kit.root.removeFromParent();
@@ -223,6 +223,17 @@ export function createVehicleRenderer(baseURL, onLOD, { emit, compile, resolveMo
         },
       });
       let requested, state, coreState, destroyed, wheelPivots = [], batchedRoot, setBatched, replayDamage;
+      // A batched car is only updated when it changes (a parked car once): each update lets its root be walked by the next scene
+      // update, after which the batches stop the walk again (a parked city has ~150 such roots, each walked every frame).
+      let batchedOn = false;
+      function batch(on) {
+        setBatched?.(on);
+        batchedOn = Boolean(setBatched) && on;
+      }
+      function settle() {
+        const root = visual.root;
+        if (root && batches) batches.settle(root, batchedOn && !kit && root === batchedRoot);
+      }
 
       function makeDamage() {
         damageRoot = visual.root;
@@ -256,12 +267,12 @@ export function createVehicleRenderer(baseURL, onLOD, { emit, compile, resolveMo
         const damaged = state.health < 1 || impacts?.()?.size > 0 || state.scratches?.length > 0;
         if (!damaged) {
           clearDamage();
-          setBatched?.(Boolean(coreState) && !state.destroyed &&
+          batch(Boolean(coreState) && !state.destroyed &&
             Object.values(coreState.parts).every(part => part.fraction === 0) &&
             (!state.tires || WHEEL_NAMES.every(wheel => state.tires[wheel].radiusScale === 1)));
           return;
         }
-        setBatched?.(false);
+        batch(false);
         if (!damage) {
           makeDamage();
           for (const impact of impacts?.()?.values() ?? []) queueDent(impact);
@@ -303,7 +314,8 @@ export function createVehicleRenderer(baseURL, onLOD, { emit, compile, resolveMo
           syncDamage();
         },
         impact(detail, next) {
-          setBatched?.(false);
+          batch(false);
+          settle();
           state = next;
           pose();
           if (!damage && visual.root) {
@@ -364,6 +376,7 @@ export function createVehicleRenderer(baseURL, onLOD, { emit, compile, resolveMo
                 visual.root.add(kit.root);
                 kit.lamps(false, 0);
               }
+              settle();
               if (!replay && previous !== visual.lod) onLOD?.(modelId, previous, visual.lod);
               onReady();
               return;
@@ -384,6 +397,7 @@ export function createVehicleRenderer(baseURL, onLOD, { emit, compile, resolveMo
             if (materialHooks.paint?.(visual.root, tint, hookContext(visual.lod)) !== false) visual.setPaintTint(tint);
           }
           syncDamage();
+          settle();
         },
         dispose() {
           requested = undefined;

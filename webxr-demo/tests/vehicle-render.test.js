@@ -420,6 +420,68 @@ test('distant cars instance their panes and the lenses of multi-primitive lamps 
   }
 });
 
+test('a batched car leaves only its root, wheel anchors and lamps in the graph, and gets every node back unbatched', () => {
+  const scene = new THREE.Scene();
+  const source = new THREE.Group();
+  const geometry = new THREE.BoxGeometry();
+  geometry.clearGroups();
+  const paint = new THREE.MeshStandardMaterial({ name: 'Paint' });
+  const trim = new THREE.MeshStandardMaterial({ name: 'Trim' });
+  const lens = new THREE.MeshStandardMaterial({ name: 'Lamp_Head', emissive: 0x222222 });
+  // Body: a multi-primitive mesh (a group of primitives) inside a plain group; a wheel group; a marker empty; a lamp.
+  const shell = new THREE.Group(); shell.name = 'Body_Shell';
+  const body = new THREE.Group(); body.name = 'Body';
+  const wheel = new THREE.Group(); wheel.name = 'Wheel_FL';
+  const marker = new THREE.Object3D(); marker.name = 'Seat_Driver';
+  source.add(shell, wheel, marker);
+  shell.add(body);
+  for (const [name, parent, material] of [['Body_1', body, paint], ['Body_2', body, trim], ['Tire_FL', wheel, trim], ['Lamp_Head_L', source, lens]]) {
+    const node = new THREE.Mesh(geometry, material);
+    node.name = name;
+    parent.add(node);
+  }
+  const batches = createVehicleBatches(scene, { sharedPivots: false, sharedLamps: false });
+  const root = source.clone();
+  scene.add(root);
+  const names = object => { const list = []; object.traverse(node => list.push(node.name)); return list.sort(); };
+  const before = names(root);
+  try {
+    const setBatched = batches.bind(root, source, '#1144aa', false, false);
+    setBatched(true);
+    assert.deepEqual(names(root), ['', 'Lamp_Head_L', 'Seat_Driver', 'Wheel_FL'].sort(),
+      'the emptied body groups leave with their primitives; the wheel anchor, the marker and the lamp stay');
+    setBatched(false);
+    assert.deepEqual(names(root), before);
+    assert.equal(root.getObjectByName('Body_1').parent, root.getObjectByName('Body'));
+    assert.equal(root.getObjectByName('Body').parent, root.getObjectByName('Body_Shell'));
+  } finally {
+    batches.dispose();
+    for (const material of [paint, trim, lens]) material.dispose();
+    geometry.dispose();
+  }
+});
+
+test('a settled car root stops its matrix walk after the next scene update and walks again when unsettled', () => {
+  const scene = new THREE.Scene();
+  const batches = createVehicleBatches(scene);
+  const root = new THREE.Group();
+  scene.add(root);
+  const camera = new THREE.PerspectiveCamera();
+  try {
+    batches.settle(root, true);
+    assert.equal(root.matrixWorldAutoUpdate, true, 'still walked by the update of the frame that settled it');
+    scene.updateMatrixWorld();
+    scene.onBeforeRender(null, scene, camera, null);
+    assert.equal(root.matrixWorldAutoUpdate, false);
+    batches.settle(root, false);
+    assert.equal(root.matrixWorldAutoUpdate, true);
+    scene.onBeforeRender(null, scene, camera, null);
+    assert.equal(root.matrixWorldAutoUpdate, true, 'an unsettled root is not stopped by a later frame');
+  } finally {
+    batches.dispose();
+  }
+});
+
 test('prepareVehicleSource with cabin: false hides the meshes only seen up close and keeps their nodes', () => {
   const scene = new THREE.Group();
   const geometry = new THREE.BoxGeometry();

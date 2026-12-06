@@ -82,11 +82,15 @@ export function createVehicleBatches(scene, { enabled = true, sharedPivots = tru
   const pivotPools = new Set(), activePivots = new Set();
   const frustum = new THREE.Frustum(), projection = new THREE.Matrix4(), sphere = new THREE.Sphere();
   const batchMaterials = new Map(), lampMaterials = new Map(), glassGeometries = new Set();
+  // Roots that may stop their matrix walk once this frame's scene update has walked them (see `settle`).
+  const settling = new Set();
   const beforeRender = scene.onBeforeRender;
 
   // The renderer has updated both the scene and camera matrices at this point.
   function render(renderer, targetScene, camera, target) {
     beforeRender.call(this, renderer, targetScene, camera, target);
+    for (const root of settling) root.matrixWorldAutoUpdate = false;
+    settling.clear();
     if (!cars.size) return;
     for (const batch of visibleBatches) batch.instances.length = 0;
     frustum.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
@@ -309,6 +313,17 @@ export function createVehicleBatches(scene, { enabled = true, sharedPivots = tru
       const nodes = hidden.map(({ node, freeze }) => {
         return { node, freeze, parent: null, matrixAutoUpdate: node.matrixAutoUpdate, matrixWorldAutoUpdate: node.matrixWorldAutoUpdate };
       });
+      // The groups that held only frozen leaves (a multi-primitive glTF mesh is a group of primitive meshes) leave the graph too:
+      // what stays is the root, the wheel anchors and pivots, the lamps the beams read, and anything still drawn on its own.
+      const frozen = new Set(nodes.filter(({ node, freeze }) => freeze && !node.children.length).map(({ node }) => node));
+      const keep = new Set([root, ...car.parts.map(part => part.anchor), ...(car.pivots ?? [])].filter(Boolean));
+      const emptied = node => {
+        if (keep.has(node) || wheel(node.name) || node.isMesh || node.isLight || node.isLine || node.isPoints || node.isSprite ||
+          !node.children.length) return false;
+        return node.children.every(child => frozen.has(child) || emptied(child));
+      };
+      const shells = [];
+      root.traverse(node => { if (node !== root && !emptied(node.parent ?? root) && emptied(node)) shells.push({ node, parent: null }); });
       let active = false;
       return enabled => {
         if (active === enabled) return;
@@ -325,9 +340,17 @@ export function createVehicleBatches(scene, { enabled = true, sharedPivots = tru
               }
             }
           }
+          for (const shell of shells) {
+            shell.parent = shell.node.parent;
+            shell.parent?.remove(shell.node);
+          }
           for (const mesh of panes) root.add(mesh);
           cars.add(car);
         } else {
+          for (const shell of shells) {
+            shell.parent?.add(shell.node);
+            shell.parent = null;
+          }
           for (const entry of nodes) {
             const { node, matrixAutoUpdate, matrixWorldAutoUpdate } = entry;
             if (entry.parent) {
@@ -349,6 +372,17 @@ export function createVehicleBatches(scene, { enabled = true, sharedPivots = tru
           }
         }
       };
+    },
+    /**
+     * A batched car that does not move: its root is walked by this frame's scene update, then skipped until `settle(root, false)`
+     * (its parts are drawn from matrices that cannot change while it stands still).
+     */
+    settle(root, still) {
+      if (still && enabled) settling.add(root);
+      else {
+        settling.delete(root);
+        root.matrixWorldAutoUpdate = true;
+      }
     },
     warm(source, simplified, fullDetail) {
       const root = new THREE.Group();
@@ -380,6 +414,7 @@ export function createVehicleBatches(scene, { enabled = true, sharedPivots = tru
       batches.clear();
       pivotPools.clear();
       cars.clear();
+      settling.clear();
       visibleBatches.clear();
       batchMaterials.clear();
       lampMaterials.clear();
