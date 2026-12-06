@@ -142,6 +142,10 @@ async function setCar(id = carId) {
   clearCar();
   const model = await source(id);
   root = model.clone(true);
+  // The game hides the usable cargo volume (vehicle visuals.js); so does the lab, or the Halden's green helper box shows through
+  // the body as a green fringe along the arch and the fuel flap.
+  const cargoVolume = root.getObjectByName('CargoVolume');
+  if (cargoVolume) cargoVolume.visible = false;
   // The per-car paint copy a host binding makes (vehicle visuals setPaintTint): a clone keeps the paint patch.
   const copies = new Map();
   root.traverse(node => {
@@ -318,19 +322,77 @@ const ACTIONS = {
   },
   shatter() {
     if (baseline) return false;
+    // A front door's pane on the camera's side (+x), else any door pane there (the Mote's are Glass_Door_L/R), else any.
     const pane = findMesh(node => named(node, /glass_door_f[rl]|door_f[rl].*glass|glass_side/i) && centreOf(node)[0] > 0)
+      ?? findMesh(node => named(node, /glass_door|door.*glass/i) && centreOf(node)[0] > 0)
       ?? findMesh(node => named(node, /glass_door|door.*glass/i));
     if (!pane) return false;
     return damage.scratch.paintPart(pane, { crack: true, kind: 'glass', point: centreOf(pane), depth: 0.1 });
   },
   lamp() {
     if (baseline) return false;
-    const lens = findMesh(node => materialsOf(node).some(material => /lens/i.test(material.name)) && centreOf(node)[2] > 0 && centreOf(node)[0] > 0)
-      ?? findMesh(node => materialsOf(node).some(material => /lens/i.test(material.name)));
-    // No lens cover (the Aster's and the Mote's lamps are opaque emissive surfaces): nothing for the kit to break; the damage
-    // layer darkens such lamps itself, so the step does not apply rather than fails.
-    if (!lens) return 'n/a';
-    return damage.scratch.paintPart(lens, { kind: 'lamp', point: centreOf(lens), depth: 0.05 });
+    // The front headlamp on the camera's side (+x), struck from ahead, breaking the first glazing a ray from in front of the car
+    // meets, as a knock does in play. That is the lamp's own cover when it has one (the Tolvan's lens, the Mote's "Glass" cover
+    // over its lamp), else the lamp itself (the Aster's opaque LED unit). Nodes named as headlamps first, so a bumper's lens strip
+    // or a reflector in the engine bay never stands in for the headlamp. The aim is where a lamp crack (~0.1 m reach) takes in
+    // the most lamp, seen from ahead; among spots within 10 % of the best, the one nearest the middle of the lamp. On a single
+    // lens that is its middle; on the Aster's unit (a thin strip over two small round lamps) a round lamp, not the gap between.
+    const boxOf = node => new THREE.Box3().setFromObject(node);
+    const carFront = boxOf(root).max.z;
+    const pick = test => {
+      let best = null, bestZ = -Infinity;
+      root.traverse(node => {
+        if (!node.isMesh || !test(node)) return;
+        const box = boxOf(node);
+        if (box.max.x > 0.1 && box.max.z > carFront - 0.45 && box.max.z > bestZ) { best = node; bestZ = box.max.z; }
+      });
+      return best;
+    };
+    const wears = pattern => node => materialsOf(node).some(material => pattern.test(material.name));
+    const lamp = pick(node => named(node, /lamp_head|headl/i)) ?? pick(wears(/lamp_head|lamp_led_(head|white)/i))
+      ?? pick(wears(/lens/i)) ?? pick(wears(/lens|lamp|led/i));
+    if (!lamp) return 'n/a';
+    const position = lamp.geometry.attributes.position, index = lamp.geometry.index;
+    const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), normal = new THREE.Vector3();
+    const faces = [], middle = new THREE.Vector3();
+    let weight = 0;
+    lamp.updateWorldMatrix(true, false);
+    for (let t = 0, count = (index ? index.count : position.count) / 3; t < count; t++) {
+      const at = k => (index ? index.getX(t * 3 + k) : t * 3 + k);
+      a.fromBufferAttribute(position, at(0)).applyMatrix4(lamp.matrixWorld);
+      b.fromBufferAttribute(position, at(1)).applyMatrix4(lamp.matrixWorld);
+      c.fromBufferAttribute(position, at(2)).applyMatrix4(lamp.matrixWorld);
+      normal.subVectors(c, b).cross(a.clone().sub(b));
+      const area = normal.length() / 2;
+      if (!area || Math.abs(normal.z / (2 * area)) < 0.5 || (a.x + b.x + c.x) / 3 < 0.05) continue;
+      const centre = a.add(b).add(c).divideScalar(3).clone();
+      faces.push({ centre, area: Math.abs(normal.z) / 2 });     // area as seen from ahead
+      middle.addScaledVector(centre, area);
+      weight += area;
+    }
+    middle.divideScalar(weight || 1);
+    const reach = 0.1;
+    for (const face of faces) {
+      face.covered = 0;
+      for (const other of faces) {
+        if ((face.centre.x - other.centre.x) ** 2 + (face.centre.y - other.centre.y) ** 2 < reach * reach) face.covered += other.area;
+      }
+    }
+    const most = Math.max(0, ...faces.map(face => face.covered));
+    const near = face => (face.centre.x - middle.x) ** 2 + (face.centre.y - middle.y) ** 2;
+    const aim = faces.filter(face => face.covered >= most * 0.9).sort((p, q) => near(p) - near(q))[0]?.centre
+      ?? boxOf(lamp).getCenter(new THREE.Vector3());
+    const shown = node => { for (let at = node; at; at = at.parent) if (!at.visible) return false; return true; };
+    const ray = new THREE.Raycaster();
+    for (const dy of [0, 0.01, -0.01, 0.025, -0.025]) {
+      ray.set(new THREE.Vector3(aim.x, aim.y + dy, carFront + 1), new THREE.Vector3(0, 0, -1));
+      for (const hit of ray.intersectObject(root, true)) {
+        if (!shown(hit.object)) continue;
+        if (damage.scratch.paintPart(hit.object, { kind: 'lamp', point: hit.point.toArray(), depth: 0.05 })) return hit.object.name;
+        if (hit.object === lamp) break;
+      }
+    }
+    return damage.scratch.paintPart(lamp, { kind: 'lamp', point: [aim.x, aim.y, boxOf(lamp).max.z], depth: 0.05 });
   },
 };
 

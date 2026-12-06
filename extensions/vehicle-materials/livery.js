@@ -122,7 +122,9 @@ function shade(compiled, x, y, z, nx, ny, nz, fw, out, twoSided = false) {
       const s = layer.above ? y - layer.line : layer.line - y;
       over(layer.color, Math.min(1, Math.max(0, s / fw + 0.5)));
     } else if (layer.type === 'stripe') {
-      if (ny < 0.35 && Math.abs(nz) < 0.55) continue; // tops and the nose and tail, not the flanks
+      // The tops only. Down the nose and tail a stripe ran over the dark returns of the hood and onto the lower lip, where it read
+      // as paint on the black grille in the blind review.
+      if (ny < 0.3) continue;
       if (z < layer.from || z > layer.to) continue;
       const lateral = Math.abs(x - layer.offset);
       const inner = layer.gap > 0 ? Math.abs(lateral - (layer.gap / 2 + layer.half)) : lateral;

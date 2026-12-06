@@ -18,7 +18,7 @@ export const FINISH_PROGRAMS = Object.freeze(['coat', 'pearl', 'bare']);
 //   plus a sparkling, slightly rough flake normal;
 // - pearl (mica) base coats shift hue with angle: thin-film interference on TiO2-coated mica (a higher-index film), 300-560 nm;
 //   without a thickness map three draws the range's maximum;
-// - the flop: flat-lying flakes make a metallic light face-on and dark edge-on; a pearl's mica turns warm towards the edges.
+// - the flop: flat-lying flakes make a metallic light face-on and dark edge-on; a pearl's mica turns cool lilac towards the edges.
 //   `flop` is that edge colour as a multiplier of the base, and how far it goes;
 // - satin and matte clears scatter: no glossy layer, roughness ~0.45 and ~0.7;
 // - chrome is a metal at roughness ~0.05 with no paint layer.
@@ -34,7 +34,8 @@ export const FINISHES = Object.freeze({
   pearl: Object.freeze({
     program: 'pearl', roughness: 0.3, metalness: 0.3, clearcoat: 1, clearcoatRoughness: 0.03,
     flake: 0.35, flakeScale: 0.7, peel: 1, pearl: 1, iridescenceIOR: 1.4, iridescenceThickness: Object.freeze([300, 560]),
-    flop: Object.freeze([1, 0.82, 0.64, 0.9]),
+    // A warm face turning cool lilac towards the edges: a warm-only shift read as a plain cream in the blind review.
+    flop: Object.freeze([0.82, 0.8, 1.04, 1]),
   }),
   satin: Object.freeze({
     program: 'bare', roughness: 0.46, metalness: 0.12, clearcoat: 0, clearcoatRoughness: 0,

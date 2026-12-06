@@ -29,7 +29,7 @@ const FRAGMENT_DECLARE = `
   uniform sampler2D uOcGrime;
   uniform sampler2D uOcLivery;
   uniform vec4 uOcModel;     // per model: x metres per UV1 unit, y grime map on
-  uniform vec4 uOcWear;      // x field on, y detail, z kind (0 paint, 1 plastic), w the field's phase period (metres)
+  uniform vec4 uOcWear;      // x field on (never on plastic: wear.js), y detail, z kind (0 paint, 1 plastic), w the phase period (m)
   uniform vec4 uOcFinish;    // x flake, y flake scale, z orange peel, w livery on
   uniform vec4 uOcDirt;      // x dirt level, y mud level, z breakup on
   uniform vec4 uOcFlop;      // rgb what the base colour turns to at grazing angles, w how far (metallic flop, pearl shift)
@@ -94,8 +94,9 @@ const FRAGMENT_DECLARE = `
   }
   // One family of parallel lines across the stroke coordinate "acr" (metres, from the field's phase; fw its change over a pixel):
   // spacing between line cells, runs the mean length of a line's unbroken runs, presence the share of cells that hold a line,
-  // width the line width as a share of the spacing. A line breaks where a noise of the surface position (offset per line, so
-  // neighbours break apart) drops low.
+  // width the line width as a share of the spacing. A noise of the surface position (offset per line, so neighbours break apart)
+  // sets the line's width along it: nothing where it is low, swelling to full where it is high, so every run tapers to a point at
+  // both ends. (A step there cut square ends: thick bright bars with hard ends, read as a stretched mask in the blind review.)
   float ocLines(float acr, float fw, float spacing, float runs, float presence, float width, uint salt,
       out float depth, out float across, out float halo, out float crisp) {
     float cell = floor(acr / spacing);
@@ -104,38 +105,42 @@ const FRAGMENT_DECLARE = `
     uvec3 b = ocHash(uvec3(c, salt, 29u));
     depth = ocUnit(b.x);
     float gap = ocNoise(ocP / (runs * (0.6 + 0.8 * ocUnit(b.y))) + vec2(ocUnit(b.z), ocUnit(a.z)) * 89.0, salt + 101u);
-    float on = smoothstep(0.3, 0.36, gap);
-    float w = spacing * width * (0.35 + 0.65 * ocUnit(a.z));
-    float dist = acr - cell * spacing - mix(w, spacing - w, ocUnit(a.y));
-    across = clamp(dist / (w * 0.5), -1.0, 1.0);
-    float live = step(ocUnit(a.x), presence) * on;
+    float w0 = spacing * width * (0.35 + 0.65 * ocUnit(a.z));
+    float w = w0 * smoothstep(0.3, 0.62, gap);
+    float dist = acr - cell * spacing - mix(w0, spacing - w0, ocUnit(a.y));
+    across = clamp(dist / max(w * 0.5, 1e-6), -1.0, 1.0);
+    float live = step(ocUnit(a.x), presence);
     float line = clamp((w * 0.5 + fw * 0.5 - abs(dist)) / fw, 0.0, 1.0) * min(1.0, w / fw) * live;
     float wide = clamp((w * 1.7 + fw * 0.5 - abs(dist)) / fw, 0.0, 1.0) * min(1.0, w * 3.4 / fw) * live;
     float far = smoothstep(0.35, 1.4, fw / spacing);
-    float mean = presence * 0.8 * width * 0.68;
+    float mean = presence * 0.5 * width * 0.68;
     crisp = smoothstep(1.5, 4.0, w / fw) * (1.0 - far);
     halo = mix(wide, mean * 3.4, far);
     return mix(line, mean, far);
   }
-  // The two line families: fine clear-coat lines (some through to primer), then deep gouges (bare metal with a primer rim and a
-  // faint dark edge). One loop body (see ocLoops). Grooves tilt the normal across the line (ocAcrossDir, UV1 metres).
+  // The two line families: fine clear-coat lines (some through to primer), then deep gouges. One loop body (see ocLoops). Grooves
+  // tilt the normal across the line (ocAcrossDir, UV1 metres). Fine lines fade with the scuff, so a mark's thin edge holds a few
+  // faint lines, not full-strength ones (they spread the band). A gouge is a groove: a bare-metal floor that mirrors the street
+  // (dark, with a bright edge where the tilted wall catches the sky), primer walls, the far wall in shadow and a dirty edge round it.
   void ocLineFamilies(float scuff, float gouge) {
     int families = ocLoops(2);
     for (int family = 0; family < families; family++) {
       bool fine = family == 0;
       float depth, across, halo, crisp;
-      float line = ocLines(ocAcross, ocAcrossFw, fine ? 0.004 : 0.014, fine ? 0.32 : 0.22,
-        (fine ? smoothstep(0.02, 0.9, scuff) : gouge * 0.85) * ocLineOn, fine ? 0.42 : 0.5, fine ? 64u : 71u, depth, across, halo, crisp);
+      float line = ocLines(ocAcross, ocAcrossFw, fine ? 0.004 : 0.014, fine ? 0.22 : 0.1,
+        (fine ? smoothstep(0.05, 0.65, scuff) : gouge * 0.6) * ocLineOn, fine ? 0.42 : 0.34, fine ? 64u : 71u, depth, across, halo, crisp);
       if (fine) {
+        line *= smoothstep(0.03, 0.3, scuff);
         float primer = step(1.0 - scuff * 0.35, depth);
         ocCoat = max(ocCoat, line * (1.0 - primer));
         ocPrimer = max(ocPrimer, line * primer * 0.85);
         ocTilt += ocAcrossDir * across * line * crisp * 0.35;
       } else {
-        float core = mix(1.0 - smoothstep(0.25, 0.55, abs(across)), 0.45, 1.0 - crisp) * step(0.3, depth);
+        float core = mix(1.0 - smoothstep(0.3, 0.6, abs(across)), 0.4, 1.0 - crisp) * step(0.25, depth);
         ocMetal = max(ocMetal, line * core);
         ocPrimer = max(ocPrimer, line * (1.0 - core));
-        ocDark = max(ocDark, halo * (1.0 - line) * min(1.0, gouge * 1.5) * 0.6);
+        float wall = mix(smoothstep(0.1, 0.8, across), 0.3, 1.0 - crisp);
+        ocDark = max(ocDark, max(line * (1.0 - core) * wall, halo * (1.0 - line) * min(1.0, gouge * 1.5) * 0.5));
         ocTilt += ocAcrossDir * across * line * crisp * 0.9;
       }
     }
@@ -187,14 +192,26 @@ const FRAGMENT_DECLARE = `
   // "city" 0 is an open skyline (low and fairly bright, ~9 degrees): what the flakes and chrome see. "city" 1 is a street of
   // buildings up to ~25 degrees, in shade: what the clear coat sees (see SKY below).
   vec3 ocSky(vec3 d, float roughness, float edge, float city) {
-    float w = 0.015 + roughness * 0.9;
-    vec3 sky = mix(uOcSkyHorizon, uOcSkyZenith.rgb, smoothstep(edge, edge + 0.44 + roughness, d.y));
+    // What only a mirror resolves (chrome, not paint): the open skyline is dark blocks of roofs and trees at their own heights
+    // round the horizon under a bright sky, and the ground runs from a thin haze at the horizon to the car's own shade below it,
+    // all sharp. A city's fill sky is nearly white (OpenCity's hemisphere), so chrome mirroring it as it is read as pale grey paint
+    // in the blind review: a mirror needs the sky's contrast, so it gets a deeper, bluer zenith and darker blocks and ground.
+    float mirror = (1.0 - city) * (1.0 - smoothstep(0.08, 0.25, roughness));
+    float w = mix(0.015 + roughness * 0.9, 0.006 + roughness * 0.35, mirror);
+    float block = ocUnit(ocHash(uvec3(uint(int(floor(atan(d.z, d.x) * 10.0)) + 64), 7u, 3u)).x);
+    edge *= mix(1.0, 0.25 + 1.5 * block, mirror);
+    vec3 zenith = mix(uOcSkyZenith.rgb, uOcSkyZenith.rgb * vec3(0.55, 0.72, 1.05), mirror);
+    vec3 sky = mix(uOcSkyHorizon * (1.0 + 0.2 * mirror), zenith, smoothstep(edge, edge + 0.44 + roughness, d.y));
     vec3 skyline = mix(mix(uOcSkyGround, uOcSkyHorizon, 0.35) * 0.75, mix(uOcSkyGround, uOcSkyHorizon, 0.15) * 0.5, city);
+    skyline = mix(skyline, mix(uOcSkyGround, uOcSkyHorizon, 0.2) * (0.3 + 0.3 * block), mirror);
     vec3 above = mix(skyline, sky, smoothstep(edge - w, edge + w, d.y));
     float down = -d.y;
-    vec3 band = uOcSkyGround * 0.45;
+    vec3 band = mix(uOcSkyGround * 0.45, mix(uOcSkyGround, uOcSkyHorizon, 0.6), mirror);
     vec3 below = mix(mix(skyline, band, smoothstep(0.0, 0.06 + roughness, down)), uOcSkyGround,
       smoothstep(0.12, 0.5 + roughness, down));
+    // A mirror: the haze is a thin line at the horizon, then the ground, darkening to the car's shade straight down.
+    vec3 mirrored = mix(mix(uOcSkyGround, uOcSkyHorizon, 0.55), uOcSkyGround * 0.7, smoothstep(0.0, 0.05, down));
+    below = mix(below, mirrored * (1.0 - 0.6 * smoothstep(0.25, 0.9, down)), mirror);
     return mix(below, above, smoothstep(-w, w, d.y));
   }`;
 
@@ -238,6 +255,13 @@ const COLOR = `
     // texel before filtering) darkened every mask edge and decal rim into a grey line.
     if (uOcFinish.w > 0.0) {
       vec4 ocLivery = texture2D(uOcLivery, vOcUv1);
+      // Magnified (a livery texel over more than a pixel), the filtered alpha of a decal rim or mask edge ramps over several pixels
+      // and reads blurred. Steepen the ramp to about a pixel; the colour inside is untouched (premultiplied: rgb follows alpha).
+      vec2 ocLiverySize = vec2(textureSize(uOcLivery, 0));
+      float ocTexels = max(length(dFdx(vOcUv1) * ocLiverySize), length(dFdy(vOcUv1) * ocLiverySize));
+      float ocSharp = clamp(0.8 / max(ocTexels, 1e-4), 1.0, 4.0);
+      float ocAlpha = clamp((ocLivery.a - 0.5) * ocSharp + 0.5, 0.0, 1.0);
+      ocLivery = vec4(ocLivery.rgb * (ocAlpha / max(ocLivery.a, 1e-3)), ocAlpha);
       float ocLiveryOn = uOcFinish.w * ocHasUv;
       vec3 ocLiveryColor = sRGBTransferEOTF(vec4(ocLivery.rgb / max(ocLivery.a, 1e-3), 1.0)).rgb * ocLivery.a;
       diffuseColor.rgb = diffuseColor.rgb * (1.0 - ocLivery.a * ocLiveryOn) + ocLiveryColor * ocLiveryOn;
@@ -246,25 +270,24 @@ const COLOR = `
     // hue towards the edges. Both are what tells them from a solid colour across a curved panel.
     if (uOcFlop.w > 0.0) {
       float ocEdge = 1.0 - abs(dot(normalize(vNormal), normalize(vViewPosition)));
-      diffuseColor.rgb *= mix(vec3(1.0), uOcFlop.rgb, uOcFlop.w * ocEdge * ocEdge);
+      #ifdef USE_IRIDESCENCE
+        float ocShift = ocEdge; // mica turns from a modest angle on (squared, the pearl read as a plain cream)
+      #else
+        float ocShift = ocEdge * ocEdge;
+      #endif
+      diffuseColor.rgb *= mix(vec3(1.0), uOcFlop.rgb, uOcFlop.w * ocShift);
     }
     ocWear(ocField);
     vec3 ocBase = diffuseColor.rgb;
     float ocLum = dot(ocBase, vec3(0.2126, 0.7152, 0.0722));
-    if (uOcWear.z < 0.5) {
-      // Paint: scuffed clear coat scatters (a matte, paler, greyer version of the colour); fine lines paler still; primer; bare metal.
-      vec3 ocScuffed = mix(ocBase, vec3(ocLum) * 1.1 + 0.1, 0.75);
-      ocBase = mix(ocBase, ocScuffed, clamp(ocHaze * 0.85, 0.0, 1.0));
-      ocBase = mix(ocBase, vec3(ocLum) * 1.2 + 0.2, ocCoat * 0.85);
-      ocBase *= 1.0 - ocDark * 0.35;
-      ocBase = mix(ocBase, vec3(0.34, 0.335, 0.32), ocPrimer);
-      ocBase = mix(ocBase, vec3(0.56, 0.56, 0.58), ocMetal);
-    } else {
-      // Plastic: scratches stress-whiten the polymer; deep gouges are pale and rough, never metal.
-      ocBase = mix(ocBase, ocBase * 0.6 + vec3(0.28), clamp(ocHaze * 0.7 + ocCoat * 0.8, 0.0, 1.0));
-      ocBase = mix(ocBase, ocBase * 0.4 + vec3(0.36), clamp(ocPrimer + ocMetal, 0.0, 1.0));
-      ocBase *= 1.0 - ocDark * 0.3;
-    }
+    // Scuffed clear coat scatters (a matte, paler, greyer version of the colour); fine lines paler still; primer; bare metal; the
+    // shadowed groove walls and dirty edges darken whatever is there. (Plastic never turns its field on: wear.js.)
+    vec3 ocScuffed = mix(ocBase, vec3(ocLum) * 1.1 + 0.1, 0.75);
+    ocBase = mix(ocBase, ocScuffed, clamp(ocHaze * 0.6, 0.0, 1.0));
+    ocBase = mix(ocBase, vec3(ocLum) * 1.15 + 0.24, ocCoat * 0.85);
+    ocBase = mix(ocBase, vec3(0.3, 0.295, 0.28), ocPrimer);
+    ocBase = mix(ocBase, vec3(0.5, 0.5, 0.52), ocMetal);
+    ocBase *= 1.0 - ocDark * 0.6;
     // Dirt (dry road film) and mud from the model's affinity map, or from the surface's facing where there is none.
     vec3 ocWorldN = normalize((vec4(normalize(vNormal), 0.0) * viewMatrix).xyz);
     float ocUseMap = uOcModel.y * ocHasUv;
@@ -287,16 +310,18 @@ const COLOR = `
       ocBreak = 0.0; ocSplat = 0.0;
       for (int k = 0; k < ocOctaves; k++) {
         // (point, warp, salt, weight): Q*4 + w*1.6, R*13 + w*3, Q.yx*37 (the breakup); R*9 + w*2.5, Q*29 + w*6 (the splats).
+        // The splats lean on the fine octave: mud thins upwards into specks, not into the coarse octave's blobs (read as camouflage).
         vec2 ocAt = k == 0 ? ocQ * 4.0 : k == 1 ? ocR * 13.0 : k == 2 ? ocQ.yx * 37.0 : k == 3 ? ocR * 9.0 : ocQ * 29.0;
         float ocW = k == 0 ? 1.6 : k == 1 ? 3.0 : k == 2 ? 0.0 : k == 3 ? 2.5 : 6.0;
         float ocV = ocNoise(ocAt + ocWarp * ocW, k == 0 ? 41u : k == 1 ? 43u : k == 2 ? 59u : k == 3 ? 47u : 53u)
-          * (k == 0 ? 0.55 : k == 1 ? 0.3 : k == 2 ? 0.15 : k == 3 ? 0.55 : 0.45);
+          * (k == 0 ? 0.55 : k == 1 ? 0.3 : k == 2 ? 0.15 : k == 3 ? 0.35 : 0.65);
         if (k < 3) ocBreak += ocV; else ocSplat += ocV;
       }
     }
     // Road film grows with the affinity (crevices, low panels, the tail); the breakup scales it rather than adding to it, so clean
     // upper panels stay clean instead of collecting blotches.
-    ocDirtAmt = smoothstep(0.15, 0.55, uOcDirt.x * ocDirtAff * (0.7 + 0.6 * ocBreak));
+    // (The breakup's swing is modest: a wide one turned a light film into grey clouds over the doors and the boot in the blind review.)
+    ocDirtAmt = smoothstep(0.15, 0.55, uOcDirt.x * ocDirtAff * (0.8 + 0.4 * ocBreak));
     ocMudAmt = smoothstep(0.35, 0.75, uOcDirt.y * ocMudAff * 1.6 + (ocSplat - 0.5) * 0.8);
     ocBase = mix(ocBase, vec3(0.19, 0.17, 0.14), ocDirtAmt * 0.75);
     ocBase = mix(ocBase, vec3(0.075, 0.048, 0.027), ocMudAmt);
@@ -304,9 +329,9 @@ const COLOR = `
   }`;
 const ROUGHNESS = `
   #include <roughnessmap_fragment>
-  roughnessFactor = mix(roughnessFactor, uOcWear.z < 0.5 ? 0.6 : 0.75, max(ocHaze * 0.7, ocCoat));
+  roughnessFactor = mix(roughnessFactor, 0.6, max(ocHaze * 0.7, ocCoat));
   roughnessFactor = mix(roughnessFactor, 0.85, ocPrimer);
-  roughnessFactor = mix(roughnessFactor, uOcWear.z < 0.5 ? 0.32 : 0.8, ocMetal);
+  roughnessFactor = mix(roughnessFactor, 0.2, ocMetal);
   roughnessFactor = mix(roughnessFactor, 0.78, ocDirtAmt);
   roughnessFactor = mix(roughnessFactor, 0.9, ocMudAmt);
   // Metallic flakes: one random facet per flake cell (UV1 metres), its tilt resolved only while a pixel spans few flakes.
@@ -319,13 +344,13 @@ const ROUGHNESS = `
       uvec3 ocH = ocHash(uvec3(uvec2(ivec2(floor(ocP / ocSize)) + 32768), 71u));
       float ocPresent = step(ocUnit(ocH.z), 0.45);
       ocFlakeTilt = vec3(ocUnit(ocH.x) * 2.0 - 1.0, ocUnit(ocH.y) * 2.0 - 1.0, 0.0) * ocPresent * ocVis * uOcFinish.x;
-      ocFlakeOn = ocPresent * ocVis * (1.0 - max(ocDirtAmt, ocMudAmt)) * (1.0 - max(ocCoat, ocPrimer));
+      ocFlakeOn = ocPresent * ocVis * (1.0 - max(ocDirtAmt, ocMudAmt)) * (1.0 - max(max(ocCoat, ocPrimer), ocMetal));
     }
   }`;
 const METALNESS = `
   #include <metalnessmap_fragment>
   metalnessFactor = mix(metalnessFactor, 0.0, max(max(ocPrimer, ocCoat * 0.5), max(ocDirtAmt, ocMudAmt)));
-  metalnessFactor = mix(metalnessFactor, 0.9, ocMetal * (1.0 - uOcWear.z));`;
+  metalnessFactor = mix(metalnessFactor, 1.0, ocMetal);`;
 // Scratch grooves and flakes tilt the base layer's normal (UV1 frame); orange peel ripples the clear coat's.
 const NORMAL = `
   #include <normal_fragment_maps>
@@ -369,14 +394,15 @@ const CLEARCOAT_NORMAL = `
       }
     }
   #endif`;
-// Worn and dirty clear coat stops reflecting; a scuffed or grimy surface loses the coat's gloss entirely.
+// Worn and dirty clear coat stops reflecting; a scuffed or grimy surface loses the coat's gloss entirely. So does a gouge's shadowed
+// wall and the torn edge round it: with the coat still mirroring the sky there, a groove on dark paint read as one more pale line.
 const LIGHTS = `
   #include <lights_physical_fragment>
   #ifdef USE_CLEARCOAT
-    material.clearcoat *= 1.0 - clamp(ocHaze * 0.6 + ocCoat + ocPrimer + ocMetal + ocDirtAmt * 0.8 + ocMudAmt, 0.0, 1.0);
+    material.clearcoat *= 1.0 - clamp(ocHaze * 0.6 + ocCoat + ocPrimer + ocMetal + ocDark * 0.8 + ocDirtAmt * 0.8 + ocMudAmt, 0.0, 1.0);
   #endif`;
 // The flakes and chrome mirror the open sky. The clear coat mirrors the street (the skyline up to ~25 degrees, in shade) and only
-// 0.3 of the sky. A bright fill sky has no detail, so mirroring all of it at the clear coat's Fresnel lays a grey veil over the
+// 0.45 of the sky. A bright fill sky has no detail, so mirroring all of it at the clear coat's Fresnel lays a grey veil over the
 // whole body (a deep blue read as dusty pale blue, a solid red as pink). This keeps the base deep and the sharp skyline line.
 // Under a clear coat the base layer's own reflection is the pigment's: a solid colour has none worth drawing (its 4 % Fresnel of
 // the open sky is the milky veil the blind review saw), metallic flakes and pearl mica keep theirs, strongest face-on (the flop).
@@ -385,18 +411,21 @@ const SKY = `
   #if !defined( USE_ENVMAP ) && defined( RE_IndirectSpecular )
     if (uOcSkyZenith.w > 0.0) {
       vec3 ocR = normalize((vec4(reflect(-geometryViewDir, geometryNormal), 0.0) * viewMatrix).xyz);
-      float ocBaseSky = 1.0;
+      // A face turned to the road (an arch lip's return, a sill's underside) sees the car's own shadow there, not open ground:
+      // a metallic arch return mirrored the grey road as a pale slab in the blind review.
+      float ocUnder = 1.0 - 0.8 * smoothstep(0.1, 0.6, -(vec4(geometryNormal, 0.0) * viewMatrix).y);
+      float ocBaseSky = ocUnder;
       #ifdef USE_CLEARCOAT
         float ocPigment = metalnessFactor;
         #ifdef USE_IRIDESCENCE
           ocPigment = max(ocPigment, material.iridescence * 0.8);
         #endif
-        ocBaseSky = mix(1.0, ocPigment * (0.35 + 0.65 * saturate(dot(geometryNormal, geometryViewDir))), material.clearcoat);
+        ocBaseSky *= mix(1.0, ocPigment * (0.35 + 0.65 * saturate(dot(geometryNormal, geometryViewDir))), material.clearcoat);
       #endif
       radiance += ocSky(ocR, material.roughness, 0.16, 0.0) * uOcSkyZenith.w * ocBaseSky;
       #ifdef USE_CLEARCOAT
         vec3 ocRc = normalize((vec4(reflect(-geometryViewDir, geometryClearcoatNormal), 0.0) * viewMatrix).xyz);
-        clearcoatRadiance += ocSky(ocRc, material.clearcoatRoughness, 0.42, 1.0) * (uOcSkyZenith.w * 0.3);
+        clearcoatRadiance += ocSky(ocRc, material.clearcoatRoughness, 0.42, 1.0) * (uOcSkyZenith.w * 0.45 * ocUnder);
       #endif
     }
   #endif`;
