@@ -35,7 +35,10 @@ The instance colour tints the wall (a layer's `tint` says how much: brick keeps 
 | `facadeD` | room kind + 1 (0 = opaque) | roof layer + 1 | wear | trim tint |
 
 Flags: `streetPX/NX/PZ/NZ` (which box faces are street faces: retail ground floors and doors go there), `retail`, `worldUV`
-(map the texture in world space, for wall pieces split round real openings), `frameMetal`, `awningStripes`.
+(map the texture in world space, for wall pieces split round real openings), `frameMetal`, `awningStripes`, `blankStreet`,
+and for panes `openPlan` (a run of panes looks into one row of wide rooms laid out along the wall in world space: an
+open-plan office floor, not a room per mullion) and `tinted` (solar-tinted commercial glass). `kitPane` sets both for
+office cards, with a 6 m room and one seed per building.
 
 Schemes: `none` (texture only), `punched`, `ribbon`, `curtain`, `industrial` (roll-up doors + clerestory), `pane` (the box's
 thin face is glass onto a room), `coping`, `awning`, `roof`. The window grid always fits whole bays and storeys to the face

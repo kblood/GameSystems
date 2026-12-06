@@ -229,12 +229,17 @@ void fcFacade( vec3 tint ) {
   vec3 emit = vec3( 0.0 );
   float ao = 1.0;
 
-  // Weathering: large-scale blotches, rain splash at the foot of a wall, a darker parapet line.
+  // Weathering: large-scale blotches, rain splash at the foot of a wall, streaks run down from the parapet.
   float macro = fcNoise( vFcWorld.xz * 0.09 + vec2( vFcWorld.y * 0.05, seed * 13.0 ) );
-  alb *= 1.0 + ( macro - 0.5 ) * 0.16 * wear;
+  alb *= 1.0 + ( macro - 0.5 ) * 0.2 * wear;
   if ( vertical ) {
     float splash = 1.0 - smoothstep( 0.0, 1.3, f.y );
-    alb *= 1.0 - 0.22 * wear * splash * ( 0.55 + 0.45 * fcNoise( vec2( fm.x * 1.3, 0.5 ) ) );
+    alb *= 1.0 - 0.26 * wear * splash * ( 0.55 + 0.45 * fcNoise( vec2( fm.x * 1.3, 0.5 ) ) );
+    // Irregular columns of grime, each its own length, fading as they run down the wall.
+    float run = 1.5 + 8.0 * fcNoise( vec2( fm.x * 0.45 + seed * 7.0, 4.0 ) );
+    float column = smoothstep( 0.42, 0.72, fcNoise( vec2( fm.x * 1.7 + seed * 11.0, seed * 5.0 ) ) );
+    column *= 0.55 + 0.45 * fcNoise( vec2( fm.x * 6.1 + seed * 3.0, f.y * 0.35 ) );
+    alb *= 1.0 - 0.3 * wear * column * ( 1.0 - smoothstep( 0.0, run, H - f.y ) );
   }
 
   int bit = nL.x > 0.5 ? 1 : nL.x < - 0.5 ? 2 : nL.z > 0.5 ? 4 : nL.z < - 0.5 ? 8 : 0;
@@ -277,22 +282,32 @@ void fcFacade( vec3 tint ) {
     if ( abs( dot( nL, thin ) ) > 0.5 ) {
       vec3 room = vec3( vFcB.x, vFcB.y, vFcB.w );
       vec2 p = vec2( f.x + 0.5 * ( room.x - L ), f.y + vFcB.z );
-      // A pane wider than one room (a ribbon or curtain run) looks into a row of rooms, one per bay.
+      // The pane's centre in world space: the per-room ids hang off it, so no id boundary ever crosses a pane.
+      vec3 paneMid = vFcWorld - Rw * ( f.x - 0.5 * L ) - Bw * ( f.y - 0.5 * H );
       float ri = 0.0;
       vec2 gUV = f / vec2( L, H );
-      if ( L > room.x * 1.5 ) {
+      bool openPlan = ( flags & 512 ) != 0;
+      vec3 cell = vec3( floor( paneMid.xz * 0.5 ), seed * 17.0 + floor( paneMid.y / 3.0 ) );
+      if ( openPlan ) {
+        // Open plan: wide rooms laid out along the wall in world space, shared by every pane in front of them.
+        float along = dot( vFcWorld, Rw ) + seed * 37.0;
+        ri = floor( along / room.x );
+        p.x = along - ri * room.x;
+        cell = vec3( ri * 7.0, floor( dot( paneMid, Nw ) * 0.5 ) * 3.0 + floor( paneMid.y / 3.0 ), seed * 17.0 );
+      } else if ( L > room.x * 1.5 ) {
+        // A pane wider than one room (a ribbon or curtain run) looks into a row of rooms, one per bay.
         float rw = L / floor( L / room.x + 0.5 );
         ri = floor( f.x / rw );
         p.x = f.x - ri * rw;
         room.x = rw;
         gUV.x = p.x / rw;
+        cell.xy += ri * 7.0;
       }
       float far = smoothstep( 0.15, 0.6, fw.x / max( room.x, 0.1 ) );
       float frame = 1.0 - fcBox( f, vec2( 0.035 ), vec2( L, H ) - 0.035, fw );
       vec3 gAlb = alb, gEmit = vec3( 0.0 );
       float gRough = rough;
-      fcGlass( p, room, vFcD.x, vec3( floor( vFcWorld.xz * 0.5 ) + ri * 7.0, seed * 17.0 + floor( vFcWorld.y / 3.0 ) ), gUV, Vt, Vw, Nw, Rw, Bw,
-               far, 0.0, gAlb, gEmit, gRough );
+      fcGlass( p, room, vFcD.x, cell, gUV, Vt, Vw, Nw, Rw, Bw, far, ( flags & 1024 ) != 0 ? 1.0 : 0.0, gAlb, gEmit, gRough );
       vec3 frameCol = ( flags & 64 ) != 0 ? vec3( 0.42, 0.44, 0.45 ) : vec3( 0.88, 0.87, 0.84 );
       alb = mix( gAlb, frameCol, frame );
       emit = gEmit * ( 1.0 - frame );
@@ -436,10 +451,15 @@ void fcFacade( vec3 tint ) {
     }
   }
   if ( roofTop && base == FC_MEMBRANE ) {
-    // Membrane roof: two-metre rolls with lapped seams and ponding stains, kept off the coping rim.
+    // Membrane roof: a smooth sheet (the source texture only as a faint grain) in two-metre rolls with lapped seams and
+    // ponding stains, all kept off the coping rim.
+    float sheet = 1.0 - rim;
+    vec3 plain = baseTint * ( 0.93 + 0.14 * macro );
+    alb = mix( alb, mix( plain, alb, 0.3 ), sheet );
+    nT = normalize( mix( nT, mix( vec3( 0.0, 0.0, 1.0 ), nT, 0.3 ), sheet ) );
     float seam = fcBand( fract( fm.x * 0.5 ), 0.0, 0.02, fw.x * 0.5 );
     float pond = smoothstep( 0.55, 0.8, fcNoise( fm * 0.35 + seed * 9.0 ) );
-    alb *= 1.0 - ( 0.1 * seam + 0.16 * wear * pond ) * ( 1.0 - rim );
+    alb *= 1.0 - ( 0.1 * seam + 0.16 * wear * pond ) * sheet;
   }
 
   fcAlb = alb;
