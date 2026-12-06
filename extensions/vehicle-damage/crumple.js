@@ -22,7 +22,8 @@
 // share dents; normals are recomputed for the touched vertices only (seams that share a position and a similar original normal stay
 // smooth, hard edges stay hard). All of the work happens inside `hit`, or in the jobs `hitJobs` returns for a host that spreads a
 // crash over several frames (one job per struck mesh); an idle car costs nothing.
-const WHEEL = /wheel|tire|tyre|(^|[^t])rim($|[^a-z])|hub|brake|caliper|^steer_/i;
+// `(?<!lamp_?)brake`: a brake disc or drum is a wheel part, a brake lamp (A8 carkit Lamp_Brake_L/R) is not.
+const WHEEL = /wheel|tire|tyre|(^|[^t])rim($|[^a-z])|hub|(?<!lamp_?)brake|caliper|^steer_/i;
 const INTERIOR = /interior|seat|dash|steering|pedal|gauge|cabin_in/i;
 const PANEL = /door|quarter|fender|wing|hood|bonnet|trunk|boot|tailgate/i;
 const GLASS = /glass|window|windshield|windscreen/i;

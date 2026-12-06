@@ -165,6 +165,17 @@ test('auto-discovery crushes the body, skips wheels and the interior and cracks 
   assert.equal(classifyMesh(wheel, root), null);
   assert.equal(classifyMesh(seat, root), null);
   assert.equal(classifyMesh(glass, root), 'glass');
+  // A brake lamp is a lamp (its node named for the brake channel), a brake rotor a wheel part.
+  const stop = new THREE.Group();
+  stop.name = 'Lamp_Brake_L';
+  const blade = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.05, 0.02), new THREE.MeshStandardMaterial({ name: 'Lamp_LED_Brake', emissive: '#ff0000' }));
+  stop.add(blade);
+  const rotor = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.02, 12), new THREE.MeshStandardMaterial({ name: 'Metal_BrakeRotor' }));
+  rotor.name = 'Body__Metal_BrakeRotor';
+  root.add(stop, rotor);
+  assert.equal(classifyMesh(blade, root), 'lamp');
+  assert.equal(classifyMesh(rotor, root), null);
+  root.remove(stop, rotor);
   const events = [];
   const visual = createDamageVisual({ THREE, root, emit: (name, detail) => events.push([name, detail]) });
   const wheelGeometry = wheel.geometry, seatGeometry = seat.geometry;

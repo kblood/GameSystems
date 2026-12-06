@@ -33,6 +33,8 @@ export const BODY_PAINT = /paint|body_?colou?r/i;
 export const NOT_BODY_PAINT = /caliper|brake|accent|stripe|trim|skin|bumper/i;
 export const isBodyPaintName = material => isWearMaterial(material) && wearKind(material) === PAINT_KINDS.paint
   && BODY_PAINT.test(material.name) && !NOT_BODY_PAINT.test(material.name);
+// A paint normal map that only carries flake grain (named for it), which the patch's own flakes replace.
+export const FLAKE_MAP = /flake|sparkle|glitter/i;
 // The materials a livery prints on: the body colour and a skin or panel (a box van's box). Plastic, trim, a steel bumper and a
 // caliper keep their own look under a wrap.
 export const LIVERY_MATERIAL = /skin|panel|wrap|livery/i;
@@ -214,6 +216,10 @@ export function createWearSystem({ THREE, shared, quality = 'MEDIUM', budget, no
       if (!wear.length || classifyMesh(node, scene, { wheels }) !== 'body' || hidden(node, scene)) return;
       for (const material of wear) {
         installPaint(material, { THREE, shared, kind: wearKind(material) });
+        // A body paint's baked flake normal map (vireo's T_PaintFlake_N): the patch draws the flakes itself, filtered and scaled per
+        // tier; the map's per-texel tilt lit the whole panel as a fine grain on every tier (blind review 9). Dropped at load, before
+        // the first compile, so no program changes later.
+        if (isBodyPaintName(material) && FLAKE_MAP.test(material.normalMap?.name ?? '')) material.normalMap = null;
         materials.add(material);
       }
       meshes.push(node);
@@ -296,7 +302,7 @@ export function createWearSystem({ THREE, shared, quality = 'MEDIUM', budget, no
   }
 
   // A baked grime map (ao-bake.js) for a model: every car of it, the batched instances included, reads it at once. `ao` false: the
-  // map holds only the dirt and mud affinities (MINIMAL's bake), so its R is no AO.
+  // map holds the dirt and mud affinities and, in R, only a shelter term (wheel wells, underbody: MINIMAL's bake), not a full AO.
   function setModelGrime(scene, texture, { ao = true } = {}) {
     const record = models.get(scene);
     if (!record) return;
@@ -304,7 +310,8 @@ export function createWearSystem({ THREE, shared, quality = 'MEDIUM', budget, no
     record.grimeAo = Boolean(texture) && ao;
     for (const material of record.materials) grimeSwitches(paintUniformsOf(material), record);
   }
-  // The map's switches for this tier: read where the tier bakes (MINIMAL's map is affinities only), its AO where the tier draws AO.
+  // The map's switches for this tier: read where the tier bakes (MINIMAL's map is affinities only), read bicubic with the AO's graze
+  // fade handed over where the tier draws AO. R darkens on every tier that reads the map.
   function grimeSwitches(uniforms, record) {
     uniforms.uOcGrime.value = record.grime ?? shared.blankGrime;
     uniforms.uOcModel.value.y = record.grime && tier.ao > 0 ? 1 : 0;

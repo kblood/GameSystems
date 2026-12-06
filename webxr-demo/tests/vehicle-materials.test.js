@@ -11,6 +11,7 @@ import {
   createLiveryTexture, installPaint, paintUniformsOf, isPaintPatched, createPaintShared, applyFinish, applyTint,
 } from '../../extensions/vehicle-materials/index.js';
 import { patchPaintShader } from '../../extensions/vehicle-materials/paint-material.js';
+import { createGrimeBaker } from '../../extensions/vehicle-materials/ao-bake.js';
 import { patchGlassShader, glassUniformsOf } from '../../extensions/vehicle-materials/glass.js';
 import { modelPositions } from '../../extensions/vehicle-materials/uv1.js';
 import { PHASE_UNIT_M, fieldPeriod, phaseAxis, strokeFrame } from '../../extensions/vehicle-materials/wear-paint.js';
@@ -402,10 +403,17 @@ test('a crack keeps the face normal it hit; a tempered pane crazes evenly (no st
   const lit = installGlass(lamp.material, { THREE, kind: GLASS_KINDS.acrylic });
   crackGlass(lamp.material, { point: [0, 0, 0], normal: [0, 0, 1], severity: 0.85, seed: 2, kind: GLASS_KINDS.acrylic, opaque: true });
   assert.ok(lit.uOcCrackInfo.value[0].w < 0, "an opaque lamp's hole is drawn dark, not cut out");
+  // With no cover to scatter white, its fractures draw dark, and its small pod keeps a sparse web (blind review 9: a white pod).
+  assert.equal(lit.uOcCrackN.value[0].w, 1, "an opaque lamp's fractures are dark");
+  assert.ok(lit.uOcCrackInfo.value[0].y <= 0.6 && lit.uOcCrackInfo.value[0].z <= 3, 'and sparse');
+  assert.ok(lit.uOcCrackInfo.value[0].w <= -0.6, 'its emitter is dead across most of the hit');
+  assert.deepEqual(lit.uOcCrackN.value[0].toArray().slice(0, 3), [0, 0, 0], 'on every facing (a crumpled strip curls round)');
   const cover = new THREE.MeshPhysicalMaterial({ name: 'Lens_Clear', transparent: true });
   const lens = installGlass(cover, { THREE, kind: GLASS_KINDS.acrylic });
   crackGlass(cover, { point: [0, 0, 0], normal: [0, 0, 1], severity: 0.85, seed: 2, kind: GLASS_KINDS.acrylic });
   assert.ok(lens.uOcCrackInfo.value[0].w > 0, "a lens cover's hole is cut out");
+  assert.equal(lens.uOcCrackN.value[0].w, 0, "a cover's crazing scatters white");
+  assert.equal(lens.uOcCrackInfo.value[0].y, 1);
 });
 
 test('a pane with a plain name over a lamp is its cover (acrylic); a window, even one over a brake lamp, stays tempered', () => {
@@ -432,6 +440,25 @@ test('a pane with a plain name over a lamp is its cover (acrylic); a window, eve
   assert.equal(glassUniformsOf(cover.material).uOcGlass.value.x, GLASS_KINDS.acrylic, 'the glass over the headlamp is its cover');
   assert.equal(glassUniformsOf(rear.material).uOcGlass.value.x, GLASS_KINDS.tempered, 'a small brake lamp at its edge is not under it');
   assert.equal(glassUniformsOf(hatch.material).uOcGlass.value.x, GLASS_KINDS.tempered, 'named as a window: never a cover');
+  skin.dispose();
+});
+
+test("a crash on one LED pod of a mesh spanning the nose cracks that pod, not the mesh's middle", () => {
+  // The Aster's white LEDs: both headlamp pods in one mesh, 1.4 m apart.
+  const root = Object.assign(new THREE.Group(), { name: 'Aster' });
+  const pods = new THREE.BufferGeometry();
+  const quad = (x) => [x - 0.1, 0.6, 2, x + 0.1, 0.6, 2, x + 0.1, 0.7, 2, x - 0.1, 0.6, 2, x + 0.1, 0.7, 2, x - 0.1, 0.7, 2];
+  pods.setAttribute('position', new THREE.BufferAttribute(new Float32Array([...quad(-0.7), ...quad(0.7)]), 3));
+  pods.computeVertexNormals();
+  const leds = new THREE.Mesh(pods, new THREE.MeshStandardMaterial({ name: 'Lamp_LED_White', emissive: '#ffffff' }));
+  leds.name = 'Aster__Lamp_LED_White';
+  root.add(leds);
+  installGlass(leds.material, { THREE, kind: GLASS_KINDS.acrylic });
+  root.updateMatrixWorld(true);
+  const skin = createGlassSkin({ THREE, root, tier: { shards: 0 } });
+  assert.equal(skin.paint(leds, { kind: 'lamp', point: [-0.75, 0.62, 2.1], depth: 0.1 }), true);
+  const crack = glassUniformsOf(leds.material).uOcCrack.value[0];
+  assert.ok(crack.x < -0.7, `the crack stays where the struck pod was hit (x ${crack.x.toFixed(2)}), not half way to the nose's middle`);
   skin.dispose();
 });
 
@@ -638,6 +665,55 @@ test('MINIMAL bakes the affinities alone, the bake programs prewarm off the fram
   assert.equal(materials.baking, null);
   assert.equal(materials.wear.modelOf(source), null);
   materials.dispose();
+});
+
+test("a body paint's baked flake normal map is dropped at prepare (the patch draws the flakes); other normal maps stay", () => {
+  const materials = createVehicleMaterials({ THREE, scene: new THREE.Scene(), quality: 'HIGH', bake: false });
+  const source = toyCar();
+  const paint = source.getObjectByName('Body').material;
+  paint.normalMap = Object.assign(new THREE.Texture(), { name: 'T_PaintFlake_N' });
+  const trim = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.1, 0.5), new THREE.MeshPhysicalMaterial({ name: 'Trim_Grain' }));
+  trim.name = 'Body_Trim';
+  trim.material.normalMap = Object.assign(new THREE.Texture(), { name: 'T_Grain_N' });
+  source.add(trim);
+  materials.prepare(source);
+  assert.equal(paint.normalMap, null, "vireo's T_PaintFlake_N lit the door as a fine grain on every tier (blind review 9)");
+  assert.equal(trim.material.normalMap?.name, 'T_Grain_N', 'a textured trim keeps its grain');
+  materials.dispose();
+});
+
+test("an affinity-only bake writes the wheel wells' occlusion into R; a bake with AO directions does not draw it", () => {
+  const baker = createGrimeBaker({ THREE });
+  const scene = new THREE.Scene();
+  const geometry = new THREE.PlaneGeometry(1, 1);
+  geometry.setAttribute('uv1', geometry.attributes.uv.clone());
+  const liner = new THREE.Mesh(geometry, new THREE.MeshPhysicalMaterial({ name: 'Trim', side: THREE.DoubleSide }));
+  scene.add(liner);
+  let target = null;
+  const draws = [];
+  const renderer = {
+    autoClear: true, shadowMap: { autoUpdate: true }, xr: { enabled: false },
+    getRenderTarget: () => target, setRenderTarget: next => { target = next; },
+    getClearColor: color => color.set(0), getClearAlpha: () => 1, setClearColor() {}, clear() {},
+    render: drawn => draws.push({ target, shader: (drawn.overrideMaterial ?? drawn.children[0]?.material)?.fragmentShader ?? '' }),
+  };
+  const run = directions => {
+    draws.length = 0;
+    const job = baker.start({ scene, meshes: [liner] }, { size: 16, directions, wheels: [[0, 0, 0, 0.3]] });
+    while (!job.step(renderer));
+    const wells = draws.filter(draw => /uWheels/.test(draw.shader) && /1\.0 - 0\.8 \* shut/.test(draw.shader));
+    const ao = job.ao;
+    job.dispose();
+    return { wells, ao };
+  };
+  const minimal = run(0);
+  assert.equal(minimal.ao, false, 'no AO directions: R is not a full AO');
+  assert.equal(minimal.wells.length, 1, 'the wells pass draws once, into the sum the final pass reads');
+  assert.ok(minimal.wells[0].target?.isWebGLRenderTarget);
+  const high = run(4);
+  assert.equal(high.ao, true);
+  assert.equal(high.wells.length, 0, 'the full AO already darkens the wells');
+  baker.dispose();
 });
 
 test('an affinity-only grime map drives the dirt on every tier; its AO switch is on only for a map with AO on a tier with AO', () => {
