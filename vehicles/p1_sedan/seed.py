@@ -54,8 +54,8 @@ SEED = {
         # side silhouette bottom (x = 0): a crisp chin and rear valance, flat floor
         'Bottom': [(0, -2.300, .625), (0, -2.300, .585), (0, -2.297, .520), (0, -2.291, .440), (0, -2.282, .360),
                    (0, -2.268, .296), (0, -2.248, .250), (0, -2.220, .220), (0, -2.150, .192), (0, -1.900, .178), (0, -1.500, .158), (0, -0.800, .142),
-                   (0, 0.000, .138), (0, 0.800, .142), (0, 1.500, .165), (0, 1.850, .200), (0, 2.050, .235),
-                   (0, 2.200, .268), (0, 2.275, .300), (0, 2.312, .350), (0, 2.332, .410), (0, 2.340, .455),
+                   (0, 0.000, .138), (0, 0.800, .142), (0, 1.500, .165), (0, 1.850, .205), (0, 2.050, .255),
+                   (0, 2.200, .300), (0, 2.275, .345), (0, 2.312, .395), (0, 2.332, .440), (0, 2.340, .472),
                    (0, 2.340, .495)],
         # plan: maximum half width and the height where it occurs; haunches over both axles, narrower doors, and the
         # ends taper in ahead of and behind the arches (3-4 cm by 30 cm out), so the widest point is at the wheels
@@ -238,12 +238,13 @@ def rcorner(x, y):
     return y - REAR_PULL * _ss(.62, .92, abs(x)) * _ramp(y, 1.45)
 
 
-# the tail face was a vertical slab: behind the cabin the deck moves by LIFT (above the bumper; now down 1 cm, as the
-# tall square tail filled the chase view) and the tail face rakes forward with height, RAKE metres per metre above
+# the tail face was a vertical slab: behind the cabin the deck moves by LIFT (above the bumper; now down 5 cm: the
+# rear face stood 80 cm from the deck edge to the bumper's lower edge, the class is 60-65; the valance under the
+# bumper (Bottom) is 3-4 cm higher too) and the tail face rakes forward with height, RAKE metres per metre above
 # the tail seam (z = .495, about 13 degrees), rounded in over the first 12 cm (and ramped in along y, see _ramp), so
 # the deck edge becomes a lip about 13 cm ahead of the bumper. Rear graphics drawn on the old face keep their place
 # in the wrap view; their heights take the same lift (tlift).
-LIFT, RAKE = -.01, .24
+LIFT, RAKE = -.05, .24
 
 
 def tlift(z, y=3.):
@@ -430,26 +431,27 @@ def make_graphics(lines):
     g['GS_SillTrim'] = outline([(-1.10, -1.0, 0), (1.10, -1.0, 0), (1.10, .296, 0), (-1.10, .282, 0)])
     g['GF_Lip'] = outline([(-.25, -1.0, 0), (.69, -1.0, 0), (.69, .246, .03), (.42, .236, .12), (-.25, .236, 0)])
     # (the diffuser stood 40 cm deep in the rear view, an oversized black oval under the bumper: now its top is 5 cm lower)
-    g['GR_Diffuser'] = outline([(-.25, -1.0, 0), (.66, -1.0, 0), (.66, .310, .04), (.48, .348, .12),
-                                (-.25, .348, 0)])
-    # front: an upper grille between the lamps over a slim, wide lower intake, the plate on the body band between
-    # them (one tall shield read as a tacked-on 2000s grille). The grille's upper corners sit beside the lamps' inner
-    # ends (2 cm of body between); the nose seam (z = fl(.625)) runs across inside it, no edge runs along it. The intake turns up a little at its outer ends (no separate
-    # corner slots: those read as pasted on)
-    # The grille's top runs 1.4 cm under the bonnet edge (3 cm of body there read as a plinth under it), and its
-    # sides flare out below the lamps' inner ends: 68 cm across the top, 82 across the bottom.
-    g['GF_Grille'] = outline([(-.25, .548, 0), (.410, .548, .035), (.372, .640, .025), (.346, .700, .02),
-                              (.338, .790, .008), (-.25, .790, 0)])
-    g['GF_Intake'] = outline([(-.25, .272, 0), (.500, .272, .04), (.600, .300, .03), (.652, .360, .02),
-                              (.662, .500, .02), (.628, .528, .015), (.590, .470, .03), (.548, .400, .03),
-                              (.440, .385, .03), (-.25, .385, 0)])
+    # (top 2 cm higher again with the valance raised under it)
+    g['GR_Diffuser'] = outline([(-.25, -1.0, 0), (.66, -1.0, 0), (.66, .330, .04), (.48, .368, .12),
+                                (-.25, .368, 0)])
+    # front: a slim upper grille between the lamps over the main opening, a wide lower intake (the plate mounted on
+    # its mesh). A 68 x 24 cm upper grille reaching from the bonnet edge to mid-bumper read as an upright 2000s
+    # grille face; this one is 60-66 cm across and 12 cm tall, its top 5 cm under the bonnet edge (fl(.752) = .804),
+    # the nose seam (z = fl(.625) = .652) crossing inside it 1.7 cm above its lower edge, no edge running along it.
+    g['GF_Grille'] = outline([(-.25, .636, 0), (.300, .636, .025), (.318, .700, .02), (.328, .756, .010),
+                              (-.25, .756, 0)])
+    # the lower intake 105 cm across the bottom and 25 cm tall, its sides leaning in, the plate (z .466) on its
+    # mesh; 10 cm of body (the bumper beam band) between it and the grille. (An 11 cm slot with up-turned
+    # ends read as crude fangs.)
+    g['GF_Intake'] = outline([(-.25, .272, 0), (.500, .272, .05), (.540, .330, .03), (.520, .440, .03),
+                              (.470, .526, .04), (-.25, .526, 0)])
     return g
 
 
 # ---------------------------------------------------------------- lamp internals (wrap view, design height)
 def make_lamps(lines):
     """Lamp unit layout in the wrap view (s, z), the coordinates of GW_HeadL / GW_TailL; read by carkit.lamps.
-    head mod: [s, z, half width, half height, yaw outward (deg)]; tail blades: [s0, s1, z, height];
+    head proj: [s, z, lens radius, bezel radius, yaw outward (deg)]; tail blades: [s0, s1, z, height, (depth)];
     chrome backdrops: [s0, s1, z0, z1, depth behind the lens, (cove: extra depth along the middle)]."""
     W = Line('Width', lines['Width'])
     plan = PlanPath(W)
@@ -470,37 +472,43 @@ def make_lamps(lines):
     head = {
         # housing 8.5 cm deep behind the lens (at 6.5 the unit read as a shallow tray)
         'depth': .085,
-        # two rectangular LED modules (5 x 3 cm, 4.5 cm deep: low and high beam) in the full-height part of the lamp,
-        # inboard of its lower-edge kink at sF[-2.22]; [s, z, half width, half height, yaw outward (deg)]
-        'mod': [[.485, .704, .025, .015, 0.], [.592, .706, .025, .015, 6.]],
-        # (level modules on this raked lens stood with their lower halves behind the chrome mask: two dark hooks
-        # hanging from its top edge; tilted with 70 % of the lens rake their faces clear it)
-        'mod_depth': .045, 'seat_clr': .010, 'mod_pitch': .70,
+        # two round projectors (3 cm lenses, low and high beam) in the full-height part of the lamp, inboard of its
+        # lower-edge kink at sF[-2.22], each recessed in a stepped bezel: two black walls and chrome steps out to a
+        # chrome lip 6.2 cm across, set into a black inner bezel 1.4 cm behind the lens, the lens dome about 4 cm
+        # back. (Two rectangular LED modules on a flat chrome plate read as square dice on a tray.) The beam axis
+        # follows half the lens rake; the lips are sheared parallel to the lens (carkit.lamps.frame).
+        'proj': [[.485, .701, .015, .020, 0.], [.592, .703, .015, .020, 6.]],
+        'proj_pitch': .5, 'mask': .014,
+        'tunnel': {'steps': [[.009, .0035], [.009, .0035]], 'lip': .003},
         # DRL light guide: up the inner end, along the lower edge, rising with the kink towards the tip
         # (its inner corner turns on about 2 cm: at 1 cm it read as a bent tube)
         'drl': {'pts': pts([[.379, .716], [.379, .694], [.382, .680], [.391, .671], [.408, .667], [.550, .667],
-                            [.840, .6725], [.880, .678], [.957, .7105], [1.035, .760]]), 'r': .004, 'depth': .012},
-        # amber indicator blade in a chrome trough under the top edge of the corner wrap
-        'ind': {'pts': pts([[.745, .7365], [.850, .742], [.950, .751]]), 'h': .006, 'depth': .011},
-        # chrome mask round the eyes, 2.6 cm behind the lens and dished 1 cm deeper along its middle: the module
-        # boxes pass through it, so they sit in it (a flat plate behind them at 5.4 cm read as a grey slab with
-        # the modules floating in front)
-        'chrome': [[.43, .70, .682, .735, .026, .010]],
+                            [.840, .6725], [.880, .678], [.957, .7105], [1.035, .760]]), 'r': .0045, 'depth': .010},
+        # amber indicator blade under the top edge of the corner wrap, recessed: a 1.4 cm slot in the inner bezel, the
+        # blade 4 mm behind it at the floor of a chrome trough (in front of the bezel it read as a floating pencil)
+        'ind': {'pts': pts([[.745, .7365], [.850, .742], [.950, .751]]), 'h': .008, 'depth': .018, 'th': .002,
+                'slot': .003},
     }
     tail = {
         'depth': .055, 'lid_depth': .030, 'blade_depth': .014,
         # contour light guide: along the top bar from the boot gap, round the corner, down the side edge
         'guide': {'pts': [[RS(.682), .951], [RS(.810), .951], [RS(.960), .951], [RS(.985), .938],
-                          [RS(.975), .880], [RS(.960), .802]], 'r': .0035, 'depth': .010},
-        'lid_guide': {'pts': [[RS(.658), .9525], [L_, .9525]], 'r': .0035, 'depth': .010},
-        'brake': [[RS(.955), RS(.774), .917, .008], [RS(.955), RS(.776), .899, .008],
-                  [RS(.955), RS(.781), .881, .008], [RS(.955), RS(.787), .863, .008]],
+                          [RS(.975), .880], [RS(.960), .802]], 'r': .004, 'depth': .010},
+        'lid_guide': {'pts': [[RS(.658), .9525], [L_, .9525]], 'r': .004, 'depth': .010},
+        # brake blades stepping back 5 mm each down the lamp, every one in a chrome trough (tl 'trough': flank
+        # width), over a smoked (black) backdrop: layers of depth under the red lens, where blades all at one depth
+        # on a chrome plate read as flat venetian-blind slats
+        'trough': .004,
+        'brake': [[RS(.955), RS(.774), .917, .009, .012], [RS(.955), RS(.776), .899, .009, .017],
+                  [RS(.955), RS(.781), .881, .009, .022], [RS(.955), RS(.787), .863, .009, .027]],
         # amber indicator and reverse share the clear section (an amber lamp cannot shine through red)
-        'ind': [[RS(.950), RS(.826), .829, .007]],
-        'rev': [[RS(.950), RS(.826), .809, .007]],
-        'chrome': [[RS(.965), RS(.770), .868, .928, .026], [RS(.960), RS(.812), .790, .848, .026]],
+        'ind': [[RS(.950), RS(.826), .829, .010, .014]],
+        'rev': [[RS(.950), RS(.826), .809, .010, .014]],
+        'dark': [[RS(.965), RS(.770), .852, .930, .036]],
+        'chrome': [[RS(.960), RS(.812), .790, .848, .026]],
     }
-    return {'head': head, 'tail': tail}
+    # lens_edge: the lens return at its shut line, 5 mm (2.5 mm showed no lens thickness)
+    return {'head': head, 'tail': tail, 'lens_edge': .005}
 
 
 def _drop_lamps(lay):
@@ -510,18 +518,17 @@ def _drop_lamps(lay):
     for k in ('guide', 'lid_guide'):
         t[k] = dict(t[k], pts=[[s, tlift(z)] for s, z in t[k]['pts']])
     for k in ('brake', 'ind', 'rev'):
-        t[k] = [[a, b, tlift(z), hh] for a, b, z, hh in t[k]]
-    t['chrome'] = [[a, b, tlift(z0), tlift(z1), *r] for a, b, z0, z1, *r in t['chrome']]
-    h['mod'] = [[s, fl(z) - DROP, a, b, c] for s, z, a, b, c in h['mod']]
+        t[k] = [[a, b, tlift(z) - DROP, *r] for a, b, z, *r in t.get(k, [])]
+    for k in ('chrome', 'dark'):
+        t[k] = [[a, b, tlift(z0) - DROP, tlift(z1) - DROP, *r] for a, b, z0, z1, *r in t.get(k, [])]
+    for k in ('mod', 'proj'):
+        h[k] = [[s, fl(z) - DROP, *r] for s, z, *r in h.get(k, [])]
     for k in ('drl', 'ind'):
         h[k] = dict(h[k], pts=[[s, fl(z) - DROP] for s, z in h[k]['pts']])
-    h['chrome'] = [[a, b, fl(z0) - DROP, fl(z1) - DROP, *r] for a, b, z0, z1, *r in h['chrome']]
+    h['chrome'] = [[a, b, fl(z0) - DROP, fl(z1) - DROP, *r] for a, b, z0, z1, *r in h.get('chrome', [])]
     for k in ('guide', 'lid_guide'):
         t[k] = dict(t[k], pts=[[s, z - DROP] for s, z in t[k]['pts']])
-    for k in ('brake', 'ind', 'rev'):
-        t[k] = [[a, b, z - DROP, hh] for a, b, z, hh in t[k]]
-    t['chrome'] = [[a, b, z0 - DROP, z1 - DROP, *r] for a, b, z0, z1, *r in t['chrome']]
-    return {'head': h, 'tail': t}
+    return dict(lay, head=h, tail=t)
 
 
 SEED['props']['lamps'] = _drop_lamps(make_lamps(SEED['lines']))
@@ -541,7 +548,8 @@ def _place(k, v):
     if k.startswith('GT_'):
         return [(a, rcorner(a, nose(corner(a, b)))) for a, b in v]
     if k.startswith('GS_'):
-        return [(nose(a), b - DROP) for a, b in v]
+        # side graphics take the tail lift with the surface (the quarter glass's rear tip sits under the C pillar)
+        return [(nose(a), tlift(b, a) - DROP) for a, b in v]
     return [(a, b - DROP) for a, b in v]
 
 
