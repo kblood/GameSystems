@@ -45,6 +45,12 @@ thin face is glass onto a room), `coping`, `awning`, `roof`. The window grid alw
 (`fitGrid` mirrors the shader), so no window is ever cut by a wall edge. Far away the grid fades to its average colour at the
 pixel scale, so it never shimmers and never pops.
 
+Details the shader adds on its own: punched windows get a sill with a drip shadow and a head (a darker soldier course on
+brick, a painted surround on stucco); block walls read as painted CMU (the tint dominates, the texture keeps the joints);
+curtain-wall floors are cut into open-plan spans of 3 to 6 bays, so one room spans several panes; rooms differ in daylight
+brightness; the flat room pictures of LOW and MINIMAL shift a little with the view and per window, so a tower never shows
+one picture repeated; wear adds grime at the base with a ragged splash line and soft streaks down the wall.
+
 ## Atlas (`export/facades/`)
 
 | file | content |
