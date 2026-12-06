@@ -43,14 +43,16 @@ SEED = {
         # the nose and tail seams, where the sections collapse to a flat line across the face: keep those two
         # points in a band no shut line or graphic edge runs along (nose: between the intake and the grille slot;
         # tail: in the bumper between the diffuser and the bumper split), or the cuts there tear. The hood rises
-        # at an even, slowly easing slope (a steeper stretch over its middle stood 4.4 cm over the edges: a dome)
+        # at an even, slowly easing slope (a steeper stretch over its middle stood 4.4 cm over the edges: a dome).
+        # The deck rises evenly from the backlight's foot to its lip, about as much as the belt beside it (dipping
+        # 6 mm first, it sagged into a shallow dish ahead of the lip)
         'Top': [(0, -2.300, .625), (0, -2.299, .652), (0, -2.293, .686), (0, -2.281, .718), (0, -2.262, .746),
                 (0, -2.235, .768), (0, -2.195, .787), (0, -2.140, .863), (0, -1.900, .887), (0, -1.500, .921),
                 (0, -1.150, .947), (0, -0.960, .970), (0, -0.880, .990), (0, -0.780, 1.045), (0, -0.520, 1.185),
                 (0, -0.260, 1.325), (0, -0.090, 1.400), (0, 0.100, 1.432), (0, 0.400, 1.446), (0, 0.720, 1.432),
                 (0, 0.950, 1.396), (0, 1.150, 1.332), (0, 1.400, 1.228), (0, 1.620, 1.150), (0, 1.800, 1.104),
-                (0, 1.930, 1.084), (0, 2.040, 1.078), (0, 2.130, 1.081), (0, 2.200, 1.090), (0, 2.240, 1.099),
-                (0, 2.262, 1.093), (0, 2.278, 1.058), (0, 2.292, 1.000), (0, 2.309, .930), (0, 2.323, .850),
+                (0, 1.930, 1.084), (0, 2.040, 1.083), (0, 2.130, 1.085), (0, 2.200, 1.088), (0, 2.240, 1.093),
+                (0, 2.262, 1.088), (0, 2.278, 1.058), (0, 2.292, 1.000), (0, 2.309, .930), (0, 2.323, .850),
                 (0, 2.333, .760), (0, 2.339, .660), (0, 2.340, .570), (0, 2.340, .495)],
         # side silhouette bottom (x = 0): a crisp chin and rear valance, flat floor
         'Bottom': [(0, -2.300, .625), (0, -2.300, .585), (0, -2.297, .520), (0, -2.291, .440), (0, -2.282, .360),
@@ -480,8 +482,12 @@ def make_graphics(lines):
     # (the diffuser stood 40 cm deep in the rear view, an oversized black oval under the bumper: now its top is 5 cm lower)
     # (top 2 cm higher again with the valance raised under it)
     # (a crisp trapezoid: with 4 / 12 cm corner rounds it read as an oval blob under the bumper)
-    g['GR_Diffuser'] = outline([(-.25, -1.0, 0), (.62, -1.0, 0), (.62, .318, .015), (.48, .370, .015),
-                                (-.25, .370, 0)])
+    # Its top edge sits where the bumper still faces mostly rearward (tilted down by 15-30 degrees): under it the
+    # bumper turns under, and an edge drawn at 32-37 cm ran across faces tilted 45-55 degrees down at the corners,
+    # where a millimetre of height moved it by centimetres (a lumpy, cloud-shaped top edge). It sweeps up 5 cm
+    # towards the corners, as the bumper's lower edge rises there.
+    g['GR_Diffuser'] = outline([(-.25, -1.0, 0), (.62, -1.0, 0), (.62, .455, .03), (.42, .415, .14),
+                                (-.25, .405, 0)])
     # front: one dark band across the face (the upper grille runs out to the headlamps' inner ends, only the lamp's
     # shut line between them), the plate on the bumper under it, a slim lower intake. A grille boxed in body colour
     # between the lamps over a 25 cm intake read as a 2000s face. The grille is 11.4 cm tall, its top 5 cm under
