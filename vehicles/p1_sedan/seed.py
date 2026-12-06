@@ -134,9 +134,9 @@ SEED = {
                     'sill_face': .070, 'gh_grow': .26, 'smooth_u': .04, 'door_crown': .018, 'tuck': .018,
                     'crease_fade': [-2.04, -1.80, 2.14, 2.24], 'sill_fade': [-2.05, -1.80, 1.80, 2.05],
                     'end_shrink': .25},
-        # door mirror: [y, z] of its pad on the door skin, 2.5 cm under the belt and ahead of the side glass's
-        # front corner (the sail ahead of the glass is only 2 cm tall here, too small to carry it)
-        'kits': {'mirror': [-0.660, .953 - DROP], 'plate_front': .466 - DROP, 'plate_rear': .690 - DROP,
+        # door mirror: [y, z] of its pad, on the black sail between the A-pillar foot and the front side glass, 2.5 cm
+        # over the belt (on the door skin under the belt, on a stalk, it read as a 1990s capsule)
+        'kits': {'mirror': [-0.660, 1.003 - DROP], 'plate_front': .500 - DROP, 'plate_rear': .690 - DROP,
                  # parked tandem wipers: [pivot x, pivot y, blade x0, x1, blade y]
                  'wipers': [[-.46, -0.905, -.44, .20, -0.842], [.17, -0.905, .21, .66, -0.832]]},
         # runtime sidecars (scripts/carkit/export.py): vehicle.json schema 2, seats.json, catalog entry. Seat points
@@ -359,10 +359,12 @@ def make_graphics(lines):
                             + [(y, float(RR.z(y) - .014), .04) for y in (0.35, 0.55, 0.75)]
                             + [(0.940, float(RR.z(.94) - .014), .02), (0.953, 1.20, .02), (0.956, .70, .02),
                                (0.954, .240, .02)])
-    # side glass (DLO): inside the door frames; quarter glass in the C pillar
-    g['GS_DLO_F'] = outline([bl(-0.700, .010) + (.012,), bl(0.105, .010) + (.012,), rr(0.105, .045) + (.015,)]
+    # side glass (DLO): inside the door frames; quarter glass in the C pillar. The front glass stops at a near-
+    # vertical edge 20 cm behind the A-pillar foot: the gloss-black frame ahead of it is the sail the mirror stands
+    # on (run into the pillar foot as a point, it left a 2 cm sliver and the mirror on a stalk off the door skin)
+    g['GS_DLO_F'] = outline([bl(-0.600, .010) + (.010,), bl(0.105, .010) + (.012,), rr(0.105, .045) + (.015,)]
                             + [rr(y, .045) + (.05,) for y in (-0.10, -0.25, -0.40)]
-                            + [rr(-0.560, .047) + (.02,), rr(-0.665, .050) + (.012,)])
+                            + [rr(-0.520, .046) + (.015,), (-0.585, float(RR.z(-0.585) - .047), .010)])
     g['GS_DLO_R'] = outline([bl(0.225, .010) + (.012,), bl(0.905, .010) + (.012,), rr(0.905, .045) + (.015,)]
                             + [rr(y, .045) + (.05,) for y in (0.70, 0.45)]
                             + [rr(0.225, .045) + (.015,)])
@@ -439,17 +441,18 @@ def make_graphics(lines):
     # (top 2 cm higher again with the valance raised under it)
     g['GR_Diffuser'] = outline([(-.25, -1.0, 0), (.66, -1.0, 0), (.66, .330, .04), (.48, .368, .12),
                                 (-.25, .368, 0)])
-    # front: a slim upper grille between the lamps over the main opening, a wide lower intake (the plate mounted on
-    # its mesh). A 68 x 24 cm upper grille reaching from the bonnet edge to mid-bumper read as an upright 2000s
-    # grille face; this one is 60-66 cm across and 12 cm tall, its top 5 cm under the bonnet edge (fl(.752) = .804),
-    # the nose seam (z = fl(.625) = .652) crossing inside it 1.7 cm above its lower edge, no edge running along it.
-    g['GF_Grille'] = outline([(-.25, .636, 0), (.300, .636, .025), (.318, .700, .02), (.328, .756, .010),
-                              (-.25, .756, 0)])
-    # the lower intake 105 cm across the bottom and 25 cm tall, its sides leaning in, the plate (z .466) on its
-    # mesh; 10 cm of body (the bumper beam band) between it and the grille. (An 11 cm slot with up-turned
-    # ends read as crude fangs.)
-    g['GF_Intake'] = outline([(-.25, .272, 0), (.500, .272, .05), (.540, .330, .03), (.520, .440, .03),
-                              (.470, .526, .04), (-.25, .526, 0)])
+    # front: one dark band across the face (the upper grille runs out to the headlamps' inner ends, only the lamp's
+    # shut line between them), the plate on the bumper under it, a slim lower intake. A grille boxed in body colour
+    # between the lamps over a 25 cm intake read as a 2000s face. The grille is 11.4 cm tall, its top 5 cm under
+    # the bonnet edge (fl(.752) = .804); its outer edge climbs to the lamp's lower inner corner (fl(.658) = .694 at
+    # s .365) and ends inside the lamp, so the lamp cut clips it. The nose seam (z = fl(.625) = .652) crosses inside
+    # it 1.6 cm above its lower edge, no edge running along it.
+    g['GF_Grille'] = outline([(-.25, .636, 0), (.290, .636, .02), (.372, .700, .006), (.372, .750, 0),
+                              (-.25, .750, 0)])
+    # the lower intake 100 cm across the bottom and 15 cm tall, its sides leaning in (25 cm tall with the plate on
+    # its mesh it read as a second grille; an 11 cm slot with up-turned ends read as crude fangs)
+    g['GF_Intake'] = outline([(-.25, .272, 0), (.480, .272, .04), (.520, .330, .03), (.500, .422, .03),
+                              (-.25, .422, 0)])
     return g
 
 

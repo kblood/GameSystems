@@ -3,9 +3,9 @@
   "schema": 2,
   "name": "P1 sedan",
   "dimensionsM": [
-    2.128,
+    2.029,
     1.416,
-    4.716
+    4.718
   ],
   "forward": [
     0,
@@ -246,14 +246,14 @@
     "trackM": 1.6,
     "radiusM": 0.3298,
     "chassisSizeM": [
-      1.968,
+      1.869,
       0.92,
-      4.596
+      4.598
     ],
     "chassisOffsetM": [
       0,
       0.7,
-      -0.032
+      -0.031
     ]
   },
   "source": "vehicles/p1_sedan/design.blend",
@@ -265,17 +265,17 @@
   ],
   "lodStats": {
     "0": {
-      "triangles": 196752,
+      "triangles": 195416,
       "materials": 32,
       "textures": 0
     },
     "1": {
-      "triangles": 58195,
+      "triangles": 58188,
       "materials": 32,
       "textures": 0
     },
     "2": {
-      "triangles": 8875,
+      "triangles": 8869,
       "materials": 21,
       "textures": 0
     }
