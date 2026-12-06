@@ -25,7 +25,8 @@
 // Glass and lamps break once, through `onBreak`, when their own vertices are crushed a few centimetres, or (glass) when the metal
 // round the pane is: any vertex the hit moves over FRAME_BREAK_M within FRAME_REACH_M of the pane's box breaks it.
 // Crash marks: a mesh that carries a `crumple` vertex attribute (vec2, normalised, the host adds it: vehicle-materials does) gets x
-// the crush each vertex took facing the hit (over CRUMPLE_MARK_DEPTH_M) and y how sharply the surface there is bent now, beyond its
+// the crush each vertex took on a face turned into the hit (over CRUMPLE_MARK_DEPTH_M; a face more than 60 degrees off the push
+// gets none) and y how sharply the surface there is bent now, beyond its
 // shape at rest (over CRUMPLE_MARK_BEND_RAD): the spread of its triangles' normals round their mean, less that spread when whole, so a
 // panel pushed in flat or turned as one piece is not bent and a fold is. A material layer draws scuffs and cracked paint from them,
 // so the marks are in the dent. (Edge strain was tried first: a crush squeezes most edges of a dent by half or more, so it marked
@@ -387,8 +388,11 @@ export function createCrumple({ THREE, root, quality = 'HIGH', wheels, skip, cur
       // inverse of the node's linear part).
       w.set(-n[0] * amount, -n[1] * amount, -n[2] * amount);
       if (marks) {
+        // Only a face turned into the hit rubbed on what it hit: weighted by its facing from 0.5 (60 degrees off the push) to 0.9.
+        // Linear in the facing, a wing shoved back with the nose took full marks all over (blind review 11).
         u.fromBufferAttribute(facings, i).applyMatrix3(normalToModel).normalize();
-        marks.push(Math.max(0, u.x * n[0] + u.y * n[1] + u.z * n[2]) * amount);
+        const into = Math.min(1, Math.max(0, ((u.x * n[0] + u.y * n[1] + u.z * n[2]) - 0.5) / 0.4));
+        marks.push(into * into * (3 - 2 * into) * amount);
       }
       if (normals) {
         u.fromBufferAttribute(normals, i).applyMatrix3(normalToModel);

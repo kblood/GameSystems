@@ -128,7 +128,10 @@ const FRAGMENT_DECLARE = `
       if (d < f1) { f2 = f1; f1 = d; } else if (d < f2) f2 = d;
     }
     float edge = (f2 - f1) * cell;
-    float fw = fwidth(edge);
+    // The filter width from the pixel's footprint on the pane (metres), not from fwidth(edge): F2 - F1 has a kink at every cell
+    // border, and its derivative, taken per 2x2 pixel quad, jumped there, so far cubes drew as a mosaic of 2x2 blocks (blind
+    // review 11). The edge distance changes about as fast as the position does.
+    float fw = length(fwidth(q));
     return mix(ocGLine(edge, width, fw), far, smoothstep(cell * 0.12, cell * 0.5, fw));
   }
   void ocGlass() {
