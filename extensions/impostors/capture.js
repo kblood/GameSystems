@@ -96,11 +96,12 @@ function captureMaterial(source, part) {
   const glass = Boolean(source.transparent || source.transmission > 0);
   const cut = source.alphaTest > 0 ? source.alphaTest : glass ? 0.05 : 0.2;
   const base = tinted || !source.color ? new THREE.Color(1, 1, 1) : source.color.clone();
-  if (glass && !tinted) base.multiplyScalar(0.22);
+  // As the mesh LODs draw far glass (vehicle-render/glass.js `Glass_Far`): near-black, slightly blue.
+  if (glass && !tinted) base.set(0x10171c);
   // The impostor shades as a dielectric. A metal's diffuse share is (1 - metalness) and its colour comes back as a tinted
   // reflection the impostor does not have, so a metallic part (car paint) is captured darker to read the same from afar.
   else if (source.metalness > 0) base.multiplyScalar(1 - 0.7 * Math.min(source.metalness, 1));
-  const rough = glass ? 0.06 : source.roughness ?? 0.6;
+  const rough = glass ? 0.12 : source.roughness ?? 0.6;
   material = new THREE.ShaderMaterial({
     name: `capture:${source.name ?? ''}`,
     glslVersion: THREE.GLSL3,
@@ -155,7 +156,10 @@ export function withCaptureMaterials(root, { classify = () => PART.PLAIN, frameM
   }
 }
 
-/** A two-target RGBA8 atlas: textures[0] albedo (mipmapped, linear), textures[1] normal + part class (nearest). */
+/**
+ * A two-target RGBA8 atlas: textures[0] albedo (mipmapped, linear), textures[1] normal + part class + roughness (nearest, no
+ * mips: averaging packed bytes, or normals with the empty background, gives garbage that lit far impostors pale).
+ */
 export function createAtlasTarget(width, height, name = 'impostor atlas') {
   const target = new THREE.WebGLRenderTarget(width, height, { count: 2, depthBuffer: true, generateMipmaps: false,
     type: THREE.UnsignedByteType });
@@ -165,7 +169,7 @@ export function createAtlasTarget(width, height, name = 'impostor atlas') {
   albedo.magFilter = THREE.LinearFilter;
   albedo.colorSpace = THREE.NoColorSpace;
   normal.name = `${name} normal`;
-  normal.minFilter = THREE.NearestMipmapNearestFilter;
+  normal.minFilter = THREE.NearestFilter;
   normal.magFilter = THREE.NearestFilter;
   normal.colorSpace = THREE.NoColorSpace;
   for (const texture of target.textures) texture.generateMipmaps = false;
@@ -173,7 +177,7 @@ export function createAtlasTarget(width, height, name = 'impostor atlas') {
 }
 
 /** Bytes an atlas target holds on the GPU (two RGBA8 textures with full mip chains). */
-export const atlasBytes = (width, height) => Math.round(width * height * 4 * 2 * 4 / 3);
+export const atlasBytes = (width, height) => Math.round(width * height * 4 * (4 / 3 + 1));
 
 /**
  * Renders into `target` with the renderer state saved and restored. `views(render)` calls `render(object, camera, x, y, w, h)`
