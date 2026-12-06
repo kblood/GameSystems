@@ -93,6 +93,10 @@ export function envelope(s, id, faces, { wall, thick = 0.25, light = null, rando
           if (b.kind === 'entrance' || b.kind === 'lobby') {   // frame: jambs and head round the leaf pair
             for (const x of [dl - 0.03, dr + 0.03]) s.trim(pos(x, base + row.size[1] / 2, thick / 2 - 0.04), trimSize(0.06, row.size[1]), frame);
             s.trim(pos(mid, base + row.size[1] + 0.03, thick / 2 - 0.04), trimSize(dwid + 0.12, 0.06), frame);
+            // Vertical pull bars on the leaf stiles (one for a single leaf, a pair for a double), with a kick plate and a mid rail so the glass leaf reads as a door.
+            for (const hx of dwid > 1.4 ? [mid - 0.14, mid + 0.14] : [dr - 0.14]) s.trim(pos(hx, base + 1.05, thick / 2 + 0.07), trimSize(0.035, 0.6), '#d7dbde');
+            s.trim(pos(mid, base + 0.13, thick / 2 + 0.01), trimSize(dwid - 0.12, 0.26), frame);
+            s.trim(pos(mid, base + row.size[1] - 0.14, thick / 2 + 0.01), trimSize(dwid - 0.12, 0.1), frame);
           }
           if (light && base === 0 && (b.kind === 'entrance' || b.kind === 'lobby')) {   // interior glow seen through the door glass
             s.lit(pos(mid, base + row.size[1] / 2, -0.12), alongX ? [dwid - 0.1, row.size[1] - 0.1, 0.02] : [0.02, row.size[1] - 0.1, dwid - 0.1], '#cfc4ac', light, { level: 0.3 });   // a lit surface behind the glass leaf (not a collider)

@@ -7,7 +7,7 @@ export const PI = Math.PI;
 export const pick = (random, list) => list[Math.floor(random() * list.length)];
 export const C = Object.freeze({
   CONCRETE: '#a9a69d', ASPHALT: '#3a4044', PAINT: '#e8e2cf', FRAME: '#3c464b', OFF_WHITE: '#efe8d8', METAL: '#7f8c94',
-  DARK_METAL: '#4a5258', LENS: '#f1f5ff', COOL: '#e6eeff', PLAQUE: '#efe6cf', FLOOR: '#d8d4c8', WALL_IN: '#ece7dc',
+  DARK_METAL: '#4a5258', LENS: '#f1f5ff', COOL: '#e6eeff', WARMWHITE: '#f2f0ea', PLAQUE: '#efe6cf', FLOOR: '#d8d4c8', WALL_IN: '#ece7dc',
   ROOM_DARK: '#2b2826', CURTAIN: '#b4896a', WARM: '#fff1d8', LOT: '#8e8b84', GRASS: '#6f8f54', ROOF_TILE: '#b5603f',
 });
 export const STUCCO = ['#e8d9c0', '#d9e4de', '#efd2c4', '#e4dcc2', '#cfdde6', '#f0e3cf'];
@@ -60,7 +60,8 @@ export function wallPack(s, x, y, face, light, { pool = 2.4, level = 0.35, reach
   s.trim([x, y + 0.02, face + 0.2], [0.44, 0.16, 0.22], C.DARK_METAL);            // housing
   s.trim([x, y - 0.1, face + 0.23], [0.4, 0.04, 0.26], C.METAL);                  // visor
   s.lit([x, y - 0.125, face + 0.22], [0.34, 0.02, 0.16], C.LENS, light);          // emissive lens under the visor
-  for (const [r, lv] of [[1.0, 0.55], [0.62, 0.45]]) s.pool([x, 0.03, face + reach * r], [pool * r, pool * r * 0.8], C.COOL, light, { level: level * lv });
+  // Three stacked, progressively wider and fainter pools (a warm white) so the edge of the light dissolves instead of ending in one ellipse.
+  for (const [r, wide, lv] of [[1.0, 1.3, 0.3], [0.8, 1.0, 0.32], [0.5, 0.6, 0.32]]) s.pool([x, 0.03, face + reach * r], [pool * wide, pool * wide * 0.8], C.WARMWHITE, light, { level: level * lv });
 }
 
 /**

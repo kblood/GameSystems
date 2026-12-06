@@ -36,8 +36,8 @@ export function houseReal(id, { random, name, kerb = 0.16, edge = 21.75, vegetat
   // Entry porch, garage door panels, mailbox.
   s.slab(-1.1, 2.9, zf, zf + 1.8, H - 0.1, 0.18, '#d5d2cb'); for (const x of [-0.9, 2.7]) s.box([x, (H - 0.1) / 2, zf + 1.65], [0.2, H - 0.1, 0.2], '#e9e5da');
   s.trim([-5.8, H - 0.45, zf + 0.07], [5.8, 0.1, 0.06], '#e9e5da');
-  // Mailbox on a 1.1 m post: a 0.5 x 0.2 m arched box, flag up.
-  s.box([8.0, 0.55, 16.6], [0.1, 1.1, 0.1], '#59606a'); s.trim([8.0, 1.2, 16.6], [0.5, 0.2, 0.22], '#3c464b'); s.trim([8.0, 1.32, 16.6], [0.44, 0.05, 0.18], '#3c464b'); s.trim([8.27, 1.28, 16.6], [0.03, 0.18, 0.04], '#c93d31');
+  // Mailbox on a 1.05 m post: a 0.5 m long, 0.2 m wide arched box (long axis along the kerb), flag up.
+  s.box([8.0, 0.525, 16.6], [0.1, 1.05, 0.1], '#59606a'); s.trim([8.0, 1.15, 16.6], [0.2, 0.2, 0.5], '#3c464b'); s.trim([8.0, 1.27, 16.6], [0.16, 0.05, 0.44], '#3c464b'); s.trim([8.12, 1.3, 16.45], [0.03, 0.18, 0.04], '#c93d31');
   // Porch: a wall lantern beside the door with its pool on the porch, a ceiling downlight, and a coach light either side of the garage door.
   const lantern = (x, y, pool) => {
     s.trim([x, y, zf + 0.15], [0.14, 0.34, 0.1], '#2f353a'); s.lit([x, y, zf + 0.21], [0.1, 0.24, 0.04], '#ffe2b0', L.porch);

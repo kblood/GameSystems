@@ -212,21 +212,47 @@ export function parkingGarageReal(id, { random, name, kerb = 0.16, edge = 33 }) 
   for (let x = -hw + 0.6; x < hw; x += 1.2) for (let k = 1; k < N; k++) s.trim([x, Y[k] + (H - 0.3) / 2, hl + 0.2], [0.1, H - 0.3, 0.22], accent);
   // Soffits: a cool light-grey plate under every slab (the game's ground-bounce light would turn bare concrete brown).
   for (let k = 1; k <= N; k++) s.slab(-hw + 0.1, hw - 0.1, -hl + 0.1, hl - 0.1, Y[k] - 0.3, 0.02, '#98accb', [stair, rampHole], { solid: false });
-  // Lighting: a lit strip every 8.1 m under every deck and a lamp pole row on the roof.
-  for (let k = 0; k < N; k++) for (const x of [-hw + 4.5, -hw + 13.6, hw - 4.5]) for (let z = -hl + 4; z < hl; z += 8.1) {
+  // Lighting. The ground deck keeps its soft pooled strips. Every upper deck gets long linear bar fixtures and a broad, even wash
+  // made of thin emissive plates on its soffit and floor (no radial halo decals, so no round blobs on the underside).
+  for (const x of [-hw + 4.5, -hw + 13.6, hw - 4.5]) for (let z = -hl + 4; z < hl; z += 8.1) {
     if (x > 0 && z > zB - 1) continue;
-    ceilingLight(s, x, Y[k + 1] - 0.4, z, L.deck, { width: 2.4, depth: 0.3, level: 0.2, strip: 0.5, wash: [7.2, 4.6], floor: Y[k], halo: [3.4, 3.4], ceiling: Y[k + 1] - 0.3 });
+    ceilingLight(s, x, Y[1] - 0.4, z, L.deck, { width: 2.4, depth: 0.3, level: 0.2, strip: 0.5, wash: [7.2, 4.6], floor: Y[0], halo: [3.4, 3.4], ceiling: Y[1] - 0.3 });
   }
-  // A strip row along the street edge of every deck, so the lit decks read from the road.
-  for (let k = 0; k < N; k++) for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < 4; i++) {
     const x = -hw + (i + 0.5) * W / 4;
-    ceilingLight(s, x, Y[k + 1] - 0.4, hl - 1.6, L.deck, { width: 2.8, depth: 0.3, level: 0.2, strip: 0.5, wash: [6.5, 3.4], floor: Y[k], halo: [3.2, 2.6], ceiling: Y[k + 1] - 0.3 });
+    ceilingLight(s, x, Y[1] - 0.4, hl - 1.6, L.deck, { width: 2.8, depth: 0.3, level: 0.2, strip: 0.5, wash: [6.5, 3.4], floor: Y[0], halo: [3.2, 2.6], ceiling: Y[1] - 0.3 });
   }
-  for (const x of [-12, 0, 12]) for (const z of [-hl + 6, 0, hl - 6]) {
-    s.box([x, TOP + 3, z], [0.14, 6, 0.14], '#4a5258');
-    s.lit([x, TOP + 6.05, z], [0.7, 0.12, 0.35], '#fff6e4', L.deck);
-    s.pool([x, TOP + 0.04, z], 6, C.WARM, L.deck, { level: 0.4 });
+  const washBlocks = [   // regions of a deck clear of the stair and ramp holes: [x0, x1, z0, z1]
+    [-hw + 1.7, rx0, -hl + 0.1, hl - 0.1], [rx1, hw - 0.1, -hl + 0.1, hl - 0.1], [rx0, rx1, zA - 3.4, hl - 0.1], [rx0, rx1, -hl + 0.1, zB],
+    [-hw + 0.1, -hw + 1.7, -hl + 7.7, hl - 0.1], [-hw + 0.1, -hw + 1.7, -hl + 0.1, -hl + 2.2],
+  ];
+  const plate = (b, y, color, level) => s.lit([(b[0] + b[1]) / 2, y, (b[2] + b[3]) / 2], [b[1] - b[0], 0.006, b[3] - b[2]], color, L.deck, { level });
+  const lines = [-hw + 4.5, -hw + 13.6, hw - 4.5];
+  for (let k = 1; k < N; k++) {   // deck k: floor Y[k], ceiling Y[k + 1]
+    const cy = Y[k + 1];
+    for (const b of washBlocks) { plate(b, cy - 0.325, '#98accb', 0.07); plate(b, Y[k] + 0.003, conc, 0.045); }
+    for (const x of lines) {   // a brighter band down each fixture line: the wash is strongest under the bars and fades to the sides
+      s.lit([x, cy - 0.335, 0], [3.6, 0.006, LEN - 0.4], '#98accb', L.deck, { level: 0.1 });
+      s.lit([x, Y[k] + 0.0035, 0], [3.2, 0.006, LEN - 0.4], conc, L.deck, { level: 0.07 });
+    }
+    for (let z = -hl + 4; z < hl; z += 8.1) for (const x of lines) {   // 6 m bar fixtures end to end with a gap at every column bay
+      if (x > 0 && z > zB - 1) continue;
+      s.trim([x, cy - 0.36, z], [0.34, 0.05, 6.2], '#3b4349');
+      s.lit([x, cy - 0.395, z], [0.2, 0.03, 6.0], '#fff6e4', L.deck, { level: 0.7 });
+    }
+    for (let i = 0; i < 4; i++) {   // the street-edge row: four 5.6 m bars across the front
+      const x = -hw + (i + 0.5) * W / 4;
+      s.trim([x, cy - 0.36, hl - 1.6], [5.8, 0.05, 0.34], '#3b4349');
+      s.lit([x, cy - 0.395, hl - 1.6], [5.6, 0.03, 0.2], '#fff6e4', L.deck, { level: 0.7 });
+    }
   }
+  // Roof deck: four 6 m pole lights at the edges, each with a visible lamp head, and two broad soft washes that overlap mid-deck.
+  for (const x of [-15.5, 15.5]) for (const z of [-20, 20]) {
+    s.box([x, TOP + 3, z], [0.16, 6, 0.16], '#4a5258');
+    s.trim([x - Math.sign(x) * 0.6, TOP + 6.0, z], [1.2, 0.08, 0.1], '#4a5258');
+    s.lit([x - Math.sign(x) * 1.1, TOP + 5.95, z], [1.0, 0.1, 0.3], '#fff6e4', L.deck, { level: 1 });
+  }
+  for (const z of [-14.5, 14.5]) for (const [r, lv] of [[[16.5, 13.5], 0.09], [[12.5, 10], 0.1], [[8, 6.5], 0.1]]) s.pool([0, TOP + 0.04, z], r, C.WARM, L.deck, { level: lv });
   // Entry plaza: ticket kiosk on an island between the two 3.3 m lanes, a 3 m barrier arm over each lane, painted arrows, the clearance sign.
   const zk = hl - 5;
   paved(s, [xi, 0.08, zk], [1.5, 0.16, 7.0], '#a9a69d');
