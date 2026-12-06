@@ -7,7 +7,8 @@ output into meshes and colliders.
 catalog (archetypes, business types, light kinds, tier rules)
   → grammar (createShell: box, trim, detail, lit, pool, pane, sign, wall-with-openings, slab-with-holes, ramp, stairs, rail,
              door, ladder, cell, spawn, slot, light, business)
-  → generators (one per archetype, in lot space)
+  → generators (one per archetype, in lot space; storefronts.js for the storefront row, parts.js for the shared
+                palettes, the business-slot factory and facade pieces)
   → layout (placeDescriptor: lot space → world space)
   → runtime (doors, locks, interiors, lights, business open state, NPC spawn points per tier)
 property (ledger: buy, rent, safehouse, checkpoint)      signs (atlas layout + paint on an injected Canvas2D)
@@ -49,7 +50,7 @@ city of shells in one instanced draw and collide with the same boxes. Rotation i
 | `pools` | light pools: the soft disc a light throws (`size` [2 across, 0.02, 2 along], `at` a few cm off the surface), in light group `light` at a `level` share. `surface` is `floor` (the default), `ceiling` (the halo round a ceiling light, facing down) or `wall` (a wash below a wall lamp, facing the pool's yaw, `along` running up the wall). Hosts draw them as one additive decal batch, so a lit garage, forecourt or facade reads lit at night with no real light |
 | `signs` | `{ id, text, at, size, style: box/neon/glyph, color, background, light }`, packed into one atlas by `layoutAtlas`. Without a `color`, `shell.sign` picks the lettering with `ink(background)` (navy or cream, whichever has the higher contrast). `paintAtlas(ctx, atlas, { panelAlpha })` paints the panel at `panelAlpha` (0.5) and the lettering opaque: the alpha is a glow mask, so a host can make a lit sign glow mostly in its lettering. Hosts that ignore alpha see the same colours |
 | `doors` | `{ id, kind: hinge/slide/roller, lock: never/always/hours/owner, business?, property?, auto, radius, vehicle?, glass? }`. `glass: true` is a glazed leaf (a shop's sliding door): draw it see-through |
-| `cells` | interior volumes `{ id, center, size, yaw, portals: [doorId] }` for enter/leave events |
+| `cells` | interior volumes `{ id, center, size, yaw, portals: [doorId], light? }` for enter/leave events. `light` names the group that lights the room: a host can give the furnishings inside a little fill from it at night (OpenCity adds `diffuse × level × darkness` to details in the cell), so a lit shop seen through clear glass shows its stock instead of a dark box behind glowing glass |
 | `spawns` | NPC spots `{ id, role: staff/customer/resident, at, yaw, business? }` |
 | `slots` | vehicle and service spots (`service` pumps, `car` parking stalls) |
 | `businesses` | business slots, see below |
@@ -78,11 +79,16 @@ Hours use 0–24, and `close` below `open` crosses midnight. The binder owns the
 | archetype | lot | hosts | notes |
 | --- | --- | --- | --- |
 | `gas-station` | 30 × 30 | convenience, fuel | Store with sliding doors, counter, aisles and fridges. Canopy with a light soffit and 4 pumps (vehicle service points), price pylon, roof ladder |
-| `motel` | 30 × 30 | motel-office | Two-storey room wing with walkway (open rail) and stairs. Office with a roof sign on posts, pool, a two-faced pylon (name and VACANCY on deep navy). Room 1 is rentable (owner door, bed, parking stall) |
-| `parking-garage` | 30 × 30 | parking | Three ramps to the roof. 48 stall slots, a cell per level, a pay booth. Full-height fins stand proud of the parapets on the street face under a name band (cream on navy); open louvres on a sill screen the ramp bands |
+| `motel` | 30 × 30 | motel-office | Two-storey L of rooms round the lot (a west-facing wing turns the corner, the stair sits in the inner corner) with walkways (open rail). Office with a roof sign on posts, pool, a two-faced pylon (name and VACANCY on deep navy). Room 1 is rentable (owner door, bed, parking stall) |
+| `parking-garage` | 30 × 30 | parking | Three dark asphalt ramps with painted lane edges to the roof; a lit entry band (soffit, drive pools, kerb lamps, an ENTER sign) so the entry reads open. 48 stall slots, a cell per level, a pay booth. Full-height fins stand proud of the parapets on the street face under a name band (cream on navy); open louvres on a sill screen the ramp bands |
 | `lockup-garage` | units × 3.4 (6.75 for two-car units) by 9, 3.7 high | (none) | A row of `units` (4) garages, `slotsPerUnit` (1) cars each, behind framed roller doors with `lock: 'owner'`; a number plate above each door, wall packs on the piers (lit lens, wall wash, apron pool) and a name fascia with a coping under two gooseneck lamps |
 | `garage-warehouse` | 16 × 15 | (none) | 8 display bays opened by capacity tiers |
+| `storefront-row` | units' width × 8.6 | 22 storefront trades | Two storeys: walk-in shop units on the ground floor (stall riser, glazing, glass hinge door under a transom, eyebrow canopy with downlights, box sign, an OPEN sign on the sign light), upper windows you cannot enter, a streamline parapet with a stepped pediment carrying the building name. `units: [{ id, type, from, to, door?, name?, accent?, anchor?, mirror?, hours?, slot? }]` places each unit (default: four equal shops); `anchor` is the counter's z for counter trades and the customer's spot for `clothing` and `barber`, which face a mirror on a partition behind `mirror`, so a host's own counter hit boxes and fitting rooms line up. Dressed types: `convenience` (till counter, fridge wall, gondola, menu board), `gun-store` (lit glass case, long-gun rack, pegboards), `clothing` (rail, folded stock, mannequins, till, fitting cubicles), `barber` (mirror wall, chair, checker floor, waiting bench, lit pole); the rest get a counter and stocked shelves |
 | `safehouse-garage` | 14 × 14 | (none) | Flat over a free 2-car garage |
+
+Facade parts in `parts.js` work on any wall: `faceFrame(axis, plane, facing)` maps `(along, y, out)` onto a wall on the
+`z` or `x` axis facing either way, and `hollowWindow(..., { face })` dresses a window on it. `glaze(..., frames, level)`
+takes the glass's own glow share: low (about 0.15) in front of a lit, furnished room, higher where nothing is behind.
 
 To add an archetype, add a catalog entry (`ARCHETYPES`, plus `naming` for its name list) and a generator in
 `GENERATORS`. A generator receives `{ random, name, ...options }` and returns a lot-space descriptor. Keep every name

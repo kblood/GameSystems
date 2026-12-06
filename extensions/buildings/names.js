@@ -12,6 +12,7 @@ const SUFFIX = {
   'lockup-garage': ['Lock-Ups', 'Garages', 'Storage'],
   'garage-warehouse': ['Auto Store', 'Car Barn', 'Motor Vault'],
   'safehouse-garage': ['Garage'],
+  'storefront-row': ['Building', 'Block', 'Commons'],
   'fast-food': ['Grill', 'Burger Stand', 'Fry Shack'], cafe: ['Coffee', 'Café', 'Roasters'], bakery: ['Bakery', 'Bakehouse'],
   pizza: ['Pizza', 'Slice House'], diner: ['Diner', 'Lunch Counter'], supermarket: ['Grocers', 'Market', 'Food Hall'],
   liquor: ['Liquors', 'Bottle Shop'], pharmacy: ['Pharmacy', 'Drugs'], hardware: ['Hardware', 'Supply'],
