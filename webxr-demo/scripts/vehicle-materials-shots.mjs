@@ -91,7 +91,7 @@ try {
       await lab(t => window.__lab.setTier(t), tier);
       await lab(c => window.__lab.setCar(c), car);
       await lab(() => window.__lab.settle());
-      await lab(() => window.__lab.setFinish('metallic', '#1f4e8c'));
+      await lab(() => window.__lab.setFinish('authored', '#1f4e8c'));
       await act(car, tier, 'pristine', () => true);
       if (plan === 'look' || plan === 'all') {
         await shot(car, tier, '00_pristine', ['front3q', 'rear3q', 'side', 'chase', 'top', 'close']);
@@ -109,7 +109,7 @@ try {
           await shot(car, tier, `01_finish_${finish}`, ['front3q', 'close']);
           if (finish === 'wrap') await lab(() => window.__lab.setLivery('none'));
         }
-        await lab(() => window.__lab.setFinish('metallic', '#1f4e8c'));
+        await lab(() => window.__lab.setFinish('authored', '#1f4e8c'));
       }
       if (plan === 'damage' || plan === 'all') {
         for (const step of ['scrape', 'scuff', 'gash']) await act(car, tier, step, () => lab(s => window.__lab.act(s), step));
@@ -120,7 +120,7 @@ try {
         // Glass, grime and liveries each start from a whole car: on the wreck the crash had already taken the panes and doors.
         const fresh = async () => {
           await lab(c => window.__lab.setCar(c), car);
-          await lab(() => window.__lab.setFinish('metallic', '#1f4e8c'));
+          await lab(() => window.__lab.setFinish('authored', '#1f4e8c'));
           await lab(() => window.__lab.settle());
         };
         await fresh();

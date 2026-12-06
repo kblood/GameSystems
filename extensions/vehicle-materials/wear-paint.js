@@ -305,8 +305,10 @@ export function strokeFrame(stroke) {
 }
 
 // How deep behind the contact plane a texel may sit and still take the mark: a light rub reaches the high points only, a hard
-// grind the gentle hollows. Impacts reach further (the struck metal was pushed in by the crash).
-export const strokeReach = stroke => stroke.k === STROKE_KINDS.scrape ? 0.015 + 0.06 * stroke.s : 0.05 + 0.1 * stroke.s;
+// grind the gentle hollows. Impacts reach further (the struck metal was pushed in by the crash), a gash furthest: a corner's gash
+// wraps round onto both faces of the corner, as the crumple does.
+export const strokeReach = stroke => stroke.k === STROKE_KINDS.scrape ? 0.015 + 0.06 * stroke.s
+  : stroke.k === STROKE_KINDS.gash ? 0.05 + 0.2 * stroke.s : 0.05 + 0.1 * stroke.s;
 const FACING_MIN = 0.2;
 const BIN_M = 0.25;          // the contact plane is found per quarter metre along a stroke
 const SLAB_M = 0.35;         // how far in front of and behind the stroke's own point the surface may lie
