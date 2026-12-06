@@ -269,6 +269,18 @@ function impactBrush(stroke) {
 // ---- painting -------------------------------------------------------------------------------------------------------------------
 const dot3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const norm3 = v => { const l = Math.hypot(v[0], v[1], v[2]); return l > 1e-9 ? [v[0] / l, v[1] / l, v[2] / l] : null; };
+
+// The direction the phase is measured along: a stroke's t up to sign, snapped to a model axis when within 10 degrees of it.
+// Lines only show which way t runs, not its sign, and on a flank t's small tilt out of the panel (the tumblehome under each
+// hit's own normal) only shifts the phase. Most contacts slide level along a flank (t near vertical), so two hits on one panel
+// then write the same phase where their marks meet and their lines join. A scrape one way and a gash the other way wrote t and
+// -t, and the filter bent one set of lines into the other: a fan of curved lines where the marks met.
+const PHASE_SNAP = Math.cos(10 * Math.PI / 180);
+const PHASE_SIDE = norm3([0.21, 0.92, 0.33]);
+export function phaseAxis(t) {
+  for (let i = 0; i < 3; i++) if (Math.abs(t[i]) >= PHASE_SNAP) return [0, 1, 2].map(j => (j === i ? 1 : 0));
+  return dot3(t, PHASE_SIDE) < 0 ? [-t[0], -t[1], -t[2]] : [t[0], t[1], t[2]];
+}
 const cross3 = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 
 // The stroke's frame on the surface: n out of the paint, d along the slide (a scrape's a -> b, an impact's slide), t = n x d.
@@ -347,11 +359,12 @@ export function startStroke(field, index, stroke) {
   const bins = Math.max(1, Math.ceil((fx1 - fx0) / BIN_M));
   const { P, U, N, S } = index;
   const size = field.size;
-  // The phase: 2 pi across / period, with across measured along t from the model origin. Two strokes with one direction (the
-  // strokes of one hit share the slide) then write the same phase where they overlap, so their lines are one set; a per-stroke
-  // offset made overlapping strokes trade texels and the lines wobbled.
+  // The phase: 2 pi across / period, with across measured along phaseAxis(t) from the model origin. Two strokes with one
+  // direction (the strokes of one hit, or two level hits on one panel) then write the same phase where they overlap, so their
+  // lines are one set; a per-stroke offset made overlapping strokes trade texels and the lines wobbled.
   const period = field.period > 0 ? field.period : 0.28;
-  const toPhase = Math.PI * 2 / period, phaseOffset = dot3(a, t);
+  const pt = phaseAxis(t);
+  const toPhase = Math.PI * 2 / period, phaseOffset = dot3(a, pt);
   let top = null, found = null;
   // The contact height at x along the stroke, linear between bin centres.
   const topAt = x => {
@@ -448,7 +461,7 @@ export function startStroke(field, index, stroke) {
     const l1X = (Y2 - Y0) / det, l1Y = -(X2 - X0) / det, l2X = -(Y1 - Y0) / det, l2Y = (X1 - X0) / det;
     const pXx = l1X * e1x + l2X * e2x, pXy = l1X * e1y + l2X * e2y, pXz = l1X * e1z + l2X * e2z;
     const pYx = l1Y * e1x + l2Y * e2x, pYy = l1Y * e1y + l2Y * e2y, pYz = l1Y * e1z + l2Y * e2z;
-    const syX = pXx * t[0] + pXy * t[1] + pXz * t[2], syY = pYx * t[0] + pYy * t[1] + pYz * t[2];
+    const syX = pXx * pt[0] + pXy * pt[1] + pXz * pt[2], syY = pYx * pt[0] + pYy * pt[1] + pYz * pt[2];
     const turn = Math.hypot(syX, syY) * toPhase, confidence = smooth(1.3, 0.8, turn);
     for (let y = Math.max(y0, from); y <= y1; y++) {
       if (y > from && y > y0 && !allows()) return y;
@@ -471,7 +484,7 @@ export function startStroke(field, index, stroke) {
       const sx = px * d[0] + py * d[1] + pz * d[2], sy = px * t[0] + py * t[1] + pz * t[2];
       const below = topAt(sx) - (px * n[0] + py * n[1] + pz * n[2]);
       if (below > reach) continue;
-      const phase = (ex * t[0] + ey * t[1] + ez * t[2] + phaseOffset) * toPhase;
+      const phase = (ex * pt[0] + ey * pt[1] + ez * pt[2] + phaseOffset) * toPhase;
       if (!brush.eval(sx, sy, sample)) { halo(field, x, y, phase, confidence); continue; }
       // Proud surfaces take the full mark; it fades into the hollow over the reach.
       const proud = smooth(reach, reach * 0.4, below);
