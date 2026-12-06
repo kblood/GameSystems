@@ -194,3 +194,19 @@ test('network: an angled street crosses another and the junction still resolves'
   assert.ok(net.stats.connectors >= 8);
   assert.ok(connectors(net).every(c => c.path.every(p => p.every(Number.isFinite))));
 });
+
+test('connectors: no lane is a trap: every lane edge has a way on, at a T, a bend and a dead end', () => {
+  const tee = buildLaneNetwork({ streets: [{ id: 'a', class: 'arterial', line: [[0, 0], [300, 0]] }, { id: 'b', class: 'arterial', line: [[150, 0], [150, 200]] }] });
+  const bend = buildLaneNetwork({ streets: [{ id: 'a', class: 'arterial', line: [[0, 0], [100, 0]] }, { id: 'b', class: 'arterial', line: [[100, 0], [100, 100]] }] });
+  const dead = buildLaneNetwork({ streets: [{ id: 'a', class: 'arterial', line: [[0, 0], [100, 0]] }] });
+  for (const [name, net] of Object.entries({ tee, bend, dead })) {
+    const from = new Set(connectors(net).map(c => c.from)), to = new Set(connectors(net).map(c => c.to));
+    for (const l of lanesOf(net)) {
+      assert.ok(from.has(l.to), `${name}: ${l.id} ends in a trap`);
+      assert.ok(to.has(l.from), `${name}: ${l.id} cannot be entered`);
+    }
+  }
+  // the T: the stem's two lanes split, inner left and outer right
+  const stem = connectors(tee).filter(c => c.from.startsWith('lane:b#0:b'));
+  assert.deepEqual([...new Set(stem.map(c => `${c.fromLane}:${c.turn}`))].sort(), ['0:left', '1:right']);
+});

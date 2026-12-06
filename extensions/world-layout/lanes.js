@@ -296,10 +296,17 @@ export function buildLaneNetwork({ streets, driveOn = 'right', profiles = STREET
           const cross = dx * ez - dz * ex, dot = dx * ex + dz * ez;
           const turn = uTurn ? 'left' : (Math.abs(cross) < 0.26 && dot > 0) ? 'straight' : cross > 0 ? 'right' : 'left';
           const n = incoming.length, m = outgoing.length, k = entry.edge.laneIndex;
+          // Without a through exit (a T, a bend) every lane has to turn: the inner half left, the outer half right.
+          const [hx, hz] = entry.edge.direction;
+          const turnsOf = o => { const c = hx * o.out[1] - hz * o.out[0]; return Math.abs(c) < 0.26 && hx * o.out[0] + hz * o.out[1] > 0 ? 'straight' : c > 0 ? 'right' : 'left'; };
+          const others = j.arms.filter(o => o !== entryArm).map(turnsOf);
+          const hasLeft = others.includes('left'), hasRight = others.includes('right');
+          const through = others.includes('straight');
+          const exits = Array.from({ length: m }, (_, i) => i);
           let targets;
-          if (uTurn) targets = k === 0 ? [0] : [];
-          else if (turn === 'left') targets = k === 0 || n === 1 ? [0] : [];
-          else if (turn === 'right') targets = k === n - 1 || n === 1 ? [m - 1] : [];
+          if (uTurn) targets = [Math.min(k, m - 1)];
+          else if (turn === 'left') targets = through ? (k === 0 || n === 1 ? [0] : []) : (n === 1 || !hasRight || k < n / 2 ? exits : []);
+          else if (turn === 'right') targets = through ? (k === n - 1 || n === 1 ? [m - 1] : []) : (n === 1 || !hasLeft || k >= n / 2 ? exits : []);
           else {
             const want = Math.min(k, m - 1);
             targets = [...new Set([want, want - 1, want + 1].filter(t => t >= 0 && t < m))];
