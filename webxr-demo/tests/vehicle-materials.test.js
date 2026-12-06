@@ -190,6 +190,20 @@ test('a scrape marks the flank it runs along and nothing a metre away', () => {
   assert.equal(markedTexels(empty), 0);
 });
 
+test('clearing a painted field puts every texel back to neutral, on an aligned buffer and an offset view', async () => {
+  const { clearField } = await import('../../extensions/vehicle-materials/wear-paint.js');
+  const { index } = slab();
+  const field = createField(256);
+  paintStroke(field, index, makeStroke(STROKE_KINDS.gash, [0.9, 0.6, 0.4], [0.9, 0.6, 0.4], [1, 0, 0], 0.3, 0.9, 41));
+  assert.ok(markedTexels(field) > 0);
+  clearField(field);
+  assert.equal(markedTexels(field), 0);
+  assert.ok(field.data.every((value, i) => value === (i % 4 < 2 ? 0 : 128)));
+  const shifted = { size: 4, data: new Uint8Array(4 * 4 * 4 + 1).subarray(1).fill(9) };
+  clearField(shifted);
+  assert.ok(shifted.data.every((value, i) => value === (i % 4 < 2 ? 0 : 128)));
+});
+
 test('a stroke painted a few triangles per frame ends with the same field as one painted in one go', () => {
   const { index } = slab();
   const gash = makeStroke(STROKE_KINDS.gash, [0.9, 0.6, 0.4], [0.9, 0.6, 0.4], [1, 0, 0], 0.3, 0.9, 41);
