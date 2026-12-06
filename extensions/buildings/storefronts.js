@@ -46,12 +46,22 @@ function prints(s, random, x, dir, z0, z1, y, { w = 0.7, h = 0.9, gap = 0.55 } =
   }
 }
 
-/** A garment on a hanger from a rail (running along z) at height y: hook, hanger, wider shoulders, a body `len` long. */
+/** `hex` scaled toward black by `k` (0..1). */
+const shade = (hex, k) => '#' + [1, 3, 5].map(i => Math.round(parseInt(hex.slice(i, i + 2), 16) * k).toString(16).padStart(2, '0')).join('');
+
+/**
+ * A shirt or jacket on a hanger from a rail (running along z) at height y, facing +z: hook and hanger, shoulders, a
+ * body `len` long, sleeves hanging a shade darker at its sides, a pale collar and a placket down the front.
+ */
 function garment(s, [x, y, z], len, color) {
+  const top = y - 0.05, sleeve = Math.min(0.55, len * 0.75), dark = shade(color, 0.72);
   s.detail([x, y + 0.01, z], [0.02, 0.06, 0.02], METAL);
-  s.detail([x, y - 0.04, z], [0.4, 0.025, 0.02], '#5a4a3a');
-  s.detail([x, y - 0.11, z], [0.5, 0.12, 0.05], color);
-  s.detail([x, y - 0.17 - len / 2, z], [0.44, len, 0.05], color);
+  s.detail([x, y - 0.035, z], [0.4, 0.025, 0.02], '#5a4a3a');
+  s.detail([x, top - 0.05, z], [0.5, 0.1, 0.05], color);
+  s.detail([x, top - 0.1 - len / 2, z], [0.38, len, 0.05], color);
+  for (const side of [-1, 1]) s.detail([x + side * 0.215, top - 0.1 - sleeve / 2, z], [0.07, sleeve, 0.045], dark);
+  s.detail([x, top - 0.03, z + 0.027], [0.14, 0.05, 0.004], '#ece6d8');
+  s.detail([x, top - 0.08 - len / 2, z + 0.027], [0.018, len - 0.06, 0.004], dark);
 }
 
 /** A framed look-book banner facing +z: a backdrop and two figures in the season's colours. */
@@ -443,8 +453,8 @@ function mirrorWall(ctx, mirror, stations, { shelf = false } = {}) {
 function outfitter(ctx) {
   const { s, random, u, a, b, front, back } = ctx;
   const spot = u.anchor ?? back + 3.3, mirror = u.mirror ?? spot - 1.95, x = u.door;
-  // The fitting mirror faces the customer's spot; a second one stands toward the rail when the wall has room.
-  const pz = mirrorWall(ctx, mirror, x - 2.1 > a + 1.3 ? [x, x - 1.45] : [x]);
+  // The fitting mirror faces the customer's spot; a second one stands toward the till when the wall has room beside it.
+  const two = x - 2.1 > a + 1.25, pz = mirrorWall(ctx, mirror, two ? [x, x - 1.45] : [x]);
   // A fitting cubicle against the partition, off to the side of the mirror: two side panels a metre deep, a rail across
   // the front and a curtain drawn half across in folds, a stool and a hook inside.
   const fx = b - 0.6, cubicle = fx - 0.55 >= x + 0.8, cd = 1.0;
@@ -503,7 +513,7 @@ function outfitter(ctx) {
   // Look-book prints over the rail, the till and the stock wall, a banner over the mirrors, a rug at the mirror.
   prints(s, random, a, 1, rz0, rz1, 2.65, { w: 0.8, h: 1.1 });
   prints(s, random, a, 1, pz + 0.3, rz0 - 0.3, 2.45, { w: 0.7, h: 0.9 });
-  banner(s, random, [x - (x - 2.1 > a + 1.3 ? 0.725 : 0), 3.15, pz + 0.06], x - 2.1 > a + 1.3 ? 2.75 : 1.3);
+  banner(s, random, [two ? x - 0.725 : x, 3.15, pz + 0.06], two ? 2.75 : 1.3);
   prints(s, random, b, -1, sz0, sz1, 2.9, { w: 0.8, h: 0.8 });
   s.detail([x, 0.026, spot - 0.1], [1.8, 0.004, 1.3], '#6a5040', { cover: true });
   // Mannequins in the windows.
