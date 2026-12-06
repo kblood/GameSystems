@@ -139,7 +139,7 @@ void fcGlass( vec2 p, vec3 room, float kind, vec3 cell, vec2 glassUV, vec3 Vt, v
   float litProb = clamp( vFcC.w * ( 0.45 + 1.1 * fcHash( vec3( cell.y, vFcA.z * 91.0, 4.1 ) ) ), 0.0, 1.0 );
   float lit = mix( step( h2, litProb ), litProb, smoothstep( 0.3, 1.0, far ) );
   vec3 lamp = mix( vec3( 1.0, 0.78, 0.55 ), vec3( 0.86, 0.93, 1.0 ), min( 1.0, step( 0.62, h3 ) * step( 1.5, kind ) * step( kind, 2.5 ) + step( 0.85, h3 ) ) );
-  float level = mix( fcLight.y * ( 0.7 + 0.6 * fract( h1 * 7.3 ) ), mix( 0.025, fcLight.z * ( 0.55 + 0.6 * fract( h1 * 13.1 ) ), lit ), night );
+  float level = mix( fcLight.y * ( 0.7 + 0.6 * fract( h1 * 7.3 ) ), mix( 0.045, fcLight.z * ( 0.55 + 0.6 * fract( h1 * 13.1 ) ), lit ), night );
   if ( kind > 0.5 ) {
     vec2 card = fcKind[ int( kind - 0.5 ) ];
     float layer = card.x + min( floor( h1 * card.y ), card.y - 1.0 );
@@ -191,6 +191,8 @@ void fcGlass( vec2 p, vec3 room, float kind, vec3 cell, vec2 glassUV, vec3 Vt, v
   env = mix( env, fcGround * 1.35 + fcHorizon * 0.12, step( r.y, skyline ) * 0.75 * step( 0.0, r.y ) );
   env *= mix( vec3( 1.0 ), vec3( 0.75, 0.9, 0.95 ), tinted );
   interior *= mix( vec3( 1.0 ), vec3( 0.42, 0.52, 0.52 ), tinted );
+  // From further off a room is a dim hole behind a reflection: the interior fades as the window gets small.
+  interior *= 1.0 - 0.5 * smoothstep( 0.0, 0.6, far ) * ( 1.0 - night );
   emit += interior * ( 1.0 - fres ) + env * fres * fcLight.w;
   alb = vec3( 0.015, 0.017, 0.018 );
   rough = 0.06;
@@ -407,7 +409,7 @@ void fcFacade( vec3 tint ) {
     // floor reads as a band of offices, not as scattered single cells.
     float cellX = bi, runStart = bi, span = 1.0;
     if ( scheme == 3 && !ground ) {
-      span = 3.0 + floor( fcHash( vec3( si, seed * 19.0, float( bit ) ) ) * 4.0 );
+      span = 2.0 + floor( fcHash( vec3( si, seed * 19.0, float( bit ) ) ) * 3.0 );
       float shift = floor( fcHash( vec3( si, seed * 7.0, 2.0 ) ) * span );
       cellX = floor( ( bi + shift ) / span );
       runStart = cellX * span - shift;
@@ -433,7 +435,7 @@ void fcFacade( vec3 tint ) {
       if ( scheme == 3 && !ground ) mull *= 1.0 - fcBand( g.y, 0.9, 0.96, fw.y );
       if ( 2.0 * hw > ( scheme == 1 && !ground ? 1.3 : 2.2 ) && !door && scheme != 3 ) mull *= 1.0 - fcBand( g.x, - 0.03, 0.03, fw.x );
       // Punched windows are hung sashes: a meeting rail a little above the middle.
-      if ( scheme == 1 && !ground ) { float rail = mix( y0, y1, 0.56 ); mull *= 1.0 - fcBand( g.y, rail - 0.03, rail + 0.03, fw.y ); }
+      if ( scheme == 1 && !retail && !door && y1 - y0 < 2.2 ) { float rail = mix( y0, y1, 0.56 ); mull *= 1.0 - fcBand( g.y, rail - 0.03, rail + 0.03, fw.y ); }
       if ( scheme == 3 && !ground && g.y < 0.93 ) roomKind = 0.0;
       pane *= mull;
       float frame = onPlane - pane;
@@ -498,7 +500,21 @@ void fcFacade( vec3 tint ) {
         float band = fcBox( q, vec2( - 0.5 * bw + 0.08, gnd - 0.95 ), vec2( 0.5 * bw - 0.08, gnd - 0.22 ), fw );
         float hs = fcHash( vec3( bi, seed * 29.0, float( bit ) ) );
         vec3 signCol = mix( vec3( 0.08, 0.1, 0.14 ), mix( vec3( 0.55, 0.08, 0.06 ), vec3( 0.06, 0.25, 0.4 ), step( 0.5, fract( hs * 7.0 ) ) ), step( 0.45, hs ) );
-        float letters = step( 0.42, fcHash( vec3( floor( q.x * 3.2 ), bi, 9.0 ) ) ) * fcBox( q, vec2( - 0.32 * bw, gnd - 0.75 ), vec2( 0.32 * bw, gnd - 0.42 ), fw );
+        // Lettering: a word or two of glyphs, each a few strokes picked by a hash (stems, bars), with spaces between words.
+        vec2 cc = vec2( q.x / 0.24, ( q.y - ( gnd - 0.75 ) ) / 0.33 );
+        float ci = floor( cc.x );
+        vec2 cf = vec2( fract( cc.x ), cc.y );
+        vec2 cw = max( fwidth( cc ), vec2( 1e-3 ) );
+        float hc = fcHash( vec3( ci, bi, seed * 13.0 + float( bit ) ) );
+        float bits = floor( hc * 64.0 );
+        float stems = max( fcBand( cf.x, 0.14, 0.3, cw.x ) * max( step( 0.5, mod( bits, 2.0 ) ), step( 48.0, bits ) ),
+                      max( fcBand( cf.x, 0.6, 0.76, cw.x ) * step( 0.5, mod( floor( bits / 2.0 ), 2.0 ) ),
+                           fcBand( cf.x, 0.37, 0.53, cw.x ) * step( 0.5, mod( floor( bits / 4.0 ), 2.0 ) ) ) ) * fcBand( cf.y, 0.0, 1.0, cw.y );
+        float bars = fcBand( cf.x, 0.14, 0.76, cw.x ) * max( fcBand( cf.y, 0.86, 1.0, cw.y ) * step( 0.5, mod( floor( bits / 8.0 ), 2.0 ) ),
+                     max( fcBand( cf.y, 0.43, 0.57, cw.y ) * step( 0.5, mod( floor( bits / 16.0 ), 2.0 ) ),
+                          fcBand( cf.y, 0.0, 0.14, cw.y ) * step( 0.5, mod( floor( bits / 32.0 ), 2.0 ) ) ) );
+        float word = 1.0 - step( 0.84, fcHash( vec3( ci, bi * 3.0, 21.0 ) ) );
+        float letters = max( stems, bars ) * word * fcBox( q, vec2( - 0.32 * bw, gnd - 0.75 ), vec2( 0.32 * bw, gnd - 0.42 ), fw );
         letters = mix( letters, 0.3, far );
         vec3 letterCol = vec3( 0.95, 0.93, 0.86 );
         alb = mix( alb, mix( signCol, letterCol, letters ), band );
