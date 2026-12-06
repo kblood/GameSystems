@@ -72,11 +72,12 @@ SEED = {
         # rocker / sill crown: tucked 4-5 cm inside the body so the lower body reads in shadow; 2.5 cm lower between
         # the wheels than first drawn (the body stood 18 cm off the ground). Ahead of and behind the arches it pulls
         # in 4-5 cm more, so the bumpers turn under below the widest point (at full width down to the floor they
-        # bulged out like the bottom of a soap bar)
+        # bulged out like the bottom of a soap bar). Behind the rear arch it pulls in 2-3 cm more again (the rear
+        # bumper still read as wide as the hips in rear view, a bulbous bottom)
         'Sill': [(.530, -2.300, .515), (.620, -2.297, .44), (.700, -2.278, .37), (.745, -2.230, .31),
                  (.775, -2.100, .28), (.830, -1.750, .25), (.850, -1.200, .200), (.850, -0.600, .182),
                  (.850, 0.500, .182), (.851, 1.000, .192), (.853, 1.500, .236), (.838, 1.900, .27),
-                 (.785, 2.150, .31), (.735, 2.280, .37), (.650, 2.330, .47), (.570, 2.340, .60)],
+                 (.765, 2.150, .31), (.705, 2.280, .37), (.630, 2.330, .47), (.570, 2.340, .60)],
         # shoulder crease: headlamp to taillamp, over both wheels; follows the haunches in plan, about 2 cm inside the
         # widest point, ends included (where it stood outside the tapered ends it undercut them: a fold down the cheek)
         # Shoulder and Belt run the full length and roll down the nose and tail faces just under the centre line,
@@ -116,12 +117,13 @@ SEED = {
             'wheel_centres': {'FL': [-TRACK / 2, YF, ZW], 'FR': [TRACK / 2, YF, ZW],
                               'RL': [-TRACK / 2, YR, ZW], 'RR': [TRACK / 2, YR, ZW]},
             'tyre': TYRE, 'arch': ARCH, 'driver_side': -1,
-            'body_drop': DROP, 'parcel_shelf': [1.01, 1.82, 1.05], 'trunk_tub': [1.76, 2.17, .55, .99, .63],
+            'body_drop': DROP, 'parcel_shelf': [1.01, 1.78, 1.01], 'trunk_tub': [1.76, 2.17, .55, .99, .63],
             # engine bay box (front y, rear y, half width, top z): under the bonnet, inside the rounded front corners
             'engine_bay': [-2.02, -1.01, .58, .755],
         },
         # door_crown: the door section bows out between the widest point and the shoulder (1.8 cm: at 1 cm the
-        # doors still read as flat slabs); tuck: the rocker undercut under the widest point
+        # doors still read as flat slabs); tuck: the rocker undercut under the widest point (2.6 cm, about 5
+        # degrees: at 1.8 cm the lower doors read flat)
         # crease_fade (y in0, in1, out0, out1): the shoulder crease is a feature of the sides only; ahead of y = -1.80
         # (where the headlamp tip takes it over) and behind y = 2.14 it fades into an even arc from the door crown to
         # the belt, so it does not run round the corners and fold them (down the front cheeks it read as a crease).
@@ -131,7 +133,7 @@ SEED = {
         # end_shrink: the end zone's copies of the section all had their widest point on the seam end, a pole at
         # the bumper corner; the lower ones now shrink in by up to a quarter, so the corner rounds over evenly
         'section': {'roof_fillet': .045, 'a_fillet': .028, 'floor_in': .040, 'rocker_r': .012,
-                    'sill_face': .070, 'gh_grow': .26, 'smooth_u': .04, 'door_crown': .018, 'tuck': .018,
+                    'sill_face': .070, 'gh_grow': .26, 'smooth_u': .04, 'door_crown': .018, 'tuck': .026,
                     'crease_fade': [-2.04, -1.80, 2.14, 2.24], 'sill_fade': [-2.05, -1.80, 1.80, 2.05],
                     'end_shrink': .25},
         # door mirror: [y, z] of its pad, on the black sail between the A-pillar foot and the front side glass, 2.5 cm
@@ -350,26 +352,30 @@ def make_graphics(lines):
 
     # doors: framed doors whose frames follow the roof rail; B pillar between them
     a_pillar = [rr(y, .014) for y in (-0.72, -0.58, -0.44, -0.30, -0.16, -0.02)]
-    g['GS_DoorF'] = outline([(-0.915, .240, .02), (-0.892, .962, .02), (-0.795, .995, .015)]
+    g['GS_DoorF'] = outline([(-0.915, .200, .02), (-0.892, .962, .02), (-0.795, .995, .015)]
                             + [(y, z, .03) for y, z in a_pillar]
                             + [(0.120, float(RR.z(.12) - .014), .02), (0.148, 1.20, .02), (0.163, .80, .02),
-                               (0.168, .240, .02)])
-    g['GS_DoorR'] = outline([(0.182, .240, .02), (0.177, .80, .02), (0.162, 1.20, .02),
+                               (0.168, .200, .02)])
+    g['GS_DoorR'] = outline([(0.182, .200, .02), (0.177, .80, .02), (0.162, 1.20, .02),
                              (0.150, float(RR.z(.15) - .014), .02)]
                             + [(y, float(RR.z(y) - .014), .04) for y in (0.35, 0.55, 0.75)]
                             + [(0.940, float(RR.z(.94) - .014), .02), (0.953, 1.20, .02), (0.956, .70, .02),
-                               (0.954, .240, .02)])
+                               (0.954, .200, .02)])
     # side glass (DLO): inside the door frames; quarter glass in the C pillar. The front glass stops at a near-
     # vertical edge 20 cm behind the A-pillar foot: the gloss-black frame ahead of it is the sail the mirror stands
-    # on (run into the pillar foot as a point, it left a 2 cm sliver and the mirror on a stalk off the door skin)
-    g['GS_DLO_F'] = outline([bl(-0.600, .010) + (.010,), bl(0.105, .010) + (.012,), rr(0.105, .045) + (.015,)]
-                            + [rr(y, .045) + (.05,) for y in (-0.10, -0.25, -0.40)]
-                            + [rr(-0.520, .046) + (.015,), (-0.585, float(RR.z(-0.585) - .047), .010)])
-    g['GS_DLO_R'] = outline([bl(0.225, .010) + (.012,), bl(0.905, .010) + (.012,), rr(0.905, .045) + (.015,)]
-                            + [rr(y, .045) + (.05,) for y in (0.70, 0.45)]
-                            + [rr(0.225, .045) + (.015,)])
-    g['GS_DLO_Q'] = outline([bl(0.985, .011) + (.012,), bl(1.40, .011) + (.03,), rr(1.545, .052) + (.02,),
-                             rr(1.30, .046) + (.04,), rr(0.985, .045) + (.015,)])
+    # on (run into the pillar foot as a point, it left a 2 cm sliver and the mirror on a stalk off the door skin).
+    # The glass runs 3 cm under the roof rail, so the black frames over it are 1.6 cm (at 4.5 cm they read as thick
+    # 2000s window surrounds and the glasshouse as boxy). The B pillar (both door frames, gloss black) is 8 cm wide
+    # and leans forward 4 degrees with height; the rear door glass rounds its rear top corner over 6 cm and the
+    # quarter glass's lower edge kicks up 2.5 cm into the C pillar, so the side glass reads as one arch
+    g['GS_DLO_F'] = outline([bl(-0.600, .010) + (.010,), bl(0.125, .010) + (.012,), rr(0.098, .030) + (.015,)]
+                            + [rr(y, .030) + (.05,) for y in (-0.10, -0.25, -0.40)]
+                            + [rr(-0.520, .031) + (.015,), (-0.585, float(RR.z(-0.585) - .032), .010)])
+    g['GS_DLO_R'] = outline([bl(0.205, .010) + (.012,), bl(0.925, .010) + (.012,), rr(0.880, .034) + (.06,)]
+                            + [rr(y, .030) + (.05,) for y in (0.70, 0.45)]
+                            + [rr(0.175, .030) + (.015,)])
+    g['GS_DLO_Q'] = outline([bl(0.985, .011) + (.012,), bl(1.20, .016) + (.20,), bl(1.36, .028) + (.03,),
+                             rr(1.50, .050) + (.015,), rr(1.30, .036) + (.04,), rr(0.980, .032) + (.015,)])
     # flush door handles just under the shoulder crease
     g['GS_HandleF'] = outline([(-0.330, .834, .012), (-0.170, .834, .012), (-0.170, .861, .012), (-0.330, .861, .012)])
     g['GS_HandleR'] = outline([(0.600, .856, .012), (0.760, .856, .012), (0.760, .883, .012), (0.600, .883, .012)])
@@ -435,12 +441,17 @@ def make_graphics(lines):
                                (sR[2.20], .575, .06), (sR[2.00], .568, .1), (sR[1.84], .540, .08),
                                (sR[1.66], .470, .02)])
     # black lower garnishes: side sill (ends inside both wheel openings), front lip, rear diffuser
-    g['GS_SillTrim'] = outline([(-1.10, -1.0, 0), (1.10, -1.0, 0), (1.10, .296, 0), (-1.10, .282, 0)])
+    # The sill trim's top runs 4-5 cm over the rocker between the wheels, across the sill face (at 10 cm, up onto
+    # the lower door, the black band read as a thick 2000s rocker); the doors reach down under it, so it makes their
+    # lower edge
+    g['GS_SillTrim'] = outline([(-1.10, -1.0, 0), (1.10, -1.0, 0), (1.10, .262, 0), (0.50, .230, .30),
+                                (-0.60, .230, .30), (-1.10, .262, 0)])
     g['GF_Lip'] = outline([(-.25, -1.0, 0), (.69, -1.0, 0), (.69, .246, .03), (.42, .236, .12), (-.25, .236, 0)])
     # (the diffuser stood 40 cm deep in the rear view, an oversized black oval under the bumper: now its top is 5 cm lower)
     # (top 2 cm higher again with the valance raised under it)
-    g['GR_Diffuser'] = outline([(-.25, -1.0, 0), (.66, -1.0, 0), (.66, .330, .04), (.48, .368, .12),
-                                (-.25, .368, 0)])
+    # (a crisp trapezoid: with 4 / 12 cm corner rounds it read as an oval blob under the bumper)
+    g['GR_Diffuser'] = outline([(-.25, -1.0, 0), (.62, -1.0, 0), (.62, .318, .015), (.48, .370, .015),
+                                (-.25, .370, 0)])
     # front: one dark band across the face (the upper grille runs out to the headlamps' inner ends, only the lamp's
     # shut line between them), the plate on the bumper under it, a slim lower intake. A grille boxed in body colour
     # between the lamps over a 25 cm intake read as a 2000s face. The grille is 11.4 cm tall, its top 5 cm under
