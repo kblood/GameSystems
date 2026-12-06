@@ -298,7 +298,10 @@ void fcFacade( vec3 tint ) {
   vec3 emit = vec3( 0.0 );
   float ao = 1.0;
   if ( scheme == 3 && vertical ) {
-    alb = mullCol * ( 0.9 + 0.2 * fcNoise( fm * 0.6 + seed * 9.0 ) );
+    // Factory-finished metal: one even colour with a faint drift across the wall (each panel gets its own shade in the
+    // grid below), never blotches. After dark the street lamps light the lowest storeys only; higher up a panel sees
+    // nothing but the night sky and goes dark round the lit offices.
+    alb = mullCol * ( 0.97 + 0.06 * fcNoise( fm * 0.08 + seed * 9.0 ) ) * ( 1.0 - 0.6 * fcLight.x * smoothstep( 4.0, 14.0, f.y ) );
     nT = vec3( 0.0, 0.0, 1.0 );
     rough = 0.42;
     metal = 0.2;
@@ -350,8 +353,8 @@ void fcFacade( vec3 tint ) {
     float splash = 1.0 - smoothstep( splashH * 0.55, splashH, above );
     float climb = 1.0 - smoothstep( 0.0, 1.8 + 1.4 * fcNoise( vec2( fm.x * 0.25, 7.5 ) ), above );
     float dirt = min( 1.0, wear * 1.5 );
-    float grime = dirt * ( 0.55 * splash * ( 0.65 + 0.35 * fcNoise( vec2( fm.x * 1.3, above * 3.0 ) ) ) + 0.32 * climb * climb );
-    alb *= mix( vec3( 1.0 ), vec3( 0.42, 0.4, 0.36 ), clamp( grime, 0.0, 0.85 ) );
+    float grime = dirt * ( 0.75 * splash * ( 0.65 + 0.35 * fcNoise( vec2( fm.x * 1.3, above * 3.0 ) ) ) + 0.42 * climb * climb );
+    alb *= mix( vec3( 1.0 ), vec3( 0.38, 0.36, 0.31 ), clamp( grime, 0.0, 0.85 ) );
     // Irregular columns of grime, each its own length, fading as they run down the wall.
     float run = 1.5 + 8.0 * fcNoise( vec2( fm.x * 0.45 + seed * 7.0, 4.0 ) );
     float column = smoothstep( 0.42, 0.72, fcNoise( vec2( fm.x * 1.7 + seed * 11.0, seed * 5.0 ) ) );
@@ -444,6 +447,10 @@ void fcFacade( vec3 tint ) {
     float bi = clamp( floor( ( f.x - edge ) / bw ), 0.0, nb - 1.0 );
     float lx = f.x - edge - ( bi + 0.5 ) * bw;
     float far = smoothstep( 0.12, 0.5, fw.x / bw );
+    // A wall seen at a slant (a tower's side face, a street wall looking along it) shrinks across only: its bays merge
+    // into a pixel long before its storeys do. The grid then keeps its rows (window bands, spandrels, sills) and
+    // averages along them; only when the storeys merge too does it become one flat average.
+    float farY = smoothstep( 0.12, 0.5, fw.y / max( vFcB.y, 0.5 ) );
     bool inside = f.x > edge && f.x < L - edge;
     bool ground = f.y < gnd;
     bool retail = ground && street && ( flags & 16 ) != 0;
@@ -496,26 +503,33 @@ void fcFacade( vec3 tint ) {
     }
     if ( hw > 0.0 && inside ) {
       vec2 q = vec2( lx, ly );
+      // Curtain-wall spandrels: each panel its own shade, as panels from different batches are.
+      if ( scheme == 3 && !ground ) alb *= 1.0 + ( fcHash( vec3( bi, si, seed * 13.0 ) ) - 0.5 ) * 0.07 * ( 1.0 - far );
       float open = fcBox( q, vec2( - hw, y0 ), vec2( hw, y1 ), fw );
       vec2 off = - Vt.xy / max( Vt.z, 0.08 ) * recess;
       vec2 g = q + off;
       float onPlane = fcBox( g, vec2( - hw, y0 ), vec2( hw, y1 ), fw );
       float pane = fcBox( g, vec2( - hw + frameW, y0 + frameW ), vec2( hw - frameW, y1 - frameW ), fw );
-      // Mullions: one down the middle of wide openings, a transom in shop fronts and curtain walls.
-      float mull = 1.0;
-      if ( retail ) mull *= 1.0 - fcBand( g.y, y1 - 0.75, y1 - 0.68, fw.y );
-      if ( scheme == 3 && !ground ) mull *= 1.0 - fcBand( g.y, 0.9, 0.96, fw.y );
+      // Mullions: one down the middle of wide openings, a transom in shop fronts and curtain walls (rail: the
+      // horizontal ones, which a slanted view still resolves).
+      float mull = 1.0, rail = 1.0;
+      if ( retail ) rail *= 1.0 - fcBand( g.y, y1 - 0.75, y1 - 0.68, fw.y );
+      if ( scheme == 3 && !ground ) rail *= 1.0 - fcBand( g.y, 0.9, 0.96, fw.y );
       if ( scheme == 3 && !ground && cvSplit > 0.5 && bw > 2.1 ) mull *= 1.0 - fcBand( g.x, - 0.025, 0.025, fw.x );
       if ( 2.0 * hw > ( scheme == 1 && !ground ? 1.3 : 2.2 ) && !door && scheme != 3 ) mull *= 1.0 - fcBand( g.x, - 0.03, 0.03, fw.x );
       // Punched windows are hung sashes: a meeting rail a little above the middle.
-      if ( scheme == 1 && !retail && !door && y1 - y0 < 2.2 ) { float rail = mix( y0, y1, 0.56 ); mull *= 1.0 - fcBand( g.y, rail - 0.03, rail + 0.03, fw.y ); }
+      if ( scheme == 1 && !retail && !door && y1 - y0 < 2.2 ) { float mr = mix( y0, y1, 0.56 ); rail *= 1.0 - fcBand( g.y, mr - 0.03, mr + 0.03, fw.y ); }
       if ( scheme == 3 && !ground && g.y < 0.93 ) roomKind = 0.0;
-      pane *= mull;
+      pane *= mull * rail;
       float frame = onPlane - pane;
       float reveal = open * ( 1.0 - onPlane );
-      // Far away the grid becomes its average, so it never shimmers: same colour, no pattern finer than a pixel.
-      pane = mix( pane, coverage * 0.88, far );
-      frame = mix( frame, coverage * 0.12, far );
+      // Far away the grid becomes its average, so it never shimmers: same colour, no pattern finer than a pixel. Across
+      // the wall first (one row: the share of the bay that is glass, and frame), then up it as well.
+      float cx = clamp( 2.0 * hw / bw, 0.0, 1.0 ), cxPane = clamp( 2.0 * ( hw - frameW ) / bw, 0.0, 1.0 ) * 0.96;
+      float rowPane = cxPane * fcBand( g.y, y0 + frameW, y1 - frameW, fw.y ) * rail;
+      float rowFrame = cx * fcBand( g.y, y0, y1, fw.y ) - rowPane;
+      pane = mix( mix( pane, rowPane, far ), coverage * 0.88, farY * far );
+      frame = mix( mix( frame, rowFrame, far ), coverage * 0.12, farY * far );
       reveal *= 1.0 - far;
       // The opening is a hole in the wall: its head and jambs hide the sky from the frame and glass next to them, and the
       // head soffit (the reveal seen from below) is the darkest part of it.
@@ -602,10 +616,10 @@ void fcFacade( vec3 tint ) {
           float fade = step( 0.0, below ) * ( 1.0 - smoothstep( 0.0, len, below ) )
                      * ( 0.15 + 0.85 * fcHash( vec3( bi + 0.5, si + float( k ), seed * 9.0 ) ) );
           float ends = max( fcBand( q.x, - hw - 0.1, - hw + 0.12, 0.1 ), fcBand( q.x, hw - 0.12, hw + 0.1, 0.1 ) );
-          tails = max( tails, max( ends, 0.4 * fcBand( q.x, - hw + 0.05, hw - 0.05, 0.25 ) ) * fade );
+          tails = max( tails, max( ends, 0.55 * fcBand( q.x, - hw + 0.05, hw - 0.05, 0.25 ) ) * fade );
         }
         tails *= ( 1.0 - open ) * ( 0.55 + 0.45 * fcNoise( vec2( q.x * 6.0 + bi * 3.1, q.y * 0.8 + si ) ) );
-        alb *= 1.0 - 0.5 * min( 1.0, wear * 1.5 ) * tails * ( 1.0 - far );
+        alb *= 1.0 - 0.6 * min( 1.0, wear * 1.5 ) * tails * ( 1.0 - far );
       }
       // Shop sign over each shop front: a fascia panel (deep colours with light letters, or a light lightbox with dark ones)
       // or letters fixed straight to the wall, spelling a real shop name from the sign atlas; most are lit after dark.
