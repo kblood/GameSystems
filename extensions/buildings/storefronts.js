@@ -5,7 +5,7 @@
 import { createShell, emptyDescriptor } from './grammar.js';
 import { createNamer } from './names.js';
 import {
-  CONCRETE, DARK_METAL, GLASS_FRAME, LENS, METAL, NAVY, OFF_WHITE, PI, PLAQUE, STOCK, STUCCO, TRIM, faceFrame, glaze, hollowWindow, pick, slot,
+  CONCRETE, DARK_METAL, GLASS_FRAME, LENS, METAL, NAVY, OFF_WHITE, PI, PLAQUE, STOCK, STUCCO, TRIM, faceFrame, glaze, hollowWindow, pick, register, slot,
 } from './parts.js';
 
 // Real-world dimensions (metres; a retail ground floor is 4.5-6 floor to floor, an upper storey 3-4).
@@ -247,7 +247,7 @@ function market(ctx) {
   // The till counter across the shop, its register at the clerk's side, an impulse rack on the customer face.
   s.detail([x, 0.5, cz], [cw, 1.0, 0.7], '#7a5a44', { solid: true });
   s.detail([x, 1.03, cz], [cw + 0.1, 0.06, 0.8], '#2f3638');
-  s.detail([x + cw * 0.28, 1.21, cz - 0.08], [0.45, 0.3, 0.35], '#20262a', { tag: 'register' });
+  register(s, [x + cw * 0.28, 1.21, cz - 0.08], [0.45, 0.3, 0.35]);
   s.detail([x + cw * 0.28, 1.47, cz - 0.2], [0.42, 0.26, 0.04], '#14191c');
   s.detail([x + cw * 0.28 + 0.45, 1.1, cz + 0.22], [0.12, 0.08, 0.18], '#3d4549');
   s.detail([x - cw * 0.25, 0.55, cz + 0.37], [1.3, 0.8, 0.04], '#c8c2b4');
@@ -329,7 +329,7 @@ function armory(ctx) {
     s.detail([gx + (k % 2 ? 0.2 : -0.2), 0.58, gz - 0.02], [0.07, 0.01, 0.045], '#e8e0cc');   // price tag
   }
   s.detail([x + cw / 2 - 0.5, 1.03, cz - 0.1], [0.5, 0.02, 0.38], '#2a2724');
-  s.detail([x + cw / 2 - 0.5, 1.19, cz - 0.1], [0.42, 0.3, 0.3], '#20262a', { tag: 'register' });
+  register(s, [x + cw / 2 - 0.5, 1.19, cz - 0.1], [0.42, 0.3, 0.3]);
   // Long guns stood in a rack on a pale board under a picture light, ammunition crates stacked beside them: each gun
   // a butt stock, grip, receiver, fore-end and barrel, so the row reads as rifles and shotguns, not sticks.
   // The rack keeps clear of the stock-room door (left) and the crates (right).
@@ -457,7 +457,7 @@ function outfitter(ctx) {
   const till = [a + 0.65, front - 1.05];
   s.detail([till[0], 0.5, till[1]], [1.1, 1.0, 0.55], '#4a3a4e', { solid: true });
   s.detail([till[0], 1.03, till[1]], [1.16, 0.05, 0.6], '#e8e2d4');
-  s.detail([till[0] + 0.2, 1.17, till[1] - 0.05], [0.36, 0.22, 0.3], '#3a4046', { tag: 'register' });
+  register(s, [till[0] + 0.2, 1.17, till[1] - 0.05], [0.36, 0.22, 0.3]);
   // Look-book prints over the rail and the stock wall, a rug at the mirror.
   prints(s, random, a, 1, rz0, rz1, 2.65, { w: 0.8, h: 1.1 });
   prints(s, random, b, -1, sz0, sz1, 2.9, { w: 0.8, h: 0.8 });
@@ -549,7 +549,7 @@ function counterShop(ctx) {
   const cz = u.anchor ?? back + 2.4, cw = Math.min(3.6, b - a - 1.6), x = u.door;
   s.detail([x, 0.5, cz], [cw, 1.0, 0.65], palette, { solid: true });
   s.detail([x, 1.03, cz], [cw + 0.1, 0.06, 0.75], '#2f3638');
-  s.detail([x + cw * 0.3, 1.2, cz - 0.08], [0.4, 0.28, 0.32], '#20262a', { tag: 'register' });
+  register(s, [x + cw * 0.3, 1.2, cz - 0.08], [0.4, 0.28, 0.32]);
   backShelves(ctx, a + 0.4, b - 0.4, { color: palette === '#d9dde0' ? '#c9ccd0' : '#d1cec4' });
   for (const [p, q] of u.glazing) {
     const lo = Math.max(p, a + 0.3), hi = Math.min(q, b - 0.3);
