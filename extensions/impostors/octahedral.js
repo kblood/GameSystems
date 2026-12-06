@@ -5,7 +5,7 @@
 // TINT part class), lamp glow (the LAMP class), a dithered cross-fade, lighting with normals in the model's frame, and a fix
 // for the straight-down view.
 import * as THREE from 'three';
-import { atlasBytes, createAtlasTarget, DITHER_GLSL, IMPOSTOR_PART_GLSL, PART, renderTiles, withCaptureMaterials } from './capture.js';
+import { atlasBytes, createAtlasTarget, DITHER_GLSL, IMPOSTOR_PART_GLSL, PART, renderTiles, TINT_BASE, withCaptureMaterials } from './capture.js';
 
 /** Hemi-octahedral grid cell (0..1, 0..1) to a direction (y >= 0). */
 export function hemiOctaGridToDir(u, v, target = new THREE.Vector3()) {
@@ -158,13 +158,13 @@ vec2 impB = impSpriteUV(vImpUV2, vImpSprite2);
 vec2 impC = impSpriteUV(vImpUV3, vImpSprite3);
 // Each view is tinted by its own part classes before the three views blend: where the views disagree (paint in one, glass
 // or the background in another) one view's class says nothing about the others' pixels, and a paint pixel left untinted
-// is the white it was captured in.
+// is the grey it was captured in.
 vec4 impN1 = texture(impostorNormal, impA), impN2 = texture(impostorNormal, impB), impN3 = texture(impostorNormal, impC);
 vec2 impP1 = impostorPart(impN1.a), impP2 = impostorPart(impN2.a), impP3 = impostorPart(impN3.a);
 vec4 impS1 = texture(impostorAlbedo, impA), impS2 = texture(impostorAlbedo, impB), impS3 = texture(impostorAlbedo, impC);
-impS1.rgb *= impP1.x == ${PART.TINT}.0 ? vImpTint : vec3(1.0);
-impS2.rgb *= impP2.x == ${PART.TINT}.0 ? vImpTint : vec3(1.0);
-impS3.rgb *= impP3.x == ${PART.TINT}.0 ? vImpTint : vec3(1.0);
+impS1.rgb *= impP1.x == ${PART.TINT}.0 ? vImpTint * ${(1 / TINT_BASE).toFixed(4)} : vec3(1.0);
+impS2.rgb *= impP2.x == ${PART.TINT}.0 ? vImpTint * ${(1 / TINT_BASE).toFixed(4)} : vec3(1.0);
+impS3.rgb *= impP3.x == ${PART.TINT}.0 ? vImpTint * ${(1 / TINT_BASE).toFixed(4)} : vec3(1.0);
 vec4 impColor = impS1 * vImpWeights.x + impS2 * vImpWeights.y + impS3 * vImpWeights.z;
 if (impColor.a <= impostorAlphaClamp || impostorDither(gl_FragCoord.xy) >= vImpParams.x) discard;
 impColor.rgb /= impColor.a;
@@ -208,7 +208,7 @@ export function createOctahedralMaterial(bake, { roughness = 0.58, metalness = 0
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = impPart.y;')
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * impLamp;');
   };
-  material.customProgramCacheKey = () => 'gs-octahedral-impostor-3';
+  material.customProgramCacheKey = () => 'gs-octahedral-impostor-4';
   return material;
 }
 

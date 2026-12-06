@@ -11,6 +11,12 @@ import * as THREE from 'three';
 
 /** Part classes written into the normal target's alpha (with the roughness, see IMPOSTOR_PART_GLSL). */
 export const PART = Object.freeze({ PLAIN: 0, TINT: 1, TINT_B: 2, TINT_C: 3, LAMP: 4 });
+/**
+ * A TINT part is captured at this grey, not white, and the impostor multiplies by tint / TINT_BASE. The albedo atlas is
+ * mip-mapped but the part classes are not (they cannot be filtered), so at a distance a texel classed plain can hold some
+ * filtered paint: grey there reads as a trim edge, where white read as a bright speck.
+ */
+export const TINT_BASE = 0.5;
 
 /** GLSL: unpacks the normal target's alpha into the part class and the roughness (0..1). */
 export const IMPOSTOR_PART_GLSL = /* glsl */`
@@ -79,8 +85,8 @@ const frame = { value: new THREE.Matrix3() };
 const cache = new WeakMap(); // source material -> { key -> capture material }
 
 /**
- * The capture stand-in of one source material. `part` is a PART class; a TINT part is captured white (times its texture),
- * so the impostor multiplies in any paint colour at run time.
+ * The capture stand-in of one source material. `part` is a PART class; a TINT part is captured TINT_BASE grey (times its
+ * texture), so the impostor multiplies in any paint colour at run time.
  */
 function captureMaterial(source, part) {
   let byPart = cache.get(source);
@@ -95,7 +101,7 @@ function captureMaterial(source, part) {
   // here, darkened and glossy, cut only where nearly invisible.
   const glass = Boolean(source.transparent || source.transmission > 0);
   const cut = source.alphaTest > 0 ? source.alphaTest : glass ? 0.05 : 0.2;
-  const base = tinted || !source.color ? new THREE.Color(1, 1, 1) : source.color.clone();
+  const base = tinted ? new THREE.Color(TINT_BASE, TINT_BASE, TINT_BASE) : !source.color ? new THREE.Color(1, 1, 1) : source.color.clone();
   // As the mesh LODs draw far glass (vehicle-render/glass.js `Glass_Far`): near-black, slightly blue.
   if (glass && !tinted) base.set(0x10171c);
   // The impostor shades as a dielectric. A metal's diffuse share is (1 - metalness) and its colour comes back as a tinted
