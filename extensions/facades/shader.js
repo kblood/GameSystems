@@ -282,22 +282,32 @@ void fcFacade( vec3 tint ) {
     if ( abs( dot( nL, thin ) ) > 0.5 ) {
       vec3 room = vec3( vFcB.x, vFcB.y, vFcB.w );
       vec2 p = vec2( f.x + 0.5 * ( room.x - L ), f.y + vFcB.z );
-      // A pane wider than one room (a ribbon or curtain run) looks into a row of rooms, one per bay.
+      // The pane's centre in world space: the per-room ids hang off it, so no id boundary ever crosses a pane.
+      vec3 paneMid = vFcWorld - Rw * ( f.x - 0.5 * L ) - Bw * ( f.y - 0.5 * H );
       float ri = 0.0;
       vec2 gUV = f / vec2( L, H );
-      if ( L > room.x * 1.5 ) {
+      bool openPlan = ( flags & 512 ) != 0;
+      vec3 cell = vec3( floor( paneMid.xz * 0.5 ), seed * 17.0 + floor( paneMid.y / 3.0 ) );
+      if ( openPlan ) {
+        // Open plan: wide rooms laid out along the wall in world space, shared by every pane in front of them.
+        float along = dot( vFcWorld, Rw ) + seed * 37.0;
+        ri = floor( along / room.x );
+        p.x = along - ri * room.x;
+        cell = vec3( ri * 7.0, floor( dot( paneMid, Nw ) * 0.5 ) * 3.0 + floor( paneMid.y / 3.0 ), seed * 17.0 );
+      } else if ( L > room.x * 1.5 ) {
+        // A pane wider than one room (a ribbon or curtain run) looks into a row of rooms, one per bay.
         float rw = L / floor( L / room.x + 0.5 );
         ri = floor( f.x / rw );
         p.x = f.x - ri * rw;
         room.x = rw;
         gUV.x = p.x / rw;
+        cell.xy += ri * 7.0;
       }
       float far = smoothstep( 0.15, 0.6, fw.x / max( room.x, 0.1 ) );
       float frame = 1.0 - fcBox( f, vec2( 0.035 ), vec2( L, H ) - 0.035, fw );
       vec3 gAlb = alb, gEmit = vec3( 0.0 );
       float gRough = rough;
-      fcGlass( p, room, vFcD.x, vec3( floor( vFcWorld.xz * 0.5 ) + ri * 7.0, seed * 17.0 + floor( vFcWorld.y / 3.0 ) ), gUV, Vt, Vw, Nw, Rw, Bw,
-               far, 0.0, gAlb, gEmit, gRough );
+      fcGlass( p, room, vFcD.x, cell, gUV, Vt, Vw, Nw, Rw, Bw, far, ( flags & 1024 ) != 0 ? 1.0 : 0.0, gAlb, gEmit, gRough );
       vec3 frameCol = ( flags & 64 ) != 0 ? vec3( 0.42, 0.44, 0.45 ) : vec3( 0.88, 0.87, 0.84 );
       alb = mix( gAlb, frameCol, frame );
       emit = gEmit * ( 1.0 - frame );
