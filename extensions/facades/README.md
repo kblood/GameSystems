@@ -49,9 +49,11 @@ Details the shader adds on its own:
 
 - **Windows.** Punched windows are hung sashes (a meeting rail, a mullion on wide openings) with a sill, a drip shadow and
   a head (a darker soldier course on brick, a painted surround on stucco). They sit 0.15–0.2 m deep. The head and jambs
-  shade the glass next to them from the sky. In sun, the frame and glass lie in an L of shade along the head and one jamb,
-  as wide as the sun angle makes it (from the brightest directional light, direct light only), which is what reads as
-  depth from 30 to 120 m. Each pane is a little off true, so a wall of windows reflects a mosaic of sky and street.
+  hide the sky from the frame and glass next to them, and the head soffit is the darkest part of the reveal. In sun, the
+  frame and glass lie in an L of shade along the head and one jamb, as wide as the sun angle makes it (from the
+  brightest directional light, direct light only); blinds and rooms behind the glass are darker there too. That shade is
+  what reads as depth from 30 to 120 m. Each pane is a little off true, so a wall of windows reflects a mosaic of sky and
+  street.
 - **Rooms.** Rooms differ in daylight brightness. Homes hang blinds, curtains or sheer nets. After dark every lit room has
   its own light: warm lamps, warm-white and neutral bulbs, the odd cool tube or television blue. Offices run neutral to
   cool, and shops warm white. A room is brightest round its lamp, so a lit window is never a flat square, and more
@@ -68,7 +70,7 @@ Details the shader adds on its own:
   form-tie holes up close. Block walls read as painted CMU (the tint dominates, the texture keeps the joints). Flat
   membrane roofs get seams and the odd painted rooftop unit.
 - **Wear.** A ragged band of road dirt at the foot of each wall with a tide line on top, over a grime gradient that climbs
-  two or three metres. Dirty tails run down from each sill's ends into the storey below, and soft streaks run down from
+  two or three metres. Dirty tails run down from each sill's ends into the storey below, more from some sills than others, and soft streaks run down from
   the parapet. All of it scales with the instance's wear.
 
 ## Atlas (`export/facades/`)
