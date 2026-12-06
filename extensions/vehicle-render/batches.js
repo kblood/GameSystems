@@ -158,24 +158,31 @@ export function createVehicleBatches(scene, { enabled = true, sharedPivots = tru
         !material?.isMaterial || material.transmission || node.castShadow || node.receiveShadow ||
         !geometry.attributes.position || geometry.groups.length || geometry.drawRange.count !== Infinity) return;
       const clear = material.transparent;
-      let anchor = source, channel = null;
+      let anchor = source, channel = null, inLamp = false;
       for (let parent = node; parent !== source; parent = parent.parent) {
         if (cargo(parent.name) || parent.layers.mask !== 1) return;
         if (parent.name.startsWith('Lamp_')) {
           if (clear) return;
-          channel = sharedLamps && material.isMeshStandardMaterial && lampChannel(parent.name);
-          // A dull housing inside a lamp assembly (trim, rubber) never changes with the lamp state.
-          if (!channel && !housing(material)) return;
+          inLamp = true;
+          // The channel is named by the lamp node, which for a multi-primitive lamp (lens plus housing) is the parent group
+          // of the primitive meshes (`Lamp_Tail_L` over `Lamp_Tail_L_1`, `Lamp_Tail_L_2`).
+          channel ||= sharedLamps && material.isMeshStandardMaterial && lampChannel(parent.name);
         }
         if (anchor === source && wheel(parent.name)) anchor = parent;
       }
+      // A dull housing inside a lamp assembly (trim, rubber) never changes with the lamp state.
+      if (inLamp && !channel && !housing(material)) return;
+      channel ||= null;
       if (material.name.startsWith('Lamp_LED') && node.name.startsWith('Aster_')) {
         if (!sharedLamps || !material.isMeshStandardMaterial) return;
         channel ??= 'legacy';
       }
       if (channel && anchor !== source) return;
-      if (clear) {
-        // Panes keep their own transparent material, but one mesh per car and material replaces one draw per pane.
+      if (clear && !fullDetail && anchor !== source) return;
+      // Near (full-detail) panes keep their own transparent material, but one mesh per car and material replaces one draw per
+      // pane. Further out they are instanced like the rest of the body: one draw per model, level and material for every car
+      // instead of one per car, and far panes of different cars seldom overlap enough for their order to show.
+      if (clear && fullDetail) {
         if (anchor !== source) return;
         transform.multiplyMatrices(inverse.copy(source.matrixWorld).invert(), node.matrixWorld);
         const determinant = transform.determinant();

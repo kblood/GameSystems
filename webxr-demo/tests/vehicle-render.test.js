@@ -370,3 +370,67 @@ test('the renderer loads each model file once through the injected loader, runs 
   renderer.dispose();
   assert.equal(disposed.length, requested.length, 'the renderer disposes the materials of every file it loaded');
 });
+
+test('distant cars instance their panes and the lenses of multi-primitive lamps instead of drawing them per car', () => {
+  const scene = new THREE.Scene();
+  const source = new THREE.Group();
+  const geometry = new THREE.BoxGeometry();
+  geometry.clearGroups();
+  const paint = new THREE.MeshStandardMaterial({ name: 'Paint' });
+  const glass = new THREE.MeshStandardMaterial({ name: 'Glass_Far', transparent: true, opacity: 0.38, depthWrite: false });
+  const lens = new THREE.MeshStandardMaterial({ name: 'Lamp_Tail', emissive: 0x220000 });
+  const cavity = new THREE.MeshStandardMaterial({ name: 'Cavity_Black' });
+  // A lamp with two primitives loads as a group named for the lamp over one mesh per primitive.
+  const lamp = new THREE.Group();
+  lamp.name = 'Lamp_Tail_L';
+  source.add(lamp);
+  for (const [name, parent, material] of [['Body', source, paint], ['Glass_Door', source, glass], ['Glass_Rear', source, glass],
+    ['Lamp_Tail_L_1', lamp, lens], ['Lamp_Tail_L_2', lamp, cavity]]) {
+    const node = new THREE.Mesh(geometry, material);
+    node.name = name;
+    parent.add(node);
+  }
+  const batches = createVehicleBatches(scene, { sharedPivots: false, sharedLamps: true });
+  const cars = [-1.5, 1.5].map(x => {
+    const root = source.clone();
+    root.position.set(x, 0, -6);
+    scene.add(root);
+    batches.bind(root, source, '#1144aa', false, false)(true);
+    return root;
+  });
+  const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 100);
+  try {
+    scene.updateMatrixWorld();
+    camera.updateMatrixWorld();
+    scene.onBeforeRender(null, scene, camera, null);
+    const meshes = scene.children.filter(object => object.isInstancedMesh && object.visible);
+    assert.equal(meshes.length, 4, 'paint, cavity, glass and the tail-lamp channel: one draw each for both cars');
+    assert.ok(meshes.every(mesh => mesh.count === 2));
+    const panes = meshes.find(mesh => mesh.material.transparent);
+    assert.equal(panes.material.opacity, 0.38);
+    for (const root of cars) {
+      assert.equal(root.children.filter(node => node.name === 'Vehicle glass').length, 0);
+      assert.equal(root.getObjectByName('Glass_Door'), undefined);
+      assert.equal(root.getObjectByName('Lamp_Tail_L_1').layers.isEnabled(0), false, 'the lens is drawn by its lamp channel');
+    }
+  } finally {
+    batches.dispose();
+    for (const material of [paint, glass, lens, cavity]) material.dispose();
+    geometry.dispose();
+  }
+});
+
+test('prepareVehicleSource with cabin: false hides the meshes only seen up close and keeps their nodes', () => {
+  const scene = new THREE.Group();
+  const geometry = new THREE.BoxGeometry();
+  const parts = [['Floor', 'Carpet'], ['Engine', 'Engine_Metal'], ['Seat_FL', 'Leather'], ['Body', 'Paint']].map(([name, material]) => {
+    const node = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ name: material }));
+    node.name = name;
+    scene.add(node);
+    return node;
+  });
+  prepareVehicleSource(scene, { distant: true, flags: {}, cabin: false });
+  assert.deepEqual(parts.map(node => node.visible), [false, false, true, true]);
+  assert.equal(scene.getObjectByName('Floor'), parts[0]);
+  geometry.dispose();
+});
