@@ -31,6 +31,7 @@ HEAD, TAIL, TAIL_IN, GRILLE, INTAKE, COWL, LIP, DIFFUSER = 10, 11, 12, 13, 14, 1
 WINDSHIELD, BACKLIGHT, DLO_F, DLO_R, DLO_Q = 20, 21, 22, 23, 24
 FRAME_F, FRAME_R, HANDLE_F, HANDLE_R = 30, 31, 32, 33
 REV = 37          # the clear reverse-lamp section inside the tail lens (no gap: one two-colour lens)
+SURR = 38         # the front bumper's band round the grille opening (no gap: it is the bumper, with a deep return)
 TMP = 99          # scratch part: faces taken out of the body for a moment (mesh_rows)
 
 G = .002          # half shut-line gap: 4 mm
@@ -199,26 +200,38 @@ def cut_body(D, sh):
     sh.field(lambda V: isect(V['nz'] + .55, V['z'] - .45), [0.],
              [(-1e5, 0., {BODY: UNDER, BUMPER_F: UNDER, BUMPER_R: UNDER}), (0., 1e5, 'keep')],
              allowed=(BODY, BUMPER_F, BUMPER_R))
+    # grille surround: the bumper faces within `width` of the grille opening (no gap; they stay in the bumper), so
+    # the opening can turn in as a deep painted return like a pressed bumper's (a 6 mm hem going dark at once read
+    # as a flat decal on the face)
+    gs = D.props.get('grille_surround')
+    if gs and g('GF_Grille'):
+        w = gs.get('width', .012)
+        sh.field(lambda V: isect(g('GF_Grille').sdf(V) - w, m_front(V, -2.0)), [0.],
+                 [(-1e5, 0., SURR), (0., 1e5, 'keep')], allowed=(BUMPER_F,))
 
 
-PAINTED = {'Body_Shell': (BODY,), 'Bumper_F': (BUMPER_F,), 'Bumper_R': (BUMPER_R,), 'FuelFlap_Skin': (FUEL,)}
+PAINTED = {'Body_Shell': (BODY,), 'Bumper_F': (BUMPER_F, SURR), 'Bumper_R': (BUMPER_R,), 'FuelFlap_Skin': (FUEL,)}
 SIDED = {'Door_%s_Skin': {'F': DOOR_F, 'R': DOOR_R}, 'Wing_%s': {'F': WING}}
 GLASS = {'Glass_Windshield': (WINDSHIELD,), 'Glass_Backlight': (BACKLIGHT,)}
 SIDE_GLASS = {'Glass_Door_%sL': DLO_F, 'Glass_Door_%sR': DLO_R}
 
 
-def make_parts(sh, M, body, flange=((.0015, .6), (.006, 0.), (.010, 0.))):
+def make_parts(sh, M, body, flange=((.0015, .6), (.006, 0.), (.010, 0.)), grille=None):
     """One object per part. Every cut edge turns in as a painted return (the rolled hem and 6 mm of pressed flange)
     that then goes dark, so shut lines read alike on every panel instead of as black strokes on some and hairlines on
     others. Closures get a deep painted return (their shut faces) and an inner panel offset to the return's depth, so
-    an opened door, bonnet or boot lid reads as a pressed panel with thickness."""
+    an opened door, bonnet or boot lid reads as a pressed panel with thickness. grille: the design's grille_surround
+    ({'depth': painted return round the grille opening, 'backing': depth of the backing behind the opening})."""
+    grille = grille or {}
+    deep = {SURR: (flange[0], (grille['depth'], 0.)) + tuple(flange[2:])} if grille.get('depth') else None
     objs = {}
     IM = interior.mats()
 
     def mk(name, parts, mat, side=None, fl=flange, fmat=M['cavity'], inset=0., own=None, inset_dir=None):
         own = (2 if fl is flange else 1) if own is None else own
+        fp = deep if fl is flange and deep and SURR in parts else None
         o = sh.to_object(name, parts, mat, body, side=side, inset=inset, flange=fl, flange_mat=fmat if fl else None,
-                         flange_own=own, inset_dir=inset_dir)
+                         flange_own=own, inset_dir=inset_dir, flange_parts=fp)
         if o is not None:
             objs[name] = o
         return o
@@ -245,7 +258,7 @@ def make_parts(sh, M, body, flange=((.0015, .6), (.006, 0.), (.010, 0.))):
     # grille and intake: open holes with a deep dark return and a recessed mesh backing. The backings are pushed
     # straight back (+y): an opening may span the nose seam, where the surface normals fold and an inset along them
     # crumples the backing
-    mk('Grille_Backing', (GRILLE,), M['gloss'], fl=None, inset=.035, inset_dir=(0, 1, 0))
+    mk('Grille_Backing', (GRILLE,), M['gloss'], fl=None, inset=grille.get('backing', .035), inset_dir=(0, 1, 0))
     mk('Intake_Backing', (INTAKE,), M['satin'], fl=None, inset=.05, inset_dir=(0, 1, 0))
     mk('Underbody', (UNDER,), M['cavity'], fl=None)
     for lab, sd in SIDES:
@@ -308,7 +321,7 @@ def build(D, stage='clay', quality='lod0', paint=None):
         ref.hide_set(True)
         bvh = kits.ref_bvh(ref)
         cut_body(D, sh)
-        objs = make_parts(sh, M, body)
+        objs = make_parts(sh, M, body, grille=P.get('grille_surround'))
         shell = objs['Body_Shell']
         add_kits(D, bvh, M, body, objs)
         lamp_nodes = lamps.build_lamps(D, sh, M, body, objs,

@@ -54,9 +54,11 @@ SEED = {
                 (0, 1.930, 1.084), (0, 2.040, 1.083), (0, 2.130, 1.085), (0, 2.200, 1.088), (0, 2.240, 1.093),
                 (0, 2.262, 1.088), (0, 2.278, 1.058), (0, 2.292, 1.000), (0, 2.309, .930), (0, 2.323, .850),
                 (0, 2.333, .760), (0, 2.339, .660), (0, 2.340, .570), (0, 2.340, .495)],
-        # side silhouette bottom (x = 0): a crisp chin and rear valance, flat floor
-        'Bottom': [(0, -2.300, .625), (0, -2.300, .585), (0, -2.297, .520), (0, -2.291, .440), (0, -2.282, .360),
-                   (0, -2.268, .296), (0, -2.248, .250), (0, -2.220, .220), (0, -2.150, .192), (0, -1.900, .178), (0, -1.500, .158), (0, -0.800, .142),
+        # side silhouette bottom (x = 0): a crisp chin and rear valance, flat floor. Under the nose seam the face
+        # leans back about 9 degrees to the chin (3.5 cm by z .36: standing within 2 cm of vertical for 26 cm it read
+        # as a blunt wall in the side view)
+        'Bottom': [(0, -2.300, .625), (0, -2.300, .585), (0, -2.294, .520), (0, -2.282, .440), (0, -2.265, .360),
+                   (0, -2.245, .296), (0, -2.222, .250), (0, -2.195, .220), (0, -2.140, .192), (0, -1.900, .178), (0, -1.500, .158), (0, -0.800, .142),
                    (0, 0.000, .138), (0, 0.800, .142), (0, 1.500, .165), (0, 1.850, .205), (0, 2.050, .255),
                    (0, 2.200, .300), (0, 2.275, .345), (0, 2.312, .395), (0, 2.332, .440), (0, 2.340, .472),
                    (0, 2.340, .495)],
@@ -145,8 +147,11 @@ SEED = {
         # bullseye on both lower corners).
         # end_shrink: the end zone's copies of the section all had their widest point on the seam end, a pole at
         # the bumper corner; the lower ones now shrink in by up to a quarter, so the corner rounds over evenly
+        # tuck: the lower door's mid point sits 1.2 cm inside the widest point, outside the chord from the sill face
+        # to it, so the lower door crowns and turns under to the sill (at 2.6 cm it lay inside that chord: a flat,
+        # faintly hollow slab, one solid band in the zebra)
         'section': {'roof_fillet': .045, 'a_fillet': .028, 'floor_in': .040, 'rocker_r': .012,
-                    'sill_face': .070, 'gh_grow': .26, 'smooth_u': .04, 'door_crown': .018, 'tuck': .026,
+                    'sill_face': .070, 'gh_grow': .26, 'smooth_u': .04, 'door_crown': .018, 'tuck': .012,
                     'crease_fade': [-2.04, -1.80, 2.00, 2.24], 'sill_fade': [-2.05, -1.80, 1.80, 2.05],
                     'end_shrink': .25},
         # door mirror: [y, z] of its pad, on the black sail between the A-pillar foot and the front side glass, 2.7 cm
@@ -182,8 +187,8 @@ SEED = {
             # cheeks under the lamps). 16 cm: at 12 the front still read as a straight bar between rounded corners
             'bow_front': [.16, .85, -2.16, -1.66, 1.],
             # p = 1 (fifth entry): a plain parabola across the tail; the default bell turned concave towards the
-            # corners and dished the boot lid
-            'bow_rear': [.05, 1.0, 2.30, 1.85, 1.],
+            # corners and dished the boot lid. 7.5 cm (at 5 cm the rear face read as a flat rectangle)
+            'bow_rear': [.075, 1.0, 2.30, 1.85, 1.],
             # arch flares: 1.8 / 2 cm (at 1 / 1.2 cm the arches read as plain holes, the stance weak)
             'flares': [[YF, .330, .400, .018, .07], [YR, .330, .400, .020, .08]],
             'flare_top': .86 - DROP,
@@ -193,20 +198,28 @@ SEED = {
             'swages': [],   # a body-side swage (y0, z0, y1, z1, depth, width, ramp) read as a dent at .010; left out
             # ledges (final coordinates): a crisp step with a soft ramp above it. Side: a lower feature line rising
             # 8 cm from the front door to the rear arch (at 4 cm it read level, a static slab side), a 1 cm step
-            # under a 16 cm swell (at 5 mm the doors still read as one slab). (A tail ledge across the boot lid
-            # twisted the tail corners: dropped; the lamp band carries that line now.)
+            # under a 16 cm swell (at 5 mm the doors still read as one slab).
+            # Boot lid lip: a 6 mm step drawn in the rear view on the roll from the deck down the face, the deck
+            # side proud (it overhangs the face, a ducktail edge), fading out over the lid's outer 12 cm so it ends
+            # before the quarters and the tail corners (a tail ledge run out to the corners twisted them; a 1 cm step
+            # higher on the roll read as a dark strip, a black spoiler on the lid).
             # Front corners: a crease drawn in the wrap view (z, s) from the bumper's lower edge up past the corner
-            # vent's outer edge (3-4 cm outboard of it) into the headlamp's lower edge near its outer end, leaning out
-            # 8 cm on the way up. The front face is the proud side: it stands 1.2 cm out at the line and blends back
-            # over 14 cm, so it turns flatter towards the edge and then breaks onto the rounded corner (one round
-            # surface from the grille to the arch read as a pillow, a soap-bar cheek in front view).
+            # vent's outer edge (3-4 cm outboard of it) towards the headlamp's lower edge near its outer end, leaning
+            # out 8 cm on the way up, and fading out 4 cm under the lamp (run on into the lamp it stepped the lens,
+            # which is the body surface there: a jagged reflection on the lens corner). The front face is the proud
+            # side: it stands 1.2 cm out at the line and blends back over 14 cm, so it turns flatter towards the edge
+            # and then breaks onto the rounded corner (one round surface from the grille to the arch read as a
+            # pillow, a soap-bar cheek in front view).
             'ledges': [
                 {'axis': 'x', 'line': [(-0.98, .520), (1.0, .600)], 'depth': .010, 'step': .003, 'ramp': .16,
                  'up': True, 'span': [-1.0, -.86, .86, 1.0], 'mask': [.72, .80]},
                 {'axis': 'w', 'line': [(.18, .712), (.30, .722), (.40, .733), (.50, .748), (.58, .768), (.64, .790),
                                        (.72, .822)],
-                 'depth': .012, 'step': .003, 'ramp': .14, 'up': False, 'span': [.22, .28, .64, .70],
+                 'depth': .012, 'step': .003, 'ramp': .14, 'up': False, 'span': [.22, .28, .52, .60],
                  'dir': -1., 'mask': [1.85, 1.95]},
+                {'axis': 'y', 'line': [(0., .983), (.30, .978), (.45, .971), (.61, .963), (.70, .954), (.80, .933)],
+                 'depth': .006, 'step': .003, 'ramp': .05, 'up': True, 'dir': 1., 'span': [-1.0, -.9, .56, .68],
+                 'mask': [2.05, 2.12]},
             ],
             # pull the lower corners in (y0, y1, z0, z1, x0, x1, amount): the front cheeks read as balloons when
             # the widest point runs round the end (a rear one sheared the rear-facing corner into ripples)
@@ -539,11 +552,14 @@ def make_lamps(lines):
         'proj': [[.565, .702, .018, .024, 4.]],
         'proj_pitch': .5, 'mask': .014,
         'tunnel': {'steps': [[.011, .004], [.011, .004]], 'lip': .003},
-        # DRL light guide: up the inner end, along the lower edge, rising with the kink towards the tip
-        # (its inner corner turns on about 2 cm: at 1 cm it read as a bent tube)
-        'drl': {'pts': pts([[.379, .716], [.379, .694], [.382, .680], [.391, .671], [.408, .665], [.550, .662],
-                            [.840, .6445], [.880, .643], [.957, .651], [1.030, .700], [1.058, .738]]), 'r': .005,
-                'depth': .010},
+        # DRL light guide: a level blade at the projector's centre height, from 3 cm outboard of its chrome lip to the
+        # corner, where it turns down 3 cm: a hockey stick through the middle of the lamp, under the amber blade.
+        # (pts() maps these drawn stations onto the wrap s, which crowds the front face's: drawn .70 is 1.3 cm off
+        # the projector's centre, and a blade from there ran through the ring, a stick through the projector. Run
+        # up the inner end and along the lower edge 1 cm in, it traced the lens outline, a cartoon stroke round the
+        # lamp; a J 2-2.5 cm above the lower edge still followed it and read the same.)
+        'drl': {'pts': pts([[.815, .699], [.850, .698], [.880, .696], [.925, .692], [.950, .684], [.965, .672]]),
+                'r': .004, 'depth': .010},
         # amber indicator blade under the top edge of the corner wrap, recessed: a 1.4 cm slot in the inner bezel, the
         # blade 4 mm behind it at the floor of a chrome trough (in front of the bezel it read as a floating pencil)
         'ind': {'pts': pts([[.745, .7365], [.850, .742], [.950, .751]]), 'h': .008, 'depth': .018, 'th': .002,
@@ -595,8 +611,12 @@ SEED['props']['lamps'] = _drop_lamps(make_lamps(SEED['lines']))
 SEED['props']['grille'] = {'slats': []}
 # mesh insert (carkit.lamps.grille_mesh): the grille a fine crate of gloss bars ahead of satin fins, set back in the
 # opening
-SEED['props']['grille_mesh'] = {'pitch_z': .026, 'pitch_s': .046, 'bar': [.008, .010, .020],
-                                'fin': [.004, .020, .028], 'margin': .012, 's_max': .60}
+# The bars sit 4.5 cm behind the face, inside the opening's painted surround (carkit.car: the bumper turns in 3.5 cm
+# round the opening before going dark), the backing 8.5 cm back: with the bars 2 cm back behind a 6 mm hem the grille
+# read as a flat black decal on the face
+SEED['props']['grille_mesh'] = {'pitch_z': .026, 'pitch_s': .046, 'bar': [.008, .010, .045],
+                                'fin': [.004, .020, .053], 'margin': .012, 's_max': .60}
+SEED['props']['grille_surround'] = {'width': .012, 'depth': .035, 'backing': .085}
 # (no lower intake mesh: the corner vents are plain slots, and a mesh's bars run from the centre line)
 # mesh rows (carkit.car): a level mesh line through the light bar across the boot lid, whose 2.3 cm band fell
 # between two rows of vertices there and was never cut

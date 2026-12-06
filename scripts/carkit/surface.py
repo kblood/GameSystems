@@ -681,14 +681,15 @@ class Shell:
         return [f for f in self.bm.faces if f[self.PL] in parts]
 
     def to_object(self, name, parts=None, mat=None, parent=None, exact_normals=True, side=None, inset=0.,
-                  flange=None, flange_mat=None, flange_own=1, inset_dir=None):
+                  flange=None, flange_mat=None, flange_own=1, inset_dir=None, flange_parts=None):
         """A mesh object of the faces in `parts` (all when None), with exact custom normals from the surface.
         side: +1 / -1 keeps only that half (left = +x). inset: move the skin along -normal (flush glass), or along the
         fixed direction inset_dir when given (a backing across the nose or tail seam, where the normals fold: it is
         set onto a smooth sheet that far behind the skin).
         flange: [(dist, outward), ...] extrusion stages turned in along -normal at every open edge (a rolled hem
         then the return flange that gives a shut line its depth); the first `flange_own` stages keep the panel's
-        material (a painted return, as on a real pressed panel), later ones use flange_mat."""
+        material (a painted return, as on a real pressed panel), later ones use flange_mat. flange_parts: {part:
+        stages}, other stages (as many) at the edges of that part's faces (a deeper return round one opening)."""
         import bpy
         bm = self.bm.copy()
         PL = bm.faces.layers.int.get('part')
@@ -763,19 +764,26 @@ class Shell:
                 od = od - n * od.dot(n)
                 outdir[v] = od.normalized() if od.length > 1e-12 else Vector()
             front = {v: v for v in outdir}            # current boundary vertex -> original skin vertex
+            stages = {}
+            for v in (outdir if flange_parts else ()):
+                alt = [flange_parts[f[PL]] for f in v.link_faces if f[PL] in flange_parts]
+                if alt:
+                    stages[v] = alt[0]
+                    assert len(alt[0]) == len(flange)
             cur = edges
-            total = 0.
-            for k, (dist, outward) in enumerate(flange):
+            for k in range(len(flange)):
                 res = bmesh.ops.extrude_edge_only(bm, edges=cur)
                 newv = [g for g in res['geom'] if isinstance(g, bmesh.types.BMVert)]
                 newf = [g for g in res['geom'] if isinstance(g, bmesh.types.BMFace)]
                 nxt = {}
-                total += dist
                 for g in newv:
                     for e in g.link_edges:
                         ov = e.other_vert(g)
                         if ov in front:
                             base = front[ov]
+                            st = stages.get(base, flange)
+                            dist, outward = st[k]
+                            total = sum(d for d, _ in st[:k + 1])
                             g.co = base.co - nrm[base] * total + outdir[base] * (dist * outward)
                             nxt[g] = base
                             break
