@@ -12,7 +12,7 @@ import {
 import { patchPaintShader } from '../../extensions/vehicle-materials/paint-material.js';
 import { patchGlassShader } from '../../extensions/vehicle-materials/glass.js';
 import { modelPositions } from '../../extensions/vehicle-materials/uv1.js';
-import { PHASE_UNIT_M, fieldPeriod, strokeFrame } from '../../extensions/vehicle-materials/wear-paint.js';
+import { PHASE_UNIT_M, fieldPeriod, phaseAxis, strokeFrame } from '../../extensions/vehicle-materials/wear-paint.js';
 import { readGLB } from '../../extensions/vehicle-materials/tools/glb-parts.mjs';
 import { makeStroke, STROKE_KINDS } from '../../extensions/vehicle-damage/scratch-model.js';
 import { createDamageVisual } from '../../extensions/vehicle-damage/visuals.js';
@@ -101,7 +101,7 @@ test('a scrape writes its across coordinate as a phase: one straight set of line
   assert.ok(Math.abs(field.period / PHASE_UNIT_M - Math.round(field.period / PHASE_UNIT_M)) < 1e-9, 'a whole number of line cells');
   const scrape = makeStroke(STROKE_KINDS.scrape, [0.9, 0.6, -1.2], [0.9, 0.62, 1.1], [1, 0, 0], 0.05, 0.7, 77);
   paintStroke(field, index, scrape);
-  const { t } = strokeFrame(scrape);
+  const t = phaseAxis(strokeFrame(scrape).t);
   const { P, U, N, count } = index;
   let sx = 0, sy = 0, n = 0, confident = 0;
   for (let k = 0; k < count; k++) {
@@ -124,6 +124,20 @@ test('a scrape writes its across coordinate as a phase: one straight set of line
   assert.ok(confident / n > 0.95, `a flat flank is all confident (${confident}/${n}, period ${field.period})`);
   assert.ok(Math.hypot(sx, sy) / n > 0.995, `the phase follows p . t (resultant ${(Math.hypot(sx, sy) / n).toFixed(4)})`);
   assert.ok(Math.abs(Math.atan2(sy, sx)) < 0.05, `no per-stroke offset (${Math.atan2(sy, sx).toFixed(3)})`);
+});
+
+// Lines show which way t runs, not its sign: a scrape one way and a gash the other way along a flank, each under its own slightly
+// tilted normal, measure the phase along one axis, so where their marks meet the lines join instead of bending into each other.
+test('two level hits on a flank, slid opposite ways, share one phase axis', () => {
+  const forward = strokeFrame(makeStroke(STROKE_KINDS.scrape, [0.9, 0.6, -1.2], [0.9, 0.62, 1.1], [0.99, 0.12, 0.02], 0.05, 0.7, 1));
+  const back = strokeFrame(makeStroke(STROKE_KINDS.gash, [0.9, 0.5, 1.0], [0.9, 0.5, -0.4], [0.98, -0.05, 0.15], 0.04, 0.6, 2));
+  assert.ok(forward.t[1] * back.t[1] < 0, 'the frames run opposite ways');
+  assert.deepEqual(phaseAxis(forward.t), [0, 1, 0]);
+  assert.deepEqual(phaseAxis(back.t), [0, 1, 0]);
+  // A slanted slide keeps its own direction, with one sign for t and -t.
+  const slant = [0.3, 0.8, 0.52], axis = phaseAxis(slant), flipped = phaseAxis(slant.map(v => -v));
+  assert.deepEqual(axis, slant);
+  assert.deepEqual(flipped, axis);
 });
 
 test('relayoutGeometry keeps every attribute aligned with the new vertex order and adds uv1', () => {

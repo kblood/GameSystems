@@ -261,8 +261,9 @@ const COLOR = `
     vec3 ocWorldN = normalize((vec4(normalize(vNormal), 0.0) * viewMatrix).xyz);
     float ocUseMap = uOcModel.y * ocHasUv;
     ocAO = mix(1.0, ocGrime.r, ocUseMap);
-    // Without the bake only the facing is known: undersides and lower slopes take film and mud, sides a film, tops stay cleaner.
-    float ocDirtAff = mix(0.62 - 0.32 * ocWorldN.y, ocGrime.g, ocUseMap);
+    // Without the bake only the facing is known: undersides and lower slopes take film and mud, sides a light even film, tops
+    // stay clean. (0.62 on the sides laid a grey veil over the whole car on MINIMAL; 0.35 read as no grime at all.)
+    float ocDirtAff = mix(0.5 - 0.45 * ocWorldN.y, ocGrime.g, ocUseMap);
     float ocMudAff = mix(0.75 * smoothstep(0.05, -0.6, ocWorldN.y), ocGrime.b, ocUseMap);
     float ocBreak = 0.5, ocSplat = 0.5;
     if (uOcDirt.z > 0.5 && ocHasUv > 0.5 && uOcDirt.x + uOcDirt.y > 0.001) {

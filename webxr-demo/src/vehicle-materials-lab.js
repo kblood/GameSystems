@@ -248,6 +248,17 @@ function bodyHit(make, fractions) {
   }
   return null;
 }
+// A flank point (z and y as fractions of the box) whose square of half-size `half` around it lies on one body mesh.
+function panelHit(zs, ys, half) {
+  const cast = (y, z) => outerHit([box.max.x + 1, y, z], [-1, 0, 0]);
+  for (const zf of zs) for (const yf of ys) {
+    const y = side(yf), z = along(zf), hit = cast(y, z);
+    if (!hit || !materialsOf(hit.object).some(isBody)) continue;
+    if (![[-1, -1], [1, -1], [-1, 1], [1, 1]].every(([dy, dz]) => cast(y + dy * half, z + dz * half)?.object === hit.object)) continue;
+    return { point: hit.point.toArray(), normal: hit.face.normal.clone().transformDirection(hit.object.matrixWorld).toArray() };
+  }
+  return null;
+}
 const side = fraction => box.min.y + (box.max.y - box.min.y) * fraction;
 const along = fraction => box.min.z + (box.max.z - box.min.z) * fraction;
 function findMesh(test) {
@@ -316,10 +327,14 @@ function decalImage() {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 128;
   const context = canvas.getContext('2d');
-  context.fillStyle = '#f4f1e8';
+  // A yellow roundel with a dark rim: it reads on a dark paint and on a white box alike.
+  context.fillStyle = '#f2c230';
   context.beginPath();
-  context.arc(64, 64, 60, 0, Math.PI * 2);
+  context.arc(64, 64, 58, 0, Math.PI * 2);
   context.fill();
+  context.strokeStyle = '#1a1c1e';
+  context.lineWidth = 5;
+  context.stroke();
   context.fillStyle = '#1a1c1e';
   context.font = 'bold 88px system-ui, sans-serif';
   context.textAlign = 'center';
@@ -332,10 +347,12 @@ const LIVERIES = {
   none: null,
   twotone: () => ({ secondary: { color: '#ece8de', mask: 'roof' } }),
   stripes: () => ({ stripes: [{ color: '#f3f3f0', width: 0.2, offset: 0, gap: 0.07 }] }),
-  // On the flank at mid-length, where a ray meets the body (a mirror arm or a step can stand wider than the panel).
+  // On the flank near mid-length, on one panel: the first spot where the decal's centre and its four corners all meet the same
+  // body mesh, so it never straddles a door gap (a mirror arm or a step can stand wider than the panel).
   decal: () => {
     const middle = (box.min.z + box.max.z) / 2;
-    const hit = bodyHit(y => [[box.max.x + 1, y, middle], [-1, 0, 0]], [0.45, 0.5, 0.4, 0.55, 0.35]);
+    const hit = panelHit([0.5, 0.44, 0.56, 0.38, 0.62, 0.32, 0.68], [0.45, 0.5, 0.4, 0.55, 0.35], 0.3)
+      ?? bodyHit(y => [[box.max.x + 1, y, middle], [-1, 0, 0]], [0.45, 0.5, 0.4, 0.55, 0.35]);
     return { decals: [{ image: decalImage(), point: hit?.point ?? [box.max.x, side(0.45), middle], normal: [1, 0, 0],
       size: [0.55, 0.55], mirror: true }] };
   },
