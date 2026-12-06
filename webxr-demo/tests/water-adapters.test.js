@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { createWaterWorld } from '../../extensions/water/core.js';
 import { createWaterVisuals } from '../../extensions/water/three-layer.js';
-import { createWaterSurface } from '../../extensions/water/three-surface.js';
+import { createWaterSurface, WATER_LOOK } from '../../extensions/water/three-surface.js';
 import { waveWeight, WAVES_GLSL, FILTER_PIXEL, FILTER_SPACING } from '../../extensions/water/waves.js';
 
 const bodies = () => [
@@ -33,6 +33,11 @@ test('surface: tiles skip dry land, vertices carry the bed and the same modulati
   assert.equal(surface.materials.size, 2, 'one material per style');
   const keys = new Set([...surface.materials.values()].map(m => m.customProgramCacheKey()));
   assert.equal(keys.size, 1, 'one program for every style');
+  // Every style knows its bed's colour (the non-refracting tiers tint the bed seen through with it); a game's own wins.
+  for (const [style, look] of Object.entries(WATER_LOOK)) assert.match(look.bed, /^#[0-9a-f]{6}$/, `${style} bed`);
+  for (const [style, material] of surface.materials) {
+    assert.equal(`#${material.uniforms.uBed.value.getHexString()}`, (WATER_LOOK[style] ?? WATER_LOOK.lake).bed);
+  }
 });
 
 test('surface: LODs follow the camera within a build budget; a tier change rebuilds geometry, never materials', () => {
@@ -129,9 +134,16 @@ test('visuals: splashes, rings, underwater camera event, fog and bed material ho
   const bank = visuals.beds.apply(new THREE.MeshStandardMaterial(), { level: 0.05, swell: 0.04 });
   assert.equal(bank.userData.waterBed.uBedSwellScale.value, 0.04);
   assert.equal(a.userData.waterBed.uBedSwellScale.value, 1);
+  // a park bed turns to its lawn above the waterline, per pixel (uniforms only: the same program)
+  const lawn = visuals.beds.apply(new THREE.MeshStandardMaterial(), { level: 0.05, bank: '#718658' });
+  assert.equal(lawn.userData.waterBed.uBedBankOn.value, 1);
+  assert.equal(`#${lawn.userData.waterBed.uBedBank.value.getHexString()}`, '#718658');
+  assert.equal(a.userData.waterBed.uBedBankOn.value, 0);
+  assert.equal(lawn.customProgramCacheKey(), a.customProgramCacheKey());
   const shader = { uniforms: {}, vertexShader: '#include <common>\n#include <project_vertex>', fragmentShader: '#include <common>\n#include <color_fragment>\n#include <roughnessmap_fragment>\n#include <emissivemap_fragment>' };
   a.onBeforeCompile(shader);
   assert.ok(shader.fragmentShader.includes('bedWet') && shader.uniforms.uBedLevel.value === -2);
+  assert.ok(shader.fragmentShader.includes('uBedBankOn') && shader.uniforms.uBedBankOn.value === 0);
   const geo = visuals.bedGeometry({ body: 'pond', min: [-60, -7], max: [-40, 7], step: 1 });
   assert.ok(geo.getAttribute('position').count === 21 * 15);
   // Minimal: no particles at all.

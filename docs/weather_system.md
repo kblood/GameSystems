@@ -165,8 +165,8 @@ Only the drawing changes (`budget`, overridable with `budgets`):
 ## Integration accessors
 
 - **Vehicle grip**: `gripScale(surface = 'asphalt', { min = 0.4 })` returns `1 - loss`, floored at `min`, where the loss is
-  the surface's `SURFACE_GRIP` fractions times wetness, puddles, snow cover and ice risk (asphalt: wet 12 %, puddles 10 %,
-  snow 40 %, ice 30 %), so a soaked road with puddles is about 0.78 and a snowed-over one about 0.6. Feed it to
+  the surface's `SURFACE_GRIP` fractions times wetness, puddles, snow cover and ice risk (asphalt: wet 10 %, puddles 7 %,
+  snow 36 %, ice 30 %), so a soaked road with puddles is about 0.83 and a snowed-over one about 0.6. Feed it to
   `vehicle-dynamics` `setSurfaceGrip(scale)` (range (0, 1]; it scales the tyre limit and the brake force).
 - **Fire / thermal**: `fireSuppression({ sheltered })` is 0..1 — rain puts fire out and slows spread outdoors, nothing under
   a roof. Use it to scale thermal dry-out and flame growth.
