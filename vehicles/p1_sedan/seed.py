@@ -378,12 +378,17 @@ def make_graphics(lines):
                              (sF[-2.14], fl(.700), .015), (sF[-2.22], fl(.664), .03), (.550, fl(.656), .03),
                              (.365, fl(.658), .010)])
     # hood: plan outline, and its front edge drawn in the wrap view so it meets the lamps and the grille
-    # The side edge runs straight back from the lamp tip (x .805 at y -1.97 after the corner pull) and on through it
-    # ahead, outside the body there: the lamp's top edge is the bonnet's front shut line, and the two meet at the tip
-    # in one corner. (Drawn stations: the corner pull moves these points back by up to 20 cm.) An edge that swung out
-    # to the tip, or a front edge that ran on back along the wing 3 cm outboard of it, made the line jog at the tip.
-    g['GT_Hood'] = outline([(-.25, -2.60, 0), (.83, -2.60, .01), (.805, -2.1605, .02), (.794, -1.928, .03),
-                            (.788, -1.7345, .06), (.786, -1.50, .10), (.800, -1.10, .05), (.806, -0.945, .015),
+    # The side edge runs from the lamp's rear tip (final x .732, y -1.929) back along the wing top, widening 1.5 cm
+    # per 10 cm to x .784 at y -1.45, and on through the tip ahead in the same straight line, outside the body there:
+    # the lamp's top edge is the bonnet's front shut line, and the two meet at the tip in one corner. (Drawn
+    # stations: the corner pull and NOSE_K move the points ahead of y -1.65 back; the finals are in the comments.)
+    # Held at x .79-.80 out to the tip, the edge ran 5 cm outboard of it, down the side of the wing, and the shut
+    # line jogged at the tip; an edge that swung out to the tip did the same.
+    g['GT_Hood'] = outline([(-.25, -2.60, 0), (.66, -2.6815, .01),     # final (.66, -2.40)
+                            (.675, -2.56, .01),                         # final (.675, -2.30), ahead of the body
+                            (.732, -2.1197, .01),                       # final (.732, -1.929), the lamp tip
+                            (.752, -1.9221, .03),                       # final (.752, -1.80)
+                            (.770, -1.65, .06), (.784, -1.45, .10), (.800, -1.10, .05), (.806, -0.945, .015),
                             (-.25, -0.940, 0)])
     # (behind the face the hood's own points rose 4.4 cm at y = -1.92 and 3.1 cm at y = -1.60)
     g['GW_HoodF'] = outline([(-.10, fl(.752), 0), (.335, fl(.752), .012), (.385, fl(.713), .006),
