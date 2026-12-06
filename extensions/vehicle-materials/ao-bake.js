@@ -12,7 +12,7 @@
 // texel's height, facing and distance to the wheels, and dilates the charts into their gutters. Work is time-sliced: `step()` does
 // as many directions as fit the frame budget, so no frame pays for a whole bake. The four bake programs are prewarmed with
 // compileAsync before the first bake (A7: no compile inside a frame). With no directions (MINIMAL) only the affinities bake, and
-// R holds the wheel wells' occlusion alone (an arch liner sees mostly tyre, not sky): six full-target passes.
+// R holds a shelter term instead of AO (the wheel wells, and the underbody beneath the floor): six full-target passes.
 
 const DEPTH_SIZE = 512;
 const MAX_WHEELS = 6;
@@ -76,13 +76,17 @@ const ATTRIBUTE_FRAGMENT = `
     float h = clamp((vModel.y - uHeight.x) / max(1e-3, uHeight.y - uHeight.x), 0.0, 1.0);
     gl_FragColor = vec4(h, n.y * 0.5 + 0.5, n.z * 0.5 + 0.5, 1.0 + near);
   }`;
-// Without the AO directions (MINIMAL): the occlusion a wheel well alone gives, as (visibility, 1) in the sum target's front pair.
-// A face in the ring round a tyre turned towards its axle (the arch liner, the lip's return) sees mostly tyre and liner; with no
-// AO at all it took the full sky fill and read as a pale slab inside the arch (blind review 9). Faces turned away (the fender
-// skin, the flare's top) stay open.
+// Without the AO directions (MINIMAL): the shelter the body's shape alone gives, as (visibility, 1) in the sum target's front pair.
+// A face in the ring round a tyre turned towards its axle (the arch liner, the lip's return) sees mostly tyre and liner, and
+// a flat face low inside the footprint (the floor pan, a plate over the axle) sees the floor above it or the road below. With no
+// AO at all both took the full sky fill: a pale slab seen through the arch (blind review 9). Faces turned away from a wheel (the
+// fender skin, the flare's top), the outer skin at the footprint's edge (doors, sills, bumpers) and upright faces stay open: a
+// truck's box sits low in its model's height and inside a footprint its mirrors widen, so a side test alone shaded its skin.
 const WELL_FRAGMENT = `
   uniform vec4 uWheels[${MAX_WHEELS}];
   uniform int uWheelCount;
+  uniform vec2 uHeight;
+  uniform vec4 uFootprint;  // x, z centre and half extents of the model's box
   varying vec3 vModel;
   varying vec3 vNormalModel;
   void main() {
@@ -98,6 +102,10 @@ const WELL_FRAGMENT = `
       float across = 1.0 - smoothstep(r * 0.8, r * 1.3, abs(d.x));
       shut = max(shut, ring * across * smoothstep(0.1, 0.6, dot(n, toAxle)));
     }
+    vec2 inside = abs(vModel.xz - uFootprint.xy) / max(uFootprint.zw, vec2(1e-3));
+    float h = (vModel.y - uHeight.x) / max(1e-3, uHeight.y - uHeight.x);
+    float under = (1.0 - smoothstep(0.7, 0.92, inside.x)) * (1.0 - smoothstep(0.75, 0.95, inside.y)) * (1.0 - smoothstep(0.26, 0.4, h));
+    shut = max(shut, under * smoothstep(0.55, 0.85, abs(n.y)));
     gl_FragColor = vec4(1.0 - 0.8 * shut, 1.0, 0.0, 0.0);
   }`;
 const QUAD_VERTEX = `
@@ -185,7 +193,8 @@ export function createGrimeBaker({ THREE }) {
   });
   const wells = new THREE.ShaderMaterial({
     vertexShader: UV_VERTEX, fragmentShader: WELL_FRAGMENT, side: THREE.DoubleSide, depthTest: false, depthWrite: false,
-    blending: THREE.NoBlending, uniforms: { uWheels: attributes.uniforms.uWheels, uWheelCount: attributes.uniforms.uWheelCount },
+    blending: THREE.NoBlending, uniforms: { uWheels: attributes.uniforms.uWheels, uWheelCount: attributes.uniforms.uWheelCount,
+      uHeight: attributes.uniforms.uHeight, uFootprint: { value: new THREE.Vector4() } },
   });
   const final = flat(FINAL_FRAGMENT, { uSum: { value: null }, uAttributes: { value: null }, uFront: { value: 1 }, uAo: { value: 1 } });
   const dilate = flat(DILATE_FRAGMENT, { uSource: { value: null }, uTexel: { value: new THREE.Vector2() } });
@@ -281,7 +290,7 @@ export function createGrimeBaker({ THREE }) {
     let next = 0, finished = false, output = null, cleared = false;
     const job = {
       get done() { return finished; },
-      // Whether the map's R is a full AO (an affinity-only bake writes the wheel wells' occlusion alone there).
+      // Whether the map's R is a full AO (an affinity-only bake writes only the wells' and underbody's shelter there).
       ao: list.length > 0,
       get progress() { return finished ? 1 : next / (list.length + 2); },
       get texture() { return output?.texture ?? null; },
@@ -305,6 +314,8 @@ export function createGrimeBaker({ THREE }) {
             uvScene.overrideMaterial = attributes;
             renderer.render(uvScene, flatCamera);
             if (list.length === 0) {
+              const middle = box.getCenter(new THREE.Vector3()), half = box.getSize(new THREE.Vector3()).multiplyScalar(0.5);
+              wells.uniforms.uFootprint.value.set(middle.x, middle.z, half.x, half.z);
               renderer.setRenderTarget(sum);
               uvScene.overrideMaterial = wells;
               renderer.render(uvScene, flatCamera);

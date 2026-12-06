@@ -302,7 +302,7 @@ export function createWearSystem({ THREE, shared, quality = 'MEDIUM', budget, no
   }
 
   // A baked grime map (ao-bake.js) for a model: every car of it, the batched instances included, reads it at once. `ao` false: the
-  // map holds the dirt and mud affinities and, in R, only the wheel wells' occlusion (MINIMAL's bake), not a full AO.
+  // map holds the dirt and mud affinities and, in R, only a shelter term (wheel wells, underbody: MINIMAL's bake), not a full AO.
   function setModelGrime(scene, texture, { ao = true } = {}) {
     const record = models.get(scene);
     if (!record) return;

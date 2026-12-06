@@ -406,6 +406,8 @@ test('a crack keeps the face normal it hit; a tempered pane crazes evenly (no st
   // With no cover to scatter white, its fractures draw dark, and its small pod keeps a sparse web (blind review 9: a white pod).
   assert.equal(lit.uOcCrackN.value[0].w, 1, "an opaque lamp's fractures are dark");
   assert.ok(lit.uOcCrackInfo.value[0].y <= 0.6 && lit.uOcCrackInfo.value[0].z <= 3, 'and sparse');
+  assert.ok(lit.uOcCrackInfo.value[0].w <= -0.6, 'its emitter is dead across most of the hit');
+  assert.deepEqual(lit.uOcCrackN.value[0].toArray().slice(0, 3), [0, 0, 0], 'on every facing (a crumpled strip curls round)');
   const cover = new THREE.MeshPhysicalMaterial({ name: 'Lens_Clear', transparent: true });
   const lens = installGlass(cover, { THREE, kind: GLASS_KINDS.acrylic });
   crackGlass(cover, { point: [0, 0, 0], normal: [0, 0, 1], severity: 0.85, seed: 2, kind: GLASS_KINDS.acrylic });
@@ -438,6 +440,25 @@ test('a pane with a plain name over a lamp is its cover (acrylic); a window, eve
   assert.equal(glassUniformsOf(cover.material).uOcGlass.value.x, GLASS_KINDS.acrylic, 'the glass over the headlamp is its cover');
   assert.equal(glassUniformsOf(rear.material).uOcGlass.value.x, GLASS_KINDS.tempered, 'a small brake lamp at its edge is not under it');
   assert.equal(glassUniformsOf(hatch.material).uOcGlass.value.x, GLASS_KINDS.tempered, 'named as a window: never a cover');
+  skin.dispose();
+});
+
+test("a crash on one LED pod of a mesh spanning the nose cracks that pod, not the mesh's middle", () => {
+  // The Aster's white LEDs: both headlamp pods in one mesh, 1.4 m apart.
+  const root = Object.assign(new THREE.Group(), { name: 'Aster' });
+  const pods = new THREE.BufferGeometry();
+  const quad = (x) => [x - 0.1, 0.6, 2, x + 0.1, 0.6, 2, x + 0.1, 0.7, 2, x - 0.1, 0.6, 2, x + 0.1, 0.7, 2, x - 0.1, 0.7, 2];
+  pods.setAttribute('position', new THREE.BufferAttribute(new Float32Array([...quad(-0.7), ...quad(0.7)]), 3));
+  pods.computeVertexNormals();
+  const leds = new THREE.Mesh(pods, new THREE.MeshStandardMaterial({ name: 'Lamp_LED_White', emissive: '#ffffff' }));
+  leds.name = 'Aster__Lamp_LED_White';
+  root.add(leds);
+  installGlass(leds.material, { THREE, kind: GLASS_KINDS.acrylic });
+  root.updateMatrixWorld(true);
+  const skin = createGlassSkin({ THREE, root, tier: { shards: 0 } });
+  assert.equal(skin.paint(leds, { kind: 'lamp', point: [-0.75, 0.62, 2.1], depth: 0.1 }), true);
+  const crack = glassUniformsOf(leds.material).uOcCrack.value[0];
+  assert.ok(crack.x < -0.7, `the crack stays where the struck pod was hit (x ${crack.x.toFixed(2)}), not half way to the nose's middle`);
   skin.dispose();
 });
 

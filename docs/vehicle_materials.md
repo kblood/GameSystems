@@ -16,8 +16,9 @@ if (materials.busy) requestAnotherFrame();             // on-demand hosts: true 
 `prewarm` is optional: before the first bake `update` compiles the bake programs with `compileAsync` itself and bakes a few frames
 later. The compile binds a render target, because three keys a program on the output colour space and tone mapping: compiled for
 the canvas, every bake pass linked again inside the first bake's frame. MINIMAL bakes only the dirt and mud affinities (no AO directions: six full-target passes at 256²), so its grime follows
-the sills and the wheels instead of only the surface's facing. Its R holds the wheel wells' occlusion alone (a face in the ring round
-a tyre turned to its axle: the arch liner, the lip's return), so a liner sits in shade instead of taking the full sky fill; when the tier rises past MINIMAL those models bake again with AO,
+the sills and the wheels instead of only the surface's facing. Its R holds a shelter term instead of AO: the wheel wells (a face in the
+ring round a tyre turned to its axle: the arch liner, the lip's return) and the underbody (flat faces low and inside the footprint: the
+floor pan, a plate over the axle; upright faces such as a truck box's skin stay open), so what shows through an arch sits in shade instead of taking the full sky fill; when the tier rises past MINIMAL those models bake again with AO,
 and their affinity map serves until the new one lands. `release(root)` forgets a source the host unloaded and frees its map.
 
 Without vehicle-render, call `materials.prepare(gltfScene, { distant })` once per loaded file. Then call `materials.attach(carRoot)`,

@@ -16,6 +16,8 @@
 export const GLASS_PROGRAM_KEY = 'oc-vm-glass-1';
 export const GLASS_KINDS = Object.freeze({ laminated: 0, tempered: 1, acrylic: 2 });
 const MAX_CRACKS = 4;
+// A mesh whose box diagonal is under this is one lamp (or its cover); a larger one spans several.
+const LAMP_SIZE = 0.8;
 const WINDSCREEN = /windshield|windscreen/i;
 // `(?<!back)light`: a rear window is often called the backlight (A8 carkit Glass_Backlight); it is tempered, not a lamp cover.
 const LENS = /lens|lamp|(?<!back)light|indicator|beacon/i;
@@ -257,10 +259,14 @@ export function crackGlass(material, { point, normal = null, severity = 0.5, see
   const radius = glassKindValue === GLASS_KINDS.acrylic ? 0.05 + severity * 0.1 : 0.12 + severity * 0.38;
   uniforms.uOcCrack.value[slot].set(point[0], point[1], point[2], radius);
   // An opaque lamp's pod is small and its fractures dark: a full web of rings over it read as one blot, so it keeps a sparse one.
+  // Its emitter is dead across most of the hit (the hole: the dark housing, the glow cut), not lit round a small hole: a crumpled
+  // LED strip still glowing read as a white pod after the crash (blind review 9).
   const pod = opaque && glassKindValue === GLASS_KINDS.acrylic;
-  uniforms.uOcCrackN.value[slot].set(normal?.[0] ?? 0, normal?.[1] ?? 0, normal?.[2] ?? 0, pod ? 1 : 0);
+  // (Any facing for a pod: a crumpled strip curls past the hit's normal, and the curled part kept glowing.)
+  const facing = pod ? [0, 0, 0] : [normal?.[0] ?? 0, normal?.[1] ?? 0, normal?.[2] ?? 0];
+  uniforms.uOcCrackN.value[slot].set(facing[0], facing[1], facing[2], pod ? 1 : 0);
   const rings = Math.min(tier?.crackRings ?? 5, Math.round(1 + severity * 5), pod ? 3 : 6);
-  const hole = (glassKindValue === GLASS_KINDS.acrylic && severity > 0.6 ? 0.35 : 0) * (opaque ? -1 : 1);
+  const hole = (glassKindValue === GLASS_KINDS.acrylic && severity > 0.6 ? (pod ? 0.7 : 0.35) : 0) * (opaque ? -1 : 1);
   uniforms.uOcCrackInfo.value[slot].set((seed % 997) + 1, Math.min(pod ? 0.6 : 1, 0.15 + severity), rings, hole);
   glass.y = Math.min(MAX_CRACKS, Math.max(glass.y, slot + 1));
   return slot;
@@ -532,8 +538,11 @@ export function createGlassSkin({ THREE, root, tier, bursts, now = () => perform
     snapOnto(geometry, local);
     // A lamp cover breaks across its face: a crumple that reaches it from outside its box was pulled onto a corner, often one hidden
     // behind the bumper, where a small crack left the lamp looking whole (blind review 8). Half way to the cover's centre instead.
+    // Only for a lamp-sized mesh: the Aster's white LEDs are one mesh across the whole nose, and half way to its centre pulled a
+    // crash's crack off the struck headlamp onto the grille (blind review 9).
     const acrylic = pane.kind === GLASS_KINDS.acrylic;
-    if (acrylic) snapOnto(geometry, local.lerp(geometry.boundingBox.getCenter(closest), 0.5));
+    const lampSized = geometry.boundingBox.getSize(closest).length() < LAMP_SIZE;
+    if (acrylic && lampSized) snapOnto(geometry, local.lerp(geometry.boundingBox.getCenter(closest), 0.5));
     const severity = lamp || acrylic ? Math.max(0.85, Math.min(1, depth / 0.12)) : Math.min(1, Math.max(0.25, depth / 0.12));
     seed = (seed * 1103515245 + 12345) >>> 0;
     for (const copy of pane.copies) {
