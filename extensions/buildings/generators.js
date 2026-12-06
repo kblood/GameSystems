@@ -83,12 +83,15 @@ export function gasStation(id, { random, name, kerb = 0.16, edge = 18 }) {
   // Its underside: a light lining lit as a soffit (a host lights covered parts as indoors, so it is not tinted by the
   // ground), with a halo round each light panel at night.
   s.detail([0, 4.99, 5], [19.9, 0.02, 11.9], '#e2dfd6', { cover: true });
-  // Fascia: a brand band under a backlit white band, and a lit edge strip, so the canopy reads against a night sky.
+  // Fascia: a brand band under a white capping band (unlit, so it stays a painted panel at night rather than a glowing
+  // slab), and a lit edge strip along the soffit, so the canopy's outline reads against a night sky. The roof behind the
+  // capping is a grey membrane.
   for (const [cx, cz, w, dd] of [[0, 11.05, 20.2, 0.12], [0, -1.05, 20.2, 0.12], [10.05, 5, 0.12, 12.2], [-10.05, 5, 0.12, 12.2]]) {
     s.trim([cx, 5.1, cz], [w, 0.55, dd], brand);
-    s.lit([cx, 5.575, cz], [w, 0.4, dd], '#e9e5db', L.canopy, { level: 0.22 });
+    s.trim([cx, 5.575, cz], [w, 0.4, dd], '#d9d6cc');
     s.lit([cx, 4.84, cz], [w + 0.02, 0.04, dd + 0.02], '#fff8ea', L.canopy, { level: 0.9 });
   }
+  s.trim([0, 5.51, 5], [19.9, 0.02, 11.9], '#8e8f8c');
   s.sign(`${id}:canopy-name`, name, [0, 5.3, 11.14], [13, 0.92, 0.06], { light: L.sign, background: brand });
   for (const x of [-9, 9]) for (const z of [0.5, 9.5]) {
     s.box([x, 2.5, z], [0.32, 5, 0.32], '#d9d9d4');
@@ -96,7 +99,7 @@ export function gasStation(id, { random, name, kerb = 0.16, edge = 18 }) {
   }
   for (const x of [-5, 0, 5]) for (const z of [2.5, 7.5]) {
     s.lit([x, 4.97, z], [1.6, 0.04, 1.0], '#fff8ea', L.canopy);
-    s.pool([x, 4.975, z], [2.3, 2.0], '#fff4e2', L.canopy, { level: 0.3, surface: 'ceiling' });
+    s.pool([x, 4.975, z], [2.3, 2.0], '#fff4e2', L.canopy, { level: 0.2, surface: 'ceiling' });
     s.pool([x, 0.03, z], 3.8, '#e4ecff', L.canopy, { level: 0.26 });
   }
   let pump = 0;
@@ -422,12 +425,17 @@ export function parkingGarage(id, { random, name, kerb = 0.16, edge = 18 }) {
     for (const side of [-1, 1]) s.ramp(x + side * (rampW / 2 - 0.3), 0.12, ...at(0), ...at(1), 0.15, '#e0b13f', { solid: false });
     for (let k = 0; k < 6; k++) s.ramp(x, 0.14, ...at((k + 0.2) / 6), ...at((k + 0.65) / 6), 0.15, PAINT, { solid: false });
   }
+  // The ground floor under the first deck is a covered floor lining (lit as indoors, like the soffit above it), so it
+  // reads as shade under the deck on every tier, shadow maps or not; the ramp's well is left to the ramp.
+  for (const [x0, x1, z0, z1] of [[-14.9, 9.3, -14.9, 14.9], [9.3, 14.9, rz1, 14.9], [9.3, 14.9, -14.9, rz0]]) {
+    s.detail([(x0 + x1) / 2, 0.01, (z0 + z1) / 2], [x1 - x0, 0.008, z1 - z0], '#86847e', { cover: true });
+  }
   // The entry band under the first deck: a lit soffit, light on the drive and bollard lamps up the first ramp's kerb.
   s.detail([rampX, levels[1] - 0.305, 12.05], [rampW + 0.2, 0.01, 5.9], '#e2dfd6', { cover: true });
   for (const z of [10.8, 13.4]) {
     s.lit([rampX, levels[1] - 0.33, z], [0.25, 0.05, 2.0], '#e8f2ff', L.deck);
     s.pool([rampX, levels[1] - 0.315, z], [1.1, 1.7], '#e8f2ff', L.deck, { level: 0.25, surface: 'ceiling' });
-    s.pool([rampX, 0.035, z], 3.0, '#e8f2ff', L.deck, { level: 0.3 });
+    s.pool([rampX, 0.035, z], 3.0, '#e8f2ff', L.deck, { level: 0.18 });
   }
   for (const z of [6.5, 2.5, -1.5, -5]) {
     const y = levels[0] + (rz1 - z) / (rz1 - rz0) * (levels[1] - levels[0]);
@@ -467,7 +475,7 @@ export function parkingGarage(id, { random, name, kerb = 0.16, edge = 18 }) {
   s.pane(`${id}:booth`, [6.2, 1.5, 14.42], [1.3, 0.9, 0.04], { light: L.deck, level: 0.5 });
   s.trim([12.1, 2.7, 14.6], [5.8, 0.25, 0.25], '#e0b13f', { tag: 'clearance-bar' });
   // The clearance plate is lettered on the bar's own face, so the lintel above never hides it from the street.
-  s.sign(`${id}:clearance`, 'CLEARANCE 2.6 M', [12.1, 2.7, 14.74], [3.2, 0.21, 0.02], { background: '#e0b13f', color: '#1d2a36' });
+  s.sign(`${id}:clearance`, 'CLEARANCE 2.6 M', [12.1, 2.7, 14.74], [3.2, 0.21, 0.02], { light: L.sign, background: '#e0b13f', color: '#1d2a36' });
   s.sign(`${id}:enter`, 'ENTER', [12.1, 3.72, 15.14], [3.2, 0.72, 0.04], { light: L.sign, background: '#2f5f8a', color: '#f3ead6' });
   // Fins: deep vertical blades, clear of the stair core and the centre aisle, under a name band at the roof line. Each
   // blade is one box standing in front of the parapets (back face 2 cm proud of them), so no deck edge pokes through
@@ -525,19 +533,19 @@ export function parkingGarage(id, { random, name, kerb = 0.16, edge = 18 }) {
 function lockupInside(s, random, unit, { cx, unitW, zb, zf, h, depth, left, right }) {
   const back = zb + 0.125, front = zf - 0.125, mid = (back + front) / 2, w = right - left;
   s.detail([cx, 0.012, zb + depth / 2], [unitW - 0.4, 0.02, depth - 0.3], '#7c7f80', { cover: true });
-  s.detail([cx, h / 2, back + 0.01], [w, h, 0.02], '#d6dad6', { cover: true });
+  s.detail([cx, h / 2, back + 0.01], [w, h, 0.02], '#b9bdb9', { cover: true });
   s.detail([cx, 0.6, back + 0.025], [w, 1.2, 0.01], '#8d9599');
   for (const x of [left + 0.01, right - 0.01]) {
-    s.detail([x, h / 2, mid], [0.02, h, front - back], '#d6dad6', { cover: true });
+    s.detail([x, h / 2, mid], [0.02, h, front - back], '#b9bdb9', { cover: true });
     s.detail([x + (x < cx ? 0.015 : -0.015), 0.6, mid], [0.01, 1.2, front - back], '#8d9599');
   }
-  s.detail([cx, h - 0.02, mid], [w, 0.02, front - back], '#e4e6e4', { cover: true });
+  s.detail([cx, h - 0.02, mid], [w, 0.02, front - back], '#c9ccc9', { cover: true });
   // Light: a ceiling strip over the car, a batten on the back wall over the bench and its wash on the wall.
   s.lit([cx, h - 0.05, zb + depth / 2], [Math.min(2.6, unitW - 0.8), 0.05, 0.3], '#f3f7ff', unit);
   s.pool([cx, 0.035, zb + depth / 2], 2.8, '#eef3ff', unit, { level: 0.3 });
   s.detail([cx, 2.52, back + 0.07], [1.3, 0.08, 0.1], '#dfe3e6');
   s.lit([cx, 2.47, back + 0.1], [1.2, 0.035, 0.05], '#f3f7ff', unit);
-  s.pool([cx, 1.75, back + 0.035], [w / 2 - 0.1, 0.9], '#eef3ff', unit, { level: 0.22, surface: 'wall' });
+  s.pool([cx, 1.75, back + 0.035], [w / 2 - 0.1, 0.9], '#eef3ff', unit, { level: 0.12, surface: 'wall' });
   // Open steel shelving down the left wall: uprights, five boards, boxes and tubs (one collider for the unit).
   const sx = left + 0.27, sz0 = back + 0.9, sz1 = back + 3.3;
   s.collider([sx, 1.1, (sz0 + sz1) / 2], [0.5, 2.2, sz1 - sz0]);
@@ -562,6 +570,18 @@ function lockupInside(s, random, unit, { cx, unitW, zb, zf, h, depth, left, righ
   const tx = right - 1.95, tz = back + 0.3;
   s.detail([tx, 0.52, tz], [0.68, 0.96, 0.46], '#a8302a', { solid: true, tag: 'tool-chest' });
   for (const y of [0.3, 0.55, 0.75, 0.9]) s.detail([tx, y, tz + 0.235], [0.6, 0.015, 0.01], '#4a1a18');
+  // The back-left corner: a stack of spare tyres, two jerry cans and a steel wall cabinet over them.
+  for (let k = 0; k < 4; k++) {
+    const y = 0.105 + k * 0.21, jitter = (random() - 0.5) * 0.06;
+    s.detail([left + 0.36 + jitter, y, back + 0.42], [0.62, 0.2, 0.62], '#232527', k ? {} : { solid: true, tag: 'tyres' });
+    s.detail([left + 0.36 + jitter, y + 0.101, back + 0.42], [0.3, 0.004, 0.3], '#6b6f72');
+  }
+  for (const dz of [0.25, 0.5]) s.detail([left + 0.8, 0.23, back + dz], [0.16, 0.46, 0.22], '#b8322a');
+  s.detail([left + 0.55, 2.05, back + 0.17], [0.9, 0.6, 0.3], '#7f8c94');
+  s.detail([left + 0.55, 2.05, back + 0.325], [0.004, 0.56, 0.01], '#4a5056');
+  // An aluminium ladder hung flat on the right wall above the bay.
+  for (const y of [1.85, 2.25]) s.detail([right - 0.07, y, back + 2.4], [0.04, 0.05, 2.6], '#b8bec3');
+  for (let k = 0; k < 8; k++) s.detail([right - 0.07, 2.05, back + 1.25 + k * 0.33], [0.03, 0.4, 0.03], '#a5abb0');
 }
 
 export function lockupGarage(id, { random, name, units = 4, slotsPerUnit = 1, price = 7500 }) {
