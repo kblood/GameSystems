@@ -180,8 +180,9 @@ export function createAtlasTarget(width, height, name = 'impostor atlas') {
 export const atlasBytes = (width, height) => Math.round(width * height * 4 * (4 / 3 + 1));
 
 /**
- * Renders into `target` with the renderer state saved and restored. `views(render)` calls `render(object, camera, x, y, w, h)`
- * per tile (pixels, origin bottom-left); `clear` clears each tile first. Mipmaps are rebuilt once, after the last view.
+ * Renders into `target` with the renderer state saved and restored. `views(render)` calls `render(object, camera, x, y, w, h,
+ * before)` per tile (pixels, origin bottom-left; `before()`, if given, runs just before that tile is drawn, e.g. to pose the
+ * object); `clear` clears each tile first. Mipmaps are rebuilt once, after the last view.
  */
 export function renderTiles(renderer, target, views, { clear = true } = {}) {
   const old = {
@@ -191,7 +192,7 @@ export function renderTiles(renderer, target, views, { clear = true } = {}) {
     shadowAuto: renderer.shadowMap.autoUpdate, xr: renderer.xr?.enabled,
   };
   const tiles = [];
-  views((object, camera, x, y, w, h) => tiles.push({ object, camera, x, y, w, h }));
+  views((object, camera, x, y, w, h, before) => tiles.push({ object, camera, x, y, w, h, before }));
   try {
     if (renderer.xr) renderer.xr.enabled = false;
     renderer.shadowMap.autoUpdate = false;
@@ -200,8 +201,9 @@ export function renderTiles(renderer, target, views, { clear = true } = {}) {
     renderer.setScissorTest(true);
     renderer.setClearColor(0x000000, 0);
     renderer.autoClear = false;
-    tiles.forEach(({ object, camera, x, y, w, h }, i) => {
+    tiles.forEach(({ object, camera, x, y, w, h, before }, i) => {
       const last = i === tiles.length - 1;
+      before?.();
       for (const texture of target.textures) texture.generateMipmaps = last;
       renderer.setViewport(x, y, w, h);
       renderer.setScissor(x, y, w, h);

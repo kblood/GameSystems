@@ -296,22 +296,37 @@ export function createVehicleBatches(scene, { enabled = true, sharedPivots = tru
         panes.push(mesh);
         hidden.push(...leaves.map(node => ({ node, freeze: true })));
       }
+      // A frozen leaf (drawn by its batch, never moving on its own) leaves the scene graph while the car is batched: a parked
+      // car has ~120 of them, and every one was still visited by updateMatrixWorld and by each render pass's projection
+      // (the camera's and the shadow map's), which with ~200 parked cars cost more CPU than drawing the city.
       const nodes = hidden.map(({ node, freeze }) => {
-        return { node, freeze, matrixAutoUpdate: node.matrixAutoUpdate, matrixWorldAutoUpdate: node.matrixWorldAutoUpdate };
+        return { node, freeze, parent: null, matrixAutoUpdate: node.matrixAutoUpdate, matrixWorldAutoUpdate: node.matrixWorldAutoUpdate };
       });
       let active = false;
       return enabled => {
         if (active === enabled) return;
         active = enabled;
         if (enabled) {
-          for (const { node, freeze } of nodes) {
+          for (const entry of nodes) {
+            const { node, freeze } = entry;
             node.layers.disable(0);
-            if (freeze) node.matrixAutoUpdate = node.matrixWorldAutoUpdate = false;
+            if (freeze) {
+              node.matrixAutoUpdate = node.matrixWorldAutoUpdate = false;
+              if (!node.children.length && node.parent) {
+                entry.parent = node.parent;
+                node.parent.remove(node);
+              }
+            }
           }
           for (const mesh of panes) root.add(mesh);
           cars.add(car);
         } else {
-          for (const { node, matrixAutoUpdate, matrixWorldAutoUpdate } of nodes) {
+          for (const entry of nodes) {
+            const { node, matrixAutoUpdate, matrixWorldAutoUpdate } = entry;
+            if (entry.parent) {
+              entry.parent.add(node);
+              entry.parent = null;
+            }
             node.layers.enable(0);
             node.matrixAutoUpdate = matrixAutoUpdate;
             node.matrixWorldAutoUpdate = matrixWorldAutoUpdate;

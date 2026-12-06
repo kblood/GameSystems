@@ -23,7 +23,7 @@ export function createYawRingAtlas(renderer, { slots = 24, yaws = 8, phases = 6,
   const camera = new THREE.OrthographicCamera(-frameW / 2, frameW / 2, frameH, 0, 0.01, 20);
   const keys = new Array(slots).fill(null), used = new Float64Array(slots), usedFrame = new Float64Array(slots).fill(-Infinity);
   const byKey = new Map();
-  let clock = 0, frameNo = 0;
+  let clock = 0, frameNo = 0, ringCams = null;
   // The slot a new look would take: a free one, else the least recently used one not drawn in the last `hold` frames; -1.
   const freeSlot = () => {
     let slot = keys.indexOf(null);
@@ -76,24 +76,29 @@ export function createYawRingAtlas(renderer, { slots = 24, yaws = 8, phases = 6,
       const visible = root.visible;
       root.visible = true;
       try {
-        for (let phase = 0; phase < phases; phase++) {
-          poseAt(phase);
-          root.updateMatrixWorld(true);
-          withCaptureMaterials(root, { classify, frameMatrix: frameMatrix ?? new THREE.Matrix4() }, () =>
-            renderTiles(renderer, target, render => {
+        // One capture pass for every phase and yaw (one material swap, one mipmap rebuild); each phase is posed just
+        // before its first tile is drawn.
+        const cams = ringCams ??= Array.from({ length: yaws }, (_, yaw) => {
+          const angle = yaw / yaws * Math.PI * 2;
+          const cam = camera.clone();
+          cam.top = bottom + frameH;
+          cam.bottom = bottom;
+          cam.updateProjectionMatrix();
+          cam.position.set(Math.sin(angle) * 10, 0, Math.cos(angle) * 10);
+          cam.lookAt(0, 0, 0);
+          cam.updateMatrixWorld(true);
+          return cam;
+        });
+        const pose = phase => () => { poseAt(phase); root.updateMatrixWorld(true); };
+        pose(0)();
+        withCaptureMaterials(root, { classify, frameMatrix: frameMatrix ?? new THREE.Matrix4() }, () =>
+          renderTiles(renderer, target, render => {
+            for (let phase = 0; phase < phases; phase++) {
               for (let yaw = 0; yaw < yaws; yaw++) {
-                const angle = yaw / yaws * Math.PI * 2;
-                const cam = camera.clone();
-                cam.top = bottom + frameH;
-                cam.bottom = bottom;
-                cam.updateProjectionMatrix();
-                cam.position.set(Math.sin(angle) * 10, 0, Math.cos(angle) * 10);
-                cam.lookAt(0, 0, 0);
-                cam.updateMatrixWorld(true);
-                render(root, cam, x0 + yaw * tileW, y0 + phase * tileH, tileW, tileH);
+                render(root, cams[yaw], x0 + yaw * tileW, y0 + phase * tileH, tileW, tileH, yaw === 0 && phase > 0 ? pose(phase) : undefined);
               }
-            }));
-        }
+            }
+          }));
       } finally {
         root.visible = visible;
         root.position.copy(saved.position);

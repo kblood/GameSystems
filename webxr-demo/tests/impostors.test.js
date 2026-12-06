@@ -106,6 +106,25 @@ test('geometryLODs: index-only levels share every attribute (skin weights includ
   assert.ok(triangleCount(levels[2]) < triangleCount(levels[1]));
 });
 
+test('geometryLODs with morphInfluences: levels carry the morphs applied, not the morph targets', async () => {
+  await simplifierReady();
+  const geometry = new THREE.SphereGeometry(0.5, 48, 32);
+  const count = geometry.attributes.position.count;
+  const lift = new Float32Array(count * 3);
+  for (let i = 0; i < count; i++) lift[i * 3 + 1] = 0.1;
+  geometry.morphAttributes.position = [new THREE.Float32BufferAttribute(lift, 3)];
+  geometry.morphTargetsRelative = true;
+  const [source, one] = geometryLODs(THREE, geometry, { morphInfluences: [0.5] });
+  assert.equal(source, geometry);
+  assert.equal(one.morphAttributes.position, undefined, 'no morph texture for the level');
+  assert.notEqual(one.attributes.position, geometry.attributes.position);
+  assert.ok(Math.abs(one.attributes.position.getY(0) - (geometry.attributes.position.getY(0) + 0.05)) < 1e-6);
+  assert.equal(one.attributes.uv, geometry.attributes.uv, 'other attributes still shared');
+  const [, plain] = geometryLODs(THREE, geometry, { morphInfluences: [0] });
+  assert.equal(plain.attributes.position, geometry.attributes.position, 'zero weights: the source positions');
+  assert.equal(plain.morphAttributes.position, undefined);
+});
+
 test('both impostor materials patch the standard shader and decode the part class and roughness from the normal alpha', () => {
   const texture = new THREE.Texture();
   const materials = [
