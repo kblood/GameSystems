@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
-import { atlasBytes, createOctahedralMaterial, createYawRingAtlas, createYawRingMaterial, hemiOctaGridToDir, PART, renderTiles }
+import { atlasBytes, createOctahedralMaterial, createYawRingAtlas, createYawRingMaterial, hemiOctaGridToDir, PART, renderTiles, withCaptureMaterials }
   from '../src/vendor/extensions/impostors/index.js';
 import { geometryLODs, simplifierReady, triangleCount } from '../src/vendor/extensions/lod/index.js';
 
@@ -138,4 +138,19 @@ test('both impostor materials patch the standard shader and decode the part clas
     assert.doesNotMatch(shader.fragmentShader, /#include <roughnessmap_fragment>/, material.name);
     assert.ok(shader.uniforms.impostorNormal, material.name);
   }
+});
+
+test('capture stand-ins read the source colour on every capture: a rig recoloured in place is photographed in its new colours', () => {
+  const material = new THREE.MeshStandardMaterial({ color: 0x112233 });
+  const root = new THREE.Group();
+  root.add(new THREE.Mesh(new THREE.BoxGeometry(), material));
+  const captured = () => {
+    let hex = null;
+    withCaptureMaterials(root, {}, () => { hex = root.children[0].material.uniforms.diffuse.value.getHex(); });
+    return hex;
+  };
+  assert.equal(captured(), 0x112233);
+  material.color.set(0xaa5500);
+  assert.equal(captured(), 0xaa5500);
+  assert.equal(root.children[0].material, material);
 });

@@ -84,6 +84,26 @@ void main() {
 const frame = { value: new THREE.Matrix3() };
 const cache = new WeakMap(); // source material -> { key -> capture material }
 
+/** The colour a capture stand-in draws `source` in, written to `target`. */
+function captureBase(source, part, target) {
+  const tinted = part >= PART.TINT && part <= PART.TINT_C;
+  const glass = Boolean(source.transparent || source.transmission > 0);
+  // As the mesh LODs draw far glass (vehicle-render/glass.js `Glass_Far`): near-black, slightly blue.
+  if (glass && !tinted) return target.set(0x10171c);
+  if (tinted) target.setScalar(TINT_BASE);
+  else if (source.color) target.copy(source.color);
+  else target.setScalar(1);
+  // The impostor shades as a dielectric. A metal's diffuse share is (1 - metalness) and its colour comes back as a tinted
+  // reflection the impostor does not have, so a metallic part (car paint) is captured darker to read the same from afar.
+  if (source.metalness > 0) target.multiplyScalar(1 - 0.7 * Math.min(source.metalness, 1));
+  return target;
+}
+
+function refreshCapture(material, source, part) {
+  captureBase(source, part, material.uniforms.diffuse.value);
+  return material;
+}
+
 /**
  * The capture stand-in of one source material. `part` is a PART class; a TINT part is captured TINT_BASE grey (times its
  * texture), so the impostor multiplies in any paint colour at run time.
@@ -92,7 +112,9 @@ function captureMaterial(source, part) {
   let byPart = cache.get(source);
   if (!byPart) cache.set(source, byPart = new Map());
   let material = byPart.get(part);
-  if (material) return material;
+  // Colours are read again on every bake: a pooled rig is recoloured in place (its materials' `color` set per look), and a
+  // stand-in keeping its first colour would photograph every later look in the first one's clothes.
+  if (material) return refreshCapture(material, source, part);
   const tinted = part >= PART.TINT && part <= PART.TINT_C;
   const map = source.map ?? null, alphaMap = source.alphaMap ?? null;
   map?.updateMatrix?.();
@@ -101,12 +123,7 @@ function captureMaterial(source, part) {
   // here, darkened and glossy, cut only where nearly invisible.
   const glass = Boolean(source.transparent || source.transmission > 0);
   const cut = source.alphaTest > 0 ? source.alphaTest : glass ? 0.05 : 0.2;
-  const base = tinted ? new THREE.Color(TINT_BASE, TINT_BASE, TINT_BASE) : !source.color ? new THREE.Color(1, 1, 1) : source.color.clone();
-  // As the mesh LODs draw far glass (vehicle-render/glass.js `Glass_Far`): near-black, slightly blue.
-  if (glass && !tinted) base.set(0x10171c);
-  // The impostor shades as a dielectric. A metal's diffuse share is (1 - metalness) and its colour comes back as a tinted
-  // reflection the impostor does not have, so a metallic part (car paint) is captured darker to read the same from afar.
-  else if (source.metalness > 0) base.multiplyScalar(1 - 0.7 * Math.min(source.metalness, 1));
+  const base = captureBase(source, part, new THREE.Color());
   const rough = glass ? 0.12 : source.roughness ?? 0.6;
   material = new THREE.ShaderMaterial({
     name: `capture:${source.name ?? ''}`,
