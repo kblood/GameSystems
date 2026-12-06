@@ -815,6 +815,21 @@ test('an idle car rests: no chassis solve or probes, its body sleeps, and it wak
   assert.ok(physics.rays > 0, 'a body woken from outside is looked after again');
 });
 
+test('a panel opened on a resting car still swings open, and the car rests again once it is there', () => {
+  const physics = fakeVehiclePhysics({ sleeping: true });
+  const { drive, vehicle } = setup({ physics, car: { tier: 'low' } });
+  frames(drive, 2);
+  const body = drive.body('car');
+  assert.ok(physics.isSleeping(body), 'the parked car rests');
+  assert.ok(vehicle.setPart('car', 'trunk', 1));
+  frames(drive, 0.25);
+  assert.ok(vehicle.state('car').parts.trunk.fraction > 0, 'the trunk starts to open within REST_CHECK ticks');
+  frames(drive, 2);
+  assert.equal(vehicle.state('car').parts.trunk.fraction, 1, 'and opens fully instead of freezing part-way');
+  frames(drive, 2);
+  assert.ok(physics.isSleeping(body), 'then the car rests again');
+});
+
 test('a running engine, a seated driver or a deflating tire keeps a car out of the rest state; a physics without sleep never rests a body', () => {
   for (const setupCar of [
     ({ vehicle }) => vehicle.start('car'),

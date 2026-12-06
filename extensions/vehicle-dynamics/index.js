@@ -66,10 +66,11 @@ export function createVehicleDynamicsSystem({
   let unsubscribe = null;
   let surfaceGrip = 1;
 
-  // Idle path (restAfterTicks, default 90; 0 turns it off): a car nobody drives (engine off, no throttle, nobody seated, no tire damage in progress) that has stood still for
+  // Idle path (restAfterTicks, default 90; 0 turns it off): a car nobody drives (engine off, no throttle, nobody seated, no tire damage in progress,
+  // no panel travelling) that has stood still for
   // REST_TICKS skips the driver step, the chassis solver and the tire probes, and its body is put to sleep. It wakes at once on a
   // contact, a seat taken, a tier change or a tier-less external wake, and is looked at every REST_CHECK ticks for engine, throttle,
-  // mass and a body woken from outside (a push, a teleport). A parked street of 90 cars then costs a Map walk, not 90 chassis solves.
+  // a panel set moving (a trunk opened on a parked car: the driver step is what moves it), mass and a body woken from outside (a push, a teleport). A parked street of 90 cars then costs a Map walk, not 90 chassis solves.
   const REST_TICKS = restAfterTicks, REST_SPEED = 0.06, REST_SPIN = 0.08, REST_CHECK = 12;
   let restSerial = 0;
 
@@ -86,13 +87,13 @@ export function createVehicleDynamicsSystem({
   // True while the car should stay at rest (checked every REST_CHECK ticks while resting).
   function stillResting(car) {
     const core = car.driver.state();
-    if (core.running || core.controls.throttle || car.occupants.size || car.activeTires) return false;
+    if (core.running || core.controls.throttle || car.occupants.size || car.activeTires || car.driver.panelsMoving()) return false;
     if (car.body != null && physics.isSleeping && !physics.isSleeping(car.body)) return false;
     return car.massKg === car.tuning.massKg + car.driver.cargoMassKg();
   }
 
   function noteIdle(car, core, linear, angular) {
-    const idle = !core.running && !core.controls.throttle && car.occupants.size === 0 && !car.activeTires &&
+    const idle = !core.running && !core.controls.throttle && car.occupants.size === 0 && !car.activeTires && !car.driver.panelsMoving() &&
       norm(linear) < REST_SPEED && norm(angular) < REST_SPIN && (car.body == null || canSleepBody());
     if (!idle || !REST_TICKS) { car.idleTicks = 0; return; }
     if (++car.idleTicks < REST_TICKS) return;
