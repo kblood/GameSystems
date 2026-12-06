@@ -43,7 +43,8 @@ office cards, with a 6 m room and one seed per building.
 Schemes: `none` (texture only), `punched`, `ribbon`, `curtain`, `industrial` (roll-up doors + clerestory), `pane` (the box's
 thin face is glass onto a room), `coping`, `awning`, `roof`. The window grid always fits whole bays and storeys to the face
 (`fitGrid` mirrors the shader), so no window is ever cut by a wall edge. Far away the grid fades to its average colour at the
-pixel scale, so it never shimmers and never pops.
+pixel scale, so it never shimmers and never pops. It fades across the wall first: a face seen at a slant (a tower's side,
+a street wall looking along it) keeps its rows of windows, spandrels and sills until the storeys merge too.
 
 Details the shader adds on its own:
 
@@ -62,7 +63,8 @@ Details the shader adds on its own:
 - **Curtain walls.** Floors are cut into open-plan spans of 2 to 4 bays, so one room spans several panes. Each tower
   picks its glass (blue-green, grey, bronze, green, deep blue or silver reflective) and its mullion colour from its seed,
   with split lites, deep fins or opaque spandrel bands. The wall round the glass is metal panel in the mullion colour,
-  never the instance tint.
+  never the instance tint: an even factory finish, each panel its own shade. After dark only the lowest storeys keep the
+  street's light; higher up the panels go dark round the lit offices.
 - **Shop signs.** Each shop front carries a fascia with a real shop name from the sign atlas: a deep-coloured panel with
   light letters, a lightbox with dark letters, or letters fixed to the wall. Most are lit at night. Without the atlas, the
   fascia is a plain panel, never made-up lettering.
