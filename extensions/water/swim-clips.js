@@ -42,7 +42,7 @@ const CLIMB_DURATION = CLIMB_PHASES.reach + CLIMB_PHASES.press + CLIMB_PHASES.kn
  * over it), and how far in front of the body's axis the hands land on it (`forward`). The clip reaches the hands to it,
  * so a game that moves the body between these heights on CLIMB_PHASES (steadily within each phase) keeps them on the edge.
  */
-export const CLIMB_EDGE = Object.freeze({ reach: 1.5, press: 0.85, top: -0.06, forward: 0.5 });
+export const CLIMB_EDGE = Object.freeze({ reach: 1.5, press: 0.85, top: -0.06, forward: 0.45 });
 
 function arm(ctx, side, { swing = 0, out = 10 * DEG, bend = 15 * DEG, wrist = 0 }) {
   const rig = ctx.rig;
@@ -191,9 +191,9 @@ const climb = {
     const u = smooth((t - t3) / stand);
     // the edge over the feet, as the game moves the body: held through the reach, then rising steadily
     const edge = t < t2 ? lerp(CLIMB_EDGE.reach, CLIMB_EDGE.press, pl) : lerp(CLIMB_EDGE.press, CLIMB_EDGE.top, kl);
-    // the torso stays nearly upright through the press (the arms do the work), leans over the edge for the knee, then
-    // straightens
-    const lean = t < t1 ? lerp(6, 10, r) : t < t2 ? lerp(10, 16, s) : t < t3 ? lerp(16, 40, k) : lerp(40, 5, u);
+    // the shoulders come forward over the hands as the body rises (elbows bending back, then locking out over the edge),
+    // the torso leans further for the knee, then straightens
+    const lean = t < t1 ? lerp(6, 10, r) : t < t2 ? lerp(10, 30, s) : t < t3 ? lerp(30, 40, k) : lerp(40, 5, u);
     const spineBend = lerp(6, 10, s) * (1 - u);
     const forward = t < t1 ? lerp(0.04, 0.1, r) : t < t2 ? 0.1 : t < t3 ? lerp(0.1, 0.18, k) : lerp(0.18, 0, u);
     const pitches = [lean * DEG, spineBend * DEG, 4 * DEG, 2 * DEG];
