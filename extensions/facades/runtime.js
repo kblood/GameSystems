@@ -7,13 +7,14 @@ import { patchFacadeMaterial } from './shader.js';
 
 /**
  * Per-tier look. parallax: interior-mapped rooms (else a flat baked picture of the room); normal: normal-map strength
- * (0 skips the fetch); wear: weathering strength; materials/rooms: texture size of the layers and room cards.
+ * (0 skips the fetch); wear: weathering strength; materials/rooms/signs: texture size of the layers, room cards and sign
+ * lettering.
  */
 export const FACADE_TIERS = Object.freeze({
-  HIGH: Object.freeze({ parallax: 1, normal: 1, wear: 1, materials: 512, rooms: 512, anisotropy: 8 }),
-  MEDIUM: Object.freeze({ parallax: 1, normal: 1, wear: 1, materials: 512, rooms: 256, anisotropy: 8 }),
-  LOW: Object.freeze({ parallax: 0, normal: 0.7, wear: 1, materials: 256, rooms: 256, anisotropy: 4 }),
-  MINIMAL: Object.freeze({ parallax: 0, normal: 0, wear: 0.8, materials: 128, rooms: 128, anisotropy: 2 }),
+  HIGH: Object.freeze({ parallax: 1, normal: 1, wear: 1, materials: 512, rooms: 512, signs: 512, anisotropy: 8 }),
+  MEDIUM: Object.freeze({ parallax: 1, normal: 1, wear: 1, materials: 512, rooms: 256, signs: 512, anisotropy: 8 }),
+  LOW: Object.freeze({ parallax: 0, normal: 0.7, wear: 1, materials: 256, rooms: 256, signs: 256, anisotropy: 4 }),
+  MINIMAL: Object.freeze({ parallax: 0, normal: 0, wear: 0.8, materials: 128, rooms: 128, signs: 256, anisotropy: 2 }),
 });
 
 /** The uniform set every patched material shares (pass the same object to every patch). */
@@ -24,12 +25,14 @@ export function createFacadeUniforms(THREE) {
     fcAlbedo: { value: fallback.albedo },
     fcNormal: { value: fallback.normal },
     fcRooms: { value: fallback.rooms },
+    fcSigns: { value: fallback.signs },
     fcLayer: { value: LAYERS.map(() => new THREE.Vector4(0.5, 1, 1, 0)) },
     fcMean: { value: LAYERS.map(() => new THREE.Vector3(grey, grey, grey)) },
     fcKind: { value: KIND_CARDS.map(([first, count]) => new THREE.Vector2(Math.max(first, 0), Math.max(count, 1))) },
     fcTier: { value: new THREE.Vector4(1, 1, 1, 0) },
     fcLight: { value: new THREE.Vector4(0, 0.22, 1.4, 1) },
     fcCard: { value: new THREE.Vector4(1, ROOMS.length, 0, 0) },
+    fcSign: { value: new THREE.Vector4(0, 8, 0, 0) },
     fcZenith: { value: new THREE.Color(0.32, 0.48, 0.72) },
     fcHorizon: { value: new THREE.Color(0.68, 0.76, 0.84) },
     fcGround: { value: new THREE.Color(0.16, 0.16, 0.16) },
@@ -68,7 +71,8 @@ export function createFacades({ THREE, baseUrl, tier = 'HIGH', renderer = null }
 
   async function load(forTier = textureTier) {
     const wanted = FACADE_TIERS[forTier] ?? settings;
-    const atlas = await loadFacadeAtlas({ THREE, baseUrl, materialSize: wanted.materials, roomSize: wanted.rooms, anisotropy: wanted.anisotropy });
+    const atlas = await loadFacadeAtlas({ THREE, baseUrl, materialSize: wanted.materials, roomSize: wanted.rooms, signSize: wanted.signs,
+      anisotropy: wanted.anisotropy });
     atlas.manifest.layers.forEach((layer, index) => {
       if (layer.id !== LAYERS[index]) throw new Error(`facades: atlas layer ${index} is ${layer.id}, the shader expects ${LAYERS[index]}`);
       uniforms.fcLayer.value[index].set(1 / layer.metres[0], layer.tint, layer.normal, layer.metal ?? (layer.id === 'metal-rib' ? 0.35 : 0));
@@ -83,6 +87,13 @@ export function createFacades({ THREE, baseUrl, tier = 'HIGH', renderer = null }
       });
       uniforms.fcRooms.value = atlas.textures.rooms;
       uniforms.fcCard.value.set(atlas.textures.rooms.image.width, atlas.rooms.length, 0, 0);
+    }
+    if (atlas.textures.signs) {
+      uniforms.fcSigns.value = atlas.textures.signs;
+      uniforms.fcSign.value.set(atlas.signs.length, atlas.manifest.signAspect ?? 8, 0, 0);
+    } else {
+      uniforms.fcSigns.value = fallback.signs;
+      uniforms.fcSign.value.x = 0;
     }
     if (renderer) for (const texture of Object.values(atlas.textures)) if (texture) renderer.initTexture(texture);
     loaded = atlas;
@@ -138,6 +149,7 @@ export function createFacades({ THREE, baseUrl, tier = 'HIGH', renderer = null }
         textureTier, ready: Boolean(loaded), loading: Boolean(loading), materials: patched.size,
         textureBytes: loaded ? loaded.bytes : 0, layerSize: loaded?.size ?? 0,
         roomSize: loaded?.textures.rooms?.image.width ?? 0, rooms: loaded?.rooms?.length ?? 0,
+        signSize: loaded?.textures.signs?.image.width ?? 0, signs: loaded?.signs?.length ?? 0,
       };
     },
     dispose() {

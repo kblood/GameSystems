@@ -390,5 +390,350 @@
    "bytes": 21458,
    "sha256": "f6f69f4dbf8d6cd51eadeaf9854aa106cd837537f07bc30f4563580b8f34bd28"
   }
+ ],
+ "signs": [
+  {
+   "name": "Saltmarsh Coffee",
+   "type": "cafe",
+   "font": "script"
+  },
+  {
+   "name": "Driftwood Bakery",
+   "type": "bakery",
+   "font": "script"
+  },
+  {
+   "name": "Tidewater Diner",
+   "type": "diner",
+   "font": "script"
+  },
+  {
+   "name": "Coral Gate Pizza",
+   "type": "pizza",
+   "font": "script"
+  },
+  {
+   "name": "Key Lime Nails",
+   "type": "nail-salon",
+   "font": "script"
+  },
+  {
+   "name": "Lantern Tavern",
+   "type": "bar",
+   "font": "script"
+  },
+  {
+   "name": "Heron Supply",
+   "type": "hardware",
+   "font": "slab"
+  },
+  {
+   "name": "Palm Hollow Loan & Pawn",
+   "type": "pawn",
+   "font": "slab"
+  },
+  {
+   "name": "Egret Savings",
+   "type": "bank",
+   "font": "slab"
+  },
+  {
+   "name": "Ledger Barbers",
+   "type": "barber",
+   "font": "slab"
+  },
+  {
+   "name": "Breakwater Ink",
+   "type": "tattoo",
+   "font": "slab"
+  },
+  {
+   "name": "Low Tide Bottle Shop",
+   "type": "liquor",
+   "font": "slab"
+  },
+  {
+   "name": "Wren Pets",
+   "type": "pet-store",
+   "font": "slab"
+  },
+  {
+   "name": "Mallow Fry Shack",
+   "type": "fast-food",
+   "font": "sans"
+  },
+  {
+   "name": "Osprey Pharmacy",
+   "type": "pharmacy",
+   "font": "sans"
+  },
+  {
+   "name": "Mangrove Electronics",
+   "type": "electronics",
+   "font": "sans"
+  },
+  {
+   "name": "Alder Phones",
+   "type": "phone",
+   "font": "sans"
+  },
+  {
+   "name": "Coquina Wash & Fold",
+   "type": "laundromat",
+   "font": "sans"
+  },
+  {
+   "name": "Sunray Press",
+   "type": "dry-cleaner",
+   "font": "sans"
+  },
+  {
+   "name": "Cypress Threads",
+   "type": "clothing",
+   "font": "sans"
+  },
+  {
+   "name": "Sawgrass Quick Stop",
+   "type": "convenience",
+   "font": "sans"
+  },
+  {
+   "name": "Sandpiper Bike Works",
+   "type": "bike-shop",
+   "font": "sans"
+  },
+  {
+   "name": "Seagrape Market",
+   "type": "supermarket",
+   "font": "sans"
+  },
+  {
+   "name": "Brindle Fitness",
+   "type": "gym",
+   "font": "sans"
+  },
+  {
+   "name": "Cinder Caf\u00e9",
+   "type": "cafe",
+   "font": "script"
+  },
+  {
+   "name": "Pelican Bakery",
+   "type": "bakery",
+   "font": "script"
+  },
+  {
+   "name": "Bayline Diner",
+   "type": "diner",
+   "font": "script"
+  },
+  {
+   "name": "Gulfstar Pizza",
+   "type": "pizza",
+   "font": "script"
+  },
+  {
+   "name": "Ibis Nails",
+   "type": "nail-salon",
+   "font": "script"
+  },
+  {
+   "name": "Tarpon Lounge",
+   "type": "bar",
+   "font": "script"
+  },
+  {
+   "name": "Coral Gate Hardware",
+   "type": "hardware",
+   "font": "slab"
+  },
+  {
+   "name": "Sunfish Pawn",
+   "type": "pawn",
+   "font": "slab"
+  },
+  {
+   "name": "Marsh Hen Savings",
+   "type": "bank",
+   "font": "slab"
+  },
+  {
+   "name": "Seagrape Cuts",
+   "type": "barber",
+   "font": "slab"
+  },
+  {
+   "name": "Sunray Tattoo",
+   "type": "tattoo",
+   "font": "slab"
+  },
+  {
+   "name": "Cypress Bottle Shop",
+   "type": "liquor",
+   "font": "slab"
+  },
+  {
+   "name": "Saltmarsh Pets",
+   "type": "pet-store",
+   "font": "slab"
+  },
+  {
+   "name": "Osprey Burger Stand",
+   "type": "fast-food",
+   "font": "sans"
+  },
+  {
+   "name": "Brindle Pharmacy",
+   "type": "pharmacy",
+   "font": "sans"
+  },
+  {
+   "name": "Saltmarsh Electronics",
+   "type": "electronics",
+   "font": "sans"
+  },
+  {
+   "name": "Palm Hollow Phones",
+   "type": "phone",
+   "font": "sans"
+  },
+  {
+   "name": "Sunfish Wash & Fold",
+   "type": "laundromat",
+   "font": "sans"
+  },
+  {
+   "name": "Driftwood Cleaners",
+   "type": "dry-cleaner",
+   "font": "sans"
+  },
+  {
+   "name": "Tidewater Threads",
+   "type": "clothing",
+   "font": "sans"
+  },
+  {
+   "name": "Sandpiper Quick Stop",
+   "type": "convenience",
+   "font": "sans"
+  },
+  {
+   "name": "Saltmarsh Bike Works",
+   "type": "bike-shop",
+   "font": "sans"
+  },
+  {
+   "name": "Sunfish Food Hall",
+   "type": "supermarket",
+   "font": "sans"
+  },
+  {
+   "name": "Tarpon Gym",
+   "type": "gym",
+   "font": "sans"
+  },
+  {
+   "name": "Cypress Caf\u00e9",
+   "type": "cafe",
+   "font": "script"
+  },
+  {
+   "name": "Palm Hollow Bakehouse",
+   "type": "bakery",
+   "font": "script"
+  },
+  {
+   "name": "Mangrove Diner",
+   "type": "diner",
+   "font": "script"
+  },
+  {
+   "name": "Seagrape Slice House",
+   "type": "pizza",
+   "font": "script"
+  },
+  {
+   "name": "Cinder Beauty Bar",
+   "type": "nail-salon",
+   "font": "script"
+  },
+  {
+   "name": "Mallow Lounge",
+   "type": "bar",
+   "font": "script"
+  },
+  {
+   "name": "Lantern Supply",
+   "type": "hardware",
+   "font": "slab"
+  },
+  {
+   "name": "Breakwater Pawn",
+   "type": "pawn",
+   "font": "slab"
+  },
+  {
+   "name": "Tidewater Savings",
+   "type": "bank",
+   "font": "slab"
+  },
+  {
+   "name": "Palm Hollow Barbers",
+   "type": "barber",
+   "font": "slab"
+  },
+  {
+   "name": "Seagrape Tattoo",
+   "type": "tattoo",
+   "font": "slab"
+  },
+  {
+   "name": "Tidewater Bottle Shop",
+   "type": "liquor",
+   "font": "slab"
+  },
+  {
+   "name": "Heron Pets",
+   "type": "pet-store",
+   "font": "slab"
+  },
+  {
+   "name": "Key Lime Grill",
+   "type": "fast-food",
+   "font": "sans"
+  },
+  {
+   "name": "Brindle Drugs",
+   "type": "pharmacy",
+   "font": "sans"
+  },
+  {
+   "name": "Pelican Electronics",
+   "type": "electronics",
+   "font": "sans"
+  }
+ ],
+ "signAspect": 8,
+ "signSizes": [
+  512,
+  256
+ ],
+ "signFiles": [
+  {
+   "file": "signs-512.webp",
+   "size": 512,
+   "kind": "signs",
+   "layers": 64,
+   "bytes": 199404,
+   "sha256": "ac73ddda92ff599a985d7ceb4938e9656f59d25ddccae9645b4788c541f467de"
+  },
+  {
+   "file": "signs-256.webp",
+   "size": 256,
+   "kind": "signs",
+   "layers": 64,
+   "bytes": 96652,
+   "sha256": "b6e09931bca1b3c5b69610c653e5f2625c2b0b47dc14b2aecb9c9e021f94eaae"
+  }
  ]
 }

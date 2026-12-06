@@ -7,6 +7,7 @@ import {
   splitPacked, streetBit,
 } from '../../extensions/facades/index.js';
 import { FACADE_STYLES, ROOM_CARDS, buildSite, createNamer, seeded, REAL_ARCHETYPES } from '../../extensions/buildings/index.js';
+import { isAllowed } from '../../extensions/buildings/names.js';
 
 const exportDir = new URL('../../export/facades/', import.meta.url);
 
@@ -167,4 +168,21 @@ test('the exported atlas matches the layer table (when built)', { skip: !existsS
   }
   const licences = JSON.parse(readFileSync(new URL('licences.json', exportDir), 'utf8'));
   for (const record of [...licences.sources, ...(licences.rooms ?? [])]) assert.equal(record.licence, 'CC0-1.0', JSON.stringify(record));
+});
+
+test('the sign atlas spells allowed shop names in OFL fonts, and the shader reads it (never made-up glyphs)', { skip: !existsSync(new URL('manifest.json', exportDir)) }, () => {
+  const manifest = JSON.parse(readFileSync(new URL('manifest.json', exportDir), 'utf8'));
+  assert.ok(manifest.signs?.length >= 32, 'a sign atlas with enough names');
+  assert.equal(manifest.signAspect, 8);
+  for (const size of manifest.signSizes) assert.ok(existsSync(new URL(`signs-${size}.webp`, exportDir)), `signs-${size}.webp`);
+  for (const size of new Set(Object.values(FACADE_TIERS).map(tier => tier.signs))) assert.ok(manifest.signSizes.includes(size), `tier sign size ${size}`);
+  for (const { name } of manifest.signs) assert.ok(isAllowed(name) && /^[\p{L} &'-]+$/u.test(name), name);
+  assert.equal(new Set(manifest.signs.map(sign => sign.name)).size, manifest.signs.length, 'no name twice');
+  const licences = JSON.parse(readFileSync(new URL('licences.json', exportDir), 'utf8'));
+  assert.ok(licences.fonts.length >= 1);
+  for (const font of licences.fonts) assert.equal(font.licence, 'OFL-1.1', font.font);
+  for (const file of licences.signFiles) assert.equal(file.licence, 'CC0-1.0');
+  assert.match(CHUNKS.FRAGMENT_HEAD, /uniform highp sampler2DArray fcSigns;/);
+  assert.match(CHUNKS.FRAGMENT_HEAD, /textureGrad\( fcSigns,/);
+  assert.doesNotMatch(CHUNKS.FRAGMENT_HEAD, /stems|bars \*/, 'the stroke-glyph lettering is gone');
 });
