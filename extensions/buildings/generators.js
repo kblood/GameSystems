@@ -609,7 +609,7 @@ export function garageWarehouse(id, { random, name, tiers = [{ slots: 4, price: 
   rollerFrame(s, 0, 5.4, 4.2, face, '#5f6b73');
   s.sign(`${id}:name`, name, [0, 5.05, face + 0.08], [5.6, 0.8, 0.04], { background: accent, light: yard });
   s.door(`${id}:door`, { kind: 'roller', at: [0, 2.1, zf], size: [5.4, 4.2, 0.1], lock: 'owner', property: id, radius: 8, vehicle: true, color: '#9aa3a7' });
-  for (const x of [-3.6, 3.6]) wallPack(s, x, 3.9, face, yard, { pool: 2.6, reach: 1.2, wash: 1.1, washLevel: 0.1 });
+  for (const x of [-3.6, 3.6]) wallPack(s, x, 3.9, face, yard, { pool: 2.6, reach: 1.2, wash: 0.9, washLevel: 0.1 });
   s.detail([0, 0.012, (zb + zf) / 2], [15.4, 0.02, 13.2], '#5b6266', { cover: true });
   const order = [];
   for (let k = 0; k < 4; k++) for (const side of [-1, 1]) {
