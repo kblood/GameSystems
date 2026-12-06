@@ -66,6 +66,26 @@ test('a yaw-ring atlas lays out yaws x phases per slot and recycles the least re
   assert.equal(person.children[0].material.name, 'Skin', 'materials restored after capture');
 });
 
+test('a yaw-ring atlas with hold never evicts a look drawn in the last frames: the bake is refused instead', () => {
+  const renderer = stubRenderer();
+  const atlas = createYawRingAtlas(renderer, { slots: 2, yaws: 4, phases: 1, tile: [8, 16], hold: 3 });
+  const person = new THREE.Group().add(new THREE.Mesh(new THREE.BoxGeometry(0.4, 1.7, 0.3), new THREE.MeshStandardMaterial()));
+  const a = atlas.bake('a', person), b = atlas.bake('b', person);
+  assert.ok(a >= 0 && b >= 0);
+  atlas.tick();
+  atlas.slotOf('a');
+  atlas.slotOf('b');
+  const renders = renderer.calls.length;
+  assert.equal(atlas.canBake('c'), false);
+  assert.equal(atlas.bake('c', person), -1, 'both looks are on screen');
+  assert.equal(renderer.calls.length, renders, 'a refused bake draws nothing');
+  assert.equal(atlas.slotOf('a'), a);
+  for (let i = 0; i < 3; i++) { atlas.tick(); atlas.slotOf('a'); }
+  assert.equal(atlas.canBake('c'), true, 'b has not been drawn for 3 frames');
+  assert.equal(atlas.bake('c', person), b);
+  assert.equal(atlas.has('b'), false);
+});
+
 test('geometryLODs: index-only levels share every attribute (skin weights included) and keep groups', async () => {
   await simplifierReady();
   const geometry = new THREE.SphereGeometry(0.5, 64, 48);
