@@ -291,10 +291,10 @@ test('the paint and glass patches find every hook in three r170 and chain with a
   // OpenCity's cold-start warm-up past a minute. A new call site of these is a compile-time regression; loop it instead.
   const calls = name => paint.fragmentShader.split(new RegExp(`\\b${name}\\(`)).length - 1 - 1;   // minus the definition
   assert.deepEqual({ ocLines: calls('ocLines'), ocStreaks: calls('ocStreaks'), ocLineFamilies: calls('ocLineFamilies'),
-    ocNoise: calls('ocNoise'), ocNoiseGrad: calls('ocNoiseGrad'), ocCubic: calls('ocCubic') },
-  // ocNoise: the wear field, the line gaps, the gouge chips and the crash patches, each one loop body.
-  { ocLines: 1, ocStreaks: 1, ocLineFamilies: 1, ocNoise: 6, ocNoiseGrad: 1, ocCubic: 2 });
-  assert.equal(paint.fragmentShader.match(/ocLoops\(/g).length - 1, 7, 'the loops run through ocLoops (trip counts FXC cannot unroll)');
+    ocNoise: calls('ocNoise'), ocNoise3: calls('ocNoise3'), ocNoiseGrad: calls('ocNoiseGrad'), ocCubic: calls('ocCubic') },
+  // ocNoise: the wear field, the line gaps, the gouge chips and the grime's two loops; ocNoise3: the crash marks' octaves.
+  { ocLines: 1, ocStreaks: 1, ocLineFamilies: 1, ocNoise: 5, ocNoise3: 1, ocNoiseGrad: 1, ocCubic: 2 });
+  assert.equal(paint.fragmentShader.match(/ocLoops\(/g).length - 1, 6,'the loops run through ocLoops (trip counts FXC cannot unroll)');
   const material = new THREE.MeshPhysicalMaterial({ name: 'Paint' });
   const shared = createPaintShared(THREE);
   installPaint(material, { THREE, shared });
@@ -441,6 +441,23 @@ test('a pane with a plain name over a lamp is its cover (acrylic); a window, eve
   assert.equal(glassUniformsOf(cover.material).uOcGlass.value.x, GLASS_KINDS.acrylic, 'the glass over the headlamp is its cover');
   assert.equal(glassUniformsOf(rear.material).uOcGlass.value.x, GLASS_KINDS.tempered, 'a small brake lamp at its edge is not under it');
   assert.equal(glassUniformsOf(hatch.material).uOcGlass.value.x, GLASS_KINDS.tempered, 'named as a window: never a cover');
+  skin.dispose();
+});
+
+test('a windscreen modelled as a closed slab cracks facing its face, from a crush at its corner', () => {
+  // The Aster's windscreen: a thin box of 12 triangles, whose two big faces' normals cancel. Raked back like a windscreen.
+  const root = Object.assign(new THREE.Group(), { name: 'Aster' });
+  const screen = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.6, 0.006), new THREE.MeshPhysicalMaterial({ name: 'Glass_Laminated_Smoke' }));
+  screen.name = 'Glass_Windshield';
+  screen.position.set(0, 1.25, 0.75);
+  screen.rotation.x = -0.9;
+  root.add(screen);
+  installGlass(screen.material, { THREE });
+  root.updateMatrixWorld(true);
+  const skin = createGlassSkin({ THREE, root, tier: { shards: 0 } });
+  assert.equal(skin.paint(screen, { crack: true, kind: 'glass', point: [0.87, 1.06, 0.98], depth: 0.56 }), true);
+  const facing = glassUniformsOf(screen.material).uOcCrackN.value[0];
+  assert.ok(Math.abs(facing.z) > 0.99, `the crack faces the pane's face, not its edge or nowhere: ${facing.toArray().map(v => v.toFixed(2))}`);
   skin.dispose();
 });
 

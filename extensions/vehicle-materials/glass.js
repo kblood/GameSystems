@@ -524,8 +524,9 @@ export function createGlassSkin({ THREE, root, tier, bursts, now = () => perform
     if (nearest < Infinity) at.copy(best);
     return at;
   }
-  // The connected pieces of a mesh (welded by position, so a UV seam does not split one) and each one's box: a lamp mesh merged
-  // across the car holds one cover per piece. Once per geometry, on its first break.
+  // The connected pieces of a mesh (welded by position, so a UV seam does not split one), each one's box and its area-weighted normal
+  // sum: a lamp mesh merged across the car holds one cover per piece, a glass mesh a windscreen and a rear screen. Once per geometry,
+  // on its first break.
   function islandsOf(geometry) {
     let found = islandCache.get(geometry);
     if (found) return found;
@@ -545,13 +546,29 @@ export function createGlassSkin({ THREE, root, tier, bursts, now = () => perform
       const a = find(corners[c]);
       for (const other of [corners[c + 1], corners[c + 2]]) { const b = find(other); if (a !== b) parent[b] = a; }
     }
-    const of = new Int32Array(triangles), boxes = new Map();
+    // Per island its box and the axis its glass faces: the area-weighted normal, each triangle turned to agree with the island's
+    // largest (a pane modelled as a closed slab has two big faces whose normals cancel: the Aster's windscreen summed to nothing, and
+    // its crack took a direction of rounding noise and drew nowhere, gate 19s).
+    const of = new Int32Array(triangles), boxes = new Map(), normals = new Map(), largest = new Map();
+    const areaNormal = (t, out) => {
+      triangle.a.fromBufferAttribute(position, index ? index.getX(t * 3) : t * 3);
+      triangle.b.fromBufferAttribute(position, index ? index.getX(t * 3 + 1) : t * 3 + 1);
+      triangle.c.fromBufferAttribute(position, index ? index.getX(t * 3 + 2) : t * 3 + 2);
+      return out.copy(triangle.c.sub(triangle.b).cross(triangle.a.sub(triangle.b)));
+    };
     for (let t = 0; t < triangles; t++) {
       const island = of[t] = find(corners[t * 3]);
       const islandBox = boxes.get(island) ?? boxes.set(island, new THREE.Box3()).get(island);
       for (let j = 0; j < 3; j++) islandBox.expandByPoint(closest.fromBufferAttribute(position, index ? index.getX(t * 3 + j) : t * 3 + j));
+      const big = largest.get(island) ?? largest.set(island, new THREE.Vector3()).get(island);
+      if (areaNormal(t, closest).lengthSq() > big.lengthSq()) big.copy(closest);
     }
-    found = { of, boxes };
+    for (let t = 0; t < triangles; t++) {
+      const sum = normals.get(of[t]) ?? normals.set(of[t], new THREE.Vector3()).get(of[t]);
+      areaNormal(t, closest);
+      sum.addScaledVector(closest, closest.dot(largest.get(of[t])) < 0 ? -1 : 1);
+    }
+    found = { of, boxes, normals };
     islandCache.set(geometry, found);
     return found;
   }
@@ -599,6 +616,16 @@ export function createGlassSkin({ THREE, root, tier, bursts, now = () => perform
     }
     const span = cover ? cover.getSize(closest).length() / 2 : 0;
     if (cover) snapOnto(geometry, local.lerp(cover.getCenter(closest), 0.5));
+    // A laminated pane cracks across its face: the crack takes the normal of the piece it broke on, not of the triangle the break
+    // snapped to. A windscreen crushed at one corner tilts the triangles there, and a crack drawn only on glass facing their way
+    // stayed in that corner, hidden by the folded wing (gate 19q: the Aster's windscreen read as whole after its crash).
+    if (pane.kind === GLASS_KINDS.laminated && bestTriangle >= 0) {
+      const islands = islandsOf(geometry), sum = islands.normals.get(islands.of[bestTriangle]);
+      if (sum?.lengthSq() > 0) {
+        closest.copy(sum).normalize();
+        normal.copy(closest.dot(normal) < 0 ? closest.negate() : closest);
+      }
+    }
     const severity = lamp || acrylic ? Math.max(0.85, Math.min(1, depth / 0.12)) : Math.min(1, Math.max(0.25, depth / 0.12));
     seed = (seed * 1103515245 + 12345) >>> 0;
     for (const copy of pane.copies) {

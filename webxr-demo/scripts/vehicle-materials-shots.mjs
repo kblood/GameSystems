@@ -75,12 +75,13 @@ try {
   }
   // Runs an action and records whether it compiled a program (the A7 rule: none in play).
   async function act(car, tier, step, fn) {
-    const before = (await state()).programs;
+    const earlier = await state(), before = earlier.programs;
     const ok = await fn();
     await lab(() => window.__lab.settle());
     const after = await state();
     const row = { car, tier, step, ok, programsBefore: before, programsAfter: after.programs, frameMs: +after.frameMs.toFixed(2),
-      calls: after.calls, uv1: after.uv1, metresPerUV: after.metresPerUV, wear: after.stats.wear };
+      calls: after.calls, uv1: after.uv1, metresPerUV: after.metresPerUV, wear: after.stats.wear,
+      breaks: (after.breaks ?? []).slice((earlier.breaks ?? []).length) };
     report.rows.push(row);
     if (after.programs > before) report.programGrowth.push({ car, tier, step, before, after: after.programs });
     console.log(`${car} ${tier} ${step}: ok=${ok} programs ${before}->${after.programs} cpu ${row.frameMs} ms`);

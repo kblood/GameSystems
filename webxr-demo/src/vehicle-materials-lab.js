@@ -79,7 +79,7 @@ byId('tier').value = quality;
 
 const sources = new Map();
 const baselineScratches = baseline ? createScratchSystem({ THREE }) : null;
-let carId = params.get('car') ?? 'aster_sedan', root = null, damage = null, box = new THREE.Box3(), paintCopies = [];
+let carId = params.get('car') ?? 'aster_sedan', root = null, damage = null, breaks = [], box = new THREE.Box3(), paintCopies = [];
 let livery = null, ready = false, seed = 1, frameMs = 0, last = performance.now(), authored = 'metallic';
 const status = byId('status');
 
@@ -169,7 +169,10 @@ async function setCar(id = carId) {
   root.updateMatrixWorld(true);
   box.setFromObject(root);
   ground.position.y = box.min.y;
-  damage = createDamageVisual({ THREE, root, rig: {}, quality, scratches: baseline ? baselineScratches : materials.hooks.scratches() });
+  // The glass and lamps a crash breaks, for the report (a pane cracked out of view reads as whole in the shots).
+  breaks = [];
+  damage = createDamageVisual({ THREE, root, rig: {}, quality, scratches: baseline ? baselineScratches : materials.hooks.scratches(),
+    emit: (name, detail) => breaks.push(`${name.replace('damage:', '')}:${detail?.part}`) });
   setFinish();
   // Warm-up as a host does it: the car, then the staged roots the materials system asks for (finish programs, glass bursts).
   await materials.prewarm(renderer);
@@ -553,7 +556,7 @@ window.__lab = {
     return { car: carId, quality, baseline, programs: renderer.info.programs.length, frameMs, calls: renderer.info.render.calls,
       triangles: renderer.info.render.triangles, stats: materials.stats, uv1: damage?.scratch?.record?.uv1,
       metresPerUV: damage?.scratch?.record?.metresPerUV, glassPanes: damage?.scratch?.glass?.panes ?? 0,
-      glassPending: damage?.scratch?.glass?.pending ?? 0, bursts: materials.bursts.alive };
+      glassPending: damage?.scratch?.glass?.pending ?? 0, bursts: materials.bursts.alive, breaks: breaks.slice() };
   },
 };
 setEnv(params.get('env') ?? 'sky');
