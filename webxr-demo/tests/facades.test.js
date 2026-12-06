@@ -145,6 +145,13 @@ test('kitSite maps a real descriptor: world-space walls, a roof slab, interior-m
   assert.equal(kitPane({ id: 'x', size: [1, 1, 0.05] }), null, 'a pane without a card stays glass');
   assert.equal(kitPane({ id: 'x', size: [1, 1, 0.05], facade: { card: 'shop', room: [3, 4, 0.5] } }, { enterable: 'full' }), null);
   assert.equal(kitPane({ id: 'x', size: [1, 1, 0.05], facade: { card: 'shop', room: [3, 4, 0.5] } }, { enterable: 'exterior' }).room, 'shop');
+  // Office glass: tinted, open-plan rooms wider than a bay, one seed per building so a run of panes shares its rooms.
+  const office = id => kitPane({ id, size: [1.5, 2.7, 0.05], facade: { card: 'office', room: [1.5, 3.9, 0.1] } }, { siteSeed: 0.25 });
+  assert.ok(office('a').flags & FLAGS.openPlan && office('a').flags & FLAGS.tinted);
+  assert.ok(office('a').bay >= 6);
+  assert.equal(office('a').seed, office('b').seed);
+  const flat = kitPane({ id: 'a', size: [1.2, 1.4, 0.05], facade: { card: 'apartment', room: [3, 3.1, 0.9] } }, { siteSeed: 0.25 });
+  assert.equal(flat.flags & (FLAGS.openPlan | FLAGS.tinted), 0, 'a flat keeps a room per window');
 });
 
 test('the exported atlas matches the layer table (when built)', { skip: !existsSync(new URL('manifest.json', exportDir)) }, () => {

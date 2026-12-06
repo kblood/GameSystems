@@ -35,12 +35,23 @@ The instance colour tints the wall (a layer's `tint` says how much: brick keeps 
 | `facadeD` | room kind + 1 (0 = opaque) | roof layer + 1 | wear | trim tint |
 
 Flags: `streetPX/NX/PZ/NZ` (which box faces are street faces: retail ground floors and doors go there), `retail`, `worldUV`
-(map the texture in world space, for wall pieces split round real openings), `frameMetal`, `awningStripes`.
+(map the texture in world space, for wall pieces split round real openings), `frameMetal`, `awningStripes`, `blankStreet`,
+and for panes `openPlan` (a run of panes looks into one row of wide rooms laid out along the wall in world space: an
+open-plan office floor, not a room per mullion) and `tinted` (solar-tinted commercial glass). `kitPane` sets both for
+office cards, with a 6 m room and one seed per building.
 
 Schemes: `none` (texture only), `punched`, `ribbon`, `curtain`, `industrial` (roll-up doors + clerestory), `pane` (the box's
 thin face is glass onto a room), `coping`, `awning`, `roof`. The window grid always fits whole bays and storeys to the face
 (`fitGrid` mirrors the shader), so no window is ever cut by a wall edge. Far away the grid fades to its average colour at the
 pixel scale, so it never shimmers and never pops.
+
+Details the shader adds on its own: punched windows are hung sashes (a meeting rail, a mullion on wide openings) with a
+sill, a drip shadow and a head (a darker soldier course on brick, a painted surround on stucco); concrete shows panel
+joints on its bays and storeys (every few metres on a plain wall) and form-tie holes up close; flat membrane roofs get
+seams and the odd painted rooftop unit; block walls read as painted CMU (the tint dominates, the texture keeps the joints);
+curtain-wall floors are cut into open-plan spans of 3 to 6 bays, so one room spans several panes; rooms differ in daylight
+brightness; the flat room pictures of LOW and MINIMAL shift a little with the view and per window, so a tower never shows
+one picture repeated; wear adds grime at the base with a ragged splash line and soft streaks down the wall.
 
 ## Atlas (`export/facades/`)
 
@@ -59,7 +70,9 @@ Layers: stucco, concrete, brick, block, metal-rib, siding, membrane, roof-tile (
 Rebuild: `python tools/facades/build_atlas.py` (downloads into `tools/facades/cache/`, gitignored), render the rooms with
 `blender --factory-startup -b --python tools/blender/facade_rooms.py` (Poly Haven models and ambientCG floors, all CC0-1.0,
 Cycles), then `python tools/facades/pack_rooms.py`. The Blender script builds every scene from code, so it is the room
-cards' source; no .blend is kept.
+cards' source; no .blend is kept. The full-size renders the atlas was packed from are in the asset remote
+(docs/ASSET_SOURCES.md) at `textures/facade-rooms/`: `node tools/asset-sources/fetch.mjs --only textures/facade-rooms`, then
+`pack_rooms.py --renders .asset-sources/textures/facade-rooms` repacks without rendering.
 
 ## Tiers (`FACADE_TIERS`)
 

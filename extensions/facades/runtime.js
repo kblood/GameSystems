@@ -28,7 +28,7 @@ export function createFacadeUniforms(THREE) {
     fcMean: { value: LAYERS.map(() => new THREE.Vector3(grey, grey, grey)) },
     fcKind: { value: KIND_CARDS.map(([first, count]) => new THREE.Vector2(Math.max(first, 0), Math.max(count, 1))) },
     fcTier: { value: new THREE.Vector4(1, 1, 1, 0) },
-    fcLight: { value: new THREE.Vector4(0, 0.32, 2.2, 1) },
+    fcLight: { value: new THREE.Vector4(0, 0.22, 1.4, 1) },
     fcCard: { value: new THREE.Vector4(1, ROOMS.length, 0, 0) },
     fcZenith: { value: new THREE.Color(0.32, 0.48, 0.72) },
     fcHorizon: { value: new THREE.Color(0.68, 0.76, 0.84) },
@@ -108,7 +108,7 @@ export function createFacades({ THREE, baseUrl, tier = 'HIGH', renderer = null }
      * Light for this frame. night: 0 day .. 1 full night; daylight: how bright rooms look from outside by day;
      * zenith/horizon/ground: what the glass reflects (THREE.Color or [r, g, b], linear).
      */
-    setLighting({ night = 0, daylight = 0.32, lamps = 2.2, reflection = 1, zenith, horizon, ground } = {}) {
+    setLighting({ night = 0, daylight = 0.22, lamps = 1.4, reflection = 1, zenith, horizon, ground } = {}) {
       uniforms.fcLight.value.set(night, daylight, lamps, reflection);
       const set = (uniform, value) => { if (value) Array.isArray(value) ? uniform.value.setRGB(...value) : uniform.value.copy(value); };
       set(uniforms.fcZenith, zenith);

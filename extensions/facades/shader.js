@@ -53,6 +53,11 @@ const FRAGMENT_HEAD = /* glsl */`
 #define FC_LAYERS ${LAYERS.length}
 #define FC_KINDS ${ROOM_KINDS.length}
 #define FC_TRIM ${LAYERS.indexOf('trim')}
+#define FC_MEMBRANE ${LAYERS.indexOf('membrane')}
+#define FC_BLOCK ${LAYERS.indexOf('block')}
+#define FC_STUCCO ${LAYERS.indexOf('stucco')}
+#define FC_BRICK ${LAYERS.indexOf('brick')}
+#define FC_CONCRETE ${LAYERS.indexOf('concrete')}
 uniform highp sampler2DArray fcAlbedo;
 uniform highp sampler2DArray fcNormal;
 uniform highp sampler2DArray fcRooms;
@@ -134,7 +139,7 @@ void fcGlass( vec2 p, vec3 room, float kind, vec3 cell, vec2 glassUV, vec3 Vt, v
   float litProb = clamp( vFcC.w * ( 0.45 + 1.1 * fcHash( vec3( cell.y, vFcA.z * 91.0, 4.1 ) ) ), 0.0, 1.0 );
   float lit = mix( step( h2, litProb ), litProb, smoothstep( 0.3, 1.0, far ) );
   vec3 lamp = mix( vec3( 1.0, 0.78, 0.55 ), vec3( 0.86, 0.93, 1.0 ), min( 1.0, step( 0.62, h3 ) * step( 1.5, kind ) * step( kind, 2.5 ) + step( 0.85, h3 ) ) );
-  float level = mix( fcLight.y, mix( 0.025, fcLight.z, lit ), night );
+  float level = mix( fcLight.y * ( 0.7 + 0.6 * fract( h1 * 7.3 ) ), mix( 0.025, fcLight.z * ( 0.55 + 0.6 * fract( h1 * 13.1 ) ), lit ), night );
   if ( kind > 0.5 ) {
     vec2 card = fcKind[ int( kind - 0.5 ) ];
     float layer = card.x + min( floor( h1 * card.y ), card.y - 1.0 );
@@ -151,27 +156,33 @@ void fcGlass( vec2 p, vec3 room, float kind, vec3 cell, vec2 glassUV, vec3 Vt, v
       vec3 hit = clamp( p0 + d * t, 0.0, 1.0 );
       uv = 0.5 + ( hit.xy - 0.5 ) / ( 1.0 + hit.z );
     } else {
-      uv = p0.xy;
+      // Flat picture (LOW, MINIMAL, far panes): the middle of the card, slid by the view direction and by a per-window
+      // offset, so neighbouring windows show different parts of their rooms instead of one repeated picture.
+      vec2 look = clamp( - v.xy / max( v.z, 0.25 ), - 1.5, 1.5 );
+      uv = clamp( 0.5 + ( p0.xy - 0.5 ) * 0.62 + look * 0.12 + ( vec2( h2, fract( h1 * 5.3 ) ) - 0.5 ) * 0.16, 0.02, 0.98 );
     }
     interior = textureLod( fcRooms, vec3( uv, layer ), lod ).rgb * level * lamp;
     // Blinds (pulled down from the top) or curtains (drawn in from the sides), just behind the glass.
     float slat = mix( 0.78 + 0.22 * smoothstep( 0.25, 0.75, fract( p.y / 0.04 ) ), 0.9, clamp( fwidth( p.y ) / 0.03, 0.0, 1.0 ) );
-    float blinds = step( h3, 0.28 ) * step( 1.0 - ( 0.2 + 0.8 * fract( h3 * 7.31 ) ), glassUV.y );
-    float side = 0.1 + 0.28 * fract( h3 * 13.7 );
-    float curtain = step( 0.28, h3 ) * step( h3, 0.46 ) * max( step( glassUV.x, side ), step( 1.0 - side * 0.85, glassUV.x ) );
+    // About one window in five has its blinds part way down, one in seven its curtains part drawn.
+    float blinds = step( h3, 0.2 ) * step( 1.0 - ( 0.15 + 0.7 * fract( h3 * 7.31 ) ), glassUV.y );
+    float side = 0.08 + 0.24 * fract( h3 * 13.7 );
+    float curtain = step( 0.2, h3 ) * step( h3, 0.34 ) * max( step( glassUV.x, side ), step( 1.0 - side * 0.85, glassUV.x ) );
     vec3 fabric = mix( vec3( 0.78, 0.72, 0.62 ), mix( vec3( 0.45, 0.5, 0.58 ), vec3( 0.55, 0.32, 0.25 ), step( 0.5, fract( h3 * 5.1 ) ) ),
                        step( 0.4, fract( h3 * 3.3 ) ) );
     float folds = 0.82 + 0.18 * sin( glassUV.x * 60.0 + h3 * 9.0 );
     float shade = max( blinds, curtain );
-    vec3 cover = blinds > 0.5 ? vec3( 0.86, 0.84, 0.78 ) * slat : fabric * folds;
-    float coverLight = mix( fcLight.y * 1.8, mix( 0.02, fcLight.z * 0.55, lit ), night );
+    vec3 slats = mix( mix( vec3( 0.8, 0.79, 0.76 ), vec3( 0.66, 0.62, 0.54 ), step( 0.45, fract( h3 * 23.7 ) ) ), vec3( 0.5, 0.52, 0.54 ), step( 0.8, fract( h3 * 23.7 ) ) );
+    vec3 cover = blinds > 0.5 ? slats * slat : fabric * folds;
+    // A blind or curtain is lit from behind the glass: dimmer than a sunlit wall by day, a soft glow at night.
+    float coverLight = mix( fcLight.y * 0.95, mix( 0.02, fcLight.z * 0.32, lit ), night );
     interior = mix( interior, cover * coverLight * lamp, shade * ( 1.0 - 0.5 * far ) );
   }
   // Each pane sits a hair off true, so neighbouring panes reflect slightly different skies.
   vec3 n = normalize( Nw + ( Rw * ( h1 - 0.5 ) + Bw * ( h2 - 0.5 ) ) * 0.025 );
   vec3 r = reflect( - Vw, n );
   float cosT = clamp( dot( n, Vw ), 0.0, 1.0 );
-  float f0 = mix( 0.045, 0.09, tinted );
+  float f0 = mix( 0.06, 0.09, tinted );
   float fres = f0 + ( 1.0 - f0 ) * pow( 1.0 - cosT, 5.0 );
   vec3 env = r.y >= 0.0 ? mix( fcHorizon, fcZenith, pow( r.y, 0.55 ) ) : mix( fcHorizon * 0.6, fcGround, clamp( - r.y * 4.0, 0.0, 1.0 ) );
   // Buildings across the street in the reflection: a ragged skyline band above the horizon.
@@ -206,11 +217,20 @@ void fcFacade( vec3 tint ) {
   vec2 fm = world ? vec2( dot( vFcWorld, Rw ), dot( vFcWorld, Bw ) ) : f;
   vec2 fw = max( fwidth( fm ), vec2( 1e-4 ) );
 
-  // Base material: the wall layer (the roof layer on top faces).
+  // Base material: the wall layer (the roof layer on top faces). A membrane roof does not take the wall colour: each
+  // building gets its own sheet, from white TPO through weathered grey to the odd dark bitumen deck.
   int base = layer;
-  if ( nL.y > 0.7 && vFcD.y > 0.5 && scheme != 6 && scheme != 7 ) base = int( vFcD.y - 0.5 );
+  bool roofTop = nL.y > 0.7 && vFcD.y > 0.5 && scheme != 5 && scheme != 7;
+  if ( roofTop ) base = int( vFcD.y - 0.5 );
+  vec3 baseTint = tint;
+  if ( roofTop && base == FC_MEMBRANE ) {
+    float rv = fcHash( vec3( seed * 31.7, 4.1, 1.3 ) );
+    baseTint = rv < 0.12 ? vec3( 0.2, 0.2, 0.21 ) : mix( vec3( 0.5, 0.5, 0.49 ), vec3( 0.8, 0.8, 0.78 ), ( rv - 0.12 ) / 0.88 );
+  }
   vec2 uv = fm * fcLayer[ base ].x + vec2( seed * 7.31, seed * 3.17 );
-  vec3 alb = fcLayerAlbedo( base, uv, tint );
+  if ( base == FC_BLOCK ) uv.x *= 1.5;
+  vec3 alb = fcLayerAlbedo( base, uv, baseTint );
+  if ( base == FC_BLOCK ) alb = mix( baseTint, alb, 0.38 );
   float rough = 0.85;
   vec3 nT = vec3( 0.0, 0.0, 1.0 );
   if ( fcTier.y > 0.0 ) nT = fcLayerNormal( base, uv, rough );
@@ -218,27 +238,79 @@ void fcFacade( vec3 tint ) {
   float metal = fcLayer[ base ].w;
   vec3 emit = vec3( 0.0 );
   float ao = 1.0;
+  if ( base == FC_CONCRETE && vertical ) {
+    // Board-formed or precast concrete: form-tie holes on a 0.6 m grid (gone before they get finer than a pixel) and, on a
+    // wall without a window grid, a sealed panel joint every few metres (the grid below puts them on its bays and storeys).
+    vec2 tp = abs( fract( fm / 0.6 + 0.5 ) - 0.5 ) * 0.6;
+    float tie = ( 1.0 - smoothstep( 0.014, 0.014 + max( fw.x, fw.y ), length( tp ) ) ) * ( 1.0 - smoothstep( 0.006, 0.02, max( fw.x, fw.y ) ) );
+    float joint = 0.0;
+    if ( world || scheme < 1 || scheme > 4 ) {
+      vec2 pw = vec2( 3.6 + 2.6 * step( 0.5, fract( seed * 5.7 ) ), 3.0 );
+      vec2 pj = abs( fract( fm / pw + 0.5 ) - 0.5 ) * pw;
+      vec2 jl = 1.0 - smoothstep( vec2( 0.012 ) - 0.5 * fw, vec2( 0.012 ) + 0.5 * fw, pj );
+      joint = max( jl.x, 0.6 * jl.y ) * ( 1.0 - smoothstep( 0.04, 0.12, max( fw.x, fw.y ) ) );
+    }
+    alb *= 1.0 - 0.32 * joint - 0.3 * tie;
+    ao *= 1.0 - 0.2 * joint;
+  }
 
-  // Weathering: large-scale blotches, rain splash at the foot of a wall, a darker parapet line.
+  if ( roofTop && base == FC_MEMBRANE && L > 4.0 && H > 4.0 ) {
+    // A flat roof: membrane seams every 1.8 m and, on some 7 m cells clear of the edges, a rooftop unit (HVAC, a hatch)
+    // painted as a lighter block with its shadow, so a skyline seen from above is not a row of blank lids.
+    float fade = 1.0 - smoothstep( 0.05, 0.2, max( fw.x, fw.y ) );
+    float sj = abs( fract( f.x / 1.8 + 0.5 ) - 0.5 ) * 1.8;
+    alb *= 1.0 - 0.1 * ( 1.0 - smoothstep( 0.01 - 0.5 * fw.x, 0.01 + 0.5 * fw.x, sj ) ) * fade;
+    vec2 rc = floor( f / 7.0 );
+    float hr = fcHash( vec3( rc, seed * 41.0 + 3.0 ) );
+    if ( hr < 0.4 && rc.x * 7.0 > 0.9 && rc.y * 7.0 > 0.9 && rc.x * 7.0 + 7.0 < L - 0.9 && rc.y * 7.0 + 7.0 < H - 0.9 ) {
+      vec2 size = vec2( 1.4, 1.1 ) + vec2( fract( hr * 17.3 ), fract( hr * 29.1 ) ) * vec2( 1.6, 1.1 );
+      vec2 lo = rc * 7.0 + 0.8 + vec2( fract( hr * 5.3 ), fract( hr * 9.7 ) ) * ( 5.4 - size );
+      float unit = fcBox( f, lo, lo + size, fw );
+      float drop = fcBox( f, lo + vec2( 0.3, - 0.45 ), lo + size + vec2( 0.3, - 0.45 ), fw ) * ( 1.0 - unit );
+      vec3 unitCol = vec3( 0.62, 0.63, 0.62 ) * ( 0.85 + 0.3 * fract( hr * 3.1 ) );
+      alb = mix( alb, unitCol, unit );
+      alb *= 1.0 - 0.45 * drop;
+      metal = mix( metal, 0.4, unit );
+    }
+  }
+  // Weathering: large-scale blotches, rain splash at the foot of a wall, streaks run down from the parapet.
   float macro = fcNoise( vFcWorld.xz * 0.09 + vec2( vFcWorld.y * 0.05, seed * 13.0 ) );
-  alb *= 1.0 + ( macro - 0.5 ) * 0.16 * wear;
+  alb *= 1.0 + ( macro - 0.5 ) * 0.34 * wear;
   if ( vertical ) {
-    float splash = 1.0 - smoothstep( 0.0, 1.3, f.y );
-    alb *= 1.0 - 0.22 * wear * splash * ( 0.55 + 0.45 * fcNoise( vec2( fm.x * 1.3, 0.5 ) ) );
+    // Splash sits on the ground: world-mapped boxes (wall pieces above openings, kit shells) take it from world height.
+    float above = world ? vFcWorld.y - 0.1 : f.y;
+    float splash = 1.0 - smoothstep( 0.0, 0.5 + 0.8 * fcNoise( vec2( fm.x * 0.7, 2.5 ) ), above );
+    alb *= 1.0 - 0.42 * wear * splash * ( 0.55 + 0.45 * fcNoise( vec2( fm.x * 1.3, 0.5 ) ) );
+    // Irregular columns of grime, each its own length, fading as they run down the wall.
+    float run = 1.5 + 8.0 * fcNoise( vec2( fm.x * 0.45 + seed * 7.0, 4.0 ) );
+    float column = smoothstep( 0.42, 0.72, fcNoise( vec2( fm.x * 1.7 + seed * 11.0, seed * 5.0 ) ) );
+    column *= 0.55 + 0.45 * fcNoise( vec2( fm.x * 6.1 + seed * 3.0, f.y * 0.35 ) );
+    alb *= 1.0 - 0.42 * wear * column * ( 1.0 - smoothstep( 0.0, run, H - f.y ) );
   }
 
   int bit = nL.x > 0.5 ? 1 : nL.x < - 0.5 ? 2 : nL.z > 0.5 ? 4 : nL.z < - 0.5 ? 8 : 0;
   bool street = ( flags & bit ) != 0;
   vec3 trimTint = mix( tint, vec3( 0.86, 0.85, 0.82 ), vFcD.w );
 
+  float rim = 0.0;
   if ( scheme == 6 ) {
-    // Coping or cornice: the trim sheet's cornice profile across the band, concrete on top.
+    // Coping or cornice: the trim sheet's cornice profile across the band. On top, a cap that carries a roof layer is
+    // the roof itself inside a 0.3 m coping rim of the cap's own material; without one the whole top is coping.
     if ( vertical ) {
       vec2 tuv = fcTrimUV( fm.x, f.y / max( H, 0.01 ), 0.0, 1.0 );
       alb = texture( fcAlbedo, vec3( tuv, float( FC_TRIM ) ) ).rgb * trimTint * 1.1;
       if ( fcTier.y > 0.0 ) nT = fcLayerNormal( FC_TRIM, tuv, rough );
       rough = 0.75;
       metal = 0.0;
+    } else if ( roofTop ) {
+      float edge = min( min( f.x, L - f.x ), min( f.y, H - f.y ) );
+      rim = 1.0 - clamp( ( edge - 0.3 ) / max( fw.x, 1e-4 ) + 0.5, 0.0, 1.0 );
+      if ( rim > 0.0 ) {
+        vec2 cuv = fm * fcLayer[ layer ].x;
+        alb = mix( alb, fcLayerAlbedo( layer, cuv, trimTint ) * 0.92, rim );
+        metal = mix( metal, fcLayer[ layer ].w, rim );
+        rough = mix( rough, 0.8, rim );
+      }
     }
   } else if ( scheme == 7 ) {
     // Awning: canvas from the trim sheet, striped if flagged, darker underneath.
@@ -256,22 +328,32 @@ void fcFacade( vec3 tint ) {
     if ( abs( dot( nL, thin ) ) > 0.5 ) {
       vec3 room = vec3( vFcB.x, vFcB.y, vFcB.w );
       vec2 p = vec2( f.x + 0.5 * ( room.x - L ), f.y + vFcB.z );
-      // A pane wider than one room (a ribbon or curtain run) looks into a row of rooms, one per bay.
+      // The pane's centre in world space: the per-room ids hang off it, so no id boundary ever crosses a pane.
+      vec3 paneMid = vFcWorld - Rw * ( f.x - 0.5 * L ) - Bw * ( f.y - 0.5 * H );
       float ri = 0.0;
       vec2 gUV = f / vec2( L, H );
-      if ( L > room.x * 1.5 ) {
+      bool openPlan = ( flags & 512 ) != 0;
+      vec3 cell = vec3( floor( paneMid.xz * 0.5 ), seed * 17.0 + floor( paneMid.y / 3.0 ) );
+      if ( openPlan ) {
+        // Open plan: wide rooms laid out along the wall in world space, shared by every pane in front of them.
+        float along = dot( vFcWorld, Rw ) + seed * 37.0;
+        ri = floor( along / room.x );
+        p.x = along - ri * room.x;
+        cell = vec3( ri * 7.0, floor( dot( paneMid, Nw ) * 0.5 ) * 3.0 + floor( paneMid.y / 3.0 ), seed * 17.0 );
+      } else if ( L > room.x * 1.5 ) {
+        // A pane wider than one room (a ribbon or curtain run) looks into a row of rooms, one per bay.
         float rw = L / floor( L / room.x + 0.5 );
         ri = floor( f.x / rw );
         p.x = f.x - ri * rw;
         room.x = rw;
         gUV.x = p.x / rw;
+        cell.xy += ri * 7.0;
       }
       float far = smoothstep( 0.15, 0.6, fw.x / max( room.x, 0.1 ) );
       float frame = 1.0 - fcBox( f, vec2( 0.035 ), vec2( L, H ) - 0.035, fw );
       vec3 gAlb = alb, gEmit = vec3( 0.0 );
       float gRough = rough;
-      fcGlass( p, room, vFcD.x, vec3( floor( vFcWorld.xz * 0.5 ) + ri * 7.0, seed * 17.0 + floor( vFcWorld.y / 3.0 ) ), gUV, Vt, Vw, Nw, Rw, Bw,
-               far, 0.0, gAlb, gEmit, gRough );
+      fcGlass( p, room, vFcD.x, cell, gUV, Vt, Vw, Nw, Rw, Bw, far, ( flags & 1024 ) != 0 ? 1.0 : 0.0, gAlb, gEmit, gRough );
       vec3 frameCol = ( flags & 64 ) != 0 ? vec3( 0.42, 0.44, 0.45 ) : vec3( 0.88, 0.87, 0.84 );
       alb = mix( gAlb, frameCol, frame );
       emit = gEmit * ( 1.0 - frame );
@@ -321,6 +403,23 @@ void fcFacade( vec3 tint ) {
     }
     float coverage = clamp( 2.0 * hw / bw, 0.0, 1.0 ) * clamp( ( y1 - y0 ) / rh, 0.0, 1.0 );
     if ( street && ( flags & 256 ) != 0 ) hw = 0.0;
+    // Curtain-wall office floors are open plan: runs of three to six bays look into one wide room with one light, so a lit
+    // floor reads as a band of offices, not as scattered single cells.
+    float cellX = bi, runStart = bi, span = 1.0;
+    if ( scheme == 3 && !ground ) {
+      span = 3.0 + floor( fcHash( vec3( si, seed * 19.0, float( bit ) ) ) * 4.0 );
+      float shift = floor( fcHash( vec3( si, seed * 7.0, 2.0 ) ) * span );
+      cellX = floor( ( bi + shift ) / span );
+      runStart = cellX * span - shift;
+    }
+    if ( base == FC_CONCRETE && f.y < top ) {
+      // Precast panels: one per bay and storey, a sealed joint round each.
+      float jx = inside ? 1.0 - smoothstep( 0.012 - 0.5 * fw.x, 0.012 + 0.5 * fw.x, 0.5 * bw - abs( lx ) ) : 0.0;
+      float jy = ground ? 0.0 : 1.0 - smoothstep( 0.012 - 0.5 * fw.y, 0.012 + 0.5 * fw.y, min( ly, sh - ly ) );
+      float joint = max( jx, jy ) * ( 1.0 - smoothstep( 0.04, 0.12, max( fw.x, fw.y ) ) );
+      alb *= 1.0 - 0.32 * joint;
+      ao *= 1.0 - 0.2 * joint;
+    }
     if ( hw > 0.0 && inside ) {
       vec2 q = vec2( lx, ly );
       float open = fcBox( q, vec2( - hw, y0 ), vec2( hw, y1 ), fw );
@@ -332,7 +431,9 @@ void fcFacade( vec3 tint ) {
       float mull = 1.0;
       if ( retail ) mull *= 1.0 - fcBand( g.y, y1 - 0.75, y1 - 0.68, fw.y );
       if ( scheme == 3 && !ground ) mull *= 1.0 - fcBand( g.y, 0.9, 0.96, fw.y );
-      if ( 2.0 * hw > 2.2 && !door && scheme != 3 ) mull *= 1.0 - fcBand( g.x, - 0.03, 0.03, fw.x );
+      if ( 2.0 * hw > ( scheme == 1 && !ground ? 1.3 : 2.2 ) && !door && scheme != 3 ) mull *= 1.0 - fcBand( g.x, - 0.03, 0.03, fw.x );
+      // Punched windows are hung sashes: a meeting rail a little above the middle.
+      if ( scheme == 1 && !ground ) { float rail = mix( y0, y1, 0.56 ); mull *= 1.0 - fcBand( g.y, rail - 0.03, rail + 0.03, fw.y ); }
       if ( scheme == 3 && !ground && g.y < 0.93 ) roomKind = 0.0;
       pane *= mull;
       float frame = onPlane - pane;
@@ -360,10 +461,10 @@ void fcFacade( vec3 tint ) {
       } else if ( glass ) {
         vec3 gAlb = alb, gEmit = vec3( 0.0 );
         float gRough = rough;
-        vec3 room = vec3( bw, rh, roomDepth );
-        vec2 p = vec2( g.x + 0.5 * bw, g.y );
+        vec3 room = vec3( bw * span, rh, roomDepth );
+        vec2 p = vec2( g.x + 0.5 * bw + ( bi - runStart ) * bw, g.y );
         vec2 glassUV = vec2( ( g.x + hw ) / ( 2.0 * hw ), ( g.y - y0 ) / max( y1 - y0, 0.01 ) );
-        fcGlass( p, room, roomKind, vec3( bi, si, seed * 53.0 + float( bit ) * 7.0 ), glassUV, Vt, Vw, Nw, Rw, Bw, far, tinted,
+        fcGlass( p, room, roomKind, vec3( cellX, si, seed * 53.0 + float( bit ) * 7.0 ), glassUV, Vt, Vw, Nw, Rw, Bw, far, tinted,
                  gAlb, gEmit, gRough );
         alb = mix( alb, revealCol, reveal );
         alb = mix( alb, frameCol, frame );
@@ -376,14 +477,18 @@ void fcFacade( vec3 tint ) {
       }
       // Precast sill under punched windows, with its shadow line and the rain streaks it sheds.
       if ( sill && !door ) {
-        float s = fcBox( q, vec2( - hw - 0.06, y0 - 0.07 ), vec2( hw + 0.06, y0 ), fw ) * ( 1.0 - far );
-        float shadow = fcBox( q, vec2( - hw - 0.06, y0 - 0.16 ), vec2( hw + 0.06, y0 - 0.07 ), fw ) * ( 1.0 - far );
-        vec2 suv = fcTrimUV( q.x, ( q.y - y0 + 0.07 ) / 0.07, 1.0, 2.0 );
+        float head = fcBox( q, vec2( - hw - 0.1, y1 ), vec2( hw + 0.1, y1 + ( base == FC_BRICK ? 0.22 : 0.16 ) ), fw ) * ( 1.0 - far );
+        float surround = base == FC_STUCCO ? fcBox( q, vec2( - hw - 0.1, y0 ), vec2( hw + 0.1, y1 ), fw ) * ( 1.0 - open ) * ( 1.0 - far ) : 0.0;
+        vec3 headCol = base == FC_BRICK ? alb * vec3( 0.78, 0.74, 0.72 ) : trimTint * 1.04;
+        alb = mix( alb, headCol, max( head, surround ) );
+        float s = fcBox( q, vec2( - hw - 0.08, y0 - 0.1 ), vec2( hw + 0.08, y0 ), fw ) * ( 1.0 - far );
+        float shadow = fcBox( q, vec2( - hw - 0.08, y0 - 0.2 ), vec2( hw + 0.08, y0 - 0.1 ), fw ) * ( 1.0 - far );
+        vec2 suv = fcTrimUV( q.x, ( q.y - y0 + 0.1 ) / 0.1, 1.0, 2.0 );
         vec3 sillCol = texture( fcAlbedo, vec3( suv, float( FC_TRIM ) ) ).rgb * trimTint;
         alb = mix( alb, sillCol, s );
         nT = normalize( mix( nT, vec3( 0.0, 0.55, 0.83 ), s ) );
         ao *= 1.0 - 0.35 * shadow;
-        float below = y0 - 0.07 - q.y;
+        float below = y0 - 0.1 - q.y;
         float streak = step( abs( q.x ), hw ) * smoothstep( 1.8, 0.0, below ) * step( 0.0, below );
         streak *= smoothstep( 0.35, 0.85, fcNoise( vec2( q.x * 9.0 + bi * 3.1, 0.3 + si ) ) );
         alb *= 1.0 - 0.16 * wear * streak * ( 1.0 - far );
@@ -413,11 +518,17 @@ void fcFacade( vec3 tint ) {
       nT = normalize( mix( nT, vec3( 0.0, - 0.5, 0.86 ), drip * ( 1.0 - far ) ) );
       alb *= 1.0 - 0.1 * wear * smoothstep( top + 0.6, top, f.y );
     }
-  } else if ( nL.y > 0.7 && vFcD.y > 0.5 ) {
-    // Membrane roof: one-metre rolls with lapped seams and ponding stains.
-    float seam = fcBand( fract( fm.x ), 0.0, 0.04, fw.x );
-    alb *= 1.0 - 0.07 * seam;
-    alb *= 1.0 - 0.12 * wear * smoothstep( 0.55, 0.8, fcNoise( fm * 0.35 + seed * 9.0 ) );
+  }
+  if ( roofTop && base == FC_MEMBRANE ) {
+    // Membrane roof: a smooth sheet (the source texture only as a faint grain) in two-metre rolls with lapped seams and
+    // ponding stains, all kept off the coping rim.
+    float sheet = 1.0 - rim;
+    vec3 plain = baseTint * ( 0.93 + 0.14 * macro );
+    alb = mix( alb, mix( plain, alb, 0.3 ), sheet );
+    nT = normalize( mix( nT, mix( vec3( 0.0, 0.0, 1.0 ), nT, 0.3 ), sheet ) );
+    float seam = fcBand( fract( fm.x * 0.5 ), 0.0, 0.02, fw.x * 0.5 );
+    float pond = smoothstep( 0.55, 0.8, fcNoise( fm * 0.35 + seed * 9.0 ) );
+    alb *= 1.0 - ( 0.1 * seam + 0.16 * wear * pond ) * sheet;
   }
 
   fcAlb = alb;

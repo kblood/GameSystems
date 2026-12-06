@@ -14,9 +14,13 @@ export const STRIDE = 16;
 /**
  * Bits of facadeA.w. Street faces get the retail ground floor and the doors; worldUV maps the texture in world space;
  * blankStreet leaves the street faces without grid windows (the host models that face's openings itself).
+ * Pane scheme only: openPlan makes the panes of a wall look into one row of wide rooms laid out along the wall in world
+ * space (an open-plan office floor seen through a run of glass), not a room per pane; tinted is solar-tinted
+ * commercial glass (darker rooms, a stronger, cooler reflection).
  */
 export const FLAGS = Object.freeze({
   streetPX: 1, streetNX: 2, streetPZ: 4, streetNZ: 8, retail: 16, worldUV: 32, frameMetal: 64, awningStripes: 128, blankStreet: 256,
+  openPlan: 512, tinted: 1024,
 });
 /** Street-face bits for a box face whose outward normal is (nx, nz) in box space. */
 export const streetBit = (nx, nz) => (nx > 0.5 ? FLAGS.streetPX : nx < -0.5 ? FLAGS.streetNX : nz > 0.5 ? FLAGS.streetPZ : nz < -0.5 ? FLAGS.streetNZ : 0);

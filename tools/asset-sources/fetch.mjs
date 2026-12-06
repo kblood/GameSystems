@@ -108,7 +108,10 @@ export function main(argv = process.argv.slice(2)) {
     if (!checkout.ok) stop(`Checkout failed: ${firstLine(checkout.err)}`, opts, 1);
   } else {
     // Fast-forward only: local edits in the cache are never overwritten. A conflict is reported and left to the user.
-    const pull = git(['fetch', '--depth', '1', 'origin', 'HEAD'], { cwd: dir, timeoutMs: 600000 });
+    // No --depth here: the clone is shallow already, and a depth-1 fetch of a tip more than one commit ahead cuts its
+    // history off above the cache's own commit, so the fast-forward fails as "unrelated histories". A plain fetch
+    // brings the missing commits down to the cache's tip and the cache stays shallow below it.
+    const pull = git(['fetch', 'origin', 'HEAD'], { cwd: dir, timeoutMs: 600000 });
     if (!pull.ok) stop(`Fetch failed: ${firstLine(pull.err)}; keeping the existing cache.`, opts);
     const merge = git(['merge', '--ff-only', 'FETCH_HEAD'], { cwd: dir });
     if (!merge.ok) stop(`Could not fast-forward the cache (${firstLine(merge.err)}). Commit or discard local edits in ${dir}, then run fetch again.`, opts, 1);
