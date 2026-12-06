@@ -48,6 +48,66 @@ N_CTRL = 22
 def section_ctrl(D, y, P):
     """Control polygons (n, N_CTRL, 2) in (x, z) for stations y (pre-deformation base coordinates)."""
     y = np.asarray(y, float)
+    C = _section_raw(D, y, P)
+    L = D.lines
+    zb, zt = L['Bottom'].z(y), L['Top'].z(y)
+    H = np.maximum(zt - zb, 0.)
+    w = L['Width'].x(y)
+    # End faces (nose and tail fascia): Top and Bottom close onto a seam there, and the section rule's own features
+    # (widest point height, shoulder, chamfers) each move at their own rate, so a station can slide along the one
+    # before it and the face folds in thin strips. Below a height of END_H the sections become copies of the
+    # reference station at END_H squeezed onto its mid line (from the seam height at the centre to the widest point
+    # at the side): every station then lies inside the one before it, and the face reads as one convex surface
+    # closing onto that line.
+    for end, sgn in ((L['Top'].y0, 1.), (L['Top'].y1, -1.)):
+        ys = end + sgn * np.linspace(0, .4, 4001)
+        Hs = np.maximum(L['Top'].z(ys) - L['Bottom'].z(ys), 0.)
+        if Hs.max() < END_H[1]:
+            continue
+        yr = ys[int(np.argmax(Hs >= END_H[1]))]
+        zone = (y - yr) * sgn < 0                    # between the reference station and the seam
+        if not zone.any():
+            continue
+        Cr = _section_raw(D, np.array([yr]), P)[0]
+        Cr[:, 0] = _monotone_x(Cr[None, :, 0])[0]    # no shoulder notch: each squeezed copy must stay inside
+        one = lambda f: f(np.array([yr]))[0]          # noqa: E731
+        zs = L['Top'].z(np.array([end]))[0]
+        ztr, zbr, wr = one(L['Top'].z), one(L['Bottom'].z), one(L['Width'].x)
+        xw, zw = Cr[7]                               # the widest point of the reference section
+
+        def zmid(x):                                 # straight, so both sides of the closed section coincide
+            return zs + (zw - zs) * np.clip(x / xw, 0, 1)
+        a = (w[zone] / wr)[:, None]
+        bu = ((zt[zone] - zs) / max(ztr - zs, 1e-9))[:, None]
+        bd = ((zs - zb[zone]) / max(zs - zbr, 1e-9))[:, None]
+        xr, zr = Cr[None, :, 0], Cr[None, :, 1]
+        dz = zr - zmid(xr)
+        Xs = xr * a
+        Zs = zmid(Xs) + dz * np.where(dz >= 0, bu, bd)
+        e = (1 - sstep(END_H[0], END_H[1], H[zone]))[:, None]
+        C[zone, :, 0] += (Xs - C[zone, :, 0]) * e
+        C[zone, :, 1] += (Zs - C[zone, :, 1]) * e
+    # Near the nose and tail faces the section flattens to a seam (H -> 0). The side points (sill, tuck, shoulder,
+    # belt) keep their own x offsets there, so the flat section would zig-zag in x and the thin end rows would fold.
+    # Blend x towards a monotone run (out to the widest point, then back to the centre) as the section closes.
+    X = C[:, :, 0]
+    mono = _monotone_x(X)
+    q = sstep(0., .10, H)[:, None]
+    C[:, :, 0] = mono + (X - mono) * q
+    return C
+
+
+def _monotone_x(X, k=7):
+    """Control x made monotone: rising to the widest point (index k, (w, zw)), then falling back to the centre."""
+    return np.concatenate([np.maximum.accumulate(X[:, :k + 1], axis=1),
+                           np.minimum.accumulate(X[:, k:], axis=1)[:, 1:]], 1)
+
+
+END_H = (.30, .40)
+
+
+def _section_raw(D, y, P):
+    y = np.asarray(y, float)
     L = D.lines
     zb, zt = L['Bottom'].z(y), L['Top'].z(y)
     H = np.maximum(zt - zb, 0.)
@@ -97,7 +157,7 @@ def section_ctrl(D, y, P):
     mid = .5 * (sht + bl)
     d = bl - sht
     nrm = np.stack([d[:, 1], -d[:, 0]], 1) / np.maximum(np.linalg.norm(d, axis=1), 1e-9)[:, None]
-    pts.append(mid + nrm * P['upper_bulge'])
+    pts.append(mid + nrm * P['upper_bulge'] * np.minimum(1, H / .5)[:, None])
     pts.append(bl)
     rrp = V(xrr, zrr)
     # greenhouse side (tumblehome) and roof fillet, blended into a plain hood/deck crown where there is no cabin
@@ -123,6 +183,57 @@ def section_ctrl(D, y, P):
     return C
 
 
+def graded_u(nu, refine=4., width=.05):
+    """Station parameters: nu stations' worth of even spacing along the body, refined `refine` times at both ends.
+    Top and Bottom meet at the nose and tail, so the last sections shrink to a flat seam; fine end rows keep the
+    faces next to that seam small."""
+    s = np.linspace(0, 1, 4001)
+    h = 1 - (1 - 1 / refine) * (np.exp(-(s / width) ** 2) + np.exp(-((1 - s) / width) ** 2))
+    c = np.concatenate([[0.], np.cumsum((1 / h[1:] + 1 / h[:-1]) / 2 * np.diff(s))])
+    n = int(round((nu - 1) * c[-1])) + 1
+    return np.interp(np.linspace(0, c[-1], n), c, s)
+
+
+def zip_seam(bm, verts, L, base, tol=5e-4):
+    """Close an end row that collapsed onto a seam. Its two sides (bottom going out, top coming back) lie on the same
+    line but carry different vertices: split each open edge at the other side's vertices, then weld, so the shell is
+    closed there and no hem or crack can grow along it. The test runs in base (undeformed) coordinates, where the
+    seam is straight; a bow deformation curves it in plan."""
+    S = {v for v in verts if v.is_valid}
+    B = {}
+    for v in S:
+        x, y, z = base(v)
+        B[v] = Vector((x, y, z))
+    for _ in range(4 * len(S) + 8):
+        hit = None
+        for e in [e for e in bm.edges if e.is_boundary and e.verts[0] in S and e.verts[1] in S]:
+            a, b = e.verts
+            ab = B[b] - B[a]
+            l2 = ab.length_squared
+            if l2 < 1e-14:
+                continue
+            for v in S:
+                if v is a or v is b:
+                    continue
+                f = (B[v] - B[a]).dot(ab) / l2
+                if 1e-3 < f < 1 - 1e-3 and (B[a] + ab * f - B[v]).length < tol:
+                    hit = (e, a, f, v)
+                    break
+            if hit:
+                break
+        if not hit:
+            break
+        e, a, f, v = hit
+        _, nv = bmesh.utils.edge_split(e, a, f)
+        nv.co = v.co.copy()
+        nv[L['u']] = a[L['u']]
+        nv[L['t']] = v[L['t']]
+        nv[L['sd']] = v[L['sd']]
+        B[nv] = B[v].copy()
+        S.add(nv)
+    bmesh.ops.remove_doubles(bm, verts=[v for v in S if v.is_valid], dist=tol)
+
+
 # ---------------------------------------------------------------- the surface
 class Surface:
     def __init__(self, D: Design, params=None, nu=170, nt_per_span=3, deform=None):
@@ -133,9 +244,12 @@ class Surface:
         top, bot = D['Top'], D['Bottom']
         self.y0 = max(top.y0, bot.y0)
         self.y1 = min(top.y1, bot.y1)
-        yy = np.linspace(self.y0, self.y1, 8000)
-        sig = (top.arc(yy) - top.arc(self.y0)) + (bot.arc(yy) - bot.arc(self.y0))
         W = D['Width']
+        # sample the station measure at every line sample too: where a profile turns vertical (nose and tail faces)
+        # its whole height passes within a fraction of a millimetre of y, and a plain y grid would put it in one row
+        yy = np.unique(np.concatenate([np.linspace(self.y0, self.y1, 8000), top.y, bot.y, W.y]))
+        yy = yy[(yy >= self.y0) & (yy <= self.y1)]
+        sig = (top.arc(yy) - top.arc(self.y0)) + (bot.arc(yy) - bot.arc(self.y0))
         wpts = np.stack([W.x(yy), yy], 1)
         sig = sig + np.concatenate([[0.], np.cumsum(np.linalg.norm(np.diff(wpts, axis=0), axis=1))])
         self._yy = yy
@@ -143,7 +257,7 @@ class Surface:
         self.nu = nu
         spans = N_CTRL - 3
         self.nt = spans * nt_per_span
-        self.us = np.linspace(0, 1, nu)
+        self.us = graded_u(nu)
         self.ts = np.linspace(0, 1, self.nt + 1)
         self.knots = B.clamped_knots(N_CTRL)
 
@@ -251,6 +365,11 @@ class Surface:
                 f.smooth = True
                 f[PL] = 0
         bmesh.ops.remove_doubles(bm, verts=grid[0] + grid[-1], dist=1e-6)
+        def base(v):
+            x, y, z = self.base(np.array([v[L['u']]]), np.array([v[L['t']]]))
+            return x[0] * v[L['sd']], y[0], z[0]
+        zip_seam(bm, grid[0], L, base)
+        zip_seam(bm, grid[-1], L, base)
         bmesh.ops.dissolve_degenerate(bm, dist=1e-7, edges=bm.edges[:])
         bm.normal_update()
         top = max(bm.faces, key=lambda f: f.calc_center_median().z)
