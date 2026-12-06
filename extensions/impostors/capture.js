@@ -3,12 +3,21 @@
 // shaders (MIT, Copyright (c) 2025 Andrea Gargaro; see LICENSE-NOTES.md), changed to:
 //   - write normals in the model's own frame (not the capture camera's), so an impostor is lit in the scene like the model;
 //   - write a part class into the normal target's alpha (1-3: tint slots such as car paint, 4: lamp), so one bake serves
-//     every paint colour and lamps can glow at night;
+//     every paint colour and lamps can glow at night, with the part's roughness packed beside it (`packPart`), so glass,
+//     chrome and paint keep their sheen next to matte rubber;
+//   - capture see-through parts (glass) as the dark, glossy panes they read as from outside;
 //   - capture skinned and morphed meshes (people), opaque, with an alpha cut-out.
 import * as THREE from 'three';
 
-/** Part classes written into the normal target's alpha (class / 4). */
+/** Part classes written into the normal target's alpha (with the roughness, see IMPOSTOR_PART_GLSL). */
 export const PART = Object.freeze({ PLAIN: 0, TINT: 1, TINT_B: 2, TINT_C: 3, LAMP: 4 });
+
+/** GLSL: unpacks the normal target's alpha into the part class and the roughness (0..1). */
+export const IMPOSTOR_PART_GLSL = /* glsl */`
+vec2 impostorPart(float alpha) {
+  float packed = floor(alpha * 255.0 + 0.5);
+  return vec2(floor(packed / 32.0), mod(packed, 32.0) / 31.0);
+}`;
 
 const vertexShader = /* glsl */`
 #include <common>
@@ -44,6 +53,7 @@ const fragmentShader = /* glsl */`
 uniform vec3 diffuse;
 uniform float opacity;
 uniform float captureClass;
+uniform float captureRough;
 uniform float captureCut;
 #include <common>
 #include <color_pars_fragment>
@@ -61,7 +71,8 @@ void main() {
   if (diffuseColor.a < captureCut) discard;
   gAlbedo = vec4(diffuseColor.rgb, 1.0);
   vec3 n = normalize(vCaptureNormal) * (gl_FrontFacing ? 1.0 : -1.0);
-  gNormal = vec4(n * 0.5 + 0.5, captureClass / 4.0);
+  // Part class in the high bits, roughness (0..31) in the low bits of one byte: decode with IMPOSTOR_PART_GLSL.
+  gNormal = vec4(n * 0.5 + 0.5, (captureClass * 32.0 + floor(clamp(captureRough, 0.0, 1.0) * 31.0 + 0.5)) / 255.0);
 }`;
 
 const frame = { value: new THREE.Matrix3() };
@@ -80,18 +91,23 @@ function captureMaterial(source, part) {
   const map = source.map ?? null, alphaMap = source.alphaMap ?? null;
   map?.updateMatrix?.();
   alphaMap?.updateMatrix?.();
-  // Glass and other see-through parts read as dark tinted panes from afar: opaque here, cut only where nearly invisible.
-  const cut = source.alphaTest > 0 ? source.alphaTest : source.transparent ? 0.05 : 0.2;
+  // Glass and other see-through parts read as dark tinted panes from afar (the dim cabin behind a reflective sheet): opaque
+  // here, darkened and glossy, cut only where nearly invisible.
+  const glass = Boolean(source.transparent || source.transmission > 0);
+  const cut = source.alphaTest > 0 ? source.alphaTest : glass ? 0.05 : 0.2;
+  const base = tinted || !source.color ? new THREE.Color(1, 1, 1) : source.color.clone();
+  if (glass && !tinted) base.multiplyScalar(0.22);
+  const rough = glass ? 0.06 : source.roughness ?? 0.6;
   material = new THREE.ShaderMaterial({
     name: `capture:${source.name ?? ''}`,
     glslVersion: THREE.GLSL3,
     vertexShader, fragmentShader,
     uniforms: {
-      diffuse: { value: tinted || !source.color ? new THREE.Color(1, 1, 1) : source.color },
+      diffuse: { value: base },
       opacity: { value: source.transparent ? Math.max(source.opacity ?? 1, 0.85) : 1 },
       map: { value: map }, mapTransform: { value: map?.matrix ?? new THREE.Matrix3() },
       alphaMap: { value: alphaMap }, alphaMapTransform: { value: alphaMap?.matrix ?? new THREE.Matrix3() },
-      captureClass: { value: part }, captureCut: { value: cut }, captureFrame: frame,
+      captureClass: { value: part }, captureRough: { value: rough }, captureCut: { value: cut }, captureFrame: frame,
     },
     side: source.side ?? THREE.FrontSide,
     vertexColors: Boolean(source.vertexColors),

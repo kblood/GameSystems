@@ -148,6 +148,7 @@ flat varying mat3 vImpToView;
 flat varying vec3 vImpTint;
 flat varying vec2 vImpParams;
 ${DITHER_GLSL}
+${IMPOSTOR_PART_GLSL}
 vec2 impSpriteUV(vec2 uv, vec2 sprite) { return (sprite + clamp(uv, 0.0, 1.0)) / impostorSprites; }
 `;
 
@@ -162,8 +163,9 @@ impColor.rgb /= impColor.a;
 vec4 impN1 = texture(impostorNormal, impA), impN2 = texture(impostorNormal, impB), impN3 = texture(impostorNormal, impC);
 vec3 impObjectNormal = (impN1.xyz * 2.0 - 1.0) * vImpWeights.x + (impN2.xyz * 2.0 - 1.0) * vImpWeights.y +
   (impN3.xyz * 2.0 - 1.0) * vImpWeights.z;
-float impClass = floor((vImpWeights.x >= vImpWeights.y && vImpWeights.x >= vImpWeights.z ? impN1.a :
-  vImpWeights.y >= vImpWeights.z ? impN2.a : impN3.a) * 4.0 + 0.5);
+vec2 impPart = impostorPart(vImpWeights.x >= vImpWeights.y && vImpWeights.x >= vImpWeights.z ? impN1.a :
+  vImpWeights.y >= vImpWeights.z ? impN2.a : impN3.a);
+float impClass = impPart.x;
 diffuseColor.rgb *= impClass == ${PART.TINT}.0 ? impColor.rgb * vImpTint : impColor.rgb;
 float impLamp = impClass == ${PART.LAMP}.0 ? vImpParams.y : 0.0;
 `;
@@ -194,9 +196,10 @@ export function createOctahedralMaterial(bake, { roughness = 0.58, metalness = 0
       .replace('#include <map_fragment>', fragmentMap)
       .replace('#include <normal_fragment_begin>', fragmentNormal)
       .replace('#include <normal_fragment_maps>', '')
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = impPart.y;')
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * impLamp;');
   };
-  material.customProgramCacheKey = () => 'gs-octahedral-impostor-1';
+  material.customProgramCacheKey = () => 'gs-octahedral-impostor-2';
   return material;
 }
 

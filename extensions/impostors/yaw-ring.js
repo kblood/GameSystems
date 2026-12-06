@@ -4,7 +4,7 @@
 // scene from the baked normals. Slots are recycled least-recently-used, so the atlas holds the looks on screen, not every
 // look in the game. Built on the capture of capture.js (three.ez octahedral-impostor's atlas capture, MIT).
 import * as THREE from 'three';
-import { atlasBytes, createAtlasTarget, DITHER_GLSL, renderTiles, withCaptureMaterials } from './capture.js';
+import { atlasBytes, createAtlasTarget, DITHER_GLSL, IMPOSTOR_PART_GLSL, renderTiles, withCaptureMaterials } from './capture.js';
 
 /**
  * @param options.slots looks held at once; options.yaws views around a person; options.phases walk frames
@@ -143,6 +143,7 @@ flat varying float vImpBlend;
 flat varying float vImpFade;
 flat varying mat3 vImpToView;
 ${DITHER_GLSL}
+${IMPOSTOR_PART_GLSL}
 `;
 
 const fragmentMap = /* glsl */`
@@ -155,6 +156,8 @@ if (impColor.a <= impostorAlphaClamp || impostorDither(gl_FragCoord.xy) >= vImpF
 impColor.rgb /= impColor.a;
 vec3 impObjectNormal = mix(texture(impostorNormal, impA).xyz, texture(impostorNormal, impB).xyz, vImpBlend) * 2.0 - 1.0;
 diffuseColor.rgb *= impColor.rgb;
+// The garment's own roughness, kept off the glossy end (skin and cloth are never mirror-like at this size).
+float impRough = max(impostorPart(texture(impostorNormal, impA).a).y, 0.55);
 `;
 
 const fragmentNormal = /* glsl */`
@@ -181,9 +184,10 @@ export function createYawRingMaterial(atlas, { roughness = 0.82, metalness = 0, 
       .replace('#include <common>', `#include <common>\n${fragmentPars}`)
       .replace('#include <map_fragment>', fragmentMap)
       .replace('#include <normal_fragment_begin>', fragmentNormal)
-      .replace('#include <normal_fragment_maps>', '');
+      .replace('#include <normal_fragment_maps>', '')
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = impRough;');
   };
-  material.customProgramCacheKey = () => 'gs-yaw-ring-impostor-1';
+  material.customProgramCacheKey = () => 'gs-yaw-ring-impostor-2';
   return material;
 }
 
