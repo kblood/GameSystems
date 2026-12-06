@@ -263,7 +263,8 @@ export function buildLaneNetwork({ streets, driveOn = 'right', profiles = STREET
         if (direction < 0) path.reverse();
         parking.push({ id: `park:${link.id}:${strip.side}`, link: link.id, street: link.street, class: link.class, side: strip.side,
           direction, width: strip.width, from: path[0].map(r3), to: path.at(-1).map(r3), points: path.map(p => p.map(r3)),
-          length: r2(lengthOf(path)), lane: laneRef(link, direction, 0) });
+          length: r2(lengthOf(path)), lane: laneRef(link, direction, Math.max(0, perDirection(direction) - 1)),
+          ...(district_ !== undefined ? { district: district_ } : {}) });
       } else if (strip.kind === 'sidewalk') {
         const path = offsetPolyline(link.line, strip.mid);
         sidewalks.push({ id: `walk:${link.id}:${strip.side}`, link: link.id, side: strip.side, width: strip.width, offset: r3(strip.mid),
@@ -352,26 +353,35 @@ export function buildLaneNetwork({ streets, driveOn = 'right', profiles = STREET
     for (const side of sides) {
       for (let i = 1; i < marks.length; i++) {
         const path = cutWalk(link, marks[i - 1], marks[i], side);
-        if (path?.length > 1) walkEdges.push({ kind: 'sidewalk', link: link.id, side, a: wnode(...path[0]), b: wnode(...path.at(-1)), points: path.map(p => p.map(r2)) });
+        if (path?.length > 1) walkEdges.push({ kind: 'sidewalk', link: link.id, side, width: sidewalks.find(w => w.link === link.id && w.side === side).width, a: wnode(...path[0]), b: wnode(...path.at(-1)), points: path.map(p => p.map(r2)) });
       }
     }
     if (sides.length === 2) {
-      for (const at of mids) {
+      for (const [n, at] of mids.entries()) {
         const l = pointAt(sidewalks.find(s => s.link === link.id && s.side === 'left').points, at);
         const r = pointAt(sidewalks.find(s => s.link === link.id && s.side === 'right').points, at);
-        walkEdges.push({ kind: 'crossing', link: link.id, midBlock: true, controlled: false, a: wnode(...l), b: wnode(...r), width: info.kerbToKerb });
+        walkEdges.push({ kind: 'crossing', id: `mid:${link.id}:${n}`, link: link.id, midBlock: true, controlled: false, a: wnode(...l), b: wnode(...r), width: info.kerbToKerb });
       }
     }
   }
+  // Junctions: a crossing over every arm (controlled when the junction has a signal) and a corner path round every block
+  // corner, from the clockwise side of one arm to the anticlockwise side of the next. A dead end is capped across its end.
   for (const j of junctions) {
-    if (j.arms.length < 2) continue;
-    for (const arm of j.arms) {
+    const ring = j.arms.map(arm => {
       const link = arm.link, at = arm.end === 'start' ? link.standStart : link.length - link.standEnd;
       const lw = sidewalks.find(s => s.link === link.id && s.side === 'left'), rw = sidewalks.find(s => s.link === link.id && s.side === 'right');
-      if (!lw || !rw) continue;
-      const l = pointAt(lw.points, at), r = pointAt(rw.points, at);
-      walkEdges.push({ kind: 'crossing', link: link.id, junction: j.id, controlled: j.control === 'signal', a: wnode(...l), b: wnode(...r),
-        width: sectionOf(link.class).kerbToKerb });
+      if (!lw || !rw) return null;
+      const l = wnode(...pointAt(lw.points, at)), r = wnode(...pointAt(rw.points, at));
+      // seen from the junction along `out`, the link's right is the arm's right when the arm starts at the junction
+      return { arm, angle: Math.atan2(arm.out[1], arm.out[0]), right: arm.end === 'start' ? r : l, left: arm.end === 'start' ? l : r, a: l, b: r };
+    }).filter(Boolean).sort((p, q) => p.angle - q.angle);
+    for (const [i, entry] of ring.entries()) {
+      if (j.arms.length >= 2) {
+        walkEdges.push({ kind: 'crossing', id: j.id, link: entry.arm.link.id, junction: j.id, controlled: j.control === 'signal', a: entry.a, b: entry.b,
+          width: sectionOf(entry.arm.class).kerbToKerb });
+      }
+      const next = ring[(i + 1) % ring.length];
+      if (ring.length === 1 || next !== entry) walkEdges.push({ kind: 'corner', junction: j.id, a: entry.right, b: next.left });
     }
   }
 

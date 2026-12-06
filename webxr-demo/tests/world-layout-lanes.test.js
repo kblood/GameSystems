@@ -210,3 +210,21 @@ test('connectors: no lane is a trap: every lane edge has a way on, at a T, a ben
   const stem = connectors(tee).filter(c => c.from.startsWith('lane:b#0:b'));
   assert.deepEqual([...new Set(stem.map(c => `${c.fromLane}:${c.turn}`))].sort(), ['0:left', '1:right']);
 });
+
+test('sidewalks: the walker graph is connected round the corners, across the streets and over a dead end', () => {
+  const d = layoutDistrict({ polygon: [[0, 0], [330, 0], [330, 270], [0, 270]], profile: 'downtown', seed: 5 });
+  const net = buildLaneNetwork({ streets: d.streets });
+  const adj = new Map(net.walk.nodes.map(n => [n.id, []]));
+  for (const e of net.walk.edges) { adj.get(e.a).push(e.b); adj.get(e.b).push(e.a); }
+  const seen = new Set([net.walk.nodes[0].id]), queue = [net.walk.nodes[0].id];
+  while (queue.length) for (const n of adj.get(queue.shift())) if (!seen.has(n)) { seen.add(n); queue.push(n); }
+  assert.equal(seen.size, net.walk.nodes.length, 'one connected walker graph');
+  const kinds = new Set(net.walk.edges.map(e => e.kind));
+  assert.deepEqual([...kinds].sort(), ['corner', 'crossing', 'sidewalk']);
+  const ids = net.walk.edges.filter(e => e.kind === 'crossing').map(e => e.id);
+  assert.ok(ids.every(Boolean));
+  assert.ok(net.walk.edges.filter(e => e.kind === 'sidewalk').every(e => e.width > 0));
+  // a lone street: both sidewalks meet round each dead end
+  const lone = buildLaneNetwork({ streets: [{ id: 's', class: 'downtown', line: [[0, 0], [100, 0]] }] });
+  assert.equal(lone.walk.edges.filter(e => e.kind === 'corner').length, 2);
+});
