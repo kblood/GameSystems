@@ -75,6 +75,10 @@ export function createVehicleRenderer(baseURL, onLOD, { emit, compile, resolveMo
   }
 
   return {
+    /** The prepared (shared, never modified) source scene of a model's LOD file; clone it before changing anything. */
+    loadSource(modelId, lod = 1) {
+      return source(vehicleModelFile(resolveModel(modelId).definition, lod));
+    },
     pumpDamage: dentQueue.pump,
     get dentsPending() { return dentQueue.owners; },
     stepDebris: debris.step,

@@ -19,6 +19,8 @@ The kit also provides the coordinate machinery that a world of tens of kilometre
 
 Games supply the generators, rendering, physics and streaming policy.
 
+Street cross-sections and a district-to-blocks-and-lots generator are in [world_layout_streets_blocks.md](world_layout_streets_blocks.md).
+
 ```js
 import { migrate, compileLayout, validateLayout, createFloatingOrigin, tileSeed, buildWorldIndex } from './extensions/world-layout/index.js';
 const doc = migrate(json, { grid: { tile: 96, cell: 768, tileAnchor: [-48, -48], cellAnchor: [-432, -432] }, seed: 1704 });
