@@ -370,7 +370,7 @@ export function warehouseReal(id, { random, name, kerb = 0.16, edge = 98 }) {
     for (const sx of [-1, 1]) s.trim([cx + sx * 1.8, 1.25, zf + 0.35], [0.4, 0.8, 0.3], '#1d2124');          // dock bumpers either side of the leveller
     s.trim([cx, 1.15, zf + 0.5], [2.4, 0.08, 0.7], '#6f777d');                                                // dock leveller lip
     s.trim([cx, 0.6, zf + 0.17], [3.4, 1.2, 0.05], '#a9a69d');                                                // dock-high apron wall (1.2 m)
-    wallPack(s, cx, 4.6, zf + 0.16, `${id}:dock`, { pool: 3.6, level: 0.5, reach: 2.6 });
+    wallPack(s, cx, 4.6, zf + 0.16, `${id}:dock`, { pool: 3.6, level: 0.34, reach: 2.6 });
     shutterGlow(s, cx, 1.2, 4.25, zf + 0.225, 2.95, `${id}:dock`, { color: '#8a949b', top: 0.22, bands: 6 });
     s.sign(`${id}:dock-${i + 1}`, String(i + 1), [cx, 5.3, zf + 0.2], [0.7, 0.45, 0.03], { background: '#f1ecdc', color: '#1d2a36' });
   }
