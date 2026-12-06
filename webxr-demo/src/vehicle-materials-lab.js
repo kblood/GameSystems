@@ -18,6 +18,8 @@ const materialsOf = node => Array.isArray(node.material) ? node.material : node.
 // ?baseline is the A/B side: the cars as the game drew them before M1-E (vehicle-render's glass prep and its default scratch
 // system, no vehicle-materials). Finishes, grime, liveries and the glass actions do nothing there.
 const baseline = params.has('baseline');
+// The crash's delta-v (m/s). ?crashdv= overrides it.
+const crashDeltaV = Number(params.get('crashdv') ?? 11);
 // A surface that takes wear: paint, but also cladding, bumpers and a box van's skin (the kit's wear materials, wear.js). The
 // baseline side uses the same test, so both sides of an A/B mark the same spot.
 const isBody = material => isWearMaterial(material) && (baseline || isPaintPatched(material));
@@ -67,14 +69,18 @@ const loader = new GLTFLoader();
 const glbUrls = import.meta.glob('../../export/vehicles/*.glb', { eager: true, query: '?url', import: 'default' });
 const cars = Object.keys(glbUrls).map(path => path.split('/').pop().replace('.glb', '')).filter(id => !/_(?:low|lod\d)$/.test(id));
 for (const id of cars) byId('car').add(new Option(id, id));
+// "authored" paints a car the way the game does: the model's own finish (metallic above metalness 0.3, otherwise solid) in the
+// lab's colour. The A/B shots use it, since the baseline side keeps each model's authored metalness (the Tolvan is solid; drawn
+// metallic it read darker than its baseline for a reason the game never shows).
+byId('finish').add(new Option('authored', 'authored'));
 for (const name of FINISH_NAMES) byId('finish').add(new Option(name, name));
-byId('finish').value = params.get('finish') ?? 'metallic';
+byId('finish').value = params.get('finish') ?? 'authored';
 byId('tier').value = quality;
 
 const sources = new Map();
 const baselineScratches = baseline ? createScratchSystem({ THREE }) : null;
 let carId = params.get('car') ?? 'aster_sedan', root = null, damage = null, box = new THREE.Box3(), paintCopies = [];
-let livery = null, ready = false, seed = 1, frameMs = 0, last = performance.now();
+let livery = null, ready = false, seed = 1, frameMs = 0, last = performance.now(), authored = 'metallic';
 const status = byId('status');
 
 // A car whose cabin glass is one mesh (the Aster's `<Car>__Glass_*`) gets the game's rig split (OpenCity tools/vehicle-rig): islands
@@ -158,6 +164,7 @@ async function setCar(id = carId) {
     node.material = Array.isArray(node.material) ? node.material.map(own) : own(node.material);
   });
   paintCopies = [...copies.values()];
+  authored = paintCopies.some(material => (material.metalness ?? 0) > 0.3) ? 'metallic' : 'solid';
   scene.add(root);
   root.updateMatrixWorld(true);
   box.setFromObject(root);
@@ -186,7 +193,7 @@ function setFinish(finish = byId('finish').value, colour = byId('colour').value)
   byId('finish').value = finish;
   byId('colour').value = colour;
   if (root && baseline) for (const material of paintCopies) material.color.set(colour);
-  else if (root) materials.setCarPaint(root, { color: colour, finish });
+  else if (root) materials.setCarPaint(root, { color: colour, finish: finish === 'authored' ? authored : finish });
 }
 
 function setTier(next) {
@@ -309,8 +316,8 @@ const ACTIONS = {
     // A front-corner hit through the real crumple: the dent, the gashes it leaves and whatever glass or lamp it breaks.
     const hit = bodyHit(y => [[box.max.x + 1, y, box.max.z + 1], [-0.55, 0, -0.83]], [0.4, 0.45, 0.35, 0.5, 0.3]);
     if (!hit) return false;
-    damage.dent({ localPoint: hit.point, localNormal: hit.normal, deltaV: 11 });
-    damage.scratch.add(gashStrokes({ point: hit.point, normal: hit.normal, deltaV: 11, serial: seed++, stage: 1 }));
+    damage.dent({ localPoint: hit.point, localNormal: hit.normal, deltaV: crashDeltaV });
+    damage.scratch.add(gashStrokes({ point: hit.point, normal: hit.normal, deltaV: crashDeltaV, serial: seed++, stage: 1 }));
     return true;
   },
   crack() {
