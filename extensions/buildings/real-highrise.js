@@ -27,11 +27,11 @@ export function towerReal(id, { random, name, kerb = 0.16, edge = 41 }) {
   paved(s, [0, 0.012, 31], [64, 0.012, 14], '#b7b3a8');
   driveways(s, [-24, 24], edge, kerb, 9);
   const len = r => r[1] - r[0], dep = r => r[3] - r[2];
-  const cw = (n, sill, head, extra = {}) => evenBays(n, 1.5, (i, w) => bay('curtain', w, { card: 'office', glazing: { inset: 0.02, sill, head }, ...extra }));
+  const cw = (n, sill, head, extra = {}) => evenBays(n, 1.5, (i, w) => bay('curtain', w, { card: 'office', glazing: { inset: 0.02, sill, head }, paneGroup: 2, ...extra }));
   const podUpper = n => row('floors', { y0: LB, y1: LB + OF, storeys: [1, 3], repeat: 2 }, cw(n, 0.9, 3.5));
   const blankRows = n => [row('ground', { y0: 0, y1: LB, storeys: [0, 1] }, [bay('blank', n, { panel: 'precast' })])];
-  const lobbyBays = [bay('curtain', 25, { card: 'lobby', glazing: { inset: 0.02, sill: 0.0, head: 4.6 } }), bay('lobby', 6.2, { use: 'lobby', door: `${id}:lobby-door`, glazing: { head: 4.6 } }),
-    bay('curtain', 25, { card: 'lobby', glazing: { inset: 0.02, sill: 0.0, head: 4.6 } }), bay('blank', 3.8, { panel: 'precast' })];
+  const lobbyBays = [bay('curtain', 25, { card: 'lobby', glow: true, paneGroup: 1, glazing: { inset: 0.02, sill: 0.0, head: 4.6 } }), bay('lobby', 6.2, { use: 'lobby', door: `${id}:lobby-door`, glow: true, glazing: { head: 4.6 } }),
+    bay('curtain', 25, { card: 'lobby', glow: true, paneGroup: 1, glazing: { inset: 0.02, sill: 0.0, head: 4.6 } }), bay('blank', 3.8, { panel: 'precast' })];
   const shaftFace = (fid, origin, yaw, n) => face(fid, { origin, yaw, length: n, height: top }, [row('floors', { y0: y1, y1: y1 + OF, storeys: [3, 3 + NS], repeat: NS }, cw(n, 0.9, 3.5))]);
   const crownFace = (fid, origin, yaw, n) => face(fid, { origin, yaw, length: n, height: top }, [row('crown', { y0: y2, y1: y2 + OF, storeys: [3 + NS, 5 + NS], repeat: 2 }, [bay('blank', n, { panel: 'metal-panel' })])]);
   const faces = [
@@ -57,9 +57,10 @@ export function towerReal(id, { random, name, kerb = 0.16, edge = 41 }) {
   // Podium roof terrace planters and the crown's mechanical units; a canopy over the entrance.
   for (const [x, z] of [[-22, 20], [22, 20], [-22, -26], [22, -26]]) s.box([x, y1 + 0.3 + 0.4, z], [6, 0.8, 2], '#7d8b6a');
   for (let k = 0; k < 4; k++) s.box([-12 + k * 8, top + 0.3 + 1.1, -8 + (k % 2) * 8], [4, 2.2, 3], '#aeb5ba');
-  s.slab(-9, 5.2, 24, 28.6, 4.9, 0.3, '#d5d2cb'); s.trim([-1.9, 4.75, 28.65], [14.3, 0.5, 0.12], accent);
+  s.slab(-9, 5.2, 24, 28.6, 4.9, 0.3, '#d5d2cb'); s.trim([-1.9, 4.45, 28.65], [14.3, 1.0, 0.12], accent);
+  s.lit([-1.9, 4.55, 27.0], [12, 0.04, 0.3], '#fff6e4', L.lobby); s.pool([-1.9, 0.03, 26.6], [6.5, 2.2], '#ffe9c0', L.lobby, { level: 0.4 });
   for (const x of [-8.6, 4.8]) s.box([x, 2.4, 28.2], [0.4, 4.8, 0.4], '#b7b3a8');
-  s.sign(`${id}:name`, name, [-1.9, 6.6, 24.35], [16, 1.4, 0.1], { light: L.sign, background: accent });
+  s.sign(`${id}:name`, name, [-1.9, 4.45, 28.74], [11, 0.7, 0.05], { light: L.sign, background: '#1d2a36', color: '#ffe6b0' });
   s.sign(`${id}:crown-name`, name, [0, top - 1.2, crown[3] + 0.3], [22, 1.6, 0.1], { light: L.sign, background: '#1d2a36', color: '#ffe6b0', style: 'neon' });
   slotRows(s, -27, 27, 0, [32.5, 38.0, ...[]]);
   // Lobby (24 x 14 m x 5.5): stone floor, reception desk, seating, lift doors on the back wall. Sealed apart from the street door.
@@ -97,8 +98,8 @@ export function apartmentReal(id, { random, name, kerb = 0.16, edge = 23 }) {
   paved(s, [0, 0.014, -18.1], [56, 0.01, 3.8], C.GRASS);
   driveways(s, [-20], edge, kerb, 7.3);
   slotRows(s, -24, 24, 0, [7.2, 17.8]);
-  const win = (w, card = 'apartment') => windowBay(w, { win: 1.6, sill: 0.9, head: 2.3, card });
-  const groundStreet = [...Array.from({ length: 7 }, () => win(3.0, 'lobby')), bay('lobby', 6.0, { use: 'lobby', door: `${id}:lobby-door`, glazing: { head: 3.2 } }), ...Array.from({ length: 7 }, () => win(3.0, 'lobby'))];
+  const win = (w, card = 'apartment') => (card === 'lobby' ? bay('storefront', w, { card, glow: true, glazing: { inset: 0.15, sill: 0.5, head: 3.4 } }) : windowBay(w, { win: 1.6, sill: 0.9, head: 2.3, card }));
+  const groundStreet = [...Array.from({ length: 7 }, () => win(3.0, 'lobby')), bay('lobby', 6.0, { use: 'lobby', door: `${id}:lobby-door`, glow: true, glazing: { head: 3.4 } }), ...Array.from({ length: 7 }, () => win(3.0, 'lobby'))];
   const upperStreet = Array.from({ length: 16 }, (_, i) => (i % 4 === 1 ? bay('balcony', 3.0, { card: 'apartment', balcony: 1.6 }) : win(3.0)));
   const upperBack = Array.from({ length: 16 }, () => win(3.0));
   const sideRows = n => [row('ground', { y0: 0, y1: LB, storeys: [0, 1] }, [bay('blank', n)]), row('floors', { y0: LB, y1: LB + RS, storeys: [1, 1 + NF], repeat: NF }, [bay('blank', 2.5), windowBay(3.5, { win: 1.2 }), bay('blank', n - 6.0)])];
@@ -108,12 +109,13 @@ export function apartmentReal(id, { random, name, kerb = 0.16, edge = 23 }) {
     face('back', { origin: [x1, zb], yaw: PI, length: 48, height: top }, [row('ground', { y0: 0, y1: LB, storeys: [0, 1] }, Array.from({ length: 16 }, () => win(3.0, 'storage'))), row('floors', { y0: LB, y1: LB + RS, storeys: [1, 1 + NF], repeat: NF }, upperBack)]),
     face('west', { origin: [x0, zb], yaw: -PI / 2, length: 20, height: top }, sideRows(20)),
   ];
-  envelope(s, id, faces, { wall, thick: 0.3, light: L.win, random, lit: 0.45, litBand: 0.5, frame: '#3c464b', doorExtra: () => ({ lock: 'never', radius: 2.6, color: '#9fc0cc', glass: true, leaves: 2 }) });
+  envelope(s, id, faces, { wall, thick: 0.3, light: L.win, random, lit: 0.5, litBand: 0.5, frame: '#3c464b', backing: { depth: 1.1, color: '#bfb39e' }, doorExtra: () => ({ lock: 'never', radius: 2.6, color: '#9fc0cc', glass: true, leaves: 2 }) });
   roofEdge(s, [x0, x1, zb, zf], top, 1.0, wall);
   s.trim([0, LB + 0.1, zf + 0.12], [48.4, 0.4, 0.08], accent);
   for (let k = 1; k < NF; k++) s.trim([0, LB + k * RS - 0.05, zf + 0.1], [48.2, 0.16, 0.06], '#e9e5da');
-  s.slab(-6.5, 6.5, zf, zf + 2.8, 3.9, 0.25, '#d5d2cb'); for (const x of [-6.2, 6.2]) s.box([x, 1.95, zf + 2.6], [0.3, 3.9, 0.3], '#b7b3a8');
+  s.slab(-6.5, 6.5, zf, zf + 2.8, 3.9, 0.4, '#d5d2cb'); s.trim([0, 3.55, zf + 2.82], [13.2, 0.8, 0.12], accent); s.lit([0, 3.45, zf + 1.6], [10, 0.04, 0.3], '#fff6e4', L.lobby); s.pool([0, 0.03, zf + 1.6], [5.5, 1.8], '#ffe9c0', L.lobby, { level: 0.4 }); for (const x of [-6.2, 6.2]) s.box([x, 1.95, zf + 2.6], [0.3, 3.9, 0.3], '#b7b3a8');
   s.sign(`${id}:name`, name, [0, top + 0.7, zf + 0.2], [10, 1.1, 0.1], { light: L.sign, background: accent });
+  s.sign(`${id}:lobby-sign`, 'RESIDENTS LOBBY', [0, 3.55, zf + 2.9], [6.4, 0.55, 0.05], { light: L.lobby, background: '#1f2b36', color: '#f6efe0' });
   for (let k = 0; k < 4; k++) s.box([-16 + k * 10, top + 0.3 + 0.8, -8], [3, 1.6, 2.4], '#aeb5ba');
   s.box([22, 0.9, -20.0 + 0.5], [3.6, 1.8, 3.0], '#3e6b52');
   // Lobby: 12 x 8 m x 4.5 m behind the entrance, mailboxes on one wall, a desk; sealed apart from the street door.

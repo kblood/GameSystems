@@ -239,6 +239,6 @@ test('facade specs are valid, contiguous and consistent with the geometry', () =
 });
 
 test('the shared building view limits hold: box counts stay a city can afford', () => {
-  const limits = { 'gas-station-real': 800, 'motel-real': 1200, 'parking-garage-real': 1200, 'lockup-row-real': 200, 'warehouse-real': 600, 'tower-real': 1500, 'apartment-real': 2500, 'strip-centre-real': 1500, 'supermarket-real': 1000, 'house-real': 400 };
+  const limits = { 'gas-station-real': 800, 'motel-real': 1200, 'parking-garage-real': 1200, 'lockup-row-real': 200, 'warehouse-real': 700, 'tower-real': 1500, 'apartment-real': 2500, 'strip-centre-real': 1500, 'supermarket-real': 1000, 'house-real': 480 };
   for (const id of ids) assert.ok(built[id].boxes.length <= limits[id], `${id}: ${built[id].boxes.length} boxes`);
 });

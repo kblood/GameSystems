@@ -15,7 +15,7 @@ function stallRows(s, x0, x1, zs, dir = 1) {
 function lamps(s, xs, zs, light) {
   for (const x of xs) for (const z of zs) {
     s.box([x, 4.5, z], [0.25, 9, 0.25], C.METAL); s.lit([x, 9.0, z], [1.4, 0.12, 0.5], '#f4f1ea', light, { level: 0.8 });
-    s.pool([x, 0.03, z], 9, '#e4ecff', light, { level: 0.2 });
+    for (const [r, lv] of [[13, 0.07], [9.5, 0.08], [6, 0.09], [3, 0.1]]) s.pool([x, 0.03, z], r, '#e4ecff', light, { level: lv });   // stacked discs: a soft falloff, not one hard disc
   }
 }
 
@@ -40,8 +40,9 @@ function supermarketBuilding(s, d, id, [x0, x1, zb, zf], { random, name, wall, a
   envelope(s, id, faces, { wall, thick: 0.3, light: lit ? L.store : null, litBand: 0.42, doorExtra: b => (b.door === `${id}:staff-door` ? { lock: 'always', auto: false, color: '#5d6266' } : { lock: 'hours', business: `${id}:store`, radius: 3.2, glass: true, leaves: 2 }) });
   s.slab(x0 - 0.15, x1 + 0.15, zb - 0.15, zf + 0.15, H + 0.3, 0.3, C.CONCRETE);
   for (const [a, b, c, e] of [[x0, zb, x1, zb], [x0, zf, x1, zf], [x0, zb, x0, zf], [x1, zb, x1, zf]]) s.rail(a, b, c, e, H + 0.3, 1.0, wall, 0.25);
-  s.trim([(x0 + x1) / 2, H - 0.7, zf + 0.14], [W + 0.2, 1.4, 0.08], accent);
-  s.sign(`${id}:name`, name, [x0 + W * 0.5, H - 0.7, zf + 0.2], [Math.min(W * 0.5, 16), 1.3, 0.06], { light: L.sign, background: C.PLAQUE });
+  s.trim([(x0 + x1) / 2, H + 0.8, zf + 0.17], [W + 0.2, 1.0, 0.08], accent);   // the sign sits on the parapet, above the canopy
+  s.sign(`${id}:name`, name, [x0 + W * 0.5, H + 0.8, zf + 0.23], [Math.min(W * 0.5, 16), 0.85, 0.05], { light: L.sign, background: C.PLAQUE });
+  s.trim([(x0 + x1) / 2, H - 0.45, zf + 0.14], [W + 0.2, 0.5, 0.08], accent);
   s.slab(x0 + 4, x1 - 4, zf, zf + 2.6, 4.1, 0.25, '#d5d2cb'); for (let x = x0 + 5; x < x1 - 4; x += 8) s.box([x, 2.05, zf + 2.4], [0.3, 4.1, 0.3], '#b7b3a8');
   for (let k = 0; k < 6; k++) s.box([x0 + 12 + k * ((W - 24) / 5), H + 0.3 + 1.0, zb + 12 + (k % 3) * 9], [4.2, 2.0, 3.0], '#aeb5ba');
   // Interior.
@@ -133,8 +134,8 @@ export function stripCentreReal(id, { random, name, kerb = 0.16, edge = 51 }) {
   for (let x = wx0 + 4.2; x < wx0 + N * SW; x += SW) s.box([x, 1.95, wz1 + 2.4], [0.3, 3.9, 0.3], '#b7b3a8');
   for (let i = 0; i < N; i++) {
     const [type, label] = SUITES[i], cx = wx0 + (i + 0.5) * SW;
-    s.trim([cx, 4.3, wz1 + 0.13], [SW - 0.3, 0.9, 0.08], i % 2 ? accent : '#2e4a73');
-    s.sign(`${id}:suite-${i + 1}-sign`, label, [cx, 4.3, wz1 + 0.2], [SW - 1.0, 0.7, 0.05], { light: L.sign, background: i % 2 ? accent : '#2e4a73' });
+    s.trim([cx, SH + 0.8, wz1 + 0.17], [SW - 0.3, 0.95, 0.08], i % 2 ? accent : '#2e4a73');
+    s.sign(`${id}:suite-${i + 1}-sign`, label, [cx, SH + 0.8, wz1 + 0.23], [SW - 1.0, 0.7, 0.05], { light: L.sign, background: i % 2 ? accent : '#2e4a73' });
   }
   for (let i = 0; i < 2; i++) {      // two enterable suites: a bare room with a counter, ceiling and a till
     const [type, label] = SUITES[i], x0 = wx0 + i * SW, cx = x0 + SW / 2, sid = `${id}:suite-${i + 1}`, ceil = SH - 0.6;
