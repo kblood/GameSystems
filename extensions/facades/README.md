@@ -59,7 +59,8 @@ Details the shader adds on its own:
   its own light: warm lamps, warm-white and neutral bulbs, the odd cool tube or television blue. Offices run neutral to
   cool, and shops warm white. A room is brightest round its lamp, so a lit window is never a flat square, and more
   windows are covered at night. The flat room pictures of LOW and MINIMAL shift a little with the view and per window, so
-  a tower never shows one picture repeated.
+  a tower never shows one picture repeated. Tinted office glass darkens the rooms by day; after dark a lit office shows
+  through it in nearly its own light.
 - **Curtain walls.** Floors are cut into open-plan spans of 2 to 4 bays, so one room spans several panes. Each tower
   picks its glass (blue-green, grey, bronze, green, deep blue or silver reflective) and its mullion colour from its seed,
   with split lites, deep fins or opaque spandrel bands. The wall round the glass is metal panel in the mullion colour,
