@@ -16,15 +16,15 @@ const DEPS = {
   ai: [], 'anim-graph': ['humanoid'],
   acoustics: ['host'], audio: ['host'], adapters: ['host'], alarms: ['host'], avatar: ['humanoid'], backpack: ['host'], bottles: ['host'], buildings: ['host'], business: [], cameras: ['host'],
   'character-cc': ['humanoid'], 'character-vrm': ['humanoid'], checkpoint: ['host', 'supply'], coatings: ['host'],
-  electricity: ['host'], fauna: ['host'], 'fauna-view': [], 'fire-fx': [], flamethrower: [], flow: ['host'], furniture: ['host', 'mechanics', 'audio', 'backpack', 'grasp'], garages: ['host'], gore: ['host', 'humanoid'], grasp: [], hitreact: ['humanoid'], host: [], humanoid: [], materials: ['host'], mechanics: ['host'],
+  electricity: ['host'], fauna: ['host'], 'fauna-view': [], 'fire-fx': [], flamethrower: [], flow: ['host'], furniture: ['host', 'mechanics', 'audio', 'backpack', 'grasp'], garages: ['host'], gore: ['host', 'humanoid'], grasp: [], hitreact: ['humanoid'], host: [], humanoid: [], impostors: [], lod: [], materials: ['host'], mechanics: ['host'],
   melee: ['anim-graph', 'hitreact'], missions: ['host'], perception: ['ai', 'host'], 'police-response': [], social: [], barks: [], 'pool-interest': ['host', 'pools'], pools: ['host', 'thermal'], smashables: [], smoke: ['host'], sprinklers: ['host'], 'static-instances': [],
-  supply: ['host'], thermal: ['host'], tools: ['host'], transit: [], vehicle: ['host'], 'vehicle-render': ['vehicle', 'vehicle-damage', 'vehicle-dynamics'], 'vehicle-dynamics': ['host', 'vehicle', 'vehicle-damage'], 'vehicle-damage': [], 'vehicle-spec': [], water: ['host', 'humanoid'], 'weapon-pose': ['anim-graph'], weapons: [], weather: ['host'], workshop: [], 'world-layout': [],
+  supply: ['host'], thermal: ['host'], tools: ['host'], transit: [], vehicle: ['host'], 'vehicle-render': ['vehicle', 'vehicle-damage', 'vehicle-dynamics', 'impostors'], 'vehicle-dynamics': ['host', 'vehicle', 'vehicle-damage'], 'vehicle-damage': [], 'vehicle-spec': [], water: ['host', 'humanoid'], 'weapon-pose': ['anim-graph'], weapons: [], weather: ['host'], workshop: [], 'world-layout': [],
 };
 /** Packages beyond three (three and three/addons/* are allowed everywhere except PURE). */
 const PACKAGES = { adapters: ['cannon-es'], 'character-vrm': ['@pixiv/three-vrm'] };
 /** Extensions that must stay engine-free: no three.js import at all. */
 // fire-fx and flamethrower take THREE as a parameter, so they never import it.
-const PURE = ['humanoid', 'grasp', 'host', 'ai', 'anim-graph', 'hitreact', 'audio', 'backpack', 'fire-fx', 'flamethrower', 'vehicle-dynamics', 'perception', 'social', 'barks', 'weapon-pose', 'weapons', 'fauna', 'transit', 'water', 'buildings', 'garages', 'vehicle-spec', 'world-layout'];
+const PURE = ['lod', 'humanoid', 'grasp', 'host', 'ai', 'anim-graph', 'hitreact', 'audio', 'backpack', 'fire-fx', 'flamethrower', 'vehicle-dynamics', 'perception', 'social', 'barks', 'weapon-pose', 'weapons', 'fauna', 'transit', 'water', 'buildings', 'garages', 'vehicle-spec', 'world-layout'];
 
 const extensions = readdirSync(root, { withFileTypes: true }).filter(e => e.isDirectory()).map(e => e.name).sort();
 

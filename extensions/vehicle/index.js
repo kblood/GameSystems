@@ -296,6 +296,12 @@ export function createVehicleSystem({ emit = () => {}, quality = 'high' } = {}) 
             wheelAngle: s.wheelAngle, controls: { ...s.controls }, running: s.running, rpm: s.rpm };
         },
         cargoMassKg() { current(); return s.cargo?.massKg ?? 0; },
+        // True while an unlocked panel is still travelling to its target (step() moves it), without copying the parts.
+        panelsMoving() {
+          current();
+          for (const name in s.parts) { const p = s.parts[name]; if (!p.locked && p.fraction !== p.target) return true; }
+          return false;
+        },
         step(dt, { kinematic = false, powerScale = 1, reverseLimitMps = VEHICLE_REVERSE_LIMIT_MPS, traction } = {}) {
           current();
           finite(powerScale, 'powerScale');

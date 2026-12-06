@@ -2,7 +2,7 @@ import { vehicleDefinition } from './definition.js';
 
 const WHEELS = ['FL', 'FR', 'RL', 'RR'];
 const COMPRESSIONS = ['frontLeft', 'frontRight', 'rearLeft', 'rearRight'];
-const LAMPS = {
+export const VEHICLE_LAMPS = {
   head: ['Lamp_Head_L', 'Lamp_Head_R'],
   tail: ['Lamp_Tail_L', 'Lamp_Tail_R'],
   brake: ['Lamp_Brake_L', 'Lamp_Brake_R'],
@@ -10,6 +10,7 @@ const LAMPS = {
   left: ['Lamp_Indicator_FL', 'Lamp_Indicator_RL'],
   right: ['Lamp_Indicator_FR', 'Lamp_Indicator_RR'],
 };
+const LAMPS = VEHICLE_LAMPS;
 const materials = object => Array.isArray(object.material) ? object.material : object.material ? [object.material] : [];
 const rest = object => object && { position: object.position.clone(), quaternion: object.quaternion.clone() };
 

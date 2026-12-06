@@ -23,6 +23,7 @@ uniform float uBedTint;
 uniform vec3 uBedWaterTint;
 uniform vec3 uBedBank;
 uniform float uBedBankOn;
+uniform float uBedRainWet;
 float bedHash(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
 float bedCells(vec2 p) {
   vec2 i = floor(p), f = fract(p);
@@ -45,6 +46,8 @@ float bedUnder = clamp(-bedAbove, 0.0, 40.0);
 // the bank turns to its own colour per pixel at the waterline, so the edge follows the bed's contour, not the mesh; it runs
 // a hand's depth under the water (drowned grass), so the margin is wet grass, not a band of bare bed drawn round the water
 diffuseColor.rgb = mix(diffuseColor.rgb, uBedBank, uBedBankOn * smoothstep(-0.14, 0.02, bedAbove));
+// and darkens in the rain as the lawn round it does (the weather's wet surfaces: a third at full wetness)
+diffuseColor.rgb *= 1.0 - 0.34 * uBedRainWet * uBedBankOn * smoothstep(-0.02, 0.1, bedAbove);
 diffuseColor.rgb *= mix(1.0, uBedWetDarken, bedWet);
 diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * uBedWaterTint, uBedTint * smoothstep(0.0, uBedTintDepth, bedUnder));
 `;
@@ -61,8 +64,9 @@ if (uBedCaustics * uBedCausticScale > 0.0 && bedAbove < 0.0) {
 
 /**
  * Patches a MeshStandardMaterial (or Physical) into a bed / shore material for a body with still level `level`.
- * Shared uniforms (time, swell, caustics, sun) are updated by update(world); per-material: level, tints and `swell`, the
- * share of the sea's swell that reaches this shore (1 on a beach, a body's exposure for a pond: its bank stays dry),
+ * Shared uniforms (time, swell, caustics, sun, rain wetness) are updated by update(world), setSun and setRainWetness;
+ * per-material: level, tints and `swell`, the share of the sea's swell that reaches this shore (1 on a beach, a body's
+ * exposure for a pond: its bank stays dry),
  * `bank`, a colour the bed turns to just above the waterline (a lawn round a pond; null keeps the bed's own colour),
  * `caustics`, this bed's share of the tier's caustics (murky water lets little sunlight pattern through), and
  * `tintDepth`, the depth (m) at which the bed has taken the water's tint in full (less for a murky pond).
@@ -70,6 +74,7 @@ if (uBedCaustics * uBedCausticScale > 0.0 && bedAbove < 0.0) {
 export function createBedMaterials({ THREE, world }) {
   const shared = {
     uBedTime: { value: 0 }, uBedSwell: { value: 0.05 }, uBedCaustics: { value: 0 }, uBedSun: { value: new THREE.Color(1, 0.97, 0.9) },
+    uBedRainWet: { value: 0 },
   };
   const made = [];
   let caustics = 0, sunStrength = 1;
@@ -108,6 +113,8 @@ export function createBedMaterials({ THREE, world }) {
     materials: made,
     setQuality() { caustics = world.budgets.caustics; },
     setSun(strength = 1, color = null) { sunStrength = strength; if (color) shared.uBedSun.value.set(color); },
+    /** How rain-wet the ground is (0..1, as the game's lawn shader has it): a bed's bank darkens with it. */
+    setRainWetness(wetness = 0) { shared.uBedRainWet.value = Math.min(1, Math.max(0, wetness)); },
     update() {
       shared.uBedTime.value = world.time % 3600;
       shared.uBedSwell.value = Math.min(0.6, 0.04 + world.seaState.hs * 0.18);

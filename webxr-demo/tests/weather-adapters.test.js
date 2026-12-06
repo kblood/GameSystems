@@ -172,6 +172,12 @@ test('environment: sky, fog and light hooks', () => {
   const fogOut = new THREE.Color();
   env.tintFog(fogOut, base, 1);
   assert.ok(fogOut.r > 0.4);
+  // A storm's haze takes the storm sky's shade, so the horizon melts: never a pale band under a dark sky.
+  const stormy = createWeatherSystem({ kind: 'storm' });
+  const stormyEnv = createWeatherEnvironment({ THREE, weather: stormy });
+  const stormSky = stormyEnv.tintSky(new THREE.Color(), base, 1);
+  const stormFog = stormyEnv.tintFog(new THREE.Color(), stormSky, 1);
+  for (const c of ['r', 'g', 'b']) assert.ok(Math.abs(stormFog[c] - stormSky[c]) < 0.05, `storm fog ${c} ${stormFog[c]} vs sky ${stormSky[c]}`);
   const exp2 = new THREE.FogExp2('#fff', 0.01);
   fogRange(exp2, weather, 0, 0);
   assert.ok(exp2.density > 0.01);

@@ -37,7 +37,11 @@ test('surface: tiles skip dry land, vertices carry the bed and the same modulati
   for (const [style, look] of Object.entries(WATER_LOOK)) assert.match(look.bed, /^#[0-9a-f]{6}$/, `${style} bed`);
   for (const [style, material] of surface.materials) {
     assert.equal(`#${material.uniforms.uBed.value.getHexString()}`, (WATER_LOOK[style] ?? WATER_LOOK.lake).bed);
+    assert.equal(material.uniforms.uLook.value.z, (WATER_LOOK[style] ?? WATER_LOOK.lake).sheen ?? 0, `${style} sheen`);
   }
+  // Small still water mirrors a little sky (it has no mirrored banks to read as water); open water keeps plain Fresnel.
+  assert.ok(WATER_LOOK.pond.sheen > 0 && WATER_LOOK.swamp.sheen > 0);
+  for (const style of ['sea', 'harbour', 'canal', 'pool']) assert.equal(WATER_LOOK[style].sheen ?? 0, 0, style);
 });
 
 test('surface: LODs follow the camera within a build budget; a tier change rebuilds geometry, never materials', () => {

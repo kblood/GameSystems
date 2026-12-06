@@ -52,8 +52,8 @@ export const ARCHETYPES = Object.freeze({
 });
 
 export const TIER_RULES = Object.freeze({
-  high: { detailRadius: 130, signRadius: 260, npcPerBuilding: 3, activeCells: 6, panes: true },
-  mid: { detailRadius: 95, signRadius: 200, npcPerBuilding: 2, activeCells: 4, panes: true },
-  low: { detailRadius: 60, signRadius: 140, npcPerBuilding: 1, activeCells: 2, panes: true },
-  minimal: { detailRadius: 35, signRadius: 90, npcPerBuilding: 1, activeCells: 1, panes: true },
+  high: { detailRadius: 230, signRadius: 260, npcPerBuilding: 3, activeCells: 6, panes: true },
+  mid: { detailRadius: 160, signRadius: 200, npcPerBuilding: 2, activeCells: 4, panes: true },
+  low: { detailRadius: 110, signRadius: 140, npcPerBuilding: 1, activeCells: 2, panes: true },
+  minimal: { detailRadius: 75, signRadius: 90, npcPerBuilding: 1, activeCells: 1, panes: true },
 });

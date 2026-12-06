@@ -10,5 +10,5 @@ export { partRig, sideOfLabel, WHEEL_LABELS } from './rig.js';
 export { prepareVehicleSource, skyGlass, SKY_GLASS } from './glass.js';
 export { crackGlass, crackedGlassStage, scratchStage } from './warm.js';
 export { measureDents } from './dents.js';
-export { primitiveCar } from './primitive-car.js';
 export { WHEEL_NODES } from './wheel-nodes.js';
+export { createVehicleImpostors, vehicleImpostorClassifier, VEHICLE_IMPOSTOR_TIERS, IMPOSTOR_FADE_SECONDS } from './impostors.js';

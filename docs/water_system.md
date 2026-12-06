@@ -153,9 +153,9 @@ hand over hand (left hand with right knee). `climb` is a one-shot that hauls out
 the body stays in the water, the body presses up past them until the shoulders are about 0.6 m over the edge, a knee
 comes up onto it, and the body stands. The arms reach the hands to the edge with a two-bone solve on the rig
 (`ctx.rig`), at the place `CLIMB_EDGE` gives: `reach` 1.5 m over the feet through the reach, `press` 0.85 m when the
-press ends, `top` (the feet just over it) when the knee ends, and `forward` 0.5 m in front of the body's axis. Move the
+press ends, `top` (the feet just over it) when the knee ends, and `forward` 0.45 m in front of the body's axis. Move the
 body on the same timeline between those heights, steadily within each phase, and forward during `stand`, and the hands
-stay on the edge. A swimmer leaves a wake: a ring of froth every arm stroke (`strokeS`, 0.31 s). Place the character origin so
+stay on the edge. A swimmer leaves a wake: a light ring of froth every arm stroke (`strokeS`, 0.31 s; strength 0.4, 0.55 sprinting). Place the character origin so
 the waterline sits `WATERLINE[clip] × hipHeight` above it. Authored or anim-graph clips can replace them by name.
 
 ## Rendering (`createWaterVisuals`)
@@ -187,13 +187,14 @@ The surface:
 - **Foam.** Per style: `shoreFoam` (swash on a sloping shore) and `edgeFoam` (the lip at obstacle edges) in
   `WATER_LOOK`, so a pool, pond or fen has none and a canal a little. Whitecaps follow the local wave energy (the
   modulation), so a sheltered harbour has fewer than the sea beside it. Up to 12 obstacle edges nearest the camera
-  (within 160 m) are uniforms each frame; a lip is at least a few pixels wide, so a far pillar keeps its ring.
+  (within 160 m) are uniforms each frame; a lip is at least a few pixels wide, so a far pillar keeps its ring. A
+  solid line of foam runs in the last 0.2 m against each face, so a wall seen up close has a white join.
 - **Murk.** A per-vertex attribute from `world.murk` pulls the scattered colour towards a silt colour and shortens the
   visibility through the column.
 - **Tiers.** Detail normals: 0 on minimal, 3 on high. Shoreline swash foam, crest foam in a fresh wind, foam lips and
   foam rings around objects are on from low. Rain ripples are on from mid (fine rings close up, larger and sparser
-  rings at mid distance), and rain greys the reflection; the rings also lighten towards the sky, so they show on
-  water whose reflection is weak (a dark pond, a bright pool). Refraction (a framebuffer copy by the first tile drawn
+  rings at mid distance), and rain greys the reflection; the rings also lighten towards a pale grey between the sky and
+  the foam, so they show on water whose reflection is weak (a dark pond) or whose body is bright (a pool). Refraction (a framebuffer copy by the first tile drawn
   in a frame) is on mid and high. Caustics on the bed are high only.
 - **No recompiles.** Every tier feature is a uniform, so changing tier or weather never compiles a program.
 - **Beds.** `beds.apply` adds a wet band above the waterline that moves with the swash, a tint under water, and
@@ -201,10 +202,18 @@ The surface:
   round a pond follows the bed's contour rather than the mesh's triangles. The bank runs a hand's depth under the water
   (drowned grass), so the margin reads as wet grass, not as a band of bare bed round the water. `caustics` (0..1) is the bed's share
   of the tier's caustics (little sunlight pattern reaches a murky pond's bed) and `tintDepth` the depth at which it
-  has taken the water's tint in full (3 m; less for murky water).
+  has taken the water's tint in full (3 m; less for murky water). `beds.setRainWetness(w)` (0..1) darkens every bank
+  above the water by up to a third, as the weather's wet-surface hook darkens a lawn: pass the game's own lawn wetness
+  (the weather's `uWxWet × uWxMode.x`), so a bank never stays dry in the rain beside a darkened lawn.
 - **Depth colour.** Shallow turns to deep over several metres of clear sea, faster in murky water (the rate scales with
   the look's `clarity` and `murk`), so a 1.6 m pond is darker in the middle than at its edge. The `pond` look is
-  dark and clear only at the very edge, so the sky's sheen reads on it; a light or clear pond reads as a sunken lawn.
+  olive and clear only at the very edge and dark green beyond it; a light or clear pond reads as a sunken lawn.
+- **Sheen.** A look's `sheen` (0 by default) mirrors more sky than water's F0 gives, more towards grazing:
+  `F += sheen × (1 − F) × (1 − cos θ)²`. The `pond` (0.75) and `swamp` (0.25) looks have it, so from a park
+  camera the far rim of a pond takes the sky, while the near side and the middle show its olive body. A sheen that does
+  not fall off this steeply turns the whole pond into a pale slab. A small,
+  murky body mirrors no banks or trees here, so from above it would otherwise read as a dark hole in the lawn. Open
+  water keeps plain Fresnel. The `swamp` look is brown-green and opaque within a hand's depth.
 
 The effects:
 - **Splashes.** Pooled instanced droplets with ballistic motion on the GPU, spawned from `splash` and strong `wake`

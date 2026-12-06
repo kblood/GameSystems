@@ -41,3 +41,6 @@ extensions/character-vrm/assets/
 # design-asset cache fetched by tools/asset-sources/fetch.mjs (see docs/ASSET_SOURCES.md)
 .asset-sources/
 .asset-remote
+
+# node tool dependencies
+tools/lod/node_modules/

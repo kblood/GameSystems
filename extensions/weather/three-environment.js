@@ -19,11 +19,13 @@ function towards(out, rgb, amount) {
   return out;
 }
 
+// Rain and storm clouds are darker than a plain overcast; snow light is brighter.
+const cloudShade = weather => 1 - 0.7 * clamp01(weather.rainIntensity * 0.55 + weather.stormLevel * 0.25) + 0.12 * weather.snowIntensity;
+
 /** out = the base sky colour dulled by cloud, rain, snow and fog, brightened by the lightning flash. daylight is 0 (night) to 1 (day). */
 export function tintSky(out, base, weather, daylight = 1, { strength = 1 } = {}) {
   out.r = base.r; out.g = base.g; out.b = base.b;
-  // Rain and storm clouds are darker than a plain overcast; snow light is brighter.
-  const shade = 1 - 0.7 * clamp01(weather.rainIntensity * 0.55 + weather.stormLevel * 0.25) + 0.12 * weather.snowIntensity;
+  const shade = cloudShade(weather);
   const grey = [mix(GREY_NIGHT[0], GREY_DAY[0] * shade, daylight), mix(GREY_NIGHT[1], GREY_DAY[1] * shade, daylight), mix(GREY_NIGHT[2], GREY_DAY[2] * shade, daylight)];
   const amount = clamp01((weather.cloudCover * 0.55 + weather.rainIntensity * 0.25 + weather.snowIntensity * 0.3 + weather.fogDensity * 0.6) * strength);
   towards(out, grey, Math.min(0.92, amount));
@@ -32,10 +34,15 @@ export function tintSky(out, base, weather, daylight = 1, { strength = 1 } = {})
   return out;
 }
 
-/** Fog colour: the tinted sky pulled towards a fog grey as the fog thickens, so the horizon melts into it. */
+/**
+ * Fog colour: the tinted sky pulled towards a fog grey as the fog thickens, so the horizon melts into it. Under rain and
+ * storm cloud the haze is lit by the same dim sky, so its grey takes the sky's shade: a fog brighter than the storm sky
+ * draws far ground and far water as a pale band under a darker sky, with a hard edge where they end.
+ */
 export function tintFog(out, sky, weather, daylight = 1) {
   out.r = sky.r; out.g = sky.g; out.b = sky.b;
-  const fog = [mix(FOG_NIGHT[0], FOG_DAY[0], daylight), mix(FOG_NIGHT[1], FOG_DAY[1], daylight), mix(FOG_NIGHT[2], FOG_DAY[2], daylight)];
+  const shade = cloudShade(weather);
+  const fog = FOG_DAY.map((day, i) => mix(FOG_NIGHT[i], day * shade, daylight));
   return towards(out, fog, clamp01(Math.pow(weather.fogDensity, 0.7) * 0.8));
 }
 

@@ -9,7 +9,6 @@ import { createDentBacklog, createDentQueue } from './dent-queue.js';
 import { prepareVehicleSource } from './glass.js';
 import { crackGlass, crackedGlassStage, scratchStage } from './warm.js';
 import { measureDents } from './dents.js';
-import { primitiveCar } from './primitive-car.js';
 import { WHEEL_NAMES, WHEEL_NODES } from './wheel-nodes.js';
 
 // Legacy (schema 1, the Aster) lamps are written in place by the binding, so each car needs its own copy of those materials.
@@ -76,6 +75,10 @@ export function createVehicleRenderer(baseURL, onLOD, { emit, compile, resolveMo
   }
 
   return {
+    /** The prepared (shared, never modified) source scene of a model's LOD file; clone it before changing anything. */
+    loadSource(modelId, lod = 1) {
+      return source(vehicleModelFile(resolveModel(modelId).definition, lod));
+    },
     pumpDamage: dentQueue.pump,
     get dentsPending() { return dentQueue.owners; },
     stepDebris: debris.step,
@@ -178,12 +181,6 @@ export function createVehicleRenderer(baseURL, onLOD, { emit, compile, resolveMo
       const visual = createVehicleVisualLOD({
         definition, THREE, parent,
         async load(file, lod) {
-          if (CAR_VISUAL === 'box') {
-            const pristine = primitiveCar(definition, lod);
-            const root = pristine.clone(true);
-            sourceRoots.set(root, pristine);
-            return root;
-          }
           const pristine = await source(CAR_VISUAL === 'raw' ? `../raw-vehicles/${definition.id}.glb` : file);
           const root = pristine.clone(true);
           sourceRoots.set(root, pristine);
