@@ -115,7 +115,7 @@ export function buildLaneNetwork({ streets, driveOn = 'right', profiles = STREET
   if (!Array.isArray(streets)) throw new TypeError('buildLaneNetwork needs streets');
   const sections = new Map();
   const sectionOf = cls => {
-    if (!sections.has(cls)) sections.set(cls, analyseSection({ id: cls, ...resolveSection(profiles[cls] ?? cls) }, { driveOn }));
+    if (!sections.has(cls)) sections.set(cls, analyseSection({ ...resolveSection(profiles[cls] ?? cls), id: cls }, { driveOn }));
     return sections.get(cls);
   };
   const clean = streets.map(s => ({ ...s, line: s.line.map(p => [p[0], p[1]]) })).filter(s => s.line.length >= 2);
@@ -193,6 +193,7 @@ export function buildLaneNetwork({ streets, driveOn = 'right', profiles = STREET
       for (const other of j.arms) {
         if (other === arm) continue;
         const cross = Math.abs(arm.out[0] * other.out[1] - arm.out[1] * other.out[0]);
+        if (cross < 0.17) continue;                          // the street's own other arm, or a near-parallel one, opens no box
         const half = sectionOf(other.class).kerbToKerb / 2;
         stand = Math.max(stand, half / Math.max(cross, 0.45) + stopGap);
       }
