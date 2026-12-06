@@ -47,11 +47,16 @@ export function createShell(descriptor) {
     /** Emissive panel in light group `light` (`level` is its share of the group's light). */
     lit: (at, size, color, light, extra) => part(d.lit, at, size, color, { light, level: 1, ...extra }),
     /**
-     * A light pool: the soft disc a downlight throws on the floor (`at` is its centre, a few centimetres above the floor), in
+     * A light pool: the soft disc a light throws on a surface (`at` is its centre, a few centimetres off the surface), in
      * light group `light`. Hosts draw pools as one additive decal batch, so a lit garage or forecourt reads lit at night
-     * without a real light. `size` is [2r, 0.02, 2r].
+     * without a real light. `radius` is r or [across, along]; `size` is [2 across, 0.02, 2 along]. `surface` says where it
+     * lies: 'floor' (the default), 'ceiling' (the halo round a ceiling light, facing down) or 'wall' (a wash up a wall,
+     * facing the part's yaw, `along` running up the wall).
      */
-    pool: (at, radius, color, light, extra) => part(d.pools, at, [radius * 2, 0.02, radius * 2], color, { light, level: 1, ...extra }),
+    pool(at, radius, color, light, extra) {
+      const [across, along] = Array.isArray(radius) ? radius : [radius, radius];
+      return part(d.pools, at, [across * 2, 0.02, along * 2], color, { light, level: 1, surface: 'floor', ...extra });
+    },
     /**
      * A glass pane: a dark tint by day. Panes are smashable by default; `light` makes it glow with an interior (hosts
      * glow glass in a warm interior colour by its light level, so the tint is only the daytime look).

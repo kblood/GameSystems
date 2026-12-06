@@ -34,7 +34,8 @@ const MAX_STEP = 3600;
 /** Render and effect budgets per tier. The simulation never reads them. */
 export const WATER_BUDGETS = Object.freeze({
   minimal: Object.freeze({ detailNormals: 0, foam: 0, ripples: 0, reflections: 0, refraction: 0, caustics: 0, splashes: 0, wakes: 0, sparkle: 0 }),
-  low: Object.freeze({ detailNormals: 1, foam: 1, ripples: 0, reflections: 0, refraction: 0, caustics: 0, splashes: 48, wakes: 16, sparkle: 1 }),
+  // low draws the rings of a splash or a wake, not its droplets (they come in from mid, with refraction and ripples)
+  low: Object.freeze({ detailNormals: 1, foam: 1, ripples: 0, reflections: 0, refraction: 0, caustics: 0, splashes: 0, wakes: 16, sparkle: 1 }),
   mid: Object.freeze({ detailNormals: 2, foam: 1, ripples: 1, reflections: 1, refraction: 1, caustics: 0, splashes: 128, wakes: 32, sparkle: 1 }),
   high: Object.freeze({ detailNormals: 3, foam: 1, ripples: 1, reflections: 1, refraction: 1, caustics: 1, splashes: 256, wakes: 64, sparkle: 1 }),
 });
