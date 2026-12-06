@@ -10,7 +10,10 @@
 //   flake      metallic flake normal on (sparkle) and how strongly
 //   peel       clear-coat orange peel on
 //   grime      procedural dirt and mud breakup on (0 keeps only the flat dirt tint)
-//   ao         runtime AO bake: atlas edge in texels and view directions (0: no bake, flat AO); models with a baked AO keep theirs
+//   ao         runtime grime bake: atlas edge in texels (0: no bake) and AO view directions. 0 directions bakes only the dirt and mud
+//              affinities (height, facing, the wheels: five full-screen passes, no AO); without them MINIMAL's grime had only the
+//              facing to go by and read as clean (blind review 8). 32 directions mottled a hood (blind review 8). Models with a
+//              baked AO keep theirs.
 //   shards     tempered-glass fragments per shattered pane; crackRings the spider-web rings a laminated crack can grow
 //   uploadMs   main-thread milliseconds per frame the material system may spend on texture paints and uploads
 export const MATERIAL_TIERS = Object.freeze({
@@ -19,8 +22,8 @@ export const MATERIAL_TIERS = Object.freeze({
   MEDIUM: Object.freeze({ wear: 512, livery: 1024, wearFields: 8, strokes: 160, detail: 1, flake: 0.8, peel: 1, grime: 1, ao: 512,
     aoDirections: 64, shards: 90, crackRings: 5, uploadMs: 1.5 }),
   LOW: Object.freeze({ wear: 512, livery: 512, wearFields: 6, strokes: 128, detail: 0, flake: 0.5, peel: 0, grime: 1, ao: 256,
-    aoDirections: 32, shards: 36, crackRings: 4, uploadMs: 1 }),
-  MINIMAL: Object.freeze({ wear: 384, livery: 512, wearFields: 4, strokes: 64, detail: 0, flake: 0, peel: 0, grime: 0, ao: 0,
+    aoDirections: 64, shards: 36, crackRings: 4, uploadMs: 1 }),
+  MINIMAL: Object.freeze({ wear: 384, livery: 512, wearFields: 4, strokes: 64, detail: 0, flake: 0, peel: 0, grime: 0, ao: 256,
     aoDirections: 0, shards: 0, crackRings: 3, uploadMs: 0.75 }),
 });
 export const TIER_NAMES = Object.freeze(Object.keys(MATERIAL_TIERS));

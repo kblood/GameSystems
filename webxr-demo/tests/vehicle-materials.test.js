@@ -614,25 +614,37 @@ test('fleet grime reaches the source materials (batched cars) and a car can over
   materials.dispose();
 });
 
-test('the grime bake waits on MINIMAL, prewarms its programs off the frame when the tier rises, and release forgets the model', async () => {
+test('MINIMAL bakes the affinities alone, the bake programs prewarm off the frame, and release forgets the model', async () => {
   const materials = createVehicleMaterials({ THREE, scene: new THREE.Scene(), quality: 'MINIMAL' });
   const source = toyCar();
   materials.prepare(source);
-  assert.equal(materials.busy, false, 'MINIMAL holds the bake queue without asking for frames');
-  assert.equal(materials.baking, null);
+  assert.equal(materials.busy, true, 'MINIMAL bakes the dirt and mud affinities (no AO directions)');
+  assert.deepEqual(materials.baking, { progress: 0, queued: 1 });
   let compiles = 0;
   const renderer = { compileAsync: async () => { compiles++; } };
-  materials.update(renderer, 0.016);
-  assert.equal(compiles, 0);
-  materials.setQuality('HIGH');
-  assert.equal(materials.busy, true);
-  assert.deepEqual(materials.baking, { progress: 0, queued: 1 });
   materials.update(renderer, 0.016);
   await new Promise(resolve => setTimeout(resolve, 0));
   assert.ok(compiles >= 1, 'the bake programs compile with compileAsync before the first bake');
   materials.release(source);
   assert.equal(materials.baking, null);
   assert.equal(materials.wear.modelOf(source), null);
+  materials.dispose();
+});
+
+test('an affinity-only grime map drives the dirt on every tier; its AO switch is on only for a map with AO on a tier with AO', () => {
+  const materials = createVehicleMaterials({ THREE, scene: new THREE.Scene(), quality: 'MINIMAL', bake: false });
+  const source = toyCar();
+  materials.prepare(source);
+  const model = paintUniformsOf(source.getObjectByName('Body').material).uOcModel.value;
+  const map = new THREE.Texture();
+  materials.wear.setModelGrime(source, map, { ao: false });
+  assert.deepEqual([model.y, model.z], [1, 0], 'MINIMAL reads the affinities, bilinear, with no AO');
+  materials.setQuality('HIGH');
+  assert.deepEqual([model.y, model.z], [1, 0], 'until a bake with AO lands, HIGH reads the affinities alone');
+  materials.wear.setModelGrime(source, map);
+  assert.deepEqual([model.y, model.z], [1, 1]);
+  materials.setQuality('MINIMAL');
+  assert.deepEqual([model.y, model.z], [1, 0], "MINIMAL leaves a full map's AO unread (one bilinear read, no AO)");
   materials.dispose();
 });
 

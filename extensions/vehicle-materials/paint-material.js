@@ -28,7 +28,7 @@ const FRAGMENT_DECLARE = `
   uniform sampler2D uOcField;
   uniform sampler2D uOcGrime;
   uniform sampler2D uOcLivery;
-  uniform vec4 uOcModel;     // per model: x metres per UV1 unit, y grime map on
+  uniform vec4 uOcModel;     // per model: x metres per UV1 unit, y grime map on, z its R is a baked AO
   uniform vec4 uOcWear;      // x field on (never on plastic: wear.js), y detail, z kind (0 paint, 1 plastic), w the phase period (m)
   uniform vec4 uOcFinish;    // x flake, y flake scale, z orange peel, w livery on
   uniform vec4 uOcDirt;      // x dirt level, y mud level, z breakup on
@@ -39,7 +39,7 @@ const FRAGMENT_DECLARE = `
   varying vec2 vOcUv1;
   float ocCoat, ocPrimer, ocMetal, ocDark, ocHaze, ocAO, ocDirtAmt, ocMudAmt, ocFlakeOn;
   vec2 ocTilt, ocP, ocDpx, ocDpy, ocPh, ocAcrossDir;
-  float ocAcross, ocAcrossFw, ocLineOn;
+  float ocAcross, ocAcrossFw, ocLineOn, ocPixM;
   vec3 ocFlakeTilt, ocFlakeN;
   float ocHasUv;
   uvec3 ocHash(uvec3 v) {
@@ -124,16 +124,18 @@ const FRAGMENT_DECLARE = `
   // tilt the normal across the line (ocAcrossDir, UV1 metres). Fine lines fade with the scuff, so a mark's thin edge holds a few
   // faint lines, not full-strength ones (they spread the band). A gouge is a groove: a bare-metal floor that mirrors the street
   // (dark, with a bright edge where the tilted wall catches the sky), primer walls, the far wall in shadow and a dirty edge round it.
-  // A firm mark's gouges come through often (0.9 of its gouge share; at 0.6 nearly every mark read as clear-coat white, blind
-  // review 7).
+  // A firm mark's gouges come through often (1.3 of its gouge share; at 0.6 nearly every mark read as clear-coat white, blind
+  // review 7). Gouges sit a 28 mm cell apart, 4-11 mm wide: at 14 mm (1.5-5 mm wide) a gash was a comb of thin tan lines that read
+  // as more scratches, not as cuts to primer and metal, and from a few metres they fell back to their faint mean (blind review 8).
+  // Where a mark gouges, its fine lines thin out, so the cuts are what it shows rather than one more pale patch.
   void ocLineFamilies(float scuff, float gouge) {
     int families = ocLoops(2);
     for (int family = 0; family < families; family++) {
       bool fine = family == 0;
       float depth, across, halo, crisp;
-      float line = ocLines(ocAcross, ocAcrossFw, fine ? 0.004 : 0.014, fine ? 0.22 : 0.1,
-        (fine ? smoothstep(0.05, 0.65, scuff) : min(1.0, gouge * 0.9)) * ocLineOn, fine ? 0.42 : 0.34, fine ? 64u : 71u,
-        depth, across, halo, crisp);
+      float line = ocLines(ocAcross, ocAcrossFw, fine ? 0.004 : 0.028, fine ? 0.22 : 0.16,
+        (fine ? smoothstep(0.05, 0.65, scuff) * (1.0 - 0.5 * smoothstep(0.25, 0.7, gouge)) : min(1.0, gouge * 1.3)) * ocLineOn,
+        fine ? 0.42 : 0.4, fine ? 64u : 71u, depth, across, halo, crisp);
       if (fine) {
         line *= smoothstep(0.03, 0.3, scuff);
         float primer = step(1.0 - scuff * 0.35, depth);
@@ -178,8 +180,10 @@ const FRAGMENT_DECLARE = `
     scuff *= mix(0.4, 1.0, noise.x);
     ocLineFamilies(scuff, gouge);
     // Close up, where the lines resolve, the haze sits in the mark's core: spread to its thin edge it drew a pale halo round the lines
-    // (blind review 7). From a few metres (pixels over ~3 mm) the haze is the mark, so it covers the whole scuff again.
-    float ocCore = mix(smoothstep(0.2, 0.8, scuff), scuff, smoothstep(0.001, 0.003, ocAcrossFw));
+    // (blind review 7). From a few metres (pixels over ~3 mm) the haze is the mark, so it covers the whole scuff again. The distance
+    // is the pixel's size across the view, not the lines' filter width: a door's edge turned into the gap is seen edge-on, where
+    // the lines blur at any distance, and the whole scuff's haze there stood as a pale bar up the gap (blind review 8).
+    float ocCore = mix(smoothstep(0.2, 0.8, scuff), scuff, smoothstep(0.001, 0.003, ocPixM));
     ocHaze = ocCore * smoothstep(0.15, 0.85, noise.y + scuff * 0.25);
   }
   // A view-space tangent frame of UV1 in metres (the cotangent frame of three's perturbNormal2Arb).
@@ -237,6 +241,8 @@ const COLOR = `
   ocCoat = 0.0; ocPrimer = 0.0; ocMetal = 0.0; ocDark = 0.0; ocHaze = 0.0; ocTilt = vec2(0.0);
   ocP = vOcUv1 * uOcModel.x;
   ocDpx = dFdx(ocP); ocDpy = dFdy(ocP);
+  // A pixel's size in metres across the view at this depth (the turn of the view ray over a pixel, times the distance).
+  ocPixM = length(vViewPosition) * length(dFdx(normalize(vViewPosition)));
   ocHasUv = step(1e-12, dot(ocDpx, ocDpx) + dot(ocDpy, ocDpy)) * step(1e-6, uOcModel.x);
   // Most of a fleet has no wear field, no livery and (on MINIMAL, or before its bake lands) no grime map: those reads and the
   // phase maths sit behind their material's own switch, so a plain car pays for none of them. The switches are uniforms, so the
@@ -244,7 +250,8 @@ const COLOR = `
   vec4 ocField = vec4(0.0, 0.0, 0.5, 0.5);
   vec4 ocGrime = vec4(1.0, 0.43, 0.16, 1.0);
   ocPh = vec2(1.0, 0.0); ocLineOn = 0.0; ocAcross = 0.0; ocAcrossFw = 1.0; ocAcrossDir = vec2(0.0);
-  if (uOcModel.y > 0.5) ocGrime = ocCubic(uOcGrime, vOcUv1);
+  // An affinity-only map (MINIMAL: uOcModel.z 0) is smooth, so one bilinear read; a map with AO is read bicubic.
+  if (uOcModel.y > 0.5) ocGrime = uOcModel.z > 0.5 ? ocCubic(uOcGrime, vOcUv1) : texture2D(uOcGrime, vOcUv1);
   if (uOcWear.x > 0.5) {
     ocField = ocFieldAt(vOcUv1);
     // The stroke coordinate across the lines, from the field's phase, in [0, period): the period is a whole number of line cells,
@@ -303,13 +310,13 @@ const COLOR = `
     vec3 ocScuffed = mix(ocBase, mix(vec3(ocLum) * 1.1 + 0.1, ocBase * 1.8 + vec3(ocLum) * 0.5 + 0.05, 0.35), 0.75);
     ocBase = mix(ocBase, ocScuffed, clamp(ocHaze * 0.6, 0.0, 1.0));
     ocBase = mix(ocBase, min(mix(vec3(ocLum) * 1.15 + 0.24, ocBase * 2.4 + vec3(ocLum) * 0.5 + 0.1, 0.35), vec3(0.85)), ocCoat * 0.85);
-    ocBase = mix(ocBase, vec3(0.2, 0.2, 0.195), ocPrimer);
-    ocBase = mix(ocBase, vec3(0.5, 0.5, 0.52), ocMetal);
+    ocBase = mix(ocBase, vec3(0.27, 0.27, 0.265), ocPrimer);
+    ocBase = mix(ocBase, vec3(0.7, 0.7, 0.72), ocMetal);
     ocBase *= 1.0 - ocDark * 0.6;
     // Dirt (dry road film) and mud from the model's affinity map, or from the surface's facing where there is none.
     vec3 ocWorldN = normalize((vec4(normalize(vNormal), 0.0) * viewMatrix).xyz);
     float ocUseMap = uOcModel.y * ocHasUv;
-    ocAO = mix(1.0, ocGrime.r, ocUseMap);
+    ocAO = mix(1.0, ocGrime.r, ocUseMap * uOcModel.z);
     // Without the bake only the facing is known: undersides and lower slopes take film and mud, sides a light even film, tops
     // stay clean. (0.62 on the sides laid a grey veil over the whole car on MINIMAL; 0.35 read as no grime at all.)
     float ocDirtAff = mix(0.5 - 0.45 * ocWorldN.y, ocGrime.g, ocUseMap);
@@ -327,20 +334,23 @@ const COLOR = `
       }
       ocBreak = 0.0; ocSplat = 0.0;
       for (int k = 0; k < ocOctaves; k++) {
-        // (point, warp, salt, weight): Q*4 + w*1.6, R*13 + w*3, Q.yx*37 (the breakup); R*9 + w*2.5, Q*29 + w*6 (the splats).
-        // The splats lean on the fine octave: mud thins upwards into specks, not into the coarse octave's blobs (read as camouflage).
-        vec2 ocAt = k == 0 ? ocQ * 4.0 : k == 1 ? ocR * 13.0 : k == 2 ? ocQ.yx * 37.0 : k == 3 ? ocR * 9.0 : ocQ * 29.0;
+        // (point, warp, salt, weight): Q*7 + w*1.6, R*19 + w*3, Q.yx*53 (the breakup); R*15 + w*2.5, Q*41 + w*6 (the splats).
+        // The splats lean on the fine octave: mud thins upwards into specks, not into the coarse octave's blobs. Both sets are fine
+        // and even: a 25 cm octave (Q*4) with half the weight laid pale and dark blotches over the upper panels, read as camouflage
+        // (blind review 8).
+        vec2 ocAt = k == 0 ? ocQ * 7.0 : k == 1 ? ocR * 19.0 : k == 2 ? ocQ.yx * 53.0 : k == 3 ? ocR * 15.0 : ocQ * 41.0;
         float ocW = k == 0 ? 1.6 : k == 1 ? 3.0 : k == 2 ? 0.0 : k == 3 ? 2.5 : 6.0;
         float ocV = ocNoise(ocAt + ocWarp * ocW, k == 0 ? 41u : k == 1 ? 43u : k == 2 ? 59u : k == 3 ? 47u : 53u)
-          * (k == 0 ? 0.55 : k == 1 ? 0.3 : k == 2 ? 0.15 : k == 3 ? 0.35 : 0.65);
+          * (k == 0 ? 0.4 : k == 1 ? 0.35 : k == 2 ? 0.25 : k == 3 ? 0.3 : 0.7);
         if (k < 3) ocBreak += ocV; else ocSplat += ocV;
       }
     }
     // Road film grows with the affinity (crevices, low panels, the tail); the breakup scales it rather than adding to it, so clean
     // upper panels stay clean instead of collecting blotches.
     // (The breakup's swing is modest: a wide one turned a light film into grey clouds over the doors and the boot in the blind review.)
-    ocDirtAmt = smoothstep(0.15, 0.55, uOcDirt.x * ocDirtAff * (0.8 + 0.4 * ocBreak));
-    ocMudAmt = smoothstep(0.35, 0.75, uOcDirt.y * ocMudAff * 1.6 + (ocSplat - 0.5) * 0.8);
+    // It scales the film after the ramp, not inside it: inside, the steep ramp turned its swing into pale and clean patches.
+    ocDirtAmt = min(1.0, smoothstep(0.1, 0.65, uOcDirt.x * ocDirtAff) * (0.8 + 0.4 * ocBreak));
+    ocMudAmt = smoothstep(0.3, 0.8, uOcDirt.y * ocMudAff * 1.6 + (ocSplat - 0.5) * 0.6);
     ocBase = mix(ocBase, vec3(0.19, 0.17, 0.14), ocDirtAmt * 0.75);
     ocBase = mix(ocBase, vec3(0.075, 0.048, 0.027), ocMudAmt);
     diffuseColor.rgb = ocBase;
@@ -349,7 +359,8 @@ const ROUGHNESS = `
   #include <roughnessmap_fragment>
   roughnessFactor = mix(roughnessFactor, 0.6, max(ocHaze * 0.7, ocCoat));
   roughnessFactor = mix(roughnessFactor, 0.85, ocPrimer);
-  roughnessFactor = mix(roughnessFactor, 0.2, ocMetal);
+  // Bare steel in a gouge is torn, not polished: rough enough to catch the sky and read bright, not mirror the street dark.
+  roughnessFactor = mix(roughnessFactor, 0.32, ocMetal);
   roughnessFactor = mix(roughnessFactor, 0.78, ocDirtAmt);
   roughnessFactor = mix(roughnessFactor, 0.9, ocMudAmt);
   // Metallic flakes: one random facet per flake cell (UV1 metres), its tilt resolved only while a pixel spans few flakes.
@@ -467,7 +478,7 @@ const OCCLUSION = `
     // Without the baked AO (MINIMAL, or before the bake lands) nothing tells a door shut-line's inner face from open paint, and
     // seen edge-on it mirrors the bright horizon as a white seam. Faces that steep are almost always inside a gap, so the sky fill
     // fades there; with the bake, its AO does this job.
-    float ocGraze = mix(0.2 + 0.8 * smoothstep(0.03, 0.3, ocDotNV), 1.0, uOcModel.y * ocHasUv);
+    float ocGraze = mix(0.2 + 0.8 * smoothstep(0.03, 0.3, ocDotNV), 1.0, uOcModel.z * ocHasUv);
     float ocSpecOcc = computeSpecularOcclusion(ocDotNV, ocOcc, material.roughness) * ocGraze;
     reflectedLight.indirectSpecular *= ocSpecOcc;
     #ifdef USE_CLEARCOAT

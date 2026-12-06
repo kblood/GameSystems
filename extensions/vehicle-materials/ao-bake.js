@@ -11,7 +11,8 @@
 // the box, where the liner hides the sky. A last pass turns the sums into AO, mixes in the affinities from each
 // texel's height, facing and distance to the wheels, and dilates the charts into their gutters. Work is time-sliced: `step()` does
 // as many directions as fit the frame budget, so no frame pays for a whole bake. The four bake programs are prewarmed with
-// compileAsync before the first bake (A7: no compile inside a frame).
+// compileAsync before the first bake (A7: no compile inside a frame). With no directions (MINIMAL) only the affinities bake, with
+// an AO of 1: the same programs, five full-target passes.
 
 const DEPTH_SIZE = 512;
 const MAX_WHEELS = 6;
@@ -52,7 +53,7 @@ const ACCUMULATE_FRAGMENT = `
       gl_FragColor.zw = vec2(seen(-n) * back, back);
     #endif
   }`;
-// Per-texel attributes the affinities need: (height 0..1, normal y, normal z, coverage) and (wheel proximity, behind-wheel, 0, 1).
+// Per-texel attributes the affinities need: height 0..1, normal y and z (0..1), and 1 + the wheel proximity (0 marks an empty texel).
 const ATTRIBUTE_FRAGMENT = `
   uniform vec2 uHeight;
   uniform vec4 uWheels[${MAX_WHEELS}];
@@ -73,7 +74,7 @@ const ATTRIBUTE_FRAGMENT = `
       near = max(near, max(around, behind * 0.8) * (1.0 - smoothstep(r * 0.9, r * 2.5, d.y + r * 0.3)));
     }
     float h = clamp((vModel.y - uHeight.x) / max(1e-3, uHeight.y - uHeight.x), 0.0, 1.0);
-    gl_FragColor = vec4(h, n.y * 0.5 + 0.5, n.z * 0.5 + 0.5, near);
+    gl_FragColor = vec4(h, n.y * 0.5 + 0.5, n.z * 0.5 + 0.5, 1.0 + near);
   }`;
 const QUAD_VERTEX = `
   varying vec2 vUv;
@@ -82,23 +83,26 @@ const FINAL_FRAGMENT = `
   uniform sampler2D uSum;
   uniform sampler2D uAttributes;
   uniform float uFront;
+  uniform float uAo;
   varying vec2 vUv;
   void main() {
     vec4 sum = texture2D(uSum, vUv);
     vec4 at = texture2D(uAttributes, vUv);
-    if (sum.y + sum.w <= 1e-4) { gl_FragColor = vec4(0.0); return; }
+    if (at.w < 0.5 || (uAo > 0.5 && sum.y + sum.w <= 1e-4)) { gl_FragColor = vec4(0.0); return; }
     // The more exposed side of a two-sided texel is the one a viewer sees (one-sided texels have no back weights).
     float front = sum.y > 1e-4 ? sum.x / sum.y : 0.0, back = sum.w > 1e-4 ? sum.z / sum.w : 0.0;
     float ao = clamp(max(front, back), 0.0, 1.0);
     // Contact AO reads darker than the raw visibility: lift the open panels, keep the crevices.
-    ao = smoothstep(0.0, 0.85, ao);
-    float h = at.x, ny = at.y * 2.0 - 1.0, nz = at.z * 2.0 - 1.0, wheel = at.w;
+    ao = uAo > 0.5 ? smoothstep(0.0, 0.85, ao) : 1.0;
+    float h = at.x, ny = at.y * 2.0 - 1.0, nz = at.z * 2.0 - 1.0, wheel = at.w - 1.0;
     if (back > front) { ny = -ny; nz = -nz; }
     float crevice = 1.0 - ao;
     float low = 1.0 - smoothstep(0.15, 0.7, h);
     float rear = smoothstep(0.2, -0.8, nz * uFront);
     float up = smoothstep(0.6, 0.95, ny);
-    float dirt = clamp(0.22 + crevice * 0.6 + low * 0.3 + rear * 0.3 + up * 0.15, 0.0, 1.0);
+    // Road film settles low and in the crevices; the spray on the tail fades upwards with the rest (a high rear panel took nearly the
+    // sill's film and read as blotched in blind review 8).
+    float dirt = clamp(0.14 + crevice * 0.6 + low * 0.4 + rear * 0.3 * (0.35 + 0.65 * low) + up * 0.12, 0.0, 1.0);
     float mud = clamp(smoothstep(0.42, 0.05, h) * 0.75 + wheel * 0.7 + smoothstep(-0.2, -0.8, ny) * low * 0.3 - up * 0.4, 0.0, 1.0);
     gl_FragColor = vec4(ao, dirt, mud, 1.0);
   }`;
@@ -154,7 +158,7 @@ export function createGrimeBaker({ THREE }) {
     uniforms: { uHeight: { value: new THREE.Vector2(0, 1) }, uWheels: { value: Array.from({ length: MAX_WHEELS }, () => new THREE.Vector4()) },
       uWheelCount: { value: 0 } },
   });
-  const final = flat(FINAL_FRAGMENT, { uSum: { value: null }, uAttributes: { value: null }, uFront: { value: 1 } });
+  const final = flat(FINAL_FRAGMENT, { uSum: { value: null }, uAttributes: { value: null }, uFront: { value: 1 }, uAo: { value: 1 } });
   const dilate = flat(DILATE_FRAGMENT, { uSource: { value: null }, uTexel: { value: new THREE.Vector2() } });
   const quadMesh = new THREE.Mesh(quad, final);
   quadMesh.frustumCulled = false;
@@ -240,6 +244,8 @@ export function createGrimeBaker({ THREE }) {
     let next = 0, finished = false, output = null, cleared = false;
     const job = {
       get done() { return finished; },
+      // Whether the map's R is a real AO (an affinity-only bake writes 1 there).
+      ao: list.length > 0,
       get progress() { return finished ? 1 : next / (list.length + 2); },
       get texture() { return output?.texture ?? null; },
       step(renderer, allows = () => true) {
@@ -287,6 +293,7 @@ export function createGrimeBaker({ THREE }) {
           quadMesh.material = final;
           final.uniforms.uSum.value = sum.texture;
           final.uniforms.uAttributes.value = attributeTarget.texture;
+          final.uniforms.uAo.value = list.length > 0 ? 1 : 0;
           renderer.setRenderTarget(ping[0]);
           renderer.clear(true, false, false);
           renderer.render(quadScene, flatCamera);
