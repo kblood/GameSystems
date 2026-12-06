@@ -115,29 +115,36 @@ CLAMP_H = (.42, .58)
 
 
 # ---------------------------------------------------------------- ledges (crisp feature lines)
-def ledge_eval(L, x, y, z):
+def ledge_eval(L, x, y, z, plan=None):
     """A ledge is a crisp feature line: on its proud side the surface stands out by `depth` right at the line (a step
     `step` wide, so it reads as an edge, not a dent) and blends back over `ramp`; the other side is untouched.
       axis 'x': a body-side line, drawn in the side view as (y, z); the proud side moves outward (+x)
       axis 'y': an end-face line, drawn in the rear / front view as (|x|, z); the proud side moves along y by `dir`
+      axis 'w': a corner line, drawn in the wrap view as (z, s) (s: plan arc length, carkit.design.PlanPath, so it
+                can run down a corner the plan turns round); d is s past the line, and the proud side moves out
+                along the plan normal at s. Needs `plan`.
     span (a0, a1, a2, a3): fade in and out along the line's own axis; mask (m0, m1): fade in across it (x outboard
-    for side lines, y towards the face for end lines).
+    for side lines, y towards the face for end and corner lines).
     Returns (d, steered d, fade): d is the height above the line. The steered field dives steeply below the body
     outside the ledge, so the mesh lines cut along it (carkit.car) stay on the panels it marks."""
-    side = L['axis'] == 'x'
-    a = y if side else np.abs(x)
+    ax = L['axis']
     la, lz = np.asarray(L['line'], float).T
-    d = z - np.interp(a, la, lz)
+    if ax == 'w':
+        a = np.asarray(z, float)
+        d = plan.s_wrap(x, y) - np.interp(a, la, lz)
+    else:
+        a = y if ax == 'x' else np.abs(x)
+        d = z - np.interp(a, la, lz)
     s0, s1, s2, s3 = L['span']
     m0, m1 = L['mask']
-    m = np.abs(x) if side else np.asarray(y, float) * L.get('dir', 1.)
+    m = np.abs(x) if ax == 'x' else np.asarray(y, float) * L.get('dir', 1.)
     fade = sstep(s0, s1, a) * (1 - sstep(s2, s3, a)) * sstep(m0, m1, m)
     steer = 10. * (np.maximum(s0 - a, 0) + np.maximum(a - s3, 0) + np.maximum(m0 - m, 0))
     return d, d + steer, fade
 
 
-def ledge_offset(L, x, y, z):
-    d, _, fade = ledge_eval(L, x, y, z)
+def ledge_offset(L, x, y, z, plan=None):
+    d, _, fade = ledge_eval(L, x, y, z, plan)
     if not L.get('up', True):
         d = -d
     w = L['step']
@@ -414,9 +421,12 @@ class Surface:
             fade = sstep(y0, y0 + ramp, y) * (1 - sstep(y1 - ramp, y1, y))
             X = X - depth * below * fade * sstep(.62, .80, x)
         for L in cfg.get('ledges', []):
-            off = ledge_offset(L, x, y, z)
+            off = ledge_offset(L, x, y, z, self.D.plan)
             if L['axis'] == 'x':
                 X = X + off
+            elif L['axis'] == 'w':
+                _, n = self.D.plan.at(self.D.plan.s_wrap(x, y))
+                X, Y = X + off * n[:, 0], Y + off * n[:, 1]
             else:
                 Y = Y + off * L.get('dir', 1.)
         for (y0, y1, z0, z1, x0, x1, amt) in cfg.get('tucks', []):

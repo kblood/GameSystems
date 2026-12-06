@@ -290,7 +290,8 @@ def build(D, stage='clay', quality='lod0', paint=None):
     # feature-line ledges: mesh lines along each step, so the crisp edge is in the mesh, not between its vertices
     for L in (P.get('deform') or {}).get('ledges', []):
         w = L['step']
-        sh.field(lambda V, L=L: ledge_eval(L, V['x'], V['y'], V['z'])[1], [-w, 0., w], [(-1e5, 1e5, 'keep')])
+        sh.field(lambda V, L=L: ledge_eval(L, V['x'], V['y'], V['z'], D.plan)[1], [-w, 0., w],
+                 [(-1e5, 1e5, 'keep')])
     M = body_mats(paint)
     root = K.empty(P.get('vehicle_id', 'Vehicle'))
     body = K.empty('Body', (0, 0, 0), root)

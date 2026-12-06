@@ -70,7 +70,8 @@ def seat(name, x, y, M, parent, width=.50, front=True):
 
 def build_interior(root, hp):
     """Cabin, engine bay and boot tub under root. hp: platform hard points (wheel centres, driver side, and the
-    optional body_drop, parcel_shelf (y_front, y_rear, z) and trunk_tub (y0, y1, z0, z1, half width))."""
+    optional body_drop, parcel_shelf (y_front, y_rear, z) and trunk_tub (y0, y1, z0, z1, half width[, sill z,
+    sill rear y]))."""
     M = mats()
     ds = hp.get('driver_side', -1)
     cab = K.empty('Interior', (0, 0, 0), root)
@@ -128,9 +129,29 @@ def build_interior(root, hp):
               parent=eng)
     # boot tub and the cargo anchor
     # (front y, rear y, floor z, top z, half width): inside the boot lid and the tail face
-    ty0, ty1, tz0, tz1, thw = hp.get('trunk_tub', (1.76, 2.22, .55, 1.01, .63))
-    tub = open_box('Trunk_Tub', (0, (ty0 + ty1) / 2, (tz0 + tz1) / 2), (2 * thw, ty1 - ty0, tz1 - tz0), M['carpet'],
-                   root)
+    # optional (sill z, sill rear y): a load sill. The back wall stops at the sill (just under the opening's lower
+    # edge) and a scuff plate runs from it towards the tail face, so a boot lid that runs down the tail face opens
+    # onto a carpeted floor, not onto a tall wall (a black slab filling the opening)
+    tt = hp.get('trunk_tub', (1.76, 2.22, .55, 1.01, .63))
+    ty0, ty1, tz0, tz1, thw = tt[:5]
+    if len(tt) > 5:
+        zs, ys = tt[5], tt[6]
+        th = .015
+        yc, zc = (ty0 + ty1) / 2, (tz0 + tz1) / 2
+        parts = [box('Trunk_Tub', (0, yc, tz0 + th / 2), (2 * thw, ty1 - ty0, th), M['carpet'], bevel=.004, parent=root),
+                 box('Trunk_Tub_Front', (0, ty0 + th / 2, zc), (2 * thw, th, tz1 - tz0), M['carpet'], bevel=.004,
+                     parent=root),
+                 box('Trunk_Tub_Back', (0, ty1 - th / 2, (tz0 + zs) / 2), (2 * thw, th, zs - tz0), M['carpet'],
+                     bevel=.004, parent=root),
+                 box('Trunk_Tub_Sill', (0, (ty1 + ys) / 2, zs - th / 2), (2 * thw - .06, ys - ty1, th), M['trim'],
+                     bevel=.004, parent=root)]
+        for sd in (-1, 1):
+            parts.append(box('Trunk_Tub_Side', (sd * (thw - th / 2), yc, zc), (th, ty1 - ty0, tz1 - tz0), M['carpet'],
+                             bevel=.004, parent=root))
+        tub = K.join(parts, 'Trunk_Tub')
+    else:
+        tub = open_box('Trunk_Tub', (0, (ty0 + ty1) / 2, (tz0 + tz1) / 2), (2 * thw, ty1 - ty0, tz1 - tz0), M['carpet'],
+                       root)
     cargo = K.empty('Cargo', (0, (ty0 + ty1) / 2, tz0 + .07), root)
     # everything above is placed at design ride height; a body lowered against the wheels takes its insides along
     for o in (cab, eng, tub, cargo):

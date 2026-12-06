@@ -25,9 +25,9 @@
       "kind": "door",
       "side": "left",
       "pivot": [
-        -0.8215,
+        -0.828,
         0.77,
-        0.8839
+        0.8854
       ],
       "axis": [
         0,
@@ -43,9 +43,9 @@
       "kind": "door",
       "side": "right",
       "pivot": [
-        0.8215,
+        0.828,
         0.77,
-        0.8839
+        0.8854
       ],
       "axis": [
         0,
@@ -134,7 +134,7 @@
       "side": "rear",
       "pivot": [
         0.0,
-        0.9816,
+        0.982,
         -1.9219
       ],
       "axis": [
@@ -265,17 +265,17 @@
   ],
   "lodStats": {
     "0": {
-      "triangles": 198454,
+      "triangles": 201272,
       "materials": 32,
       "textures": 0
     },
     "1": {
-      "triangles": 58197,
+      "triangles": 58193,
       "materials": 32,
       "textures": 0
     },
     "2": {
-      "triangles": 8862,
+      "triangles": 8881,
       "materials": 21,
       "textures": 0
     }

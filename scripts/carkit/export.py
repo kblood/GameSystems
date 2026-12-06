@@ -241,11 +241,12 @@ def wear_material(m):
     return m is not None and bool(WEAR_MAT.search(m.name)) and not NOT_WEAR_MAT.search(m.name)
 
 
-def author_uv1(root, angle=66., margin=.003):
+def author_uv1(root, angle=66., margin=.002):
     """Lay out UV1 (the second UV map, TEXCOORD_1) for every face with a wear material on the meshes the runtime
     wears: angle-limited projection charts (a panel never shares a chart with another panel: they are separate
-    islands), scaled to one texel density, packed into the unit square with `margin` of gutter. Faces with other
-    materials collapse to (0, 0). Returns the meshes laid out."""
+    islands), scaled to one texel density, packed into the unit square with `margin` of gutter (.002: a texel at 512;
+    at .003 the packer left LOD1 at 29.8 % coverage, under the runtime's 30 % floor, and at .002 every LOD has 35 %+
+    with no more overlap). Faces with other materials collapse to (0, 0). Returns the meshes laid out."""
     def worn(o):
         at = o
         while at is not None and at is not root:

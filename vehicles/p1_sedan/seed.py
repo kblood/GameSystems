@@ -98,13 +98,15 @@ SEED = {
         # in front of and behind the cabin it is the hood and deck edge: 3-4.5 cm under the centre line, so both
         # crown (level with the centre line they read flat and boxy); it kicks up into the A-pillar foot. Along the
         # doors it sits 2.3 cm lower at the B pillar than it did and rises 5.4 cm from there to the C pillar (the
-        # body side under a thin glasshouse read as a slab, 2.2 : 1 against the class's 1.7-1.9)
+        # body side under a thin glasshouse read as a slab, 2.2 : 1 against the class's 1.7-1.9). Over the tail it
+        # kicks up with the deck's lip and holds its height until the deck's centre rolls over, then rolls down with
+        # it, so the deck corner does not start down 3-4 cm ahead of the centre
         'Belt': [(.640, -2.300, .600), (.672, -2.291, .660), (.700, -2.276, .700), (.725, -2.250, .735),
                  (.748, -2.200, .762), (.765, -2.000, .848), (.785, -1.600, .878),
                  (.800, -1.200, .910), (.815, -0.920, .945), (.825, -0.800, .966), (.826, -0.400, .968),
                  (.826, 0.200, .972), (.825, 0.800, .996), (.822, 1.200, 1.026), (.812, 1.500, 1.048),
-                 (.797, 1.700, 1.050), (.780, 1.950, 1.040), (.760, 2.120, 1.038), (.742, 2.200, 1.042),
-                 (.722, 2.250, 1.034), (.705, 2.274, 1.000), (.690, 2.296, .945), (.670, 2.316, .850),
+                 (.797, 1.700, 1.050), (.780, 1.950, 1.040), (.760, 2.120, 1.042), (.742, 2.200, 1.050),
+                 (.722, 2.250, 1.050), (.705, 2.274, 1.034), (.690, 2.296, .985), (.670, 2.316, .870),
                  (.650, 2.333, .720), (.640, 2.340, .620)],
         # roof rail: A pillar, cant rail, C pillar (the greenhouse exists where this line is above the belt; it
         # must end on or under the belt at both ends, or the greenhouse would stop with a step)
@@ -124,7 +126,9 @@ SEED = {
             'wheel_centres': {'FL': [-TRACK / 2, YF, ZW], 'FR': [TRACK / 2, YF, ZW],
                               'RL': [-TRACK / 2, YR, ZW], 'RR': [TRACK / 2, YR, ZW]},
             'tyre': TYRE, 'arch': ARCH, 'driver_side': -1,
-            'body_drop': DROP, 'parcel_shelf': [1.01, 1.78, 1.01], 'trunk_tub': [1.76, 2.17, .55, .99, .63],
+            'body_drop': DROP, 'parcel_shelf': [1.01, 1.78, 1.01],
+            # boot tub; its back wall stops at a load sill 1.5 cm under the lid opening's lower edge (.615)
+            'trunk_tub': [1.76, 2.17, .55, .99, .63, .600, 2.27],
             # engine bay box (front y, rear y, half width, top z): under the bonnet, inside the rounded front corners
             'engine_bay': [-2.02, -1.01, .58, .755],
         },
@@ -132,7 +136,7 @@ SEED = {
         # doors still read as flat slabs); tuck: the rocker undercut under the widest point (2.6 cm, about 5
         # degrees: at 1.8 cm the lower doors read flat)
         # crease_fade (y in0, in1, out0, out1): the shoulder crease is a feature of the sides only; ahead of y = -1.80
-        # (where the headlamp tip takes it over) and behind y = 2.14 it fades into an even arc from the door crown to
+        # (where the headlamp tip takes it over) and behind y = 2.00 it fades into an even arc from the door crown to
         # the belt, so it does not run round the corners and fold them (down the front cheeks it read as a crease).
         # sill_fade (same form): the rocker edge stops at the wheel arches; ahead of and behind them the lower body
         # turns under in one smooth curve (the edge climbing the bumper corners to the seams made rings and a
@@ -141,7 +145,7 @@ SEED = {
         # the bumper corner; the lower ones now shrink in by up to a quarter, so the corner rounds over evenly
         'section': {'roof_fillet': .045, 'a_fillet': .028, 'floor_in': .040, 'rocker_r': .012,
                     'sill_face': .070, 'gh_grow': .26, 'smooth_u': .04, 'door_crown': .018, 'tuck': .026,
-                    'crease_fade': [-2.04, -1.80, 2.14, 2.24], 'sill_fade': [-2.05, -1.80, 1.80, 2.05],
+                    'crease_fade': [-2.04, -1.80, 2.00, 2.24], 'sill_fade': [-2.05, -1.80, 1.80, 2.05],
                     'end_shrink': .25},
         # door mirror: [y, z] of its pad, on the black sail between the A-pillar foot and the front side glass, 2.7 cm
         # over the belt (on the door skin under the belt, on a stalk, it read as a 1990s capsule)
@@ -189,9 +193,18 @@ SEED = {
             # 8 cm from the front door to the rear arch (at 4 cm it read level, a static slab side), a 1 cm step
             # under a 16 cm swell (at 5 mm the doors still read as one slab). (A tail ledge across the boot lid
             # twisted the tail corners: dropped; the lamp band carries that line now.)
+            # Front corners: a crease drawn in the wrap view (z, s) from the bumper's lower edge up past the corner
+            # vent's outer edge (3-4 cm outboard of it) into the headlamp's lower edge near its outer end, leaning out
+            # 8 cm on the way up. The front face is the proud side: it stands 1.2 cm out at the line and blends back
+            # over 14 cm, so it turns flatter towards the edge and then breaks onto the rounded corner (one round
+            # surface from the grille to the arch read as a pillow, a soap-bar cheek in front view).
             'ledges': [
                 {'axis': 'x', 'line': [(-0.98, .520), (1.0, .600)], 'depth': .010, 'step': .003, 'ramp': .16,
                  'up': True, 'span': [-1.0, -.86, .86, 1.0], 'mask': [.72, .80]},
+                {'axis': 'w', 'line': [(.18, .712), (.30, .722), (.40, .733), (.50, .748), (.58, .768), (.64, .790),
+                                       (.72, .822)],
+                 'depth': .012, 'step': .003, 'ramp': .14, 'up': False, 'span': [.22, .28, .64, .70],
+                 'dir': -1., 'mask': [1.85, 1.95]},
             ],
             # pull the lower corners in (y0, y1, z0, z1, x0, x1, amount): the front cheeks read as balloons when
             # the widest point runs round the end (a rear one sheared the rear-facing corner into ripples)
@@ -362,7 +375,10 @@ def make_graphics(lines):
 
     # doors: framed doors whose frames follow the roof rail; B pillar between them
     a_pillar = [rr(y, .014) for y in (-0.72, -0.58, -0.44, -0.30, -0.16, -0.02)]
-    g['GS_DoorF'] = outline([(-0.915, .200, .02), (-0.892, .958, .02), (-0.795, .985, .015)]
+    # (its top front corner sits 1.6-2 cm under the belt, so the door skin runs up to the belt there and the black
+    # sail starts where the door edge rises across the belt into the A pillar: with the corner 1-2 cm over the belt
+    # the frame above the belt left a sliver along it, a jagged black notch at the pillar foot)
+    g['GS_DoorF'] = outline([(-0.915, .200, .02), (-0.896, .930, .02), (-0.795, .950, .015)]
                             + [(y, z, .03) for y, z in a_pillar]
                             + [(0.120, float(RR.z(.12) - .014), .02), (0.148, 1.20, .02), (0.163, .80, .02),
                                (0.168, .200, .02)])
