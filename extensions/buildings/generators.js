@@ -49,10 +49,15 @@ function driveways(s, xs, edge, kerb, width = 7) {
   for (const x of xs) s.ramp(x, width, edge, 0, edge + kerb * 9, -kerb, 0.12, CONCRETE, { driveway: true });
 }
 
-/** A wall-mounted downlight on a +z face: a dark housing, a cool lens and the pool it throws on the apron. */
-function wallPack(s, x, y, face, light, { pool = 2.4, level = 0.35, reach = 1.4 } = {}) {
+/**
+ * A wall-mounted downlight on a +z face: a dark housing with a lens under it and a lit face to the street, the wash it
+ * throws down the wall (`wash` across, below the lamp) and the pool on the apron, which starts at the wall base.
+ */
+function wallPack(s, x, y, face, light, { pool = 2.2, level = 0.35, reach = 1.1, wash = 0.42 } = {}) {
   s.trim([x, y, face + 0.15], [0.46, 0.16, 0.3], DARK_METAL);
   s.lit([x, y - 0.09, face + 0.17], [0.38, 0.03, 0.2], LENS, light);
+  s.lit([x, y - 0.02, face + 0.305], [0.36, 0.08, 0.02], LENS, light, { level: 0.8 });
+  s.pool([x, (y - 0.1) / 2 + 0.1, face + 0.02], [wash, (y - 0.1) / 2], COOL, light, { level: 0.3, surface: 'wall' });
   s.pool([x, 0.03, face + reach], pool, COOL, light, { level });
 }
 
@@ -163,6 +168,9 @@ export function gasStation(id, { random, name, kerb = 0.16, edge = 18 }) {
   s.cell(`${id}:store`, [-5, h / 2, -9.5], [15.6, h, 8.6], [`${id}:store-door`]);
   // Canopy on slim columns, its fascia band carrying the name, and pumps.
   s.box([0, 5.25, 5], [20, 0.5, 12], '#eeeeea');
+  // Its underside: a light lining lit as a soffit (a host lights covered parts as indoors, so it is not tinted by the
+  // ground), with a halo round each light panel at night.
+  s.detail([0, 4.99, 5], [19.9, 0.02, 11.9], '#e2dfd6', { cover: true });
   // Fascia: a brand band under a backlit white band, and a lit edge strip, so the canopy reads against a night sky.
   for (const [cx, cz, w, dd] of [[0, 11.05, 20.2, 0.12], [0, -1.05, 20.2, 0.12], [10.05, 5, 0.12, 12.2], [-10.05, 5, 0.12, 12.2]]) {
     s.trim([cx, 5.1, cz], [w, 0.55, dd], brand);
@@ -176,6 +184,7 @@ export function gasStation(id, { random, name, kerb = 0.16, edge = 18 }) {
   }
   for (const x of [-5, 0, 5]) for (const z of [2.5, 7.5]) {
     s.lit([x, 4.97, z], [1.6, 0.04, 1.0], '#fff8ea', L.canopy);
+    s.pool([x, 4.975, z], [2.3, 2.0], '#fff4e2', L.canopy, { level: 0.3, surface: 'ceiling' });
     s.pool([x, 0.03, z], 3.8, '#e4ecff', L.canopy, { level: 0.26 });
   }
   let pump = 0;
@@ -296,8 +305,9 @@ export function motel(id, { random, name, kerb = 0.16, edge = 18 }) {
   s.trim([(ra + rb) / 2, ry + 0.12, -4.25], [rb - ra, 0.05, 0.05], accent);
   for (let x = ra + 0.15; x < rb - 0.05; x += 0.3) s.trim([x, ry + 0.54, -4.25], [0.035, 0.84, 0.035], accent);
   for (let x = x0; x <= x1 + 2; x += 4) s.box([x, storey / 2, -4.35], [0.25, storey, 0.25], '#e7e1d3');
-  // The ground-floor walkway is under the upper slab: a covered floor.
+  // The ground-floor walkway is under the upper slab: a covered floor and a light soffit lining over it.
   s.detail([(x0 + x1) / 2 + 1, 0.075, -5.1], [x1 - x0 + 2, 0.15, 1.8], CONCRETE, { solid: true, cover: true });
+  s.detail([(x0 + x1) / 2 + 1, storey - 0.012, (zf + 0.125 - 4.2) / 2], [x1 - x0 + 2.35, 0.02, -4.2 - zf - 0.13], '#e4ded1', { cover: true });
   s.stairs(11.2, 1.5, 1.2, 0, -4.2, storey + 0.25, CONCRETE, '#8f8b82');
   // A breeze-block screen closes the stair's street side (a collider keeps people on the stair).
   breezeScreen(s, 12.05, 1.2, 12.05, -4.2, 0, storey + 1.2, OFF_WHITE);
@@ -306,6 +316,7 @@ export function motel(id, { random, name, kerb = 0.16, edge = 18 }) {
   s.wall(-10, zb, -10, zf, 0, storey, 0.2, wall);
   s.slab(x0, -10, zb, zf, storey, 0.12, '#f3efe6');
   s.detail([-12, 0.012, -10], [3.8, 0.02, 7.8], '#6f5a62', { cover: true });
+  s.detail([-12, storey - 0.132, -10], [3.75, 0.02, 7.75], '#f3efe6', { cover: true });
   s.wall(x0, -11.6, -10, -11.6, 0, 2.6, 0.12, '#efe8da', [{ from: 2.6, to: 3.5, bottom: 0, top: 2.1 }]);
   s.detail([-12.9, 0.3, -8.9], [1.9, 0.6, 2.1], '#e9e4dc', { solid: true, tag: 'bed' });
   s.detail([-12.9, 0.62, -9.6], [1.7, 0.1, 0.5], '#f4f0e8');
@@ -364,19 +375,24 @@ export function motel(id, { random, name, kerb = 0.16, edge = 18 }) {
   s.trim([5.8, 0.06, 13], [0.45, 0.12, 0.45], '#8f8b82');
   // Parking stalls in front of the rooms.
   for (let x = x0; x <= x1; x += 4) paved(s, [x, 0.016, -1.7], [0.12, 0.012, 5], PAINT);
-  // Pylon by the street: the cabinet turned towards the oncoming traffic, a canted blade and a starburst on top.
+  // Pylon by the street: a two-faced cabinet turned towards the corner approach, a canted blade and a starburst on top.
+  // The panels are deep navy (never black) and big enough that VACANCY reads at chase distance.
   // `on(x, y, out)`: a point on the turned cabinet, x along its width and `out` along its facing.
-  const [px, pz, turn] = [-5.6, 14.2, 0.45];
+  const [px, pz, turn] = [-5.6, 14.2, -0.45];
   const on = (x, y, out) => [px + Math.cos(turn) * x + Math.sin(turn) * out, y, pz - Math.sin(turn) * x + Math.cos(turn) * out];
   const inPlane = turn + PI / 2; // a box with this yaw pitches within the cabinet's face
   s.box([px, 4.5, pz], [0.4, 9, 0.4], METAL, { yaw: turn });
-  s.trim([px, 7.6, pz], [5.2, 2.8, 0.5], accent, { yaw: turn });
-  s.trim(on(2.45, 9.8, 0), [0.26, 2.0, 0.55], accent, { yaw: inPlane, pitch: 0.38 });
-  s.trim([px, 9.75, pz], [0.2, 1.5, 0.2], METAL, { yaw: turn });
-  s.sign(`${id}:pylon`, name, on(0, 8.3, 0.27), [4.9, 1.2, 0.04], { light: L.sign, background: '#1d2a36', color: '#ffe6b0', style: 'neon', facing: turn });
-  s.sign(`${id}:pylon-vacancy`, 'VACANCY', on(0, 6.85, 0.27), [3.0, 0.75, 0.04], { light: L.sign, background: '#1d2a36', color: '#ff7a8a', style: 'neon', facing: turn });
-  s.trim([px, 10.55, pz], [0.36, 0.36, 0.36], accent, { yaw: turn });
-  for (const tilt of [0, PI / 4, -PI / 4, PI / 2]) s.lit([px, 10.55, pz], [0.12, 1.7, 0.12], '#ffb347', L.sign, { yaw: inPlane, pitch: tilt });
+  s.trim([px, 7.9, pz], [6.8, 3.8, 0.5], accent, { yaw: turn });
+  s.trim(on(3.15, 10.4, 0), [0.28, 2.2, 0.55], accent, { yaw: inPlane, pitch: 0.38 });
+  s.trim([px, 10.5, pz], [0.2, 1.4, 0.2], METAL, { yaw: turn });
+  for (const [out, facing] of [[0.27, turn], [-0.27, turn + PI]]) {
+    s.sign(`${id}:pylon${out < 0 ? '-back' : ''}`, name, on(0, 8.85, out), [6.4, 1.7, 0.04],
+      { light: L.sign, background: '#22436a', color: '#ffe6b0', style: 'neon', facing });
+    s.sign(`${id}:pylon-vacancy${out < 0 ? '-back' : ''}`, 'VACANCY', on(0, 6.85, out), [4.4, 1.2, 0.04],
+      { light: L.sign, background: '#22436a', color: '#ff7a8a', style: 'neon', facing });
+  }
+  s.trim([px, 11.3, pz], [0.36, 0.36, 0.36], accent, { yaw: turn });
+  for (const tilt of [0, PI / 4, -PI / 4, PI / 2]) s.lit([px, 11.3, pz], [0.12, 1.7, 0.12], '#ffb347', L.sign, { yaw: inPlane, pitch: tilt });
   // Hooks.
   s.business(slot('office', id, 'motel-office', name, {
     interior: { center: [-10.5, oh / 2, 7.5], size: [6.6, oh, 6.6], yaw: 0 },
@@ -554,10 +570,11 @@ export function lockupGarage(id, { random, name, units = 4, slotsPerUnit = 1, pr
     s.door(`${unit}-door`, { kind: 'roller', at: [cx, top / 2, zf], size: [doorW, top, 0.08], lock: 'owner', property: unit,
       radius: 7, vehicle: true, color: doorColor });
     rollerFrame(s, cx, doorW, top, face, '#5f6b73');
-    s.sign(`${unit}-number`, String(u + 1), [cx, top + 0.62, face + 0.03], [0.8, 0.5, 0.02], { background: PLAQUE, color: '#1d2a36' });
-    // Wall packs on the piers between doors (and at the row's ends), clear of the numbers.
-    wallPack(s, ux + (u === 0 ? 0.3 : 0), 3.2, face, yard, { reach: 1.6 });
-    if (u === units - 1) wallPack(s, ux + unitW - 0.3, 3.2, face, yard, { reach: 1.6 });
+    s.sign(`${unit}-number`, String(u + 1), [cx, top + 0.63, face + 0.03], [1.0, 0.58, 0.02], { background: PLAQUE, color: '#1d2a36' });
+    // Wall packs on the piers between doors (and at the row's ends, over the jambs: no wash there, it would light the
+    // opening), clear of the numbers.
+    wallPack(s, ux + (u === 0 ? 0.3 : 0), 3.2, face, yard, u === 0 ? { wash: 0 } : {});
+    if (u === units - 1) wallPack(s, ux + unitW - 0.3, 3.2, face, yard, { wash: 0 });
     s.cell(unit, [cx, h / 2, zb + depth / 2], [unitW - 0.3, h, depth - 0.3], [`${unit}-door`]);
     const slots = [];
     for (let k = 0; k < slotsPerUnit; k++) {
@@ -572,7 +589,16 @@ export function lockupGarage(id, { random, name, units = 4, slotsPerUnit = 1, pr
   // A deep parapet fascia carries the name across the row.
   s.trim([0, h + 0.25, zf + 0.2], [width + 0.3, 0.9, 0.5], fascia);
   s.trim([0, h + 0.73, zf + 0.15], [width + 0.4, 0.08, 0.66], OFF_WHITE);
-  s.sign(`${id}:name`, name, [0, h + 0.25, zf + 0.47], [Math.min(8, width - 2), 0.76, 0.04], { background: PLAQUE, light: yard });
+  const signW = Math.min(8, width - 2);
+  s.sign(`${id}:name`, name, [0, h + 0.25, zf + 0.47], [signW, 0.76, 0.04], { background: PLAQUE, light: yard });
+  // Two gooseneck lamps on the coping light the name panel: a post, an arm out over the panel and a shade with a lens.
+  for (const side of [-1, 1]) {
+    const gx = side * signW * 0.3;
+    s.trim([gx, h + 0.95, zf + 0.25], [0.05, 0.36, 0.05], DARK_METAL);
+    s.trim([gx, h + 1.12, zf + 0.5], [0.05, 0.05, 0.5], DARK_METAL);
+    s.trim([gx, h + 1.08, zf + 0.78], [0.24, 0.12, 0.18], DARK_METAL);
+    s.lit([gx, h + 1.015, zf + 0.78], [0.2, 0.02, 0.14], '#fff1d8', yard);
+  }
   return d;
 }
 
@@ -606,7 +632,7 @@ export function garageWarehouse(id, { random, name, tiers = [{ slots: 4, price: 
   rollerFrame(s, 0, 5.4, 4.2, face, '#5f6b73');
   s.sign(`${id}:name`, name, [0, 5.05, face + 0.08], [5.6, 0.8, 0.04], { background: accent, light: yard });
   s.door(`${id}:door`, { kind: 'roller', at: [0, 2.1, zf], size: [5.4, 4.2, 0.1], lock: 'owner', property: id, radius: 8, vehicle: true, color: '#9aa3a7' });
-  for (const x of [-3.6, 3.6]) wallPack(s, x, 3.9, face, yard, { pool: 2.8, reach: 1.8 });
+  for (const x of [-3.6, 3.6]) wallPack(s, x, 3.9, face, yard, { pool: 2.6, reach: 1.2, wash: 0.8 });
   s.detail([0, 0.012, (zb + zf) / 2], [15.4, 0.02, 13.2], '#5b6266', { cover: true });
   const order = [];
   for (let k = 0; k < 4; k++) for (const side of [-1, 1]) {
