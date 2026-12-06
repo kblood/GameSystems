@@ -5,7 +5,7 @@
 //   - write a part class into the normal target's alpha (1-3: tint slots such as car paint, 4: lamp), so one bake serves
 //     every paint colour and lamps can glow at night, with the part's roughness packed beside it (`packPart`), so glass,
 //     chrome and paint keep their sheen next to matte rubber;
-//   - capture see-through parts (glass) as the dark, glossy panes they read as from outside;
+//   - capture see-through parts (glass) as the sky-lit panes they read as from outside (no environment reflection here);
 //   - capture skinned and morphed meshes (people), opaque, with an alpha cut-out.
 import * as THREE from 'three';
 
@@ -84,12 +84,18 @@ void main() {
 const frame = { value: new THREE.Matrix3() };
 const cache = new WeakMap(); // source material -> { key -> capture material }
 
+/** A see-through pane (window glass): transmissive, or transparent, mostly clear and untextured. Hair cards and other
+ * textured cut-outs are not panes and keep their colours. */
+const isGlass = source => source.transmission > 0 || Boolean(source.transparent && (source.opacity ?? 1) < 0.75 && !source.map);
+
 /** The colour a capture stand-in draws `source` in, written to `target`. */
 function captureBase(source, part, target) {
   const tinted = part >= PART.TINT && part <= PART.TINT_C;
-  const glass = Boolean(source.transparent || source.transmission > 0);
-  // As the mesh LODs draw far glass (vehicle-render/glass.js `Glass_Far`): near-black, slightly blue.
-  if (glass && !tinted) return target.set(0x10171c);
+  const glass = isGlass(source);
+  // Far glass on the mesh LODs (vehicle-render/glass.js `Glass_Far`) is a dark see-through pane, but glossy: by day it shows
+  // mostly the sky it reflects plus the lit cabin behind it. The impostor has no environment reflection, so the pane is
+  // captured at that average (a pale blue-grey); it is lit like the rest, so it still darkens by night.
+  if (glass && !tinted) return target.set(0x8a9ca6);
   if (tinted) target.setScalar(TINT_BASE);
   else if (source.color) target.copy(source.color);
   else target.setScalar(1);
@@ -121,7 +127,7 @@ function captureMaterial(source, part) {
   alphaMap?.updateMatrix?.();
   // Glass and other see-through parts read as dark tinted panes from afar (the dim cabin behind a reflective sheet): opaque
   // here, darkened and glossy, cut only where nearly invisible.
-  const glass = Boolean(source.transparent || source.transmission > 0);
+  const glass = isGlass(source);
   const cut = source.alphaTest > 0 ? source.alphaTest : glass ? 0.05 : 0.2;
   const base = captureBase(source, part, new THREE.Color());
   const rough = glass ? 0.12 : source.roughness ?? 0.6;
