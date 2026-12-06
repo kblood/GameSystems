@@ -225,7 +225,10 @@ void fcGlass( vec2 p, vec3 room, float kind, vec3 cell, vec2 glassUV, vec3 Vt, v
   float skyline = 0.04 + 0.22 * fcHash( vec3( floor( az ), 2.0, 5.0 ) );
   env = mix( env, fcGround * 1.35 + fcHorizon * 0.12, step( r.y, skyline ) * 0.75 * step( 0.0, r.y ) );
   env *= mix( vec3( 1.0 ), fcGlassEnv, tinted );
-  interior *= mix( vec3( 1.0 ), fcGlassRoom, tinted );
+  // Tinted glass darkens the room against a bright day; after dark, with the eye set for the night street, a lit office
+  // shows through it in nearly its own light (the tint keeps its hue).
+  vec3 roomTint = mix( fcGlassRoom, fcGlassRoom * ( 0.85 / max( max( fcGlassRoom.r, fcGlassRoom.g ), fcGlassRoom.b ) ), night );
+  interior *= mix( vec3( 1.0 ), roomTint, tinted );
   interior *= 1.0 - 0.45 * fcSunBand;
   // From further off a room is a dim hole behind a reflection: the interior fades as the window gets small.
   interior *= 1.0 - 0.5 * smoothstep( 0.0, 0.6, far ) * ( 1.0 - night );
@@ -267,8 +270,8 @@ void fcFacade( vec3 tint ) {
     fcGlassEnv = gk == 0 ? vec3( 0.75, 0.9, 0.95 ) : gk == 1 ? vec3( 0.86, 0.88, 0.89 ) : gk == 2 ? vec3( 0.95, 0.82, 0.66 )
                : gk == 3 ? vec3( 0.74, 0.93, 0.82 ) : gk == 4 ? vec3( 0.62, 0.76, 0.98 ) : vec3( 0.96, 0.98, 1.0 );
     fcGlassRoom = gk == 0 ? vec3( 0.42, 0.52, 0.52 ) : gk == 1 ? vec3( 0.46, 0.47, 0.48 ) : gk == 2 ? vec3( 0.52, 0.42, 0.32 )
-                : gk == 3 ? vec3( 0.4, 0.53, 0.44 ) : gk == 4 ? vec3( 0.3, 0.36, 0.52 ) : vec3( 0.26, 0.28, 0.3 );
-    fcGlassF0 = gk == 5 ? 0.16 : gk == 4 ? 0.04 : 0.0;
+                : gk == 3 ? vec3( 0.4, 0.53, 0.44 ) : gk == 4 ? vec3( 0.3, 0.36, 0.52 ) : vec3( 0.36, 0.38, 0.4 );
+    fcGlassF0 = gk == 5 ? 0.09 : gk == 4 ? 0.04 : 0.0;
     mullCol = t2 < 0.3 ? vec3( 0.56, 0.58, 0.6 ) : t2 < 0.52 ? vec3( 0.12, 0.1, 0.08 ) : t2 < 0.72 ? vec3( 0.045, 0.045, 0.05 )
             : t2 < 0.86 ? vec3( 0.8, 0.8, 0.78 ) : vec3( 0.36, 0.38, 0.4 );
     cvSplit = step( 0.5, t3 );
