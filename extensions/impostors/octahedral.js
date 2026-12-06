@@ -5,7 +5,7 @@
 // TINT part class), lamp glow (the LAMP class), a dithered cross-fade, lighting with normals in the model's frame, and a fix
 // for the straight-down view.
 import * as THREE from 'three';
-import { atlasBytes, createAtlasTarget, DITHER_GLSL, PART, renderTiles, withCaptureMaterials } from './capture.js';
+import { atlasBytes, createAtlasTarget, DITHER_GLSL, IMPOSTOR_PART_GLSL, PART, renderTiles, TINT_BASE, withCaptureMaterials } from './capture.js';
 
 /** Hemi-octahedral grid cell (0..1, 0..1) to a direction (y >= 0). */
 export function hemiOctaGridToDir(u, v, target = new THREE.Vector3()) {
@@ -148,6 +148,7 @@ flat varying mat3 vImpToView;
 flat varying vec3 vImpTint;
 flat varying vec2 vImpParams;
 ${DITHER_GLSL}
+${IMPOSTOR_PART_GLSL}
 vec2 impSpriteUV(vec2 uv, vec2 sprite) { return (sprite + clamp(uv, 0.0, 1.0)) / impostorSprites; }
 `;
 
@@ -155,17 +156,27 @@ const fragmentMap = /* glsl */`
 vec2 impA = impSpriteUV(vImpUV1, vImpSprite1);
 vec2 impB = impSpriteUV(vImpUV2, vImpSprite2);
 vec2 impC = impSpriteUV(vImpUV3, vImpSprite3);
-vec4 impColor = texture(impostorAlbedo, impA) * vImpWeights.x + texture(impostorAlbedo, impB) * vImpWeights.y +
-  texture(impostorAlbedo, impC) * vImpWeights.z;
+// Each view is tinted by its own part classes before the three views blend: where the views disagree (paint in one, glass
+// or the background in another) one view's class says nothing about the others' pixels, and a paint pixel left untinted
+// is the grey it was captured in.
+vec4 impN1 = texture(impostorNormal, impA), impN2 = texture(impostorNormal, impB), impN3 = texture(impostorNormal, impC);
+vec2 impP1 = impostorPart(impN1.a), impP2 = impostorPart(impN2.a), impP3 = impostorPart(impN3.a);
+vec4 impS1 = texture(impostorAlbedo, impA), impS2 = texture(impostorAlbedo, impB), impS3 = texture(impostorAlbedo, impC);
+impS1.rgb *= impP1.x == ${PART.TINT}.0 ? vImpTint * ${(1 / TINT_BASE).toFixed(4)} : vec3(1.0);
+impS2.rgb *= impP2.x == ${PART.TINT}.0 ? vImpTint * ${(1 / TINT_BASE).toFixed(4)} : vec3(1.0);
+impS3.rgb *= impP3.x == ${PART.TINT}.0 ? vImpTint * ${(1 / TINT_BASE).toFixed(4)} : vec3(1.0);
+vec4 impColor = impS1 * vImpWeights.x + impS2 * vImpWeights.y + impS3 * vImpWeights.z;
 if (impColor.a <= impostorAlphaClamp || impostorDither(gl_FragCoord.xy) >= vImpParams.x) discard;
 impColor.rgb /= impColor.a;
-vec4 impN1 = texture(impostorNormal, impA), impN2 = texture(impostorNormal, impB), impN3 = texture(impostorNormal, impC);
-vec3 impObjectNormal = (impN1.xyz * 2.0 - 1.0) * vImpWeights.x + (impN2.xyz * 2.0 - 1.0) * vImpWeights.y +
-  (impN3.xyz * 2.0 - 1.0) * vImpWeights.z;
-float impClass = floor((vImpWeights.x >= vImpWeights.y && vImpWeights.x >= vImpWeights.z ? impN1.a :
-  vImpWeights.y >= vImpWeights.z ? impN2.a : impN3.a) * 4.0 + 0.5);
-diffuseColor.rgb *= impClass == ${PART.TINT}.0 ? impColor.rgb * vImpTint : impColor.rgb;
-float impLamp = impClass == ${PART.LAMP}.0 ? vImpParams.y : 0.0;
+// Normal, roughness and lamp from the views that see the model there (the empty background holds no normal).
+vec3 impHit = vImpWeights.xyz * vec3(step(0.01, dot(impN1.xyz, impN1.xyz)), step(0.01, dot(impN2.xyz, impN2.xyz)),
+  step(0.01, dot(impN3.xyz, impN3.xyz)));
+impHit /= max(impHit.x + impHit.y + impHit.z, 1e-4);
+vec3 impObjectNormal = (impN1.xyz * 2.0 - 1.0) * impHit.x + (impN2.xyz * 2.0 - 1.0) * impHit.y + (impN3.xyz * 2.0 - 1.0) * impHit.z;
+vec2 impPart = vec2(0.0, dot(vec3(impP1.y, impP2.y, impP3.y), impHit));
+diffuseColor.rgb *= impColor.rgb;
+float impLamp = dot(vec3(impP1.x == ${PART.LAMP}.0 ? 1.0 : 0.0, impP2.x == ${PART.LAMP}.0 ? 1.0 : 0.0,
+  impP3.x == ${PART.LAMP}.0 ? 1.0 : 0.0), impHit) * vImpParams.y;
 `;
 
 const fragmentNormal = /* glsl */`
@@ -194,9 +205,10 @@ export function createOctahedralMaterial(bake, { roughness = 0.58, metalness = 0
       .replace('#include <map_fragment>', fragmentMap)
       .replace('#include <normal_fragment_begin>', fragmentNormal)
       .replace('#include <normal_fragment_maps>', '')
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = impPart.y;')
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * impLamp;');
   };
-  material.customProgramCacheKey = () => 'gs-octahedral-impostor-1';
+  material.customProgramCacheKey = () => 'gs-octahedral-impostor-4';
   return material;
 }
 

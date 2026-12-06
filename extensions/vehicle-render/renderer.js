@@ -61,7 +61,7 @@ export function createVehicleRenderer(baseURL, onLOD, { emit, compile, resolveMo
     if (!sources.has(file)) {
       sources.set(file, loader.loadAsync(new URL(file, baseURL).href).then(({ scene }) => {
         const distant = /_(?:low|lod[12])\.glb$/.test(file);
-        const owned = prepareVehicleSource(scene, { distant, flags, batched: Boolean(batches) });
+        const owned = prepareVehicleSource(scene, { distant, flags, batched: Boolean(batches), cabin: !/_lod2\.glb$/.test(file) });
         // A hook that replaces materials returns the GPU resources it created so the renderer disposes them with the rest.
         for (const resource of materialHooks.onSourceLoaded?.(scene, { file, distant, lod: /_lod2\.glb$/.test(file) ? 2 : distant ? 1 : 0 }) ?? []) owned.add(resource);
         for (const resource of owned) {

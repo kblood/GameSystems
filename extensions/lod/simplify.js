@@ -112,18 +112,57 @@ const floats = attribute => {
   return out;
 };
 
+/** Position and normal with the morph targets applied at `influences` (null when the geometry has no morphs). */
+function bakeMorphs(THREE, geometry, influences) {
+  const targets = geometry.morphAttributes;
+  if (!targets.position?.length && !targets.normal?.length) return null;
+  const out = {};
+  for (const name of ['position', 'normal']) {
+    const base = geometry.attributes[name];
+    if (!base) continue;
+    const values = floats(base).slice();
+    const list = targets[name] ?? [];
+    list.forEach((target, t) => {
+      const w = influences[t] ?? 0;
+      if (!w) return;
+      const delta = floats(target);
+      // Relative targets (glTF) hold offsets; absolute ones whole positions.
+      if (geometry.morphTargetsRelative) for (let i = 0; i < values.length; i++) values[i] += w * delta[i];
+      else {
+        const rest = floats(base);
+        for (let i = 0; i < values.length; i++) values[i] += w * (delta[i] - rest[i]);
+      }
+    });
+    if (name === 'normal' && list.length) {
+      for (let i = 0; i < values.length; i += 3) {
+        const l = Math.hypot(values[i], values[i + 1], values[i + 2]) || 1;
+        values[i] /= l; values[i + 1] /= l; values[i + 2] /= l;
+      }
+    }
+    out[name] = list.some((_, t) => influences[t]) ? new THREE.BufferAttribute(values, 3) : base;
+  }
+  return out;
+}
+
 /**
  * Run-time LODs of a three.js BufferGeometry: one geometry per level that SHARES every attribute (positions, normals, UVs,
  * skin indices and weights, morph targets) with the source and has its own index, so the GPU holds the vertex data once.
  * Groups (one per material) are simplified separately and rebuilt. Level 0 is the source geometry itself.
+ *
+ * `morphInfluences` (a mesh's morphTargetInfluences): the levels get the morphs applied at these weights instead of the morph
+ * targets (one baked position / normal pair shared by every level). three.js builds a morph texture per geometry (all targets
+ * x all vertices, a large upload), so levels that kept the targets would each cost another; a far level does not need them
+ * to move (blinks, breathing) and keeps the body shape they set.
  */
 export function geometryLODs(THREE, simplifier, geometry, { levels = LOD_PROFILES.person.levels, error = LOD_PROFILES.person.error,
   normal = LOD_PROFILES.person.normal, uv = LOD_PROFILES.person.uv, lockBorder = LOD_PROFILES.person.lockBorder,
-  keepBelow = LOD_PROFILES.person.keepBelow, flags = LOD_PROFILES.person.flags } = {}) {
-  const position = geometry.attributes.position;
+  keepBelow = LOD_PROFILES.person.keepBelow, flags = LOD_PROFILES.person.flags, morphInfluences = null } = {}) {
+  let position = geometry.attributes.position;
   if (!position) return [geometry];
+  const baked = morphInfluences ? bakeMorphs(THREE, geometry, morphInfluences) : null;
+  if (baked?.position) position = baked.position;
   const positions = floats(position);
-  const normals = floats(geometry.attributes.normal);
+  const normals = floats(baked?.normal ?? geometry.attributes.normal);
   const uvs = floats(geometry.attributes.uv);
   const source = geometry.index ? geometry.index.array : Uint32Array.from({ length: position.count }, (_, i) => i);
   const groups = geometry.groups.length ? geometry.groups : [{ start: 0, count: source.length, materialIndex: 0 }];
@@ -140,8 +179,8 @@ export function geometryLODs(THREE, simplifier, geometry, { levels = LOD_PROFILE
     }
     const index = position.count > 65535 ? new Uint32Array(total) : new Uint16Array(total);
     const lod = new THREE.BufferGeometry();
-    for (const [name, attribute] of Object.entries(geometry.attributes)) lod.setAttribute(name, attribute);
-    for (const [name, list] of Object.entries(geometry.morphAttributes)) lod.morphAttributes[name] = list;
+    for (const [name, attribute] of Object.entries(geometry.attributes)) lod.setAttribute(name, baked?.[name] ?? attribute);
+    if (!baked) for (const [name, list] of Object.entries(geometry.morphAttributes)) lod.morphAttributes[name] = list;
     lod.morphTargetsRelative = geometry.morphTargetsRelative;
     let at = 0;
     for (const part of parts) {

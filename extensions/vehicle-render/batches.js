@@ -158,24 +158,31 @@ export function createVehicleBatches(scene, { enabled = true, sharedPivots = tru
         !material?.isMaterial || material.transmission || node.castShadow || node.receiveShadow ||
         !geometry.attributes.position || geometry.groups.length || geometry.drawRange.count !== Infinity) return;
       const clear = material.transparent;
-      let anchor = source, channel = null;
+      let anchor = source, channel = null, inLamp = false;
       for (let parent = node; parent !== source; parent = parent.parent) {
         if (cargo(parent.name) || parent.layers.mask !== 1) return;
         if (parent.name.startsWith('Lamp_')) {
           if (clear) return;
-          channel = sharedLamps && material.isMeshStandardMaterial && lampChannel(parent.name);
-          // A dull housing inside a lamp assembly (trim, rubber) never changes with the lamp state.
-          if (!channel && !housing(material)) return;
+          inLamp = true;
+          // The channel is named by the lamp node, which for a multi-primitive lamp (lens plus housing) is the parent group
+          // of the primitive meshes (`Lamp_Tail_L` over `Lamp_Tail_L_1`, `Lamp_Tail_L_2`).
+          channel ||= sharedLamps && material.isMeshStandardMaterial && lampChannel(parent.name);
         }
         if (anchor === source && wheel(parent.name)) anchor = parent;
       }
+      // A dull housing inside a lamp assembly (trim, rubber) never changes with the lamp state.
+      if (inLamp && !channel && !housing(material)) return;
+      channel ||= null;
       if (material.name.startsWith('Lamp_LED') && node.name.startsWith('Aster_')) {
         if (!sharedLamps || !material.isMeshStandardMaterial) return;
         channel ??= 'legacy';
       }
       if (channel && anchor !== source) return;
-      if (clear) {
-        // Panes keep their own transparent material, but one mesh per car and material replaces one draw per pane.
+      if (clear && !fullDetail && anchor !== source) return;
+      // Near (full-detail) panes keep their own transparent material, but one mesh per car and material replaces one draw per
+      // pane. Further out they are instanced like the rest of the body: one draw per model, level and material for every car
+      // instead of one per car, and far panes of different cars seldom overlap enough for their order to show.
+      if (clear && fullDetail) {
         if (anchor !== source) return;
         transform.multiplyMatrices(inverse.copy(source.matrixWorld).invert(), node.matrixWorld);
         const determinant = transform.determinant();
@@ -296,22 +303,37 @@ export function createVehicleBatches(scene, { enabled = true, sharedPivots = tru
         panes.push(mesh);
         hidden.push(...leaves.map(node => ({ node, freeze: true })));
       }
+      // A frozen leaf (drawn by its batch, never moving on its own) leaves the scene graph while the car is batched: a parked
+      // car has ~120 of them, and every one was still visited by updateMatrixWorld and by each render pass's projection
+      // (the camera's and the shadow map's), which with ~200 parked cars cost more CPU than drawing the city.
       const nodes = hidden.map(({ node, freeze }) => {
-        return { node, freeze, matrixAutoUpdate: node.matrixAutoUpdate, matrixWorldAutoUpdate: node.matrixWorldAutoUpdate };
+        return { node, freeze, parent: null, matrixAutoUpdate: node.matrixAutoUpdate, matrixWorldAutoUpdate: node.matrixWorldAutoUpdate };
       });
       let active = false;
       return enabled => {
         if (active === enabled) return;
         active = enabled;
         if (enabled) {
-          for (const { node, freeze } of nodes) {
+          for (const entry of nodes) {
+            const { node, freeze } = entry;
             node.layers.disable(0);
-            if (freeze) node.matrixAutoUpdate = node.matrixWorldAutoUpdate = false;
+            if (freeze) {
+              node.matrixAutoUpdate = node.matrixWorldAutoUpdate = false;
+              if (!node.children.length && node.parent) {
+                entry.parent = node.parent;
+                node.parent.remove(node);
+              }
+            }
           }
           for (const mesh of panes) root.add(mesh);
           cars.add(car);
         } else {
-          for (const { node, matrixAutoUpdate, matrixWorldAutoUpdate } of nodes) {
+          for (const entry of nodes) {
+            const { node, matrixAutoUpdate, matrixWorldAutoUpdate } = entry;
+            if (entry.parent) {
+              entry.parent.add(node);
+              entry.parent = null;
+            }
             node.layers.enable(0);
             node.matrixAutoUpdate = matrixAutoUpdate;
             node.matrixWorldAutoUpdate = matrixWorldAutoUpdate;
