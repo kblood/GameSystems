@@ -133,7 +133,9 @@ from the weather system.
 
 `createWeatherEnvironment({ THREE, weather })` →
 `tintSky(out, base, daylight)` (pull the game's own sky colour towards a grey that is darker under rain and storm),
-`tintFog(out, sky, daylight)`, `fogRange(fog, near, far)` (linear fog shrinks with fog density; `FogExp2` density grows),
+`tintFog(out, sky, daylight)` (pull the sky colour towards a fog grey as the fog thickens; under rain and storm cloud the
+grey takes the same shade as the sky, so the horizon melts instead of showing a pale band under a dark sky),
+`fogRange(fog, near, far)` (linear fog shrinks with fog density; `FogExp2` density grows),
 `sunScale`, `skyScale`, `flash`, and `flashLight(light, base, gain)` which sets `intensity = base + lightning * gain`.
 Pass the intensity the game has just computed as `base`, so the flash never accumulates. **It changes an existing light's
 intensity; it never adds or removes a light** (the light count is part of every lit program's key). Prefer the hemisphere or

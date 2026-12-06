@@ -201,10 +201,16 @@ The surface:
   round a pond follows the bed's contour rather than the mesh's triangles. The bank runs a hand's depth under the water
   (drowned grass), so the margin reads as wet grass, not as a band of bare bed round the water. `caustics` (0..1) is the bed's share
   of the tier's caustics (little sunlight pattern reaches a murky pond's bed) and `tintDepth` the depth at which it
-  has taken the water's tint in full (3 m; less for murky water).
+  has taken the water's tint in full (3 m; less for murky water). `beds.setRainWetness(w)` (0..1) darkens every bank
+  above the water by up to a third, as the weather's wet-surface hook darkens a lawn: pass the game's own lawn wetness
+  (the weather's `uWxWet × uWxMode.x`), so a bank never stays dry in the rain beside a darkened lawn.
 - **Depth colour.** Shallow turns to deep over several metres of clear sea, faster in murky water (the rate scales with
   the look's `clarity` and `murk`), so a 1.6 m pond is darker in the middle than at its edge. The `pond` look is
-  dark and clear only at the very edge, so the sky's sheen reads on it; a light or clear pond reads as a sunken lawn.
+  olive and clear only at the very edge and dark green beyond it; a light or clear pond reads as a sunken lawn.
+- **Sheen.** A look's `sheen` (0 by default) mirrors more sky than water's F0 gives, more towards grazing:
+  `F += sheen × (1 − F) × (0.35 + 0.65 × (1 − cos θ))`. The `pond` (0.16) and `swamp` (0.14) looks have it. A small,
+  murky body mirrors no banks or trees here, so from above it would otherwise read as a dark hole in the lawn. Open
+  water keeps plain Fresnel. The `swamp` look is brown-green and opaque within a hand's depth.
 
 The effects:
 - **Splashes.** Pooled instanced droplets with ballistic motion on the GPU, spawned from `splash` and strong `wake`
