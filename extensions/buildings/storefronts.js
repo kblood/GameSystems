@@ -340,7 +340,9 @@ function armory(ctx) {
   for (const px of [-1, 1]) s.detail([x + px * (cw / 2 - 0.015), 1.0, cz], [0.03, 0.03, 0.8], METAL);
   const caseGlass = { light, level: 0.05, smashable: false };
   s.pane(`${ctx.id}-case-top`, [x, 1.0, cz], [cw - 0.04, 0.012, 0.76], caseGlass);
-  s.pane(`${ctx.id}-case-front`, [x, 0.78, cz + 0.39], [cw - 0.04, 0.42, 0.012], caseGlass);
+  // The front glass sits 4.5 cm inside the cabinet's face: a host that thickens panes into colliders (8 cm) then keeps
+  // them within the counter's own box, out of the customer zone.
+  s.pane(`${ctx.id}-case-front`, [x, 0.78, cz + 0.355], [cw - 0.04, 0.42, 0.012], caseGlass);
   for (let k = 0, n = Math.max(4, Math.floor((cw - 0.4) / 0.5)); k < n; k++) {
     // A pistol lying flat: slide along the case, grip back toward the customer, a trigger guard between.
     const gx = x - cw / 2 + 0.35 + k * (cw - 0.7) / (n - 1), gz = cz + (k % 2 ? 0.14 : -0.12);
