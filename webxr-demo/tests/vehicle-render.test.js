@@ -379,6 +379,63 @@ test('the renderer loads each model file once through the injected loader, runs 
   assert.equal(disposed.length, requested.length, 'the renderer disposes the materials of every file it loaded');
 });
 
+test('a batched car settles while it stands still and keeps its root walked while it moves (the driven car)', async () => {
+  const { createVehicleRenderer } = await import('../src/vendor/extensions/vehicle-render/index.js');
+  const { vehicleDefinition, loadVehicleDefinition, createVehicleSystem } = await import('../src/vendor/extensions/vehicle/index.js');
+  const { readFileSync } = await import('node:fs');
+  const raw = JSON.parse(readFileSync(new URL('../../export/vehicles/halden_suv.vehicle.json', import.meta.url), 'utf8'));
+  const seats = JSON.parse(readFileSync(new URL('../../export/vehicles/halden_suv.seats.json', import.meta.url), 'utf8'));
+  const definition = vehicleDefinition(loadVehicleDefinition(raw, seats));
+  const core = createVehicleSystem().add('player-car', { definition });
+  const geometry = new THREE.BoxGeometry(), paint = new THREE.MeshStandardMaterial({ name: 'Paint' });
+  const loader = { loadAsync: () => {
+    const scene = new THREE.Group();
+    const part = (name, parent = scene) => {
+      const node = new THREE.Group();
+      node.name = name;
+      const mesh = new THREE.Mesh(geometry, paint);
+      mesh.name = `${name}_Mesh`;
+      node.add(mesh);
+      parent.add(node);
+      return node;
+    };
+    part('Body');
+    for (const name of ['Door_FL', 'Door_FR', 'Door_RL', 'Door_RR', 'Hood', 'Tailgate', 'FuelFlap']) part(name);
+    for (const wheel of ['FL', 'FR', 'RL', 'RR']) part(`Wheel_${wheel}`, part(`Steer_${wheel}`));
+    return Promise.resolve({ scene });
+  } };
+  const scene = new THREE.Scene();
+  const renderer = createVehicleRenderer('http://localhost/vehicles/', () => {}, {
+    scene, loader, emit() {}, compile: async () => {}, resolveModel: () => ({ definition }), warmModelIds: () => [],
+    flags: { ...DEFAULT_RENDER_FLAGS, warmDamage: false, scratches: false },
+  });
+  const camera = new THREE.PerspectiveCamera();
+  const car = renderer.create(definition.id, '#1144aa', scene, () => {}, 'LOW', undefined, false, 'player-car');
+  const state = z => ({ position: [0, 0, z], quaternion: [0, 0, 0, 1], health: 1, zones: {}, scratches: [], destroyed: false,
+    wheels: [[-0.8, 0.3, 1.4], [0.8, 0.3, 1.4], [-0.8, 0.3, -1.4], [0.8, 0.3, -1.4]].map(([x, y, dz]) => ({ position: [x, y, z + dz] })) });
+  const frame = () => { scene.updateMatrixWorld(); scene.onBeforeRender(null, scene, camera, null); };
+  try {
+    await car.setLOD(0);
+    car.update(state(0), core);
+    frame();
+    frame();
+    assert.equal(car.root.matrixWorldAutoUpdate, false, 'a parked car settles after its one update');
+    for (let z = 1; z <= 5; z++) {
+      car.update(state(z), core);
+      frame();
+      assert.equal(car.root.matrixWorldAutoUpdate, true, 'a moving car is never settled');
+      assert.equal(car.root.matrixWorld.elements[14], z, 'its root matrix follows the car');
+    }
+    car.update(state(5), core);
+    frame();
+    frame();
+    assert.equal(car.root.matrixWorldAutoUpdate, false, 'stopped again, it settles');
+  } finally {
+    car.dispose();
+    renderer.dispose();
+  }
+});
+
 test('distant cars instance their panes and the lenses of multi-primitive lamps instead of drawing them per car', () => {
   const scene = new THREE.Scene();
   const source = new THREE.Group();

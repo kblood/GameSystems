@@ -239,9 +239,26 @@ export function createVehicleRenderer(baseURL, onLOD, { emit, compile, resolveMo
         setBatched?.(on);
         batchedOn = Boolean(setBatched) && on;
       }
-      function settle() {
+      // A car settles only while its pose stays what its last update set: a moving car (the player's own, a pushed or towed one)
+      // keeps its root walked, or its batched parts would stay drawn where the walk stopped (the car vanished from under the
+      // driver). A car's first pose counts as still, so a parked car settles on its one update.
+      const settledPose = new Float64Array(7).fill(NaN);
+      let moving = false;
+      function settle(still = true) {
         const root = visual.root;
-        if (root && batches) batches.settle(root, batchedOn && !kit && root === batchedRoot);
+        if (root && batches) batches.settle(root, still && batchedOn && !kit && root === batchedRoot);
+      }
+      function poseChanged() {
+        if (!state?.position || !state.quaternion) return false;
+        const { position, quaternion } = state;
+        const first = Number.isNaN(settledPose[0]);
+        let changed = false;
+        for (let i = 0; i < 7; i++) {
+          const value = i < 3 ? position[i] : quaternion[i - 3];
+          if (settledPose[i] !== value) changed = true;
+          settledPose[i] = value;
+        }
+        return changed && !first;
       }
 
       function makeDamage() {
@@ -386,7 +403,7 @@ export function createVehicleRenderer(baseURL, onLOD, { emit, compile, resolveMo
                 visual.root.add(kit.root);
                 kit.lamps(false, 0);
               }
-              settle();
+              settle(!moving);
               if (!replay && previous !== visual.lod) onLOD?.(modelId, previous, visual.lod);
               onReady();
               return;
@@ -406,8 +423,9 @@ export function createVehicleRenderer(baseURL, onLOD, { emit, compile, resolveMo
             const tint = destroyed ? '#282726' : paint;
             if (materialHooks.paint?.(visual.root, tint, hookContext(visual.lod)) !== false) visual.setPaintTint(tint);
           }
+          moving = poseChanged();
           syncDamage();
-          settle();
+          settle(!moving);
         },
         dispose() {
           requested = undefined;
