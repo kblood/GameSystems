@@ -67,7 +67,9 @@ export function prepareVehicleSource(scene, { distant, flags, batched = false, c
       // the shader program twice per pane per frame (OpenCity P1 profile: the largest single CPU cost in the render loop).
       material.forceSinglePass = true;
       material.metalness = 0;
-      if (flags.nearGlass && !distant && /^Glass(?:_|$)/.test(material.name)) {
+      // Every mesh level tints its panes alike: a `_lod1` pane left at the file's pale transmission colour lit up the windscreen
+      // as the car switched level (L1-perf).
+      if (flags.nearGlass && /^Glass(?:_|$)/.test(material.name)) {
         // Keep the dielectric highlight while alpha blending leaves the occupants readable.
         material.color.set('#263b4a');
         material.opacity = 0.55;

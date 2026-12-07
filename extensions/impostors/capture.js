@@ -92,10 +92,10 @@ const isGlass = source => source.transmission > 0 || Boolean(source.transparent 
 function captureBase(source, part, target) {
   const tinted = part >= PART.TINT && part <= PART.TINT_C;
   const glass = isGlass(source);
-  // Far glass on the mesh LODs (vehicle-render/glass.js `Glass_Far`) is a dark see-through pane, but glossy: by day it shows
-  // mostly the sky it reflects plus the lit cabin behind it. The impostor has no environment reflection, so the pane is
-  // captured at that average (a pale blue-grey); it is lit like the rest, so it still darkens by night.
-  if (glass && !tinted) return target.set(0x8a9ca6);
+  // Glass on the mesh LODs (vehicle-render/glass.js: the tinted near pane, `Glass_Far`) reads as a dark blue-grey sheet over
+  // the dim cabin from any distance the impostor takes over at. It is captured at that colour (a paler sky average lit the
+  // windows up white as the car turned into its impostor, L1-perf), glossy, and lit like the rest, so it darkens by night.
+  if (glass && !tinted) return target.set(0x2f3b43);
   if (tinted) target.setScalar(TINT_BASE);
   else if (source.color) target.copy(source.color);
   else target.setScalar(1);

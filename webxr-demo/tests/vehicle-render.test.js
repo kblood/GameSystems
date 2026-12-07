@@ -334,6 +334,14 @@ test('prepareVehicleSource turns transmission into tinted alpha glass, caps pain
   off.add(keep);
   prepareVehicleSource(off, { distant: true, flags: { ...DEFAULT_RENDER_FLAGS, farGlass: false }, batched: false });
   assert.equal(keep.material, opaque);
+  // A mid-distance level's transmission pane is tinted like the near one, so the windscreen does not lighten at LOD0 -> 1.
+  const lodGlass = new THREE.MeshPhysicalMaterial({ name: 'Glass', transmission: 1 });
+  const lodPane = new THREE.Mesh(bodyGeometry, lodGlass);
+  lodPane.name = 'Glass_Door';
+  const lod1 = new THREE.Group();
+  lod1.add(lodPane);
+  prepareVehicleSource(lod1, { distant: true, flags: DEFAULT_RENDER_FLAGS, batched: true });
+  assert.deepEqual([lodGlass.color.getHex(), lodGlass.opacity, lodGlass.roughness], [glass.color.getHex(), glass.opacity, glass.roughness]);
 });
 
 test('the renderer loads each model file once through the injected loader, runs the material hooks and disposes what it owns', async () => {
