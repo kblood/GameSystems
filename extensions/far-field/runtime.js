@@ -157,12 +157,14 @@ float farNoise( vec2 p ) { vec2 i = floor( p ), f = fract( p ); f = f * f * ( 3.
 }`);
   });
   // Sea: deep water that turns to the sky colour at grazing angles (Fresnel), with the sun's highlight from the standard BRDF.
-  // Behind any near water it overlaps (the near sea is drawn by the game at the same level).
+  // Behind any near water it overlaps (the near sea is drawn by the game at the same level), or with nearSea over that
+  // water's last band. The game should leave its water deep over the ring (no far floor near its surface): a water shader
+  // that reads the depth behind it would see a shallow column there.
   const blend = nearSea?.rect && nearSea.band > 0;
   const seaRect = { value: new THREE.Vector4(...(nearSea?.rect ?? [0, 0, 0, 0])) }, seaBand = { value: nearSea?.band ?? 0 };
   const seaMaterial = hook(new THREE.MeshStandardMaterial({ color: '#1d4a5a', roughness: 0.12, metalness: 0, polygonOffset: true,
     // Behind the near water, or (blending) just in front of it, by more than its waves.
-    polygonOffsetFactor: blend ? -2 : 2, polygonOffsetUnits: blend ? -8 : 8, transparent: blend }), blend ? 'sea-blend' : 'sea', shader => {
+    polygonOffsetFactor: blend ? -2 : 2, polygonOffsetUnits: blend ? -8 : 8, transparent: blend, depthWrite: !blend }), blend ? 'sea-blend' : 'sea', shader => {
     if (blend) {
       Object.assign(shader.uniforms, { farSeaRect: seaRect, farSeaBand: seaBand });
       shader.vertexShader = 'varying vec2 vFarSea;\n' + shader.vertexShader.replace('#include <begin_vertex>',
@@ -302,6 +304,8 @@ float farNoise( vec2 p ) { vec2 i = floor( p ), f = fract( p ); f = f * f * ( 3.
         seaGeometry.computeBoundingSphere();
         sea = new THREE.Mesh(seaGeometry, seaMaterial);
         sea.name = 'Far sea';
+        // Blending over the near water: drawn after it, and without depth writes, so a faint far sea never hides it.
+        if (blend) sea.renderOrder = 2;
         sea.matrixAutoUpdate = sea.matrixWorldAutoUpdate = false;
         root.add(sea);
       }
