@@ -49,6 +49,12 @@ uniform vec3 farSeaHorizon;
 uniform vec3 farSunDir;
 uniform vec3 farSunColor;
 uniform float farSunStrength;
+vec3 farSeaOut( vec3 linear ) {
+  #ifdef TONE_MAPPING
+  linear = toneMapping( linear );
+  #endif
+  return linearToOutputTexel( vec4( linear, 1.0 ) ).rgb;
+}
 `;
 
 const HIDE_HEAD = /* glsl */`
@@ -228,7 +234,9 @@ float farNoise( vec2 p ) { vec2 i = floor( p ), f = fract( p ); f = f * f * ( 3.
   // Light scattered up out of the water (the water kit's): the sun's share, at night only what the sky gives.
   float farLight = ( 0.55 + 0.45 * max( farSunDir.y, 0.0 ) ) * mix( max( dot( farSeaSky, vec3( 0.2126, 0.7152, 0.0722 ) ) * 1.4, 0.06 ), 1.0,
     clamp( farSunStrength, 0.0, 1.0 ) );
-  gl_FragColor.rgb = mix( farSeaDeep * 0.8 * farLight, farSky + farSunColor * ( pow( farS, 900.0 ) * 9.0 + pow( farS, 90.0 ) * 0.18 ), farF );
+  // Mixed in the output colour space, like the water kit: this runs after the tone mapping and the colour space conversion.
+  gl_FragColor.rgb = mix( farSeaOut( farSeaDeep * 0.8 * farLight ),
+    farSeaOut( farSky + farSunColor * ( pow( farS, 900.0 ) * 9.0 + pow( farS, 90.0 ) * 0.18 ) ), farF );
 }
 #include <fog_fragment>${blend ? `
 {
