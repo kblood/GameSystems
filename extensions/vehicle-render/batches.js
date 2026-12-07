@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { instancedLampMaterial, lampChannel } from './lamp-batches.js';
+import { MeshoptSimplifier, simplifyTriangles } from '../lod/index.js';
 import { createVehiclePivots } from './pivots.js';
 
 // Instanced rendering of the static and rigid-pivot parts of every visible vehicle (one draw per material instead of one per mesh).
@@ -38,6 +39,104 @@ function bake(geometry, transform) {
     }
   }
   return baked;
+}
+
+// L1-perf merged far level: every opaque, rigid or wheel-borne part of a car's far mesh level (not the lamp channels, not the
+// glass) in ONE geometry and one draw per model, with each part's material look carried per vertex (base colour, roughness,
+// metalness, paint mask, clearcoat). One shared physical material reads them back, so a far car keeps the colours, sheen and
+// clearcoat of its parts and the paint tint of its instance; what it drops is what a far level cannot show (normal, AO and
+// colour maps). The parts are simplified again on the way in (`MERGED_TRIANGLES` per car, `MERGED_ERROR` metres at most).
+export const MERGED_TRIANGLES = 8000;
+export const MERGED_ERROR = 0.025;
+const white = new THREE.Color(1, 1, 1);
+
+function floatAttribute(attribute) {
+  const { count, itemSize } = attribute;
+  const out = new Float32Array(count * itemSize);
+  const get = [attribute.getX, attribute.getY, attribute.getZ, attribute.getW].slice(0, itemSize).map(fn => fn.bind(attribute));
+  for (let i = 0; i < count; i++) for (let c = 0; c < itemSize; c++) out[i * itemSize + c] = get[c](i);
+  return new THREE.BufferAttribute(out, itemSize);
+}
+
+// One part as the merged layout: float position and normal, a 32-bit index, the look of `material` in every vertex.
+function surfaceGeometry(geometry, material, slot, ratio) {
+  if (!geometry.attributes.normal) geometry.computeVertexNormals();
+  const position = floatAttribute(geometry.attributes.position), normal = floatAttribute(geometry.attributes.normal);
+  const count = position.count;
+  let indices = geometry.index ? Uint32Array.from({ length: geometry.index.count }, (_, i) => geometry.index.getX(i))
+    : Uint32Array.from({ length: count }, (_, i) => i);
+  if (ratio < 1 && MeshoptSimplifier.supported !== false) {
+    try {
+      indices = simplifyTriangles(MeshoptSimplifier, { positions: position.array, normals: normal.array, indices, ratio,
+        error: MERGED_ERROR, normalWeight: 0.4, keepBelow: 24, weldPositions: true, flags: ['Permissive', 'Prune', 'ErrorAbsolute'] }).indices;
+    } catch { /* the simplifier is not ready: the part goes in at its file's level */ }
+  }
+  const out = new THREE.BufferGeometry();
+  out.setAttribute('position', position);
+  out.setAttribute('normal', normal);
+  out.setIndex(new THREE.BufferAttribute(indices, 1));
+  const tinted = paint(material);
+  const base = tinted ? white : material.color ?? white;
+  const colors = new Float32Array(count * 3), surface = new Float32Array(count * 3), coat = new Float32Array(count * 2);
+  for (let i = 0; i < count; i++) {
+    colors[i * 3] = base.r; colors[i * 3 + 1] = base.g; colors[i * 3 + 2] = base.b;
+    surface[i * 3] = material.roughness ?? 1; surface[i * 3 + 1] = material.metalness ?? 0; surface[i * 3 + 2] = tinted ? 1 : 0;
+    coat[i * 2] = material.clearcoat ?? 0; coat[i * 2 + 1] = material.clearcoatRoughness ?? 0;
+  }
+  out.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  out.setAttribute('carSurface', new THREE.BufferAttribute(surface, 3));
+  out.setAttribute('carCoat', new THREE.BufferAttribute(coat, 2));
+  out.setAttribute('vehiclePivot', new THREE.BufferAttribute(new Uint8Array(count).fill(slot), 1));
+  geometry.dispose();
+  return out;
+}
+
+// The merged level's shared look: per-vertex colour (times the instance's paint where the paint mask is set), roughness,
+// metalness and clearcoat. `pivotPool` (the model's wheel anchors) moves the wheel-borne vertices.
+function mergedMaterial(base, pivotPool) {
+  const material = pivotPool ? pivotPool.material(base) : base.clone();
+  const pivots = pivotPool ? material.onBeforeCompile : null;
+  material.customProgramCacheKey = () => (pivotPool ? 'vehicle-merged-pivots' : 'vehicle-merged');
+  material.onBeforeCompile = (shader, renderer) => {
+    pivots?.call(material, shader, renderer);
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', `#include <common>
+        attribute vec3 carSurface;
+        attribute vec2 carCoat;
+        varying vec3 vCarSurface;
+        varying vec2 vCarCoat;
+      `)
+      .replace('#include <color_vertex>', `
+        ${THREE.ShaderChunk.color_vertex.replace('vColor.xyz *= instanceColor.xyz;', 'vColor.xyz *= mix(vec3(1.0), instanceColor.xyz, carSurface.z);')}
+        vCarSurface = carSurface;
+        vCarCoat = carCoat;
+      `);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>
+        varying vec3 vCarSurface;
+        varying vec2 vCarCoat;
+      `)
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+        roughnessFactor = vCarSurface.x;
+      `)
+      .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
+        metalnessFactor = vCarSurface.y;
+      `)
+      .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
+        #ifdef USE_CLEARCOAT
+          material.clearcoat = vCarCoat.x;
+          material.clearcoatRoughness = clamp(vCarCoat.y, 0.0525, 1.0);
+        #endif
+      `);
+  };
+  return material;
+}
+
+// The base of a model's merged material: the scene lighting of its paint (environment map and intensity), clearcoat on.
+function mergedBase(materials) {
+  const lit = materials.find(material => material.envMap) ?? materials.find(paint) ?? materials[0];
+  return new THREE.MeshPhysicalMaterial({ name: 'Vehicle merged', vertexColors: true, color: 0xffffff, roughness: 1, metalness: 1,
+    clearcoat: 1, clearcoatRoughness: 0, envMap: lit?.envMap ?? null, envMapIntensity: lit?.envMapIntensity ?? 1 });
 }
 
 const matrix = new Float32Array(16);
@@ -94,7 +193,9 @@ function poolKey(material, tinted, geometry) {
 }
 
 function makePool(material, tinted) {
-  const mesh = new THREE.BatchedMesh(POOL_INSTANCES, POOL_VERTICES, POOL_VERTICES * 2, material);
+  // Its own copy of the material (same look, same program): a material shared with an InstancedMesh or a plain mesh would
+  // flip its program between the batching and instancing variants on every draw (three re-derives the program each time).
+  const mesh = new THREE.BatchedMesh(POOL_INSTANCES, POOL_VERTICES, POOL_VERTICES * 2, material.clone());
   mesh.name = 'Vehicle batches';
   mesh.frustumCulled = false;
   mesh.perObjectFrustumCulled = false; // the cars are culled before they reach the pool
@@ -244,15 +345,16 @@ export function createVehicleBatches(scene, { enabled = true, sharedPivots = tru
   }
 
   // Full-detail lamp materials outside the shared channels keep their own meshes for per-car emission changes.
-  function template(source, simplified, fullDetail = false) {
+  function template(source, simplified, fullDetail = false, merged = false) {
     if (!templates.has(source)) templates.set(source, new Map());
     const variants = templates.get(source);
-    const variant = fullDetail ? 'full' : simplified ? 'simplified' : 'standard';
+    merged &&= !fullDetail;
+    const variant = fullDetail ? 'full' : `${simplified ? 'simplified' : 'standard'}${merged ? '+merged' : ''}`;
     if (variants.has(variant)) return variants.get(variant);
     source.updateMatrixWorld(true);
     const bounds = new THREE.Box3().setFromObject(source).getBoundingSphere(new THREE.Sphere());
     bounds.radius += 0.6; // Allow for steering and suspension at the edge of the frustum.
-    const byAnchor = new Map(), lamps = new Map(), glassGroups = new Map(), omitted = [];
+    const byAnchor = new Map(), lamps = new Map(), glassGroups = new Map(), omitted = [], mergedParts = [];
     const inverse = new THREE.Matrix4(), transform = new THREE.Matrix4();
     source.traverseVisible(node => {
       const { geometry, material } = node;
@@ -306,6 +408,10 @@ export function createVehicleBatches(scene, { enabled = true, sharedPivots = tru
       transform.multiplyMatrices(inverse.copy(anchor.matrixWorld).invert(), node.matrixWorld);
       const determinant = transform.determinant();
       if (!determinant || determinant < 0 && geometry.attributes.tangent) return;
+      if (merged && !channel && !clear) {
+        mergedParts.push({ anchor, name: node.name, material, geometry: bake(geometry, transform) });
+        return;
+      }
       const key = `${material.id}:${layout(geometry)}${channel ? ':' + channel : ''}`;
       if (!channel && !byAnchor.has(anchor)) byAnchor.set(anchor, new Map());
       const groups = channel ? lamps : byAnchor.get(anchor);
@@ -326,18 +432,21 @@ export function createVehicleBatches(scene, { enabled = true, sharedPivots = tru
     for (const [, groups] of combined) for (const { anchor } of groups) {
       if (anchor !== source && !anchors.has(anchor)) anchors.set(anchor, anchors.size + 1);
     }
+    for (const { anchor } of mergedParts) if (anchor !== source && !anchors.has(anchor)) anchors.set(anchor, anchors.size + 1);
     const pivotPool = anchors.size ? createVehiclePivots([...anchors.keys()].map(anchor => anchor.name)) : null;
     if (pivotPool) pivotPools.add(pivotPool);
     const parts = [], pivotMaterials = new Map();
-    function addPart(anchor, material, nodes, geometries, { movesPivots = false, lamp = false } = {}) {
+    function addPart(anchor, material, nodes, geometries, { movesPivots = false, lamp = false, merge = false } = {}) {
       const geometry = geometries.length === 1 ? geometries[0] : mergeGeometries(geometries);
       if (geometries.length > 1) for (const part of geometries) part.dispose();
       if (!geometry) return;
-      const tinted = !lamp && paint(material);
+      const tinted = merge || !lamp && paint(material);
       const materials = lamp ? lampMaterials : movesPivots ? pivotMaterials : batchMaterials;
       if (!materials.has(material)) {
         // Keep ordinary, rigid-instance and moving-pivot shader state independent.
-        const instanced = lamp ? instancedLampMaterial(material) : movesPivots ? pivotPool.material(material) : material.clone();
+        const instanced = merge ? mergedMaterial(material, movesPivots ? pivotPool : null) : lamp ? instancedLampMaterial(material)
+          : movesPivots ? pivotPool.material(material) : material.clone();
+        if (merge) material.dispose(); // the base was made for this template alone
         if (tinted) instanced.color.set(0xffffff);
         materials.set(material, instanced);
       }
@@ -353,6 +462,14 @@ export function createVehicleBatches(scene, { enabled = true, sharedPivots = tru
       }
       batches.add(batch);
       parts.push({ anchor: anchor === source ? null : anchor.name, nodes, batch });
+    }
+    if (mergedParts.length) {
+      // One car's far level in about MERGED_TRIANGLES: every part keeps the same share of its triangles.
+      const triangles = mergedParts.reduce((sum, { geometry }) => sum + (geometry.index?.count ?? geometry.attributes.position.count) / 3, 0);
+      const ratio = Math.min(1, MERGED_TRIANGLES / triangles);
+      const geometries = mergedParts.map(({ anchor, material, geometry }) => surfaceGeometry(geometry, material, anchors.get(anchor) ?? 0, ratio));
+      addPart(source, mergedBase(mergedParts.map(({ material }) => material)), mergedParts.map(({ name }) => name), geometries,
+        { movesPivots: Boolean(pivotPool), merge: true });
     }
     for (const [key, groups] of combined) {
       const nodes = [], geometries = [];
@@ -387,8 +504,8 @@ export function createVehicleBatches(scene, { enabled = true, sharedPivots = tru
 
   if (enabled) scene.onBeforeRender = render;
   return {
-    bind(root, source, paintColor, simplified, fullDetail) {
-      const { parts, omitted, bounds, pivotPool, glass } = template(source, simplified, fullDetail);
+    bind(root, source, paintColor, simplified, fullDetail, merged = false) {
+      const { parts, omitted, bounds, pivotPool, glass } = template(source, simplified, fullDetail, merged);
       const tint = new THREE.Color(paintColor);
       const car = { root, bounds, pivotPool, pivots: pivotPool?.anchors.map(name => root.getObjectByName(name)), parts: [] };
       const hidden = omitted.map(name => ({ node: root.getObjectByName(name), freeze: true }));
@@ -492,10 +609,10 @@ export function createVehicleBatches(scene, { enabled = true, sharedPivots = tru
         root.matrixWorldAutoUpdate = true;
       }
     },
-    warm(source, simplified, fullDetail) {
+    warm(source, simplified, fullDetail, merged = false) {
       const root = new THREE.Group();
       const identity = new THREE.Matrix4();
-      const { parts, pivotPool } = template(source, simplified, fullDetail);
+      const { parts, pivotPool } = template(source, simplified, fullDetail, merged);
       pivotPool?.reserve(RESERVE);
       for (const { batch } of parts) {
         if (batch.pool) {
@@ -503,7 +620,8 @@ export function createVehicleBatches(scene, { enabled = true, sharedPivots = tru
           // (the shared pool mesh stays in the scene).
           if (batch.pool.warmed) continue;
           batch.pool.warmed = true;
-          const stand = new THREE.BatchedMesh(1, batch.geometry.attributes.position.count, batch.geometry.index?.count ?? 0, batch.material);
+          const stand = new THREE.BatchedMesh(1, batch.geometry.attributes.position.count, batch.geometry.index?.count ?? 0,
+            batch.pool.mesh.material);
           stand.addInstance(stand.addGeometry(batch.geometry));
           if (batch.tinted) stand.setColorAt(0, poolColor.set(0xffffff));
           stand.frustumCulled = false;
@@ -531,6 +649,7 @@ export function createVehicleBatches(scene, { enabled = true, sharedPivots = tru
       for (const pool of pools.values()) {
         pool.mesh.removeFromParent();
         pool.mesh.dispose();
+        pool.mesh.material.dispose();
       }
       pools.clear();
       for (const material of materials) material.dispose();

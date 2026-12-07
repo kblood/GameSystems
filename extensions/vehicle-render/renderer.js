@@ -9,6 +9,7 @@ import { createDentBacklog, createDentQueue } from './dent-queue.js';
 import { prepareVehicleSource } from './glass.js';
 import { crackGlass, crackedGlassStage, scratchStage } from './warm.js';
 import { measureDents } from './dents.js';
+import { simplifierReady } from '../lod/index.js';
 import { WHEEL_NAMES, WHEEL_NODES } from './wheel-nodes.js';
 
 // Legacy (schema 1, the Aster) lamps are written in place by the binding, so each car needs its own copy of those materials.
@@ -57,6 +58,8 @@ export function createVehicleRenderer(baseURL, onLOD, { emit, compile, resolveMo
   // until its first scratch. `?scratches=off` skips the system for before/after comparisons.
   const scratches = flags.scratches ? (materialHooks.scratches?.(THREE) ?? createScratchSystem({ THREE })) : undefined;
   let disposed = false;
+  // Mesh levels from `flags.mergeFar` on draw each car's opaque parts as one merged, re-simplified geometry (batches.js).
+  const mergedLevel = lod => Boolean(batches) && flags.mergeFar != null && lod > 0 && lod >= flags.mergeFar;
 
   function source(file) {
     if (!sources.has(file)) {
@@ -69,6 +72,10 @@ export function createVehicleRenderer(baseURL, onLOD, { emit, compile, resolveMo
           if (disposed) resource.dispose();
           else resources.add(resource);
         }
+        return scene;
+      }).then(async scene => {
+        // A merged far level is simplified as it is batched: the simplifier's WebAssembly is ready before its source is.
+        if (flags.mergeFar != null && /_(?:low|lod[12])\.glb$/.test(file)) await simplifierReady().catch(() => {});
         return scene;
       }));
     }
@@ -94,9 +101,10 @@ export function createVehicleRenderer(baseURL, onLOD, { emit, compile, resolveMo
         const lods = quality === 'MINIMAL' ? [2, 1] : [2, 1, 0];
         for (const lod of lods) {
           const file = vehicleModelFile(definition, lod);
-          if (!files.has(file)) files.set(file, { id, variants: new Set() });
-          if (lod > 0) files.get(file).variants.add(simplifyFarWheels(id, lod));
-          else { files.get(file).variants.add(false); files.get(file).fullDetail = true; }
+          if (!files.has(file)) files.set(file, { id, variants: new Map() });
+          const simplified = lod > 0 && simplifyFarWheels(id, lod), merged = mergedLevel(lod);
+          files.get(file).variants.set(`${simplified}|${merged}`, [simplified, merged]);
+          if (lod === 0) files.get(file).fullDetail = true;
         }
       }
       // Start fetching while actor buffers are warmed. The caller uploads one source at a time.
@@ -111,8 +119,8 @@ export function createVehicleRenderer(baseURL, onLOD, { emit, compile, resolveMo
           const asset = await next;
           if (!asset) continue;
           yield asset.root;
-          if (batches) for (const simplified of asset.variants) {
-            const staged = batches.warm(asset.root, simplified, asset.fullDetail);
+          if (batches) for (const [simplified, merged] of asset.variants.values()) {
+            const staged = batches.warm(asset.root, simplified, asset.fullDetail && !simplified && !merged, merged);
             try { yield staged; }
             finally { staged.clear(); }
           }
@@ -198,10 +206,10 @@ export function createVehicleRenderer(baseURL, onLOD, { emit, compile, resolveMo
           // The first car shown from a model file and wheel variant waits until its programs (the batched instances
           // included) have linked off the main thread and its buffers are uploaded in slices. A car the activation
           // warm-up had not reached yet otherwise did both inside a frame (0.1-0.6 s at 4 stars in A7g).
-          const simplified = simplifyFarWheels(modelId, lod);
-          const variant = `${file}|${simplified}`;
+          const simplified = simplifyFarWheels(modelId, lod), merged = mergedLevel(lod);
+          const variant = `${file}|${simplified}|${merged}`;
           if (compile && !compiled.has(variant)) {
-            const staged = !replay && batches ? batches.warm(pristine, simplified, lod === 0) : null;
+            const staged = !replay && batches ? batches.warm(pristine, simplified, lod === 0, merged) : null;
             try { await compile(staged ? new THREE.Group().add(root, staged) : root); }
             finally {
               staged?.clear();
@@ -370,7 +378,8 @@ export function createVehicleRenderer(baseURL, onLOD, { emit, compile, resolveMo
               wheelPivots = WHEEL_NAMES.map(label => visual.root.getObjectByName(`Steer_${label}`));
               if (!replay && batches && batchedRoot !== visual.root) {
                 batchedRoot = visual.root;
-                setBatched = batches.bind(batchedRoot, sourceRoots.get(batchedRoot), paint, simplifyFarWheels(modelId, visual.lod), visual.lod === 0);
+                setBatched = batches.bind(batchedRoot, sourceRoots.get(batchedRoot), paint, simplifyFarWheels(modelId, visual.lod), visual.lod === 0,
+                  mergedLevel(visual.lod));
               }
               syncDamage();
               if (kit) {

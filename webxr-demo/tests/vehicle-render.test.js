@@ -558,3 +558,56 @@ test('multiDraw draws the same-looking parts of different models as one BatchedM
     batches.dispose();
   }
 });
+
+test('a merged far level draws a car\'s opaque parts, wheels included, as one tinted draw that keeps each part\'s look', async () => {
+  const { simplifierReady } = await import('../src/vendor/extensions/lod/index.js');
+  await simplifierReady();
+  const scene = new THREE.Scene();
+  const source = new THREE.Group();
+  const part = (name, material, parent = source, size = 1) => {
+    const geometry = new THREE.SphereGeometry(size, 48, 32);
+    const node = new THREE.Mesh(geometry, material);
+    node.name = name;
+    parent.add(node);
+    return node;
+  };
+  part('Body', new THREE.MeshPhysicalMaterial({ name: 'Paint', roughness: 0.3, metalness: 0.5, clearcoat: 1, clearcoatRoughness: 0.1 }));
+  part('Trim', new THREE.MeshStandardMaterial({ name: 'Trim_GlossBlack', color: 0x101010, roughness: 0.2, metalness: 0 }));
+  const steer = new THREE.Object3D();
+  steer.name = 'Steer_FL';
+  steer.position.set(1, 0, 1);
+  source.add(steer);
+  part('Tire_FL', new THREE.MeshStandardMaterial({ name: 'Rubber_Tire', color: 0x202020, roughness: 0.9 }), steer, 0.4);
+  part('Glass_Front', new THREE.MeshStandardMaterial({ name: 'Glass_Far', transparent: true, opacity: 0.4 }));
+  const batches = createVehicleBatches(scene, { sharedLamps: false, multiDraw: true });
+  const root = source.clone();
+  root.position.set(0, 0, -8);
+  scene.add(root);
+  batches.bind(root, source, '#aa2211', false, false, true)(true);
+  const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 100);
+  scene.updateMatrixWorld();
+  camera.updateMatrixWorld();
+  try {
+    scene.onBeforeRender(null, scene, camera, null);
+    const merged = scene.children.filter(object => object.isInstancedMesh && object.visible && object.material.name === 'Vehicle merged');
+    assert.equal(merged.length, 1, 'one draw for body, trim and wheel');
+    const [mesh] = merged;
+    const { geometry } = mesh;
+    for (const name of ['position', 'normal', 'color', 'carSurface', 'carCoat', 'vehiclePivot']) assert.ok(geometry.attributes[name], name);
+    assert.ok(geometry.index.count / 3 <= 8000 * 1.15, `about MERGED_TRIANGLES (${geometry.index.count / 3})`);
+    const surface = geometry.attributes.carSurface, pivot = geometry.attributes.vehiclePivot;
+    const looks = new Set(), slots = new Set();
+    for (let i = 0; i < surface.count; i++) { looks.add(`${surface.getX(i).toFixed(2)},${surface.getY(i).toFixed(2)},${surface.getZ(i)}`); slots.add(pivot.getX(i)); }
+    assert.deepEqual([...looks].sort(), ['0.20,0.00,0', '0.30,0.50,1', '0.90,0.00,0'], 'roughness, metalness and paint mask per part');
+    assert.deepEqual([...slots].sort(), [0, 1], 'the tire rides its wheel pivot');
+    assert.equal(`#${new THREE.Color().fromArray(mesh.instanceColor.array).getHexString()}`, '#aa2211', 'the instance carries the paint');
+    const shader = { vertexShader: THREE.ShaderLib.physical.vertexShader, fragmentShader: THREE.ShaderLib.physical.fragmentShader, uniforms: {} };
+    mesh.material.onBeforeCompile(shader);
+    assert.match(shader.vertexShader, /mix\(vec3\(1\.0\), instanceColor\.xyz, carSurface\.z\)/);
+    assert.match(shader.vertexShader, /vehiclePivots/);
+    assert.match(shader.fragmentShader, /material\.clearcoat = vCarCoat\.x/);
+    assert.ok(scene.children.some(object => (object.isInstancedMesh || object.isBatchedMesh) && object.visible && object.material.name === 'Glass_Far'), 'glass stays its own draw');
+  } finally {
+    batches.dispose();
+  }
+});
