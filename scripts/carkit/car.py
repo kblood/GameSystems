@@ -17,7 +17,7 @@ Lamp internals come from the design property 'lamps' (see lamps.py).
 import numpy as np
 
 from . import base as K
-from .surface import Surface, ledge_eval
+from .surface import Surface, ledge_eval, pocket_eval
 from .design import smooth_max
 from .wheels import WheelSpec, build_wheelset
 from . import kits
@@ -308,6 +308,12 @@ def build(D, stage='clay', quality='lod0', paint=None):
         w = L['step']
         sh.field(lambda V, L=L: ledge_eval(L, V['x'], V['y'], V['z'], D.plan)[1], [-w, 0., w],
                  [(-1e5, 1e5, 'keep')])
+    # pockets (a plate recess): mesh lines round the rim, kept on their end face (the outline, drawn in the end view,
+    # would otherwise cut through the other end too)
+    for Kp in (P.get('deform') or {}).get('pockets', []):
+        e = Kp['edge']
+        sh.field(lambda V, Kp=Kp: pocket_eval(Kp, V['x'], V['y'], V['z'])[0]
+                 + 10. * np.maximum(Kp['mask'][0] - V['y'] * Kp['face'], 0.), [-e, 0., e], [(-1e5, 1e5, 'keep')])
     M = body_mats(paint)
     root = K.empty(P.get('vehicle_id', 'Vehicle'))
     body = K.empty('Body', (0, 0, 0), root)

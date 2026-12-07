@@ -41,7 +41,7 @@ def smax(a, b, r):
 DEFAULT_PARAMS = dict(
     floor_in=.085, rocker_r=.022, sill_face=.055, tuck=.010, shoulder_r=.004, shoulder_drop=.040,
     upper_bulge=.004, glass_bulge=.008, roof_fillet=.040, a_fillet=.032, gh_grow=.10, top_edge=.020,
-    smooth_u=0., smooth_h=.25, door_crown=0.,
+    smooth_u=0., smooth_h=.25, door_crown=0., sill_out=.008, crown_p=2.,
 )
 N_CTRL = 22
 
@@ -123,6 +123,8 @@ def ledge_eval(L, x, y, z, plan=None):
       axis 'w': a corner line, drawn in the wrap view as (z, s) (s: plan arc length, carkit.design.PlanPath, so it
                 can run down a corner the plan turns round); d is s past the line, and the proud side moves out
                 along the plan normal at s. Needs `plan`.
+      axis 'z': a line on a near-level panel (a hood crease), drawn in plan as (y, |x|); d is |x| past the line
+                (outboard), and the proud side moves up. The mask runs over z, so it stays off the faces below.
     span (a0, a1, a2, a3): fade in and out along the line's own axis; mask (m0, m1): fade in across it (x outboard
     for side lines, y towards the face for end and corner lines).
     Returns (d, steered d, fade): d is the height above the line. The steered field dives steeply below the body
@@ -132,12 +134,15 @@ def ledge_eval(L, x, y, z, plan=None):
     if ax == 'w':
         a = np.asarray(z, float)
         d = plan.s_wrap(x, y) - np.interp(a, la, lz)
+    elif ax == 'z':
+        a = np.asarray(y, float)
+        d = np.abs(x) - np.interp(a, la, lz)
     else:
         a = y if ax == 'x' else np.abs(x)
         d = z - np.interp(a, la, lz)
     s0, s1, s2, s3 = L['span']
     m0, m1 = L['mask']
-    m = np.abs(x) if ax == 'x' else np.asarray(y, float) * L.get('dir', 1.)
+    m = np.abs(x) if ax == 'x' else np.asarray(z, float) if ax == 'z' else np.asarray(y, float) * L.get('dir', 1.)
     fade = sstep(s0, s1, a) * (1 - sstep(s2, s3, a)) * sstep(m0, m1, m)
     steer = 10. * (np.maximum(s0 - a, 0) + np.maximum(a - s3, 0) + np.maximum(m0 - m, 0))
     return d, d + steer, fade
@@ -151,10 +156,32 @@ def ledge_offset(L, x, y, z, plan=None):
     return L['depth'] * sstep(-w, w, d) * (1 - sstep(w, L['ramp'], d)) * fade
 
 
+def pocket_eval(K, x, y, z):
+    """A pocket: a rounded rectangle drawn in the front or rear view (centre [x, z], half size [hx, hz], corner
+    radius r) on the end face `face` (-1 front, +1 rear), faded in over mask (m0, m1) on y * face. Returns (signed
+    distance to its outline, negative inside; fade)."""
+    cx, cz = K['centre']
+    hx, hz = K['half']
+    r = K['r']
+    qx = np.abs(np.asarray(x, float) - cx) - (hx - r)
+    qz = np.abs(np.asarray(z, float) - cz) - (hz - r)
+    d = np.hypot(np.maximum(qx, 0), np.maximum(qz, 0)) + np.minimum(np.maximum(qx, qz), 0) - r
+    m0, m1 = K['mask']
+    return d, sstep(m0, m1, np.asarray(y, float) * K['face'])
+
+
 def hsat(H, k):
     """Feature strength that grows from 0 on the end seams to 1 on the full section: C2, unlike min(1, H / k),
     whose kink shows as a ring in the zebra where the body height passes k."""
     return sstep2(0., 1.4 * k, H)
+
+
+def yval(v, y):
+    """A section parameter: a number, or a table [(y, value), ...] interpolated along the car."""
+    if isinstance(v, (list, tuple)):
+        a = np.asarray(v, float)
+        return np.interp(y, a[:, 0], a[:, 1])
+    return v
 
 
 def _section_raw(D, y, P):
@@ -201,7 +228,9 @@ def _section_raw(D, y, P):
     pts.append(V(xs - P['floor_in'], zb + .80 * (zs - zb)))
     pts.append(V(xs - P['rocker_r'], zs))
     pts.append(V(xs + .002, zs + .012 * hsat(H, .3)))
-    pts.append(V(xs + .008, zs + P['sill_face'] * hsat(H, .4)))
+    # sill_out: how far the sill face's top stands outside the rocker crown. Further out, the lower door stands nearer
+    # vertical down to it and the rocker turns under in a tighter band below
+    pts.append(V(xs + yval(P['sill_out'], y), zs + P['sill_face'] * hsat(H, .4)))
     pts.append(V(w - P['tuck'], zs + .62 * (zw - zs)))
     pts.append(V(w, zw))
     sf = P.get('sill_fade')
@@ -257,9 +286,13 @@ def _section_raw(D, y, P):
           V(xrr - fr, zrr + .9 * fr)]
     top = V(0., zt)
 
+    # the hood and deck crown: from the edge (top_edge over the belt) to the centre line as (1 - s)^crown_p; both may
+    # be tables over y (a hood crowned right out to its shut lines, a deck held flatter with a rolled edge)
+    cp = yval(P['crown_p'], y)
+
     def crown(s, zedge):
-        return V(xbl * (1 - s), zt - (zt - zedge) * (1 - s) ** 2)
-    zedge = zbl + P['top_edge'] * hsat(H, .5)
+        return V(xbl * (1 - s), zt - (zt - zedge) * (1 - s) ** cp)
+    zedge = zbl + yval(P['top_edge'], y) * hsat(H, .5)
     flat = [crown(s, zedge) for s in (.07, .15, .24, .36)]
     for a, b in zip(gh, flat):
         pts.append(b + (a - b) * g[:, None])
@@ -430,8 +463,14 @@ class Surface:
             elif L['axis'] == 'w':
                 _, n = self.D.plan.at(self.D.plan.s_wrap(x, y))
                 X, Y = X + off * n[:, 0], Y + off * n[:, 1]
+            elif L['axis'] == 'z':
+                Z = Z + off
             else:
                 Y = Y + off * L.get('dir', 1.)
+        for K in cfg.get('pockets', []):
+            # a shallow recess in an end face (a plate pocket), sunk `depth` into the body along y
+            k, fade = pocket_eval(K, x, y, z)
+            Y = Y - K['face'] * K['depth'] * (1 - sstep(-K['edge'], K['edge'], k)) * fade
         for (y0, y1, z0, z1, x0, x1, amt) in cfg.get('tucks', []):
             # pull a lower corner in (an end corner that bulges reads like a balloon): full below z0 and between
             # y0 / y1 (y0 towards the end), fading out above z1, inboard of x0 and past y1

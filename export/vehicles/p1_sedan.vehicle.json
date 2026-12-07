@@ -4,8 +4,8 @@
   "name": "P1 sedan",
   "dimensionsM": [
     2.059,
-    1.416,
-    4.757
+    1.401,
+    4.747
   ],
   "forward": [
     0,
@@ -17,7 +17,7 @@
     1,
     0
   ],
-  "wheelRadiusM": 0.3298,
+  "wheelRadiusM": 0.3313,
   "wheelbaseM": 2.72,
   "parts": {
     "door_fl": {
@@ -25,8 +25,8 @@
       "kind": "door",
       "side": "left",
       "pivot": [
-        -0.8299,
-        0.77,
+        -0.8319,
+        0.7551,
         0.885
       ],
       "axis": [
@@ -43,8 +43,8 @@
       "kind": "door",
       "side": "right",
       "pivot": [
-        0.8299,
-        0.77,
+        0.8319,
+        0.7551,
         0.885
       ],
       "axis": [
@@ -61,8 +61,8 @@
       "kind": "door",
       "side": "left",
       "pivot": [
-        -0.777,
-        0.7793,
+        -0.7781,
+        0.7644,
         -0.1836
       ],
       "axis": [
@@ -79,8 +79,8 @@
       "kind": "door",
       "side": "right",
       "pivot": [
-        0.777,
-        0.7793,
+        0.7781,
+        0.7644,
         -0.1836
       ],
       "axis": [
@@ -98,7 +98,7 @@
       "side": "right",
       "pivot": [
         0.9065,
-        0.7542,
+        0.7392,
         -1.5884
       ],
       "axis": [
@@ -116,7 +116,7 @@
       "side": "front",
       "pivot": [
         0.0,
-        0.9187,
+        0.9004,
         0.956
       ],
       "axis": [
@@ -134,7 +134,7 @@
       "side": "rear",
       "pivot": [
         0.0,
-        0.9826,
+        0.9676,
         -1.9235
       ],
       "axis": [
@@ -244,16 +244,16 @@
     "shiftDownRpm": 2600,
     "wheelbaseM": 2.72,
     "trackM": 1.6,
-    "radiusM": 0.3298,
+    "radiusM": 0.3313,
     "chassisSizeM": [
       1.899,
       0.92,
-      4.637
+      4.627
     ],
     "chassisOffsetM": [
       0,
       0.7,
-      -0.037
+      -0.041
     ]
   },
   "source": "vehicles/p1_sedan/design.blend",
@@ -265,17 +265,17 @@
   ],
   "lodStats": {
     "0": {
-      "triangles": 200532,
+      "triangles": 203184,
       "materials": 32,
       "textures": 0
     },
     "1": {
-      "triangles": 58189,
+      "triangles": 58198,
       "materials": 32,
       "textures": 0
     },
     "2": {
-      "triangles": 8868,
+      "triangles": 8871,
       "materials": 21,
       "textures": 0
     }

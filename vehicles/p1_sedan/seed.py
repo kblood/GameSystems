@@ -24,11 +24,14 @@ from carkit.design import Line, PlanPath, outline  # noqa: E402
 WB = 2.72
 YF, YR = -WB / 2, WB / 2
 TRACK = 1.60
-TYRE = dict(rim_in=18, rim_width_in=8.0, tyre_w=.225, aspect=.45)
-R_TYRE = 18 * .0254 / 2 + .225 * .45          # .3299
+# 225/40 R19: one inch more rim and 1 cm less sidewall for the same rolling radius (on 225/45 R18 with the body 1.5 cm
+# higher the wheels read small for the body, with deep sidewalls and a wide gap over the tyres)
+TYRE = dict(rim_in=19, rim_width_in=8.0, tyre_w=.225, aspect=.40)
+R_TYRE = 19 * .0254 / 2 + .225 * .40          # .3313
 ZW = R_TYRE                                    # wheel centre height at design ride height
-ARCH = dict(r=.360, zc=.336)
-DROP = .025                                    # body lowered against the wheels after drawing (stance)
+DROP = .040                                    # body lowered against the wheels after drawing (stance)
+# the arches drop with the body (their circles are in final coordinates): 1.8 cm over the tyre tops
+ARCH = dict(r=.360, zc=.361 - DROP)
 
 
 def circle(cy, cz, r, n=20, squash=1.0):
@@ -62,8 +65,8 @@ SEED = {
         # as a blunt wall in the side view)
         'Bottom': [(0, -2.300, .625), (0, -2.300, .570), (0, -2.280, .512), (0, -2.263, .450), (0, -2.251, .391),
                    (0, -2.243, .339), (0, -2.239, .294), (0, -2.224, .255), (0, -2.136, .222),
-                   (0, -1.900, .178), (0, -1.500, .158), (0, -.800, .142), (0, .000, .138),
-                   (0, .800, .142), (0, 1.500, .165), (0, 1.850, .205), (0, 2.050, .255),
+                   (0, -1.900, .180), (0, -1.500, .173), (0, -.800, .157), (0, .000, .153),
+                   (0, .800, .157), (0, 1.500, .180), (0, 1.850, .207), (0, 2.050, .255),
                    (0, 2.200, .300), (0, 2.275, .345), (0, 2.312, .395), (0, 2.332, .440),
                    (0, 2.340, .472), (0, 2.340, .495)],
         # plan: maximum half width and the height where it occurs; haunches over both axles, narrower doors, and the
@@ -98,8 +101,8 @@ SEED = {
         # Shoulder and Belt run the full length and roll down the nose and tail faces just under the centre line,
         # like the hood and deck edges do: a line that stops short, or rides level with the centre line where it
         # drops, makes the section rule bend sharply there (a lip, and bullseyes in the zebra)
-        'Shoulder': [(.620, -2.300, .600), (.661, -2.294, .660), (.708, -2.305, .710), (.763, -2.268, .748),
-                     (.824, -2.130, .823), (.874, -1.911, .843), (.887, -1.647, .858),
+        'Shoulder': [(.620, -2.300, .600), (.661, -2.294, .660), (.708, -2.305, .706), (.763, -2.268, .736),
+                     (.824, -2.130, .798), (.874, -1.911, .830), (.887, -1.647, .856),
                      (.884, -1.360, .866), (.872, -1.000, .871), (.860, -.500, .877),
                      (.858, .200, .888), (.866, .700, .903), (.880, 1.100, .917),
                      (.887, 1.400, .928), (.881, 1.800, .943), (.843, 2.060, .950),
@@ -162,6 +165,14 @@ SEED = {
                     'sill_face': .070, 'gh_grow': .26, 'smooth_u': .04, 'door_crown': .018, 'tuck': .012,
                     'crease_fade': [-2.04, -1.80, 2.00, 2.24], 'sill_fade': [-2.05, -1.80, 1.80, 2.05],
                     'end_shrink': .25,
+                    # hood: crowned right out to its shut lines, (1 - s)^2 from a 4 mm edge over the belt (with the 2 cm
+                    # edge of the deck, the hood was 1.4 cm of crown on a flat top that rolled off at the edges: flat
+                    # and wide). The deck keeps its rolled edge.
+                    'top_edge': [[-2.5, .004], [-1.00, .004], [-0.75, .020], [2.5, .020]],
+                    # rocker: the sill face's top stands 2.5 cm outside the rocker crown, so the lower door stands within
+                    # 5 degrees of vertical down to it and turns under in a 6 cm band (from 8 mm the lower door leaned
+                    # in 10 degrees all the way down, one soft dark band)
+                    'sill_out': .025,
                     # shoulder: one crisp break at the Shoulder line, 8-9 cm under the side glass, from 12 degrees
                     # of lean below it to 20 above it up to the belt, the turn over 2 cm (the default shelf rolled
                     # over the line read as no shoulder at all: a deep slab side)
@@ -202,11 +213,11 @@ SEED = {
             # corners and dished the boot lid. 7.5 cm (at 5 cm the rear face read as a flat rectangle)
             'bow_rear': [.075, 1.0, 2.30, 1.85, 1.],
             # arch flares: 1.8 / 2 cm (at 1 / 1.2 cm the arches read as plain holes, the stance weak)
-            'flares': [[YF, .330, .400, .018, .07], [YR, .330, .400, .020, .08]],
+            'flares': [[YF, .355 - DROP, .400, .018, .07], [YR, .355 - DROP, .400, .020, .08]],
             'flare_top': .86 - DROP,
             # the flares fade in from just over wheel-centre height: at the arches' fore and aft feet they were the
             # widest point of the bumper corners (pear-shaped ends in front and rear view)
-            'flare_from': [.34, .50],
+            'flare_from': [.365 - DROP, .525 - DROP],
             'swages': [],   # a body-side swage (y0, z0, y1, z1, depth, width, ramp) read as a dent at .010; left out
             # ledges (final coordinates): a crisp step with a soft ramp above it. Side: a lower character line rising
             # from 18 cm over the sill at the front door to 28 cm at the rear arch (at 4 cm of rise it read level, a
@@ -224,19 +235,33 @@ SEED = {
             # and then breaks onto the rounded corner (one round surface from the grille to the arch read as a
             # pillow, a soap-bar cheek in front view).
             'ledges': [
-                {'axis': 'x', 'line': [(-0.98, .340), (1.0, .450)], 'depth': .013, 'step': .003, 'ramp': .16,
+                {'axis': 'x', 'line': [(-0.98, .365 - DROP), (1.0, .475 - DROP)], 'depth': .013, 'step': .003,
+                 'ramp': .16,
                  'up': True, 'span': [-1.0, -.86, .86, 1.0], 'mask': [.72, .80]},
                 {'axis': 'w', 'line': [(.18, .712), (.30, .722), (.40, .733), (.50, .748), (.58, .768), (.64, .790),
                                        (.72, .822)],
                  'depth': .012, 'step': .003, 'ramp': .14, 'up': False, 'span': [.22, .28, .52, .60],
                  'dir': -1., 'mask': [1.85, 1.95]},
-                {'axis': 'y', 'line': [(0., .983), (.30, .978), (.45, .971), (.61, .963), (.70, .954), (.80, .933)],
+                {'axis': 'y', 'line': [(x, z - DROP) for x, z in ((0., 1.008), (.30, 1.003), (.45, .996), (.61, .988),
+                                                                  (.70, .979), (.80, .958))],
                  'depth': .006, 'step': .003, 'ramp': .05, 'up': True, 'dir': 1., 'span': [-1.0, -.9, .56, .68],
                  'mask': [2.05, 2.12]},
+                # hood creases: from the cowl, 36 cm out, forward to the lamps' inner ends, 43 cm out; the centre panel
+                # stands 4 mm proud of them and blends back over 12 cm (the hood read as one flat plate)
+                {'axis': 'z', 'line': [(-2.10, .430), (-1.70, .408), (-1.30, .384), (-0.90, .360)], 'depth': .004,
+                 'step': .003, 'ramp': .12, 'up': False, 'span': [-2.06, -1.92, -1.02, -0.94], 'mask': [.75, .79]},
             ],
             # pull the lower corners in (y0, y1, z0, z1, x0, x1, amount): the front cheeks read as balloons when
             # the widest point runs round the end (a rear one sheared the rear-facing corner into ripples)
             'tucks': [],   # (a front-corner tuck left a bullseye; the end_shrink section rounds the cheeks now)
+            # plate pockets: 1 cm recesses 1.5 cm round each plate holder (a plate 1 cm proud on a flat field read as
+            # stuck on)
+            'pockets': [
+                {'centre': [0., .555 - DROP], 'half': [.285, .075], 'r': .020, 'depth': .010, 'edge': .004,
+                 'face': -1, 'mask': [2.05, 2.12]},
+                {'centre': [0., .690 - DROP], 'half': [.285, .075], 'r': .020, 'depth': .010, 'edge': .004,
+                 'face': 1, 'mask': [2.10, 2.18]},
+            ],
         },
     },
 }
@@ -642,7 +667,7 @@ SEED['props']['grille'] = {'slats': []}
 # round the opening before going dark), the backing 8.5 cm back: with the bars 2 cm back behind a 6 mm hem the grille
 # read as a flat black decal on the face
 SEED['props']['grille_mesh'] = {'pitch_z': .017, 'pitch_s': .034, 'bar': [.006, .008, .030],
-                                'fin': [.003, .016, .038], 'margin': .010, 's_max': .45}
+                                'fin': [.003, .016, .038], 'margin': .010, 's_max': .37}
 SEED['props']['grille_surround'] = {'width': .012, 'depth': .035, 'backing': .085}
 # the lower intake: the crate of gloss bars ahead of satin fins, 4.5 cm back inside the same deep painted return
 SEED['props']['intake_mesh'] = {'pitch_z': .026, 'pitch_s': .046, 'bar': [.008, .010, .045],
@@ -652,8 +677,9 @@ SEED['props']['intake_surround'] = {'width': .012, 'backing': .085}
 # to .73 under the lamp, fading out 4 cm below the lamp's lower edge
 _sX = front_wrap(PlanPath(Line('Width', SEED['lines']['Width'])))[0]
 SEED['props']['deform']['ledges'][1].update(
-    line=[(z, _sX(x)) for z, x in ((.17, .665), (.30, .675), (.40, .69), (.50, .71), (.58, .73), (.64, .75),
-                                   (.70, .78))], span=[.20, .26, .56, .62])
+    line=[(z - DROP, _sX(x)) for z, x in ((.195, .665), (.325, .675), (.425, .69), (.525, .71), (.605, .73),
+                                          (.665, .75), (.725, .78))],
+    span=[.225 - DROP, .285 - DROP, .585 - DROP, .645 - DROP])
 # mesh rows (carkit.car): a level mesh line through the light bar across the boot lid, whose 2.3 cm band fell
 # between two rows of vertices there and was never cut
 SEED['props']['mesh_rows'] = [{'z': tlift(.9525) - DROP, 'x': [0., .64], 'y': [2.0, 3.0]}]

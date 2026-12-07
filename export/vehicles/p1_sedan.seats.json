@@ -6,7 +6,7 @@
       "door": "door_fl",
       "position": [
         -0.4,
-        0.415,
+        0.4,
         0.02
       ],
       "quaternion": [
@@ -31,7 +31,7 @@
       "door": "door_fr",
       "position": [
         0.4,
-        0.415,
+        0.4,
         0.02
       ],
       "quaternion": [
@@ -56,7 +56,7 @@
       "door": "door_rl",
       "position": [
         -0.33,
-        0.395,
+        0.38,
         -0.84
       ],
       "quaternion": [
@@ -81,7 +81,7 @@
       "door": "door_rr",
       "position": [
         0.33,
-        0.395,
+        0.38,
         -0.84
       ],
       "quaternion": [
