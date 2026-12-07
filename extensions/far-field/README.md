@@ -16,13 +16,14 @@ import { createFarField, descriptorVolumes, fillRegion, ringGrid, shadeRing, hil
 const far = createFarField({ THREE, parent: scene, facades, tier: 'HIGH', seaLevel: -2 });   // facades: createFacades() or null
 far.setContent({
   masses: [...descriptorVolumes(site, { inset: 0.3 }).map(m => ({ ...m, tile: tileId })), ...fillRegion(zones, { blocked, ground }).masses],
-  lights: new Float32Array([x, y, z, ...]),
+  lights: new Float32Array([x, y, z, ...]),          // street lights
+  beacons: [x, y, z, ...],                          // aviation lights besides those on masses flagged `beacon`
   terrain: shadeRing(ringGrid({ inner: cityEdge + 30 }), { height, cover }),
 });
 far.setTier('LOW');                                  // rebuilds the batches from the held data (a few ms)
 far.setNearTiles(shownTileIds);                      // when the near city's drawn tiles change
 far.setFocus(player.x, player.z, nearDistance);      // fades the near street lights (and hides tile-less city masses)
-far.update({ camera, height: canvas.height, fog: scene.fog, clearFar, dark });   // every frame, before render
+far.update({ camera, height: canvas.height, fog: scene.fog, clearFar, dark, time, sky: scene.background });   // every frame
 ```
 
 Set `camera.far` to `far.settings.far` and the scene fog to `near = 0, far = far.settings.aerial` on a clear day: linear fog
@@ -42,9 +43,18 @@ runs along the box's local x after `yaw`; a gable is a prism with its ridge alon
 - `descriptorVolumes(site)` turns a GameSystems buildings descriptor into one oriented box per volume (podium, shaft, crown,
   wings: the facade face ids name them) with the facade numbers of its dominant bays, plus a gable for pitched roofs. A site
   without a facade spec falls back to `boxVolumes` (the bounding box of its building-sized solid boxes).
-- `fillRegion(zones, { seed, blocked, ground })` fills polygons with blocks, lots and buildings by profile (`cbd`, `midrise`,
-  `resort`, `suburb`, `industrial`, `village`, `rural`), with street lights down the block streets. `lightsAlong(line)` puts
-  lights along a road polyline.
+- `fillRegion(zones, { seed, blocked, ground, nodes, shore })` fills polygons with blocks, lots and buildings by profile
+  (`cbd`, `midrise`, `resort`, `suburb`, `industrial`, `village`, `rural`), with street lights down the block streets.
+  `nodes` (`{ x, z, radius, peak }`: a downtown, a station) pull taller buildings in: near a node a lot draws from the
+  profile's `node` table, its height capped by `peak * k^1.2` (k the node's pull, `nodeInfluence`) and long-tailed, so a
+  centre gets a few towers over many mid-rises. `shore(x, z)` marks beachfront lots, which take the profile's `shore`
+  table (condo slabs on a resort strip). Suburbs, industry and villages get a water tower every few km². Returns
+  `{ masses, lights, beacons }`. `lightsAlong(line)` puts lights along a road polyline.
+- `towerMasses(base, random)` (forms.js) gives a building of `FORM_HEIGHT` (36 m) or more its silhouette: one of `FORMS`
+  (plain, setback, stepped, slab, crown, spire), with roof plant flagged `detail` (dropped on LOW and MINIMAL). Every piece
+  carries `h`, the whole building's height, so a tier keeps or drops a building whole. The top of a building of 90 m or
+  more is flagged `beacon` (a red aviation light). `landmarkMasses({ kind, x, z, ground, height })` builds a tower, church,
+  mast, lighthouse, water tower or a cable-stayed bridge's pylons, with its aviation lights.
 
 ## Hand-off with the near city
 
@@ -58,11 +68,13 @@ a few kB and links nothing. Masses without a tile fall back to the focus radius.
 | tier | city cells | region cells | reach (city / region / houses) | gables | lights | sea mesh | haze L | far plane | draws at most |
 |---|---|---|---|---|---|---|---|---|---|
 | HIGH | 768 m | 3072 m | 4 / 9.8 / 4.2 km | yes | yes | yes | 5200 m | 16 km | 18 |
-| MEDIUM | 768 m | 3072 m | 3 / 6.5 / 2.8 km, region >= 9 m | yes | yes | yes | 3800 m | 12 km | 14 |
-| LOW | one batch | 6144 m | 2 / 3.6 / 1.5 km, region >= 14 m | no | yes | yes | 2400 m | 7 km | 8 |
-| MINIMAL | one batch (city + region) | - | 1.5 / 1.8 km, region >= 18 m | no | no | painted into the land | 1500 m | 4.5 km | 2 |
+| MEDIUM | 768 m | 3072 m | 3 / 7 / 2.8 km, region >= 9 m | yes | yes | yes | 4200 m | 12 km | 14 |
+| LOW | one batch | 6144 m | 2 / 4.2 / 1.5 km, region >= 14 m, no roof plant | no | yes | yes | 3000 m | 8 km | 8 |
+| MINIMAL | one batch (city + region) | - | 1.8 / 3.8 km, region >= 12 m, no roof plant | no | yes | painted into the land | 2700 m | 7 km | 3 |
 
-Region cells with fewer masses than `mergeBelow` share one batch. The far facades run at `fcTier = (0, 0, 0.8)`: no parallax
+Region cells with fewer masses than `mergeBelow` share one batch, and past the tier's draw budget the sparsest cells join
+it too. The horizon sky band is part of the land mesh and the aviation lights are in the street lights' draw, so neither
+adds a draw. The far facades run at `fcTier = (0, 0, 0.8)`: no parallax
 rooms and no normal fetches (a pixel there is a storey), the rest (window grids, night lighting, wear) as near.
 
 ## Sea and shore
@@ -91,3 +103,18 @@ grazing angles.
 ## Licence
 
 Code only (MIT, like the rest of GameSystems): no textures or models of its own. The walls use the facades kit's atlas (its `licences.json` lists every input: CC0 materials, SIL OFL fonts).
+
+## Haze, sky and night
+
+- **Aerial perspective** (`fog.js`): `farHaze` drains colour towards the haze per channel (blue first) and desaturates with
+  optical depth; `farThinning` thins the haze with height (scale `thin`, 900 m), so a tower's top stands out of the haze
+  its base sits in. `installFarFog` puts the same `farHaze` into three's fog chunk, so the near field and the far field
+  haze alike at the hand-off. `hazeColor(out, sky, { dark })` gives a haze colour paler than the sky by day and lit warm
+  by the city at night; set it as the fog colour.
+- **Horizon sky band**: with `update({ sky })` a ring round the camera at 0.94 of the far plane fades from the haze colour
+  at the horizon up to the sky colour at 24°, so the haze never meets a flat sky colour at a hard edge. Content near the
+  band's radius fades into the haze first.
+- **Night lights**: street lamps are sodium, warm LED or neutral LED by ~400 m neighbourhood (`lampTone`, `LIGHT_TONES`);
+  the glow saturates softly instead of adding to white. Aviation lights are red, flash slowly, reach twice as far and are
+  never hidden by the near field. The facades shader lights far windows by their run's and building's mean (lit share,
+  brightness, lamp colour), with a per-building lit factor, so a far tower glows in floors and buildings, not speckle.

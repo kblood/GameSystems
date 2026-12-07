@@ -245,7 +245,7 @@ export function createFarField({ THREE, parent, facades = null, tier = 'HIGH', t
 
   // Land: vertex colours, a procedural patchwork of fields, lots and tree cover that fades to its mean with distance.
   const landMaterial = hook(new THREE.MeshLambertMaterial({ vertexColors: true }), 'land', shader => {
-    shader.vertexShader = 'attribute float farSky;\nvarying float vFarSky;\nvarying vec3 vFarW;\n' + shader.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+    shader.vertexShader = 'uniform vec2 farSkyBand;\nattribute float farSky;\nvarying float vFarSky;\nvarying vec3 vFarW;\n' + shader.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
 vFarSky = farSky;
 // A sky band vertex (farSky = its elevation, position.xz its direction) sits farSkyBand.x from the camera (the land's
 // model matrix is the identity); at radius 0 the band collapses to a point and draws nothing.

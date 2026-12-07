@@ -95,9 +95,12 @@ float fcAO = 1.0;
 vec3 fcGlassEnv = vec3( 0.75, 0.9, 0.95 );
 vec3 fcGlassRoom = vec3( 0.42, 0.52, 0.52 );
 float fcGlassF0 = 0.0;
-// How far the storeys have merged into a pixel (the window grid's farY; 0 elsewhere): fcGlass then lights a window by its
-// building's mean instead of its storey's.
+// How far the storeys have shrunk to a pixel (0 elsewhere): fcGlass then lights a window by its building's mean instead
+// of its storey's.
 float fcFarY = 0.0;
+// How far a run of six bays has merged into a pixel (0 elsewhere): until then a far window is lit by its run, so a far wall
+// keeps whole lit and dark stretches of a floor (bright against the wall) instead of a flat mean.
+float fcFarRun = 0.0;
 // Direction to the sun (world space; the brightest directional light, set before fcFacade) and how much of the direct
 // light this fragment gets: window openings shade their own set-back frame and glass (see the window grid).
 vec3 fcSunW = vec3( 0.36, 0.8, 0.48 );
@@ -161,7 +164,9 @@ void fcGlass( vec2 p, vec3 room, float kind, vec3 cell, vec2 glassUV, vec3 Vt, v
   float bLit = 0.35 + 1.25 * fcHash( vec3( vFcA.z * 91.0, 7.7, 2.1 ) );
   float floorLit = mix( 0.45 + 1.1 * fcHash( vec3( cell.y, vFcA.z * 91.0, 4.1 ) ), 1.0, fcFarY * fa );
   float litProb = clamp( vFcC.w * bLit * floorLit, 0.0, 1.0 );
-  float lit = mix( step( h2, litProb ), litProb, fa );
+  vec3 run = vec3( floor( cell.x / 6.0 ), cell.y, cell.z + 2.9 );
+  float rh = fcHash( run ), rFar = max( fcFarRun, fcFarY );
+  float lit = mix( step( h2, litProb ), mix( step( rh, litProb ), litProb, rFar ), fa );
   // Every lit room has its own light: warm lamps, warm-white and neutral bulbs, the odd cool tube, the blue of a television.
   // Offices run neutral to cool, shops warm white. Brightness varies from a lamp in a back room to a fully lit front room.
   float hc = fract( h3 * 41.7 );
@@ -172,9 +177,14 @@ void fcGlass( vec2 p, vec3 room, float kind, vec3 cell, vec2 glassUV, vec3 Vt, v
   if ( office ) lamp = hc < 0.55 ? vec3( 1.0, 0.93, 0.82 ) : vec3( 0.86, 0.93, 1.0 );
   if ( shop ) lamp = vec3( 1.0, 0.9, 0.76 );
   // The means of the draws above (lamp mix by room kind, brightness, television share).
-  lamp = mix( lamp, office ? vec3( 0.94, 0.93, 0.9 ) : shop ? vec3( 1.0, 0.9, 0.76 ) : vec3( 0.93, 0.77, 0.63 ), fa );
+  // A run's lamps: an office floor warm white or cool, a row of flats warm lamps, warm white or the odd cool one.
+  float rc = fract( rh * 41.7 );
+  vec3 runLamp = office ? ( rc < 0.55 ? vec3( 1.0, 0.93, 0.82 ) : vec3( 0.86, 0.93, 1.0 ) ) : shop ? vec3( 1.0, 0.9, 0.76 )
+    : rc < 0.6 ? vec3( 1.0, 0.72, 0.45 ) : rc < 0.86 ? vec3( 1.0, 0.86, 0.68 ) : vec3( 0.86, 0.92, 1.0 );
+  vec3 meanLamp = office ? vec3( 0.94, 0.93, 0.9 ) : shop ? vec3( 1.0, 0.9, 0.76 ) : vec3( 0.93, 0.77, 0.63 );
+  lamp = mix( lamp, mix( runLamp, meanLamp, rFar ), fa );
   tv = mix( tv, office || shop ? 0.0 : 0.08, fa );
-  float lvDay = mix( fract( h1 * 7.3 ), 0.5, fa ), lvNight = mix( fract( h1 * 13.1 ), 0.5, fa );
+  float lvDay = mix( fract( h1 * 7.3 ), 0.5, fa ), lvNight = mix( fract( h1 * 13.1 ), mix( fract( rh * 13.1 ), 0.5, rFar ), fa );
   float level = mix( fcLight.y * ( 0.7 + 0.6 * lvDay ),
                      mix( 0.045, fcLight.z * ( 0.3 + 0.95 * lvNight ) * ( 1.0 - 0.6 * tv ), lit ), night );
   vec3 tone = mix( vec3( 1.0 ), lamp, night );
@@ -599,10 +609,12 @@ void fcFacade( vec3 tint ) {
         vec3 room = vec3( bw * span, rh, roomDepth );
         vec2 p = vec2( g.x + 0.5 * bw + ( bi - runStart ) * bw, g.y );
         vec2 glassUV = vec2( ( g.x + hw ) / ( 2.0 * hw ), ( g.y - y0 ) / max( y1 - y0, 0.01 ) );
-        fcFarY = farY;
+        // Lit floors stay whole runs until a storey (a run) is about a pixel, well past where the panes merge (farY).
+        fcFarY = smoothstep( 0.45, 1.0, fw.y / max( vFcB.y, 0.5 ) );
+        fcFarRun = smoothstep( 0.45, 1.0, fw.x / ( bw * 6.0 ) );
         fcGlass( p, room, roomKind, vec3( cellX, si, seed * 53.0 + float( bit ) * 7.0 ), glassUV, Vt, Vw, Nw, Rw, Bw, far, tinted,
                  gAlb, gEmit, gRough );
-        fcFarY = 0.0;
+        fcFarY = 0.0; fcFarRun = 0.0;
         // The opening is a hole in the wall: its head and jambs shade the glass next to them and hide the sky there. From
         // across the street, where the jamb itself is thinner than a pixel, that shadow is what reads as depth.
         if ( scheme != 3 && !retail ) gEmit *= 1.0 - clamp( 0.62 * headShade + 0.3 * jambShade, 0.0, 0.72 ) * ( 1.0 - far );

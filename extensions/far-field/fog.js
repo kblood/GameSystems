@@ -53,7 +53,7 @@ export function farThinning(hc, hp, H) {
  * paler than the sky overhead by day (light scattered many times turns white), and over a city at night it glows warm
  * with the street lights it scatters (dark 0 day .. 1 night). Returns out.
  */
-export function hazeColor(out, sky, { dark = 0, white = 0.34, glow = [0.09, 0.055, 0.03], glowShare = 0.5 } = {}) {
+export function hazeColor(out, sky, { dark = 0, white = 0.34, glow = [0.06, 0.038, 0.02], glowShare = 0.55 } = {}) {
   const day = white * (1 - dark);
   let r = sky.r + (0.85 - sky.r) * day, g = sky.g + (0.85 - sky.g) * day, b = sky.b + (0.85 - sky.b) * day;
   const k = glowShare * dark;
