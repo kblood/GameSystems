@@ -61,7 +61,7 @@ function patchBody(material) {
     shader.uniforms.busRows = material.userData.rows;
     shader.uniforms.busSigns = material.userData.signs;
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', `#include <common>\n${VERTEX_HEAD}`)
+      .replace('#include <common>', `#include <common>\n${VERTEX_HEAD}\nattribute float busShade;\nvarying float vBusShade;`)
       .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = busTurn(vec3( normal ));\n#ifdef USE_TANGENT\nvec3 objectTangent = vec3( tangent.xyz );\n#endif')
       .replace('#include <begin_vertex>', 'vec3 transformed = busMove(vec3( position ));')
       .replace('#include <color_vertex>', `
@@ -82,6 +82,7 @@ function patchBody(material) {
         vBusEmit = busEmit;
         vBusSign = step(5.5, lamp);
         vBusSignUv = vec2(uv.x, 1.0 - (busState.w + 1.0 - uv.y) / busRows);
+        vBusShade = busShade;
       `);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
@@ -89,7 +90,15 @@ function patchBody(material) {
         uniform sampler2D busSigns;
         varying vec3 vBusEmit;
         varying float vBusSign;
-        varying vec2 vBusSignUv;`)
+        varying vec2 vBusSignUv;
+        varying float vBusShade;`)
+      .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+        // the far levels' contact shadow, in the opaque body: a dither instead of blending
+        if (vBusShade > 0.5) {
+          float noise = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+          if (noise > vBusShade - 1.0) discard;
+        }`)
+      .replace('#include <opaque_fragment>', 'if (vBusShade > 0.5) outgoingLight = vec3(0.0);\n#include <opaque_fragment>')
       .replace('vec3 totalEmissiveRadiance = emissive;', `vec3 totalEmissiveRadiance = emissive + vBusEmit;
         if (vBusSign > 0.5) totalEmissiveRadiance += texture2D(busSigns, vBusSignUv).rgb * busLights.w;`);
   };
@@ -146,7 +155,8 @@ export function drawBusSign(g, width, height, { route = '', destination = '' }) 
   for (let y = 0; y < height; y += 3) g.fillRect(0, y, width, 1);
 }
 
-function createSignAtlas(drawSign) {
+/** A canvas atlas of display rows (one per route and destination), shared by the bus and train fleets. */
+export function createSignAtlas(drawSign, { width: W = SIGN_WIDTH, height: H = SIGN_HEIGHT } = {}) {
   const rows = new Map(); // key -> row
   let capacity = 16;
   let canvas = null, context = null;
@@ -159,11 +169,11 @@ function createSignAtlas(drawSign) {
   const make = () => {
     if (typeof document === 'undefined') return false;
     canvas ??= document.createElement('canvas');
-    canvas.width = SIGN_WIDTH;
-    canvas.height = SIGN_HEIGHT * capacity;
+    canvas.width = W;
+    canvas.height = H * capacity;
     context = canvas.getContext('2d');
     if (!context) return false;
-    signs.forEach((sign, row) => { context.save(); context.translate(0, row * SIGN_HEIGHT); drawSign(context, SIGN_WIDTH, SIGN_HEIGHT, sign); context.restore(); });
+    signs.forEach((sign, row) => { context.save(); context.translate(0, row * H); drawSign(context, W, H, sign); context.restore(); });
     texture.image = canvas;
     texture.needsUpdate = true;
     return true;
@@ -171,14 +181,14 @@ function createSignAtlas(drawSign) {
   return {
     uniform, rowsUniform,
     row(sign) {
-      const key = `${sign.route}\u0000${sign.destination}`;
+      const key = sign.key ?? `${sign.route}\u0000${sign.destination}`;
       if (rows.has(key)) return rows.get(key);
       const row = signs.length;
       rows.set(key, row);
       signs.push(sign);
       if (row >= capacity) { capacity *= 2; rowsUniform.value = capacity; texture.dispose(); make(); }
       else if (context) {
-        context.save(); context.translate(0, row * SIGN_HEIGHT); drawSign(context, SIGN_WIDTH, SIGN_HEIGHT, sign); context.restore();
+        context.save(); context.translate(0, row * H); drawSign(context, W, H, sign); context.restore();
         texture.needsUpdate = true;
       } else make();
       return row;
@@ -284,11 +294,17 @@ export function createBusFleet({ parent, spec = CITY_BUS_12M, capacity = 32, sha
       bus.sign = { route, destination };
       bus.state[3] = atlas.row(bus.sign);
     },
-    /** Where and how a bus is drawn this frame. `lod` 0..3; `cutaway` draws LOD 0 without its roof (a camera inside). */
-    set(id, { x, y = 0, z, yaw = 0, pitch = 0, lod = 0, doors = false, braking = false, cutaway: cut = false, visible = true }) {
+    /**
+     * Where and how a bus is drawn this frame. `lod` 0..3; `cutaway` draws LOD 0 without its roof (a camera inside); `quaternion`
+     * ({ x, y, z, w }) replaces yaw and pitch when the bus leans (a physics body).
+     */
+    set(id, { x, y = 0, z, yaw = 0, pitch = 0, quaternion: turn = null, lod = 0, doors = false, braking = false, cutaway: cut = false, visible = true }) {
       const bus = buses.get(id);
       if (!bus) return;
       Object.assign(bus.target, { x, y, z, yaw, pitch, lod: Math.max(0, Math.min(BUS_LOD_COUNT - 1, lod | 0)), doors, braking, cutaway: cut, visible });
+      // a full orientation (a driven bus leaning in its suspension) overrides yaw and pitch for drawing
+      if (turn) (bus.turn ??= new THREE.Quaternion()).set(turn.x, turn.y, turn.z, turn.w);
+      else bus.turn = null;
     },
     remove(id) { buses.delete(id); },
     /** Where a bus was last placed, with its door opening (0..1) and wheel angle. */
@@ -319,8 +335,8 @@ export function createBusFleet({ parent, spec = CITY_BUS_12M, capacity = 32, sha
         bus.state[0] = bus.door;
         bus.state[1] = bus.wheel;
         bus.state[2] = t.braking ? 1 : 0;
-        euler.set(t.pitch, t.yaw, 0, 'YXZ');
-        quaternion.setFromEuler(euler);
+        if (bus.turn) quaternion.copy(bus.turn);
+        else quaternion.setFromEuler(euler.set(t.pitch, t.yaw, 0, 'YXZ'));
         position.set(t.x, t.y, t.z);
         bus.matrix.compose(position, quaternion, scale);
         if (t.cutaway) place(cutaway, bus);

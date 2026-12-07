@@ -728,6 +728,33 @@ function interior(b, spec, layout, level, { withRoof = true } = {}) {
   });
 }
 
+/**
+ * A soft dark rectangle on the road under the bus (busShade = 1 + alpha: an opaque-ish core, a ring fading to nothing). The glass
+ * carries it blended at LOD 0 and 1; LOD 2 and 3 carry it in the opaque body, which the fleet draws as a dither.
+ */
+function contactShadow(g, layout, core = 0.62) {
+  const { hz, hw } = layout;
+  const y = 0.025, inner = [hw - 0.25, hz - 0.5], edge = [hw + 0.35, hz + 0.45];
+  const ring = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+  const saved = g.style;
+  g.with({ color: 'band', shade: 1 + core, glow: 0, lamp: 0, accent: 0, door: [0, 0], hub: null }, () => {
+    g.quad(...ring.map(([sx, sz]) => v3(sx * inner[0], y, sz * inner[1])), v3(0, 1, 0));
+    const up = v3(0, 1, 0);
+    const push = (p, shade) => { g.style.shade = shade; g.vertex(p, up); };
+    for (let i = 0; i < 4; i++) {
+      const [ax, az] = ring[i], [bx, bz] = ring[(i + 1) % 4];
+      const a = v3(ax * inner[0], y, az * inner[1]), b = v3(bx * inner[0], y, bz * inner[1]);
+      const c = v3(bx * edge[0], y, bz * edge[1]), d = v3(ax * edge[0], y, az * edge[1]);
+      _e1.subVectors(b, a); _e2.subVectors(c, a);
+      const flip = _n.crossVectors(_e1, _e2).dot(up) < 0;
+      g.style = { ...g.style };
+      if (!flip) { push(a, 1 + core); push(b, 1 + core); push(c, 1.0001); push(a, 1 + core); push(c, 1.0001); push(d, 1.0001); }
+      else { push(a, 1 + core); push(c, 1.0001); push(b, 1 + core); push(a, 1 + core); push(d, 1.0001); push(c, 1.0001); }
+    }
+  });
+  g.style = saved;
+}
+
 /** The glass: side windows, windscreen, rear window, driver's window, door panes (they move with the leaves), contact shadow. */
 function glassOf(spec, layout, { shadow = true } = {}) {
   const g = new BusMeshBuilder();
@@ -741,26 +768,7 @@ function glassOf(spec, layout, { shadow = true } = {}) {
     g.quad(v3(-rw.x, rw.y0, -hz + 0.01), v3(rw.x, rw.y0, -hz + 0.01), v3(rw.x, rw.y1, -hz + 0.01), v3(-rw.x, rw.y1, -hz + 0.01), v3(0, 0, -1));
   });
   doorLeaves(null, spec, layout, g);
-  if (shadow) {
-    // a soft rectangle: opaque-ish core, a ring fading to nothing (busShade = 1 + alpha)
-    const y = 0.025, core = [hw - 0.25, hz - 0.5], edge = [hw + 0.35, hz + 0.45];
-    const ring = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
-    g.with({ color: 'band', shade: 1.62 }, () => g.quad(...ring.map(([sx, sz]) => v3(sx * core[0], y, sz * core[1])), v3(0, 1, 0)));
-    for (let i = 0; i < 4; i++) {
-      const [ax, az] = ring[i], [bx, bz] = ring[(i + 1) % 4];
-      const a = v3(ax * core[0], y, az * core[1]), b = v3(bx * core[0], y, bz * core[1]);
-      const c = v3(bx * edge[0], y, bz * edge[1]), d = v3(ax * edge[0], y, az * edge[1]);
-      // two triangles with per-vertex shade: inner 0.62, outer 0
-      g.style = { ...g.style, color: color('band'), shade: 1.62 };
-      const up = v3(0, 1, 0);
-      _e1.subVectors(b, a); _e2.subVectors(c, a);
-      const flip = _n.crossVectors(_e1, _e2).dot(up) < 0;
-      const push = (p, shade) => { g.style.shade = shade; g.vertex(p, up); };
-      if (!flip) { push(a, 1.62); push(b, 1.62); push(c, 1.0001); push(a, 1.62); push(c, 1.0001); push(d, 1.0001); }
-      else { push(a, 1.62); push(c, 1.0001); push(b, 1.62); push(a, 1.62); push(d, 1.0001); push(c, 1.0001); }
-    }
-    g.style = { ...NONE, color: color('paint') };
-  }
+  if (shadow) contactShadow(g, layout);
   return g.geometry();
 }
 
@@ -789,6 +797,7 @@ export function buildCityBus(spec = CITY_BUS_12M) {
     interior(b, spec, layout, level, options);
     // underbody: a dark slab so the road never shows through between the wheels
     b.with({ color: 'liner' }, () => b.box(-layout.hw + 0.02, spec.skirt + 0.02, -layout.hz + 0.02, layout.hw - 0.02, spec.floor - 0.02, layout.hz - 0.02, 'py'));
+    if (!level.glass) contactShadow(b, layout, 0.55); // far levels have no glass draw to carry it
     return b.geometry();
   };
   const glass = glassOf(spec, layout);
