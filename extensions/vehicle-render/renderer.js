@@ -47,7 +47,8 @@ export function createVehicleRenderer(baseURL, onLOD, { emit, compile, resolveMo
   const debrisRoot = new THREE.Group();
   options.scene.add(debrisRoot);
   const debris = createDamageDebris({ ...options, scene: debrisRoot });
-  const batches = flags.batches && !CAR_VISUAL ? createVehicleBatches(options.scene, { enabled: flags.batches, sharedPivots: flags.mergePivots, sharedLamps: flags.mergeLamps }) : null;
+  const batches = flags.batches && !CAR_VISUAL ? createVehicleBatches(options.scene, { enabled: flags.batches, sharedPivots: flags.mergePivots, sharedLamps: flags.mergeLamps,
+    multiDraw: flags.multiDraw }) : null;
   const sources = new Map(), resources = new Set(), instanceMaterials = new WeakMap(), compiled = new Set();
   const sourceRoots = new WeakMap();
   const warmedDamage = [];

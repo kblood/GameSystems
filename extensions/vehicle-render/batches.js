@@ -72,13 +72,68 @@ function makeInstances({ geometry, material, tinted, lamp }, capacity) {
   return mesh;
 }
 
+// L1-perf multi-draw: parts of different models and mesh levels whose materials look the same draw as one BatchedMesh (one
+// multi-draw per look) instead of one instanced draw per model, level and material. A material joins a pool only when it is
+// plain data (no shader hook of its own), so pooling can never change how a part shades.
+const POOLED = ['color', 'emissive', 'emissiveIntensity', 'roughness', 'metalness', 'opacity', 'transparent', 'side', 'alphaTest',
+  'depthWrite', 'depthTest', 'vertexColors', 'flatShading', 'envMapIntensity', 'clearcoat', 'clearcoatRoughness', 'sheen', 'ior',
+  'specularIntensity', 'specularColor', 'transmission', 'map', 'normalMap', 'normalScale', 'roughnessMap', 'metalnessMap', 'aoMap',
+  'aoMapIntensity', 'emissiveMap', 'alphaMap', 'bumpMap', 'bumpScale', 'lightMap', 'polygonOffset', 'polygonOffsetFactor',
+  'polygonOffsetUnits', 'blending', 'forceSinglePass'];
+const POOL_VERTICES = 1 << 16;
+const POOL_INSTANCES = 64;
+
+function poolKey(material, tinted, geometry) {
+  if (Object.hasOwn(material, 'onBeforeCompile') || Object.hasOwn(material, 'customProgramCacheKey')) return null;
+  if (!material.isMeshStandardMaterial) return null;
+  const values = POOLED.map(key => {
+    const value = material[key];
+    return value?.isTexture ? value.uuid : value?.isColor ? value.getHex() : value?.isVector2 ? value.toArray() : value ?? null;
+  });
+  return JSON.stringify([material.type, tinted, values, layout(geometry)]);
+}
+
+function makePool(material, tinted) {
+  const mesh = new THREE.BatchedMesh(POOL_INSTANCES, POOL_VERTICES, POOL_VERTICES * 2, material);
+  mesh.name = 'Vehicle batches';
+  mesh.frustumCulled = false;
+  mesh.perObjectFrustumCulled = false; // the cars are culled before they reach the pool
+  mesh.sortObjects = false;
+  mesh.matrixAutoUpdate = false;
+  mesh.matrixWorldAutoUpdate = false;
+  return { mesh, tinted, vertices: 0, indices: 0, maxVertices: POOL_VERTICES, maxIndices: POOL_VERTICES * 2, instances: 0,
+    shown: 0, geometryAt: [], used: [] };
+}
+
+// Adds `geometry` to the pool's buffers (growing them as needed) and returns its id in the BatchedMesh.
+function poolGeometry(pool, geometry) {
+  const vertices = geometry.attributes.position.count, indices = geometry.index?.count ?? 0;
+  if (pool.vertices + vertices > pool.maxVertices || pool.indices + indices > pool.maxIndices) {
+    while (pool.vertices + vertices > pool.maxVertices) pool.maxVertices *= 2;
+    while (pool.indices + indices > pool.maxIndices) pool.maxIndices *= 2;
+    pool.mesh.setGeometrySize(pool.maxVertices, pool.maxIndices);
+  }
+  pool.vertices += vertices;
+  pool.indices += indices;
+  return pool.mesh.addGeometry(geometry);
+}
+
+const poolMatrix = new THREE.Matrix4(), poolColor = new THREE.Color();
+
+function sameValues(a, b) {
+  for (let i = 0; i < b.length; i++) if (a[i] !== b[i]) return false;
+  return true;
+}
+
 /**
  * @param scene The scene whose `onBeforeRender` collects the visible vehicles and writes the instance buffers.
  * @param options `enabled` false installs no hook (the per-mesh path draws everything); `sharedPivots` merges the moving pivots of
- *   several parts into one draw; `sharedLamps` shares the lamp channels. All three default on.
+ *   several parts into one draw; `sharedLamps` shares the lamp channels. All three default on. `multiDraw` (off by default) draws
+ *   the rigid parts of every model and mesh level that share a material look as one BatchedMesh multi-draw.
  */
-export function createVehicleBatches(scene, { enabled = true, sharedPivots = true, sharedLamps = true } = {}) {
+export function createVehicleBatches(scene, { enabled = true, sharedPivots = true, sharedLamps = true, multiDraw = false } = {}) {
   const templates = new WeakMap(), batches = new Set(), cars = new Set(), visibleBatches = new Set();
+  const pools = new Map(), activePools = new Set(); // multiDraw: pool key -> pool
   const pivotPools = new Set(), activePivots = new Set();
   const frustum = new THREE.Frustum(), projection = new THREE.Matrix4(), sphere = new THREE.Sphere();
   const batchMaterials = new Map(), lampMaterials = new Map(), glassGeometries = new Set();
@@ -109,6 +164,11 @@ export function createVehicleBatches(scene, { enabled = true, sharedPivots = tru
     activePivots.clear();
     for (const batch of visibleBatches) {
       const { instances, tinted, lamp } = batch;
+      if (batch.pool) {
+        if (instances.length) activePools.add(batch.pool);
+        else visibleBatches.delete(batch);
+        continue;
+      }
       let mesh = batch.mesh;
       if (!instances.length) {
         if (mesh) mesh.visible = false;
@@ -143,6 +203,44 @@ export function createVehicleBatches(scene, { enabled = true, sharedPivots = tru
       if (matricesChanged) mesh.instanceMatrix.needsUpdate = true;
       if (colorsChanged) mesh.instanceColor.needsUpdate = true;
     }
+    for (const pool of pools.values()) if (!activePools.has(pool) && pool.shown) drawPool(pool);
+    for (const pool of activePools) drawPool(pool);
+    activePools.clear();
+  }
+
+  // Writes one pool's instances for this frame: instance i draws the i-th visible part of any of the pool's batches.
+  function drawPool(pool) {
+    const { mesh, geometryAt } = pool;
+    let count = 0;
+    for (const batch of pool.batches) for (const instance of batch.instances) {
+      if (count >= pool.instances) {
+        if (pool.instances >= mesh.maxInstanceCount) mesh.setInstanceCount(mesh.maxInstanceCount * 2);
+        mesh.addInstance(batch.geometryId);
+        if (pool.tinted) mesh.setColorAt(pool.instances, instance.color); // creates the colour texture with the first instance
+        geometryAt[pool.instances] = batch.geometryId;
+        pool.used[pool.instances] = false;
+        pool.instances++;
+      }
+      if (geometryAt[count] !== batch.geometryId) {
+        mesh.setGeometryIdAt(count, batch.geometryId);
+        mesh._visibilityChanged = true; // three r170's setGeometryIdAt leaves the multi-draw list stale
+        geometryAt[count] = batch.geometryId;
+      }
+      // Write only what moved (compared at the texture's float precision), so a parked street uploads nothing.
+      matrix.set(instance.anchor.matrixWorld.elements);
+      if (!sameValues(mesh.getMatrixAt(count, poolMatrix).elements, matrix)) mesh.setMatrixAt(count, poolMatrix.fromArray(matrix));
+      if (pool.tinted) {
+        instance.color.toArray(color);
+        const { r, g, b } = mesh.getColorAt(count, poolColor);
+        if (r !== color[0] || g !== color[1] || b !== color[2]) mesh.setColorAt(count, poolColor.fromArray(color));
+      }
+      if (!pool.used[count]) { mesh.setVisibleAt(count, true); pool.used[count] = true; }
+      count++;
+    }
+    for (let i = count; i < pool.shown; i++) if (pool.used[i]) { mesh.setVisibleAt(i, false); pool.used[i] = false; }
+    pool.shown = count;
+    mesh.visible = count > 0;
+    if (count && mesh.parent !== scene) scene.add(mesh);
   }
 
   // Full-detail lamp materials outside the shared channels keep their own meshes for per-car emission changes.
@@ -244,6 +342,15 @@ export function createVehicleBatches(scene, { enabled = true, sharedPivots = tru
         materials.set(material, instanced);
       }
       const batch = { geometry, material: materials.get(material), tinted, instances: [], lamp };
+      // Rigid, unlit-hook parts pool across models and levels (a moving-pivot part reads its own car's row by instance, a lamp
+      // its emission from the instance colour: both stay instanced).
+      const key = multiDraw && !lamp && !movesPivots ? poolKey(batch.material, tinted, geometry) : null;
+      if (key) {
+        if (!pools.has(key)) pools.set(key, Object.assign(makePool(batch.material, tinted), { batches: new Set() }));
+        batch.pool = pools.get(key);
+        batch.pool.batches.add(batch);
+        batch.geometryId = poolGeometry(batch.pool, geometry);
+      }
       batches.add(batch);
       parts.push({ anchor: anchor === source ? null : anchor.name, nodes, batch });
     }
@@ -366,9 +473,10 @@ export function createVehicleBatches(scene, { enabled = true, sharedPivots = tru
           if (!cars.size) {
             for (const batch of visibleBatches) {
               batch.instances.length = 0;
-              batch.mesh.visible = false;
+              if (batch.mesh) batch.mesh.visible = false;
             }
             visibleBatches.clear();
+            for (const pool of pools.values()) drawPool(pool);
           }
         }
       };
@@ -390,6 +498,19 @@ export function createVehicleBatches(scene, { enabled = true, sharedPivots = tru
       const { parts, pivotPool } = template(source, simplified, fullDetail);
       pivotPool?.reserve(RESERVE);
       for (const { batch } of parts) {
+        if (batch.pool) {
+          // The pool's program is the same for every batch in it: link it once, through a stand-in with this batch's geometry
+          // (the shared pool mesh stays in the scene).
+          if (batch.pool.warmed) continue;
+          batch.pool.warmed = true;
+          const stand = new THREE.BatchedMesh(1, batch.geometry.attributes.position.count, batch.geometry.index?.count ?? 0, batch.material);
+          stand.addInstance(stand.addGeometry(batch.geometry));
+          if (batch.tinted) stand.setColorAt(0, poolColor.set(0xffffff));
+          stand.frustumCulled = false;
+          stand.addEventListener('removed', () => stand.dispose());
+          root.add(stand);
+          continue;
+        }
         if (batch.mesh) continue;
         const mesh = batch.mesh = makeInstances(batch, RESERVE);
         mesh.count = 1;
@@ -407,6 +528,11 @@ export function createVehicleBatches(scene, { enabled = true, sharedPivots = tru
         batch.geometry.dispose();
         materials.add(batch.material);
       }
+      for (const pool of pools.values()) {
+        pool.mesh.removeFromParent();
+        pool.mesh.dispose();
+      }
+      pools.clear();
       for (const material of materials) material.dispose();
       for (const geometry of glassGeometries) geometry.dispose();
       glassGeometries.clear();

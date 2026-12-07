@@ -504,3 +504,57 @@ test('prepareVehicleSource with cabin: false hides the meshes only seen up close
   assert.equal(scene.getObjectByName('Floor'), parts[0]);
   geometry.dispose();
 });
+
+test('multiDraw draws the same-looking parts of different models as one BatchedMesh and writes only what moved', () => {
+  const scene = new THREE.Scene();
+  const model = (size) => {
+    const source = new THREE.Group();
+    for (const [name, material] of [['Body', new THREE.MeshStandardMaterial({ name: 'Paint' })],
+      ['Bumper', new THREE.MeshStandardMaterial({ name: 'Black_Trim', color: 0x111111 })]]) {
+      const geometry = new THREE.BoxGeometry(size, 1, 1);
+      geometry.clearGroups();
+      const node = new THREE.Mesh(geometry, material);
+      node.name = name;
+      source.add(node);
+    }
+    return source;
+  };
+  const sources = [model(1), model(2)];
+  const batches = createVehicleBatches(scene, { sharedPivots: false, sharedLamps: false, multiDraw: true });
+  const cars = [[sources[0], -2, '#1144aa'], [sources[1], 2, '#aa4411'], [sources[1], 0, '#11aa44']].map(([source, x, paint]) => {
+    const root = source.clone();
+    root.position.set(x, 0, -8);
+    scene.add(root);
+    batches.bind(root, source, paint, false, true)(true);
+    return root;
+  });
+  const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 100);
+  const draw = () => {
+    scene.updateMatrixWorld();
+    camera.updateMatrixWorld();
+    scene.onBeforeRender(null, scene, camera, null);
+    return scene.children.filter(object => object.isBatchedMesh && object.visible);
+  };
+  try {
+    const pools = draw();
+    assert.equal(pools.length, 2, 'one draw for the paint of both models, one for the trim');
+    assert.equal(scene.children.filter(object => object.isInstancedMesh).length, 0);
+    for (const pool of pools) assert.equal(pool.instanceCount, 3);
+    const paint = pools.find(pool => pool._colorsTexture);
+    const colors = [0, 1, 2].map(i => `#${paint.getColorAt(i, new THREE.Color()).getHexString()}`).sort();
+    assert.deepEqual(colors, ['#1144aa', '#11aa44', '#aa4411']);
+    const versions = () => pools.map(pool => [pool._matricesTexture.version, pool._colorsTexture?.version]);
+    const settled = versions();
+    draw();
+    assert.deepEqual(versions(), settled, 'parked cars upload nothing');
+    cars[1].position.y = 1;
+    draw();
+    assert.ok(pools.every((pool, i) => pool._matricesTexture.version > settled[i][0]));
+    cars[2].visible = false;
+    draw();
+    const visible = pool => [0, 1, 2].filter(i => pool.getVisibleAt(i)).length;
+    assert.deepEqual(pools.map(visible), [2, 2], 'a hidden car leaves the multi-draw');
+  } finally {
+    batches.dispose();
+  }
+});

@@ -4,6 +4,7 @@ export const DEFAULT_RENDER_FLAGS = Object.freeze({
   batches: true,        // instanced rendering of static and pivot parts (batches.js)
   mergePivots: true,    // several moving parts of a car share one draw through the pivot texture
   mergeLamps: true,     // lamp channels share one emission per car
+  multiDraw: true,      // rigid parts of every model and mesh level with the same material look share one BatchedMesh multi-draw
   damageRigs: true,     // false: no per-model part descriptors, every car crumples through the generic path only
   carVisual: null,      // 'raw' loads the unsplit `raw-vehicles/<id>.glb` (comparison only)
   farGlass: true,       // far-LOD windows become a see-through dark pane so occupants show
@@ -14,7 +15,7 @@ export const DEFAULT_RENDER_FLAGS = Object.freeze({
 
 /**
  * The flags a page's query string selects. `test=1` gates the opt-outs that exist only for before/after comparisons
- * (`vehicleBatch`, `vehiclePivots`, `vehicleLamps`, `nearGlass`, `damageWarmup`); `damageRig`, `carVisual`, `farGlass` and
+ * (`vehicleBatch`, `vehiclePivots`, `vehicleLamps`, `vehicleMultiDraw`, `nearGlass`, `damageWarmup`); `damageRig`, `carVisual`, `farGlass` and
  * `scratches` work without it, as they always did.
  */
 export function renderFlagsFromSearch(search = '') {
@@ -24,6 +25,7 @@ export function renderFlagsFromSearch(search = '') {
     batches: !test || params.get('vehicleBatch') !== 'off',
     mergePivots: !test || params.get('vehiclePivots') !== 'off',
     mergeLamps: !test || params.get('vehicleLamps') !== 'off',
+    multiDraw: !test || params.get('vehicleMultiDraw') !== 'off',
     damageRigs: params.get('damageRig') !== 'off',
     carVisual: params.get('carVisual'),
     farGlass: params.get('farGlass') !== 'off',
