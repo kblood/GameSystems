@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
-import { buildCityBus, busTriangles, CITY_BUS_12M, createBusFleet, BUS_LOD_COUNT } from '../src/vendor/extensions/vehicle-render/index.js';
+import { buildCityBus, busLayout, busTriangles, CITY_BUS_12M, createBusFleet, BUS_LOD_COUNT } from '../src/vendor/extensions/vehicle-render/index.js';
 
 const lods = buildCityBus(CITY_BUS_12M);
 const box = geometry => { geometry.computeBoundingBox(); return geometry.boundingBox; };
@@ -77,4 +77,18 @@ test('the fleet draws every bus in at most six calls and opens doors over about 
   assert.equal(fleet.count, 5);
   fleet.dispose();
   assert.equal(parent.children.length, 0);
+});
+
+test('window bays never overlap each other or a door, whatever order the doors are listed in', () => {
+  for (const doors of [CITY_BUS_12M.doors, [...CITY_BUS_12M.doors].reverse()]) {
+    const layout = busLayout({ ...CITY_BUS_12M, doors });
+    for (const side of [-1, 1]) {
+      const bays = [...layout.windows[side]].sort((p, q) => p[0] - q[0]);
+      bays.forEach(([z0, z1], i) => {
+        assert.ok(z1 > z0, `side ${side} bay ${i} is empty`);
+        if (i) assert.ok(z0 >= bays[i - 1][1], `side ${side} bays ${i - 1} and ${i} overlap`);
+        if (side === CITY_BUS_12M.kerbSide) for (const door of layout.doors) assert.ok(z1 <= door.z0 || z0 >= door.z1, `bay ${i} crosses a door`);
+      });
+    }
+  }
 });
