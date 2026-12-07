@@ -33,13 +33,28 @@ from . import car
 # LOD0 is built a step coarser than the review renders ('lod0'): the runtime's crumple deformer sizes its dents by
 # the vertex spacing, and 82k paint triangles made them a third smaller than on the other cars
 LOD_QUALITY = {0: 'game0', 1: 'lod1', 2: 'lod2'}
-LOD_BUDGET = {0: None, 1: 60000, 2: 9000}
+# triangle budgets (M0 notes, "Triangle budget"): LOD1 and LOD2 are the car class's (vehicle-spec classes.json);
+# LOD0 is 100k, not the class's 160k: it is the near traffic car as well as the player's, and with lamps and
+# wheels left whole it came to 240k, and several of them within 18 m halved the frame rate on HIGH and MEDIUM
+LOD_BUDGET = {0: 100000, 1: 45000, 2: 8000}
+# groups (GROUPS below) a tier keeps whole, custom normals and all: at LOD0 the painted panels and the glass carry the
+# silhouette, the panel gaps and the highlights, and the budget comes out of the lamps, wheels, trim and cabin
+KEEP_WHOLE = {0: ('paint', 'glass'), 1: (), 2: ()}
 # lamp meshes (thin light-guide sweeps, LED blades, the unit tubs) go down by a fixed ratio first: left whole they
 # alone are 27k triangles, three times the LOD2 budget, and the uniform pass would then crush the body to fit
-LAMP_RATIO = {1: .5, 2: .08}
+LAMP_RATIO = {0: .5, 1: .5, 2: .08}
 # ... and at most this share of the tier's budget: the lens grid (lens_grid) took the lamps to 50k triangles, and at
 # a fixed ratio they kept 25k of LOD1's 60k, crushing the painted body from 21.8k to 6.5k triangles
-LAMP_SHARE = {1: .22, 2: .25}
+LAMP_SHARE = {0: .105, 1: .18, 2: .25}
+# the other groups' caps per tier (triangles; GROUPS below). The painted panels and the glass take what is left of
+# the budget (LOD0 keeps them whole). One weighted pass over the whole car took every wheel part down to the
+# 300-triangle floor (a 6k wheelset, polygonal tyres) while the door inners kept 2.5 times the base ratio
+GROUP_BUDGET = {0: {'wheels': 17000, 'cabin': 5500, 'trim': 10500},
+                1: {'wheels': 6000, 'cabin': 3000, 'trim': 6000},
+                2: {'wheels': 1600, 'cabin': 0, 'trim': 1200}}
+# bar arrays (the grille's lattice, the intake's crate) are never decimated: a collapse shattered the lattice into
+# shards. They count in their group's cap and come down by the bar step they are built at
+BARS = ('Grille_Mesh', 'Intake_Mesh')
 # kept as their own meshes when a rigid group is joined
 PROTECT = ('Lamp_', 'Glass_', 'Tire_', 'Bumper_')
 # only worth drawing up close: dropped from LOD2 (its glass is opaque dark, hiding the cabin)
@@ -123,11 +138,34 @@ def evaluated_tris(objs):
 # the share of the budget a part keeps relative to the rest: the body panels make the silhouette and the highlights
 # at LOD distance; wheel spokes, tyre treads, the cabin and the underside read as dark blobs there
 WEIGHTS = (('Body', 2.5), ('Door_', 2.5), ('Hood', 2.5), ('Trunk', 2.5), ('Bumper_', 2.5), ('FuelFlap', 1.5),
-           ('Glass_', 1.5), ('Wheel_', .45), ('Tire_', .45), ('Steer_', .45), ('Interior', .6), ('Underbody', .5))
+           ('Glass_', 1.5), ('Mirror_', 2.), ('Wheel_', .45), ('Tire_', .45), ('Steer_', .45), ('Interior', .6),
+           ('Underbody', .5))
 
 
 def weight(name):
     return next((w for k, w in WEIGHTS if name.startswith(k)), 1.)
+
+
+# the report's triangle groups (the per-part LOD budget in the M0 notes); first match wins, the rest is 'trim'
+GROUPS = (('cabin', ('Interior', 'Seat', 'Wheel_Steering', 'Steering', 'Pedal', 'Dash', 'Console', 'Parcel_Shelf',
+                     'Sill_Tread', 'BPillar_Trim', 'Engine', 'Trunk_Tub', 'Hood_Inner', 'Trunk_Inner', 'Underbody')),
+          ('paint', ('Body', 'Door_', 'Hood', 'Trunk', 'Bumper_', 'FuelFlap')), ('glass', ('Glass_',)),
+          ('lamps', ('Lamp_',)), ('wheels', ('Wheel_', 'Tire_', 'Steer_')))
+
+
+def group(name):
+    if '_Inner' in name:                            # (door, hood and boot inner panels: seen only when open)
+        return 'cabin'
+    return next((g for g, keys in GROUPS if name.startswith(keys)), 'trim')
+
+
+def group_tris(objs):
+    out = {}
+    for o in objs:
+        if o.type == 'MESH':
+            g = group(o.name)
+            out[g] = out.get(g, 0) + evaluated_tris([o])
+    return out
 
 
 def decimate(o, ratio):
@@ -136,6 +174,29 @@ def decimate(o, ratio):
     d.ratio = ratio
     d.use_collapse_triangulate = True
     K.apply_mods(o)
+
+
+def fit(objs, budget, floor):
+    """Decimate objs, each by the base ratio times its weight (WEIGHTS) and none below `floor` triangles, until
+    together they come within `budget`."""
+    for _ in range(10):
+        tris = {o.name: evaluated_tris([o]) for o in objs}
+        total = sum(tris.values())
+        big = [o for o in objs if tris[o.name] > floor]
+        if total <= budget or not big:
+            return
+        small = total - sum(tris[o.name] for o in big)
+        w = {o.name: weight(o.name) for o in big}
+
+        def kept(r):
+            return small + sum(tris[o.name] * min(1., r * w[o.name]) for o in big)
+        lo, hi = 0., 1. / min(w.values())
+        for _ in range(40):             # the base ratio r whose weighted ratios meet the budget
+            lo, hi = (lo, (lo + hi) / 2) if kept((lo + hi) / 2) > budget * .97 else ((lo + hi) / 2, hi)
+        for o in big:
+            ratio = max(min(1., lo * w[o.name]), floor / tris[o.name], .03)
+            if ratio < .98:
+                decimate(o, ratio)
 
 
 def prepare(out, lod):
@@ -179,42 +240,49 @@ def prepare(out, lod):
     runtime_materials()
     target = LOD_BUDGET[lod]
     meshes = [o for o in hierarchy(root) if o.type == 'MESH']
+    if os.environ.get('CARKIT_TRIS'):                                   # (probe: the heaviest parts before the pass)
+        for t, nm in sorted(((evaluated_tris([o]), o.name) for o in meshes), reverse=True)[:60]:
+            print('PART %-44s %-6s %7d' % (nm, group(nm), t))
     if target:
-        for o in meshes:
+        # (the whole groups keep their custom normals and edges as built: sharp edges set after the custom normals
+        # would change the spaces they are stored in)
+        cut = [o for o in meshes if group(o.name) not in KEEP_WHOLE[lod] and not o.name.startswith(BARS)]
+        for o in cut:
             if o.data.users > 1:
                 o.data = o.data.copy()
             if o.data.has_custom_normals:
                 with bpy.context.temp_override(object=o, active_object=o, selected_objects=[o],
                                                selected_editable_objects=[o]):
                     bpy.ops.mesh.customdata_custom_splitnormals_clear()
-        lamps = [o for o in meshes if o.name.startswith('Lamp_')]
+        lamps = [o for o in cut if o.name.startswith('Lamp_')]
         lt = {o.name: evaluated_tris([o]) for o in lamps}
         lr = min(LAMP_RATIO[lod], LAMP_SHARE[lod] * target / max(sum(lt.values()), 1))
         for o in lamps:
             t = lt[o.name]
             if t > 40:
                 decimate(o, max(lr, 40 / t))
-        floor = 300 if lod == 1 else 60
-        for _ in range(10):
-            tris = {o.name: evaluated_tris([o]) for o in meshes}
-            total = sum(tris.values())
-            if total <= target:
-                break
-            big = [o for o in meshes if tris[o.name] > floor and not o.name.startswith('Lamp_')]
-            small = total - sum(tris[o.name] for o in big)
-            w = {o.name: weight(o.name) for o in big}
-
-            def kept(r):
-                return small + sum(tris[o.name] * min(1., r * w[o.name]) for o in big)
-            lo, hi = 0., 1. / min(w.values(), default=1.)
-            for _ in range(40):         # the base ratio r whose weighted ratios meet the budget
-                lo, hi = (lo, (lo + hi) / 2) if kept((lo + hi) / 2) > target * .97 else ((lo + hi) / 2, hi)
-            for o in big:
-                ratio = max(min(1., lo * w[o.name]), floor / tris[o.name], .03)
-                if ratio < .98:
-                    decimate(o, ratio)
-        for o in meshes:
+        floor = 60 if lod == 2 else 300
+        caps = GROUP_BUDGET[lod]
+        for g, b in caps.items():
+            # (the cabin is twenty-odd small parts: past LOD0, seen only through the tinted glass, they may go down
+            # to 60 triangles each, at LOD0 to 150; at a 300 floor they kept 8.7k of LOD1's 45k)
+            fit([o for o in cut if group(o.name) == g],
+                b - evaluated_tris([o for o in meshes if o.name.startswith(BARS) and group(o.name) == g]),
+                (60 if lod else 150) if g == 'cabin' else floor)
+        rest = [o for o in cut if group(o.name) not in caps and not o.name.startswith('Lamp_')]
+        others = evaluated_tris([o for o in meshes if o not in rest])
+        fit(rest, target - others, floor)
+        # (when the caps' floors leave the tier over its budget and nothing is left to take it, as at LOD0 where the
+        # paint and glass are whole, every capped part gives a little more, by weight)
+        if evaluated_tris(meshes) > target:
+            capped = [o for o in cut if group(o.name) in caps]
+            fit(capped, target - evaluated_tris([o for o in meshes if o not in capped]), floor // 2)
+        for o in cut:
             o.data.set_sharp_from_angle(angle=math.radians(38))
+        print('TRIS LOD%d' % lod, json.dumps(group_tris(meshes)))
+        if os.environ.get('CARKIT_TRIS'):
+            for t, nm in sorted(((evaluated_tris([o]), o.name) for o in meshes), reverse=True)[:60]:
+                print('AFTER %-44s %-6s %7d' % (nm, group(nm), t))
     # one mesh per rigid group (each empty); protected parts and the lamp channel nodes stay separate
     for g in [o for o in hierarchy(root) if o.type == 'EMPTY' and not o.name.startswith('Lamp')]:
         kids = [c for c in g.children if c.type == 'MESH' and not c.name.startswith(PROTECT)

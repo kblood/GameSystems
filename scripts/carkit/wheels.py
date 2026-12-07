@@ -22,14 +22,14 @@ class WheelSpec:
         self.disc_f, self.disc_r = disc_f, disc_r
 
 
-def tire_profile(S, segs_tread=14):
+def tire_profile(S, segs_tread=14, grooves=True):
     hw = S.tyre_w / 2
     rb = S.rim_r + .004
     R = S.R
     side_h = R - rb
     pts = [(rb, -hw + .020), (rb + .010, -hw + .006), (rb + .028, -hw - .002), (rb + .40 * side_h, -hw - .006),
            (R - .036, -hw - .006), (R - .018, -hw + .002), (R - .006, -hw + .016)]
-    grooves = [-.48, -.16, .16, .48]
+    grooves = [-.48, -.16, .16, .48] if grooves else []
     zs = [-hw + .026 + (2 * hw - .052) * t / segs_tread for t in range(segs_tread + 1)]
     for g in grooves:
         zs += [g * hw - .0058, g * hw - .0046, g * hw + .0046, g * hw + .0058]
@@ -46,7 +46,7 @@ def tire_profile(S, segs_tread=14):
     return pts + tread + out
 
 
-def build_rim(S, alloy, gloss, chrome, seg=72):
+def build_rim(S, alloy, gloss, chrome, seg=72, win=28, bevel=True):
     """Original 7 split-spoke cast wheel. Wheel space: axle = +Z, outer face toward +Z."""
     k = S.rim_r / .2413
     kz = S.rim_w / .2159
@@ -73,7 +73,7 @@ def build_rim(S, alloy, gloss, chrome, seg=72):
             lo.append((r, centre - h))
             hi.append((r, centre + h))
         pts = lo + hi[::-1]
-        return smooth_poly([(r * math.cos(a), r * math.sin(a)) for r, a in pts], 28)
+        return smooth_poly([(r * math.cos(a), r * math.sin(a)) for r, a in pts], win)
     spoke = .019 * k
     for i in range(n):
         a = 2 * math.pi * i / n
@@ -85,11 +85,12 @@ def build_rim(S, alloy, gloss, chrome, seg=72):
     boolean(face, w0, 'DIFFERENCE', keep_cutter_faces=True)
     remove(w0)
     set_mat(face, alloy)
-    bev = face.modifiers.new('edge', 'BEVEL')
-    bev.width = .002
-    bev.segments = 1
-    bev.limit_method = 'ANGLE'
-    bev.angle_limit = math.radians(40)
+    if bevel:                                       # (a 2 mm bevel on the spoke edges: the renders only)
+        bev = face.modifiers.new('edge', 'BEVEL')
+        bev.width = .002
+        bev.segments = 1
+        bev.limit_method = 'ANGLE'
+        bev.angle_limit = math.radians(40)
     wn = face.modifiers.new('wn', 'WEIGHTED_NORMAL')
     wn.keep_sharp = True
     apply_mods(face)
@@ -104,16 +105,17 @@ def build_rim(S, alloy, gloss, chrome, seg=72):
     return rim, hub
 
 
-def build_disc(radius, thick, rotor):
+def build_disc(radius, thick, rotor, seg=64):
     ri = radius - .066
     plate = .0085
     hz = thick / 2
     rings = []
     for z0 in (-hz, hz - plate):
-        rings.append(revolve('disc', [(ri, z0), (radius, z0), (radius, z0 + plate), (ri, z0 + plate)], 64, rotor,
+        rings.append(revolve('disc', [(ri, z0), (radius, z0), (radius, z0 + plate), (ri, z0 + plate)], seg, rotor,
                              close=True, uv=False))
     hat = revolve('hat', [(.068, .040), (ri + .004, .040), (ri + .004, hz), (ri - .004, hz), (ri - .004, .034),
-                          (.072, .034), (.072, .018), (.064, .018)], 40, rotor, close=True, uv=False)
+                          (.072, .034), (.072, .018), (.064, .018)], max(16, seg * 5 // 8), rotor, close=True,
+                 uv=False)
     return join(rings + [hat], 'Disc_proto')
 
 
@@ -142,13 +144,18 @@ def instance(proto, name, parent, loc, rot):
     return o
 
 
-def build_wheelset(root, S, centres, mats, inset=0.0):
+def build_wheelset(root, S, centres, mats, inset=0.0, res=1.):
     """centres: {label: (x, y, z)} wheel centres. mats: dict rubber, alloy, gloss, chrome, rotor, caliper.
+    res: the resolution (1: the review renders; the runtime LODs build lower, every revolve evenly, so the rim lip and
+    the tyre stay round: a decimate down to their budget left them 16-sided). Below .75 the tread loses its grooves.
     Returns {label: (steer_empty, wheel_empty)}."""
-    rim, hub = build_rim(S, mats['alloy'], mats['gloss'], mats['chrome'])
-    tire = revolve('Tire_proto', tire_profile(S), 84, mats['rubber'])
+    n = lambda k, lo: max(lo, int(round(k * res)))  # noqa: E731
+    rim, hub = build_rim(S, mats['alloy'], mats['gloss'], mats['chrome'], seg=n(72, 24), win=n(28, 10),
+                          bevel=res >= .75)
+    tire = revolve('Tire_proto', tire_profile(S, segs_tread=n(14, 4), grooves=res >= .75), n(84, 32), mats['rubber'])
     protos = dict(rim=rim, hub=hub, tire=tire,
-                  disc_f=build_disc(S.disc_f, .030, mats['rotor']), disc_r=build_disc(S.disc_r, .024, mats['rotor']),
+                  disc_f=build_disc(S.disc_f, .030, mats['rotor'], seg=n(64, 24)),
+                  disc_r=build_disc(S.disc_r, .024, mats['rotor'], seg=n(64, 24)),
                   cal_f=build_caliper(S.disc_f, .030, mats['caliper']),
                   cal_r=build_caliper(S.disc_r, .024, mats['caliper']))
     for o in protos.values():

@@ -368,7 +368,9 @@ def build(D, stage='clay', quality='lod0', paint=None):
                 interior.backface_interior(m)
     spec = WheelSpec(**hp['tyre'])
     centres = {k: tuple(v) for k, v in hp['wheel_centres'].items()}
-    wheels, protos = build_wheelset(root, spec, centres, wheel_mats())
+    # (the runtime tiers build the wheels lower: LOD0's budget gives them 17k triangles for the four corners)
+    res = dict(lod0=1., quick=1., game0=.45, lod1=.35, lod2=.3)[quality]
+    wheels, protos = build_wheelset(root, spec, centres, wheel_mats(), res=res)
     paint_mat = M['paint']
     painted = [o for o in objs.values() if o.type == 'MESH' and any(s.material == paint_mat for s in o.material_slots)]
     return dict(root=root, body=body, shell=shell, surface=surf, shell_mesh=sh, wheels=wheels, protos=protos,

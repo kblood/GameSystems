@@ -723,7 +723,7 @@ def grille_mesh(D, sh, part, M, body, objs, key='intake_mesh', tag='Intake'):
             if s1 > .02:
                 out.append(strip(wm, '%s_Bar_%s%d' % (tag, lab, i), [(0., z), (s1, z)],
                                  [(bh / 2, 0.), (-bh / 2, 0.), (-bh / 2, bth), (bh / 2, bth)], bd, M['gloss'], sd,
-                                 step=.02, closed=True, ndir=fwd))
+                                 step=.05, closed=True, ndir=fwd))
         sf, j = lay['pitch_s'] / 2, 0
         while sf < S.max() - mg:
             near = np.abs(S - sf) < .006
@@ -731,7 +731,7 @@ def grille_mesh(D, sh, part, M, body, objs, key='intake_mesh', tag='Intake'):
                 za, zb = Z[near].min() + mg, Z[near].max() - mg
                 out.append(strip(wm, '%s_Fin_%s%d' % (tag, lab, j), [(sf, za), (sf, zb)],
                                  [(fw / 2, 0.), (-fw / 2, 0.), (-fw / 2, fth), (fw / 2, fth)], fd, M['satin'], sd,
-                                 step=.02, closed=True, ndir=fwd))
+                                 step=.05, closed=True, ndir=fwd))
                 j += 1
             sf += lay['pitch_s']
     if not out:
@@ -795,7 +795,7 @@ def _diamond(wm, S, Z, lay, mg, M, tag, fwd, G=None):
                     if len(r) > 3:
                         a, b = r[0], r[-1]
                         out.append(strip(wm, '%s_Bar_%s%d' % (tag, lab, n), [(ss[a], zz[a]), (ss[b], zz[b])], prof,
-                                         bd, M['gloss'], sd, step=.02, closed=True, ndir=fwd))
+                                         bd, M['gloss'], sd, step=.08, closed=True, ndir=fwd))
                         n += 1
                 z0 += p
     return out
