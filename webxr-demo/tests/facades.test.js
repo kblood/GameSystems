@@ -186,3 +186,9 @@ test('the sign atlas spells allowed shop names in OFL fonts, and the shader read
   assert.match(CHUNKS.FRAGMENT_HEAD, /textureGrad\( fcSigns,/);
   assert.doesNotMatch(CHUNKS.FRAGMENT_HEAD, /stems|bars \*/, 'the stroke-glyph lettering is gone');
 });
+
+test('kitPane clamps a wall-length room to the shader bay limit instead of throwing', () => {
+  const pane = { id: 'p', at: [0, 0, 0], size: [3, 2.5, 0.05], facade: { card: 'office', room: [196.864, 4.06, 83.281] } };
+  assert.doesNotThrow(() => kitPane(pane));
+  assert.ok(kitPane(pane).bay <= 40);
+});

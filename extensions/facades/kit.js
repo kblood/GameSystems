@@ -53,7 +53,7 @@ export function kitPane(pane, { enterable = 'exterior', seed, siteSeed, layer = 
   const flags = (frameMetal ? FLAGS.frameMetal : 0) | (office ? FLAGS.openPlan | FLAGS.tinted : 0);
   return facadeSpec({
     layer, scheme: 'pane', seed: seed ?? (office && siteSeed !== undefined ? siteSeed : hash01(String(pane.id ?? pane.at))), flags,
-    bay: office ? Math.max(width, OPEN_PLAN) : Math.max(width, 0.5), storey: Math.min(Math.max(height, 1), 12), ground: Math.min(Math.max(sill, 0), 12),
+    bay: Math.min(office ? Math.max(width, OPEN_PLAN) : Math.max(width, 0.5), 40), storey: Math.min(Math.max(height, 1), 12), ground: Math.min(Math.max(sill, 0), 12),
     parapet: DEPTH[kind] ?? 5, lit, room: kind, roof: null, wear: 0.3, trim: 0.85,
   });
 }
