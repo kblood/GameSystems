@@ -4,11 +4,12 @@ This module is only the agent-written SEED. `scripts/carkit_build.py --vehicle p
 vehicles/p1_sedan/design.blend, and every build reads the .blend, so edits made in Blender's viewport win until the
 next --reseed. Coordinates are Blender metres: +Z up, -Y forward, the +x (left) half is drawn and mirrored.
 
-Design intent (original): a compact sedan with a long-hood-for-its-size stance, a strong shoulder line running from
-the headlamp to the taillamp over both wheels, a gently rising beltline, a six-light glasshouse with a gloss-black
-B pillar, a fastback C pillar that flows into a short ducktail deck, slim lamps that wrap the corners with one
-angled kink, a mesh grille between the lamps over a slim lower intake (the plate on the body between), and
-L-shaped taillamps joined by a full-width bar across the boot lid.
+Design intent (original): a compact sedan with a long-hood-for-its-size stance, a tapered nose with 35-45 cm plan
+corners, a crisp shoulder line running from the headlamp to the taillamp over both wheels, a lower character line
+rising towards the rear arch, a gently rising beltline, a six-light glasshouse with a gloss-black B pillar, a
+fastback C pillar that flows into a short ducktail deck, deep lamps that wrap the corners with one angled kink, a
+face of one slim gloss bar from lamp to lamp over the plate and a wide low intake (no grille shape between the
+lamps), and L-shaped taillamps joined by a full-width bar across the boot lid.
 """
 import math
 import os
@@ -46,34 +47,38 @@ SEED = {
         # at an even, slowly easing slope (a steeper stretch over its middle stood 4.4 cm over the edges: a dome).
         # The deck rises evenly from the backlight's foot to its lip, about as much as the belt beside it (dipping
         # 6 mm first, it sagged into a shallow dish ahead of the lip)
-        'Top': [(0, -2.300, .625), (0, -2.299, .652), (0, -2.293, .686), (0, -2.281, .718), (0, -2.262, .746),
-                (0, -2.235, .768), (0, -2.195, .787), (0, -2.140, .863), (0, -1.900, .887), (0, -1.500, .921),
-                (0, -1.150, .947), (0, -0.960, .970), (0, -0.880, .990), (0, -0.780, 1.045), (0, -0.520, 1.185),
-                (0, -0.260, 1.325), (0, -0.090, 1.400), (0, 0.100, 1.432), (0, 0.400, 1.446), (0, 0.720, 1.432),
-                (0, 0.950, 1.396), (0, 1.150, 1.332), (0, 1.400, 1.228), (0, 1.620, 1.150), (0, 1.800, 1.104),
-                (0, 1.930, 1.084), (0, 2.040, 1.083), (0, 2.130, 1.085), (0, 2.200, 1.088), (0, 2.240, 1.093),
-                (0, 2.262, 1.088), (0, 2.278, 1.058), (0, 2.292, 1.000), (0, 2.309, .930), (0, 2.323, .850),
-                (0, 2.333, .760), (0, 2.339, .660), (0, 2.340, .570), (0, 2.340, .495)],
+        'Top': [(0, -2.300, .625), (0, -2.307, .664), (0, -2.309, .694), (0, -2.318, .729), (0, -2.331, .762),
+                (0, -2.315, .777), (0, -2.278, .780), (0, -2.165, .801), (0, -1.900, .887),
+                (0, -1.500, .921), (0, -1.150, .947), (0, -.960, .970), (0, -.880, .990),
+                (0, -.780, 1.045), (0, -.520, 1.185), (0, -.260, 1.325), (0, -.090, 1.400),
+                (0, .100, 1.432), (0, .400, 1.446), (0, .720, 1.432), (0, .950, 1.396),
+                (0, 1.150, 1.332), (0, 1.400, 1.228), (0, 1.620, 1.150), (0, 1.800, 1.104),
+                (0, 1.930, 1.084), (0, 2.040, 1.083), (0, 2.130, 1.085), (0, 2.200, 1.088),
+                (0, 2.240, 1.093), (0, 2.262, 1.088), (0, 2.278, 1.058), (0, 2.292, 1.000),
+                (0, 2.309, .930), (0, 2.323, .850), (0, 2.333, .760), (0, 2.339, .660),
+                (0, 2.340, .570), (0, 2.340, .495)],
         # side silhouette bottom (x = 0): a crisp chin and rear valance, flat floor. Under the nose seam the face
         # leans back about 9 degrees to the chin (3.5 cm by z .36: standing within 2 cm of vertical for 26 cm it read
         # as a blunt wall in the side view)
-        'Bottom': [(0, -2.300, .625), (0, -2.300, .585), (0, -2.294, .520), (0, -2.282, .440), (0, -2.265, .360),
-                   (0, -2.245, .296), (0, -2.222, .250), (0, -2.195, .220), (0, -2.140, .192), (0, -1.900, .178), (0, -1.500, .158), (0, -0.800, .142),
-                   (0, 0.000, .138), (0, 0.800, .142), (0, 1.500, .165), (0, 1.850, .205), (0, 2.050, .255),
-                   (0, 2.200, .300), (0, 2.275, .345), (0, 2.312, .395), (0, 2.332, .440), (0, 2.340, .472),
-                   (0, 2.340, .495)],
+        'Bottom': [(0, -2.300, .625), (0, -2.300, .570), (0, -2.280, .512), (0, -2.263, .450), (0, -2.251, .391),
+                   (0, -2.243, .339), (0, -2.239, .294), (0, -2.224, .255), (0, -2.136, .222),
+                   (0, -1.900, .178), (0, -1.500, .158), (0, -.800, .142), (0, .000, .138),
+                   (0, .800, .142), (0, 1.500, .165), (0, 1.850, .205), (0, 2.050, .255),
+                   (0, 2.200, .300), (0, 2.275, .345), (0, 2.312, .395), (0, 2.332, .440),
+                   (0, 2.340, .472), (0, 2.340, .495)],
         # plan: maximum half width and the height where it occurs; haunches over both axles, narrower doors, and the
         # ends taper in ahead of and behind the arches (3-4 cm by 30 cm out), so the widest point is at the wheels.
         # The widest point climbs towards both ends (hips at 70 cm over the tail, fenders at 65.5 cm over the nose,
         # just under the headlamps' lower edge): held at bumper height it made the ends read as soap bars, wider at
         # the bumpers than at the shoulders, and at 57 / 63 cm the front still read pear-shaped (a fish face)
-        'Width': [(.550, -2.300, .59), (.665, -2.296, .59), (.755, -2.278, .615), (.812, -2.240, .640),
-                  (.845, -2.180, .655), (.866, -2.090, .655), (.885, -1.950, .645), (.902, -1.750, .615),
-                  (.906, -1.500, .575), (.906, -1.360, .56), (.899, -1.100, .555), (.888, -0.800, .55),
-                  (.884, -0.400, .555), (.884, 0.200, .56), (.890, 0.600, .565), (.902, 0.950, .58),
-                  (.910, 1.300, .60), (.910, 1.600, .615), (.903, 1.800, .63), (.888, 1.950, .645),
-                  (.866, 2.060, .66), (.836, 2.150, .67), (.795, 2.220, .68), (.740, 2.280, .69),
-                  (.680, 2.318, .70), (.620, 2.340, .71)],
+        'Width': [(.550, -2.300, .590), (.634, -2.297, .590), (.707, -2.262, .615), (.768, -2.209, .640),
+                  (.820, -2.139, .655), (.866, -2.036, .655), (.901, -1.883, .645),
+                  (.910, -1.678, .615), (.906, -1.500, .575), (.906, -1.360, .560),
+                  (.899, -1.100, .555), (.888, -.800, .550), (.884, -.400, .555),
+                  (.884, .200, .560), (.890, .600, .565), (.902, .950, .580), (.910, 1.300, .600),
+                  (.910, 1.600, .615), (.903, 1.800, .630), (.888, 1.950, .645),
+                  (.866, 2.060, .660), (.836, 2.150, .670), (.795, 2.220, .680),
+                  (.740, 2.280, .690), (.680, 2.318, .700), (.620, 2.340, .710)],
         # rocker / sill crown: tucked 4-5 cm inside the body so the lower body reads in shadow; 2.5 cm lower between
         # the wheels than first drawn (the body stood 18 cm off the ground). Ahead of and behind the arches it pulls
         # in 4-5 cm more, so the bumpers turn under below the widest point (at full width down to the floor they
@@ -83,21 +88,23 @@ SEED = {
         # Between the arches it runs 5 cm inside the widest point all along, following the narrower doors in plan:
         # held straight at .850 under a waisted Width line, the lower doors stood vertical at mid-wheelbase and
         # tucked under only at the ends (a dish, a bullseye in the zebra across both doors)
-        'Sill': [(.520, -2.300, .515), (.600, -2.297, .44), (.662, -2.278, .37), (.692, -2.230, .31),
-                 (.722, -2.100, .28), (.797, -1.750, .25), (.850, -1.200, .200), (.836, -0.600, .182),
-                 (.834, -0.050, .181), (.839, 0.500, .182), (.851, 1.000, .192), (.853, 1.500, .236), (.838, 1.900, .27),
-                 (.765, 2.150, .31), (.705, 2.280, .37), (.630, 2.330, .47), (.570, 2.340, .60)],
+        'Sill': [(.520, -2.300, .515), (.557, -2.300, .440), (.614, -2.273, .370), (.698, -2.217, .310),
+                 (.784, -2.045, .280), (.825, -1.668, .250), (.850, -1.200, .200),
+                 (.836, -.600, .182), (.834, -.050, .181), (.839, .500, .182), (.851, 1.000, .192),
+                 (.853, 1.500, .236), (.838, 1.900, .270), (.765, 2.150, .310),
+                 (.705, 2.280, .370), (.630, 2.330, .470), (.570, 2.340, .600)],
         # shoulder crease: headlamp to taillamp, over both wheels; follows the haunches in plan, about 2 cm inside the
         # widest point, ends included (where it stood outside the tapered ends it undercut them: a fold down the cheek)
         # Shoulder and Belt run the full length and roll down the nose and tail faces just under the centre line,
         # like the hood and deck edges do: a line that stops short, or rides level with the centre line where it
         # drops, makes the section rule bend sharply there (a lip, and bullseyes in the zebra)
-        'Shoulder': [(.62, -2.300, .600), (.69, -2.293, .660), (.755, -2.272, .710), (.810, -2.230, .748),
-                     (.838, -2.150, .823), (.854, -2.050, .843),
-                     (.878, -1.800, .858), (.884, -1.360, .866), (.872, -1.000, .871), (.860, -0.500, .877),
-                     (.858, 0.200, .888), (.866, 0.700, .903), (.880, 1.100, .917), (.887, 1.400, .928),
-                     (.881, 1.800, .943), (.843, 2.060, .950), (.802, 2.185, .948), (.752, 2.250, .935),
-                     (.708, 2.288, .905), (.670, 2.315, .840), (.648, 2.334, .700), (.640, 2.340, .620)],
+        'Shoulder': [(.620, -2.300, .600), (.661, -2.294, .660), (.708, -2.305, .710), (.763, -2.268, .748),
+                     (.824, -2.130, .823), (.874, -1.911, .843), (.887, -1.647, .858),
+                     (.884, -1.360, .866), (.872, -1.000, .871), (.860, -.500, .877),
+                     (.858, .200, .888), (.866, .700, .903), (.880, 1.100, .917),
+                     (.887, 1.400, .928), (.881, 1.800, .943), (.843, 2.060, .950),
+                     (.802, 2.185, .948), (.752, 2.250, .935), (.708, 2.288, .905),
+                     (.670, 2.315, .840), (.648, 2.334, .700), (.640, 2.340, .620)],
         # beltline (the body-side edge of the glasshouse; hood and deck edge in front of / behind the cabin)
         # in front of and behind the cabin it is the hood and deck edge: 3-4.5 cm under the centre line, so both
         # crown (level with the centre line they read flat and boxy); it kicks up into the A-pillar foot. Along the
@@ -105,12 +112,13 @@ SEED = {
         # body side under a thin glasshouse read as a slab, 2.2 : 1 against the class's 1.7-1.9). Over the tail it
         # kicks up with the deck's lip and holds its height until the deck's centre rolls over, then rolls down with
         # it, so the deck corner does not start down 3-4 cm ahead of the centre
-        'Belt': [(.640, -2.300, .600), (.672, -2.291, .660), (.700, -2.276, .700), (.725, -2.250, .735),
-                 (.748, -2.200, .762), (.765, -2.000, .848), (.785, -1.600, .878),
-                 (.800, -1.200, .910), (.815, -0.920, .945), (.825, -0.800, .966), (.826, -0.400, .968),
-                 (.826, 0.200, .972), (.825, 0.800, .996), (.822, 1.200, 1.026), (.812, 1.500, 1.048),
-                 (.797, 1.700, 1.050), (.780, 1.950, 1.040), (.760, 2.120, 1.042), (.742, 2.200, 1.050),
-                 (.722, 2.250, 1.050), (.705, 2.274, 1.034), (.690, 2.296, .985), (.670, 2.316, .870),
+        'Belt': [(.640, -2.300, .600), (.646, -2.310, .660), (.662, -2.326, .700), (.696, -2.302, .735),
+                 (.743, -2.168, .762), (.784, -1.919, .848), (.785, -1.600, .878),
+                 (.800, -1.200, .910), (.815, -.920, .945), (.825, -.800, .966),
+                 (.826, -.400, .968), (.826, .200, .972), (.825, .800, .996), (.822, 1.200, 1.026),
+                 (.812, 1.500, 1.048), (.797, 1.700, 1.050), (.780, 1.950, 1.040),
+                 (.760, 2.120, 1.042), (.742, 2.200, 1.050), (.722, 2.250, 1.050),
+                 (.705, 2.274, 1.034), (.690, 2.296, .985), (.670, 2.316, .870),
                  (.650, 2.333, .720), (.640, 2.340, .620)],
         # roof rail: A pillar, cant rail, C pillar (the greenhouse exists where this line is above the belt; it
         # must end on or under the belt at both ends, or the greenhouse would stop with a step)
@@ -153,10 +161,14 @@ SEED = {
         'section': {'roof_fillet': .045, 'a_fillet': .028, 'floor_in': .040, 'rocker_r': .012,
                     'sill_face': .070, 'gh_grow': .26, 'smooth_u': .04, 'door_crown': .018, 'tuck': .012,
                     'crease_fade': [-2.04, -1.80, 2.00, 2.24], 'sill_fade': [-2.05, -1.80, 1.80, 2.05],
-                    'end_shrink': .25},
+                    'end_shrink': .25,
+                    # shoulder: one crisp break at the Shoulder line, 8-9 cm under the side glass, from 12 degrees
+                    # of lean below it to 20 above it up to the belt, the turn over 2 cm (the default shelf rolled
+                    # over the line read as no shoulder at all: a deep slab side)
+                    'shoulder_ctrl': [[.0095, -.045], [.0017, -.008], [0., 0.], [-.0044, .012]]},
         # door mirror: [y, z] of its pad, on the black sail between the A-pillar foot and the front side glass, 2.7 cm
         # over the belt (on the door skin under the belt, on a stalk, it read as a 1990s capsule)
-        'kits': {'mirror': [-0.660, .994 - DROP], 'plate_front': .500 - DROP, 'plate_rear': .690 - DROP,
+        'kits': {'mirror': [-0.660, .994 - DROP], 'plate_front': .555 - DROP, 'plate_rear': .690 - DROP,
                  # parked tandem wipers: [pivot x, pivot y, blade x0, x1, blade y]
                  'wipers': [[-.46, -0.905, -.44, .20, -0.842], [.17, -0.905, .21, .66, -0.832]]},
         # runtime sidecars (scripts/carkit/export.py): vehicle.json schema 2, seats.json, catalog entry. Seat points
@@ -185,7 +197,7 @@ SEED = {
         'deform': {
             # p = 1: a plain parabola across the nose (the bell turned concave past x = .49 and creased the
             # cheeks under the lamps). 16 cm: at 12 the front still read as a straight bar between rounded corners
-            'bow_front': [.16, .85, -2.16, -1.66, 1.],
+            'bow_front': [.17, .95, -2.16, -1.66, 1.5],
             # p = 1 (fifth entry): a plain parabola across the tail; the default bell turned concave towards the
             # corners and dished the boot lid. 7.5 cm (at 5 cm the rear face read as a flat rectangle)
             'bow_rear': [.075, 1.0, 2.30, 1.85, 1.],
@@ -196,9 +208,10 @@ SEED = {
             # widest point of the bumper corners (pear-shaped ends in front and rear view)
             'flare_from': [.34, .50],
             'swages': [],   # a body-side swage (y0, z0, y1, z1, depth, width, ramp) read as a dent at .010; left out
-            # ledges (final coordinates): a crisp step with a soft ramp above it. Side: a lower feature line rising
-            # 8 cm from the front door to the rear arch (at 4 cm it read level, a static slab side), a 1 cm step
-            # under a 16 cm swell (at 5 mm the doors still read as one slab).
+            # ledges (final coordinates): a crisp step with a soft ramp above it. Side: a lower character line rising
+            # from 18 cm over the sill at the front door to 28 cm at the rear arch (at 4 cm of rise it read level, a
+            # static slab side), a 1.3 cm step under a 16 cm swell, so the lower door tucks in under it (at 5 mm the
+            # doors still read as one slab; at the widest point, 36-43 cm up, it read as no body line at all).
             # Boot lid lip: a 6 mm step drawn in the rear view on the roll from the deck down the face, the deck
             # side proud (it overhangs the face, a ducktail edge), fading out over the lid's outer 12 cm so it ends
             # before the quarters and the tail corners (a tail ledge run out to the corners twisted them; a 1 cm step
@@ -211,7 +224,7 @@ SEED = {
             # and then breaks onto the rounded corner (one round surface from the grille to the arch read as a
             # pillow, a soap-bar cheek in front view).
             'ledges': [
-                {'axis': 'x', 'line': [(-0.98, .520), (1.0, .600)], 'depth': .010, 'step': .003, 'ramp': .16,
+                {'axis': 'x', 'line': [(-0.98, .340), (1.0, .450)], 'depth': .013, 'step': .003, 'ramp': .16,
                  'up': True, 'span': [-1.0, -.86, .86, 1.0], 'mask': [.72, .80]},
                 {'axis': 'w', 'line': [(.18, .712), (.30, .722), (.40, .733), (.50, .748), (.58, .768), (.64, .790),
                                        (.72, .822)],
@@ -230,17 +243,16 @@ SEED = {
 
 
 # nose in plan: the front was drawn with its tip at y = -2.30. Stations ahead of NOSE_Y0 are pulled back (scaled by
-# NOSE_K, tip at -2.15) and the deform 'bow_front' pushes the centre forward again by 16 cm, so the nose is a curve in
-# plan instead of a flat wall, with its tip at -2.31: a 95 cm front overhang (at NOSE_K .90 it was 1.04 m, 10 cm past
-# the class, and the blunt nose read long). Graphics keep the stations they were drawn at: s_side() and the plan /
-# side outlines remap them.
+# NOSE_K, tip at -2.15) and the deform 'bow_front' pushes the centre forward again by 17 cm, so the nose is a curve in
+# plan instead of a flat wall, with its tip at -2.32: a 96 cm front overhang (at NOSE_K .90 it was 1.04 m, 10 cm past
+# the class, and the blunt nose read long). Front graphics are placed on the finished plan (front_wrap()), side
+# graphics through nose().
 NOSE_Y0, NOSE_K = -1.70, .75
-# the front corners were drawn too square in plan (18 cm of set-back at x = .85 where sedans have 30+): every line
-# point and plan graphic ahead of the front wheel is pulled back by up to CORNER_PULL, growing towards the corner
-# from x = .50 (26 cm over a 45 cm station window, 54 cm of set-back at x = .87; at 20 cm the plan read as a rounded
-# rectangle). Start the ramp at x = .50: from .40 or .45 it shears the hood / fender crease where it ends and hooks
-# the zebra under the lamp; a longer station window does not help, and 32 cm bunches the crease end
-CORNER_PULL = .26
+# CORNER_PULL: every line point and plan graphic ahead of the front wheel can be pulled back by up to this much,
+# growing towards the corner from x = .50. Now 0: the front corners are drawn into the key lines themselves, fitted
+# to a plan with 35-45 cm corners and a tapered nose (a 26 cm pull on a square drawn plan still read as a rounded
+# rectangle, and its station window sheared the creases where it ended)
+CORNER_PULL = 0.
 
 
 def _ss(e0, e1, v):
@@ -345,6 +357,41 @@ def warp(x, y, z):
     return x, y2 + frake(y, z2), z2
 
 
+def _bow_front(x, y):
+    """The deform's plan bow (carkit.surface, bow_front) at a base plan point: metres it moves forward."""
+    amt, xb, y_full, y_none, p = SEED['props']['deform']['bow_front']
+    t = min(1., max(0., (y - y_none) / (y_full - y_none)))
+    return amt * max(0., 1 - (x / xb) ** 2) ** p * t * t * (3 - 2 * t)
+
+
+def front_wrap(plan):
+    """Front graphics are placed where they land on the finished plan (after the nose pull and the bow), so they keep
+    their place when the plan is redrawn. On the plan outline (the Width line): sX(x), the wrap coordinate where it
+    reaches |x| = x across the front; sB(b), where it stands b metres behind the nose tip. sT(x, b): the wrap
+    coordinate of a point on top of the body (bonnet, wing top) at |x| = x, b behind the tip; gt(x, b): that point
+    as a drawn plan point (a GT_ graphic vertex)."""
+    P, s = plan.P, plan.s
+    f = P[:, 1] <= 0.
+    x, y, sf = P[f, 0], P[f, 1], s[f]
+    tip = P[0, 1] - _bow_front(0., P[0, 1])
+    b = np.maximum.accumulate(np.array([v - _bow_front(u, v) for u, v in zip(x, y)]) - tip)
+    xm = np.maximum.accumulate(x)
+
+    def base(u, bb):
+        yb = tip + bb
+        for _ in range(40):
+            yb = tip + bb + _bow_front(u, yb)
+        return yb
+
+    def drawn(u, yb):
+        y = yb
+        for _ in range(60):
+            y += yb - nose(corner(u, y))
+        return y
+    return (lambda u: float(np.interp(u, xm, sf)), lambda bb: float(np.interp(bb, b, sf)),
+            lambda u, bb: float(plan.s_wrap([u], [base(u, bb)])[0]), lambda u, bb: (u, drawn(u, base(u, bb))))
+
+
 # the plan before the rear pull: rear graphics and lamp internals are drawn on it (rear_wrap() moves them)
 _W0 = [(x, nose(corner(x, y)), z) for x, y, z in SEED['lines']['Width']]
 SEED['lines'] = {k: [warp(x, y, z) for x, y, z in v] for k, v in SEED['lines'].items()}
@@ -372,11 +419,7 @@ def make_graphics(lines):
     L = {k: Line(k, v) for k, v in lines.items()}
     plan = PlanPath(L['Width'])
     RR, BL = L['RoofRail'], L['Belt']
-
-    def s_side(y):
-        """Wrap-view coordinate of the body side at drawn station y."""
-        y = nose(y)
-        return float(plan.s_of([L['Width'].x(y)], [y])[0])
+    sX, sB, sT, gt = front_wrap(plan)
 
     def rr(y, d):
         return (y, float(RR.z(y) - d))
@@ -423,36 +466,31 @@ def make_graphics(lines):
     # fuel flap: left rear quarter (+x only, see the recipe)
     g['GS_FuelFlap'] = outline([(1.585, .715, .03), (1.745, .715, .03), (1.745, .868, .03), (1.585, .868, .03)])
 
-    # headlamps: wrap the corner, one angled kink in the lower edge, the outer tip running back into the hood line;
-    # 7-9 cm tall on the front face, bottom edge kept above the nose seam band (.625); round the corner the lower
-    # edge drops 2 cm below the face's and holds there to the wheel side of the corner, then sweeps up to the tip:
-    # the corner stands 13 cm tall (at 9 / 11 cm, the outer end tapering from the corner, the lamps read as slits
-    # set high on the fenders, with blank cheeks under them)
-    sF = {y: s_side(y) for y in (-2.22, -2.20, -2.16, -2.14, -2.10, -2.06, -2.05, -2.03, -2.02, -1.98, -1.95, -1.92, -1.80,
-                                 -1.66, -1.62, -1.60, -1.50)}
-    # (drawn on the old face, so every height on the nose takes the face lift, fl)
-    g['GW_HeadL'] = outline([(.365, fl(.730), .010), (.550, fl(.737), .03), (sF[-2.20], fl(.753), .04),
-                             (sF[-2.10], fl(.767), .03), (sF[-2.02], fl(.777), .006), (sF[-2.05], fl(.700), .02),
-                             (sF[-2.14], fl(.640), .02), (sF[-2.22], fl(.632), .03), (.550, fl(.652), .03),
-                             (.365, fl(.658), .010)])
-    # hood: plan outline, and its front edge drawn in the wrap view so it meets the lamps and the grille
-    # The side edge runs from the lamp's rear tip (final x .732, y -1.929) back along the wing top, widening 1.5 cm
-    # per 10 cm to x .784 at y -1.45, and on through the tip ahead in the same straight line, outside the body there:
-    # the lamp's top edge is the bonnet's front shut line, and the two meet at the tip in one corner. (Drawn
-    # stations: the corner pull and NOSE_K move the points ahead of y -1.65 back; the finals are in the comments.)
-    # Held at x .79-.80 out to the tip, the edge ran 5 cm outboard of it, down the side of the wing, and the shut
-    # line jogged at the tip; an edge that swung out to the tip did the same.
-    g['GT_Hood'] = outline([(-.25, -2.60, 0), (.66, -2.6815, .01),     # final (.66, -2.40)
-                            (.675, -2.56, .01),                         # final (.675, -2.30), ahead of the body
-                            (.732, -2.1197, .01),                       # final (.732, -1.929), the lamp tip
-                            (.752, -1.9221, .03),                       # final (.752, -1.80)
+    # Front graphics are drawn at design height by their place on the finished plan (front_wrap: sX by |x| across
+    # the face, sB by set-back from the nose tip round the corner, sT / gt on the bonnet and wing tops).
+    # headlamps: a long unit wrapping the corner, one angled kink in its lower edge. Its top edge is the bonnet's
+    # front shut line across the face; round the corner it runs on down the shoulder roll under the wing top, so a
+    # strip of wing comes forward between the lamp and the bonnet's side shut line to a point at the bonnet corner,
+    # and the rear end slopes forward down to the kink. 9 cm tall at the inner end, where the grille bar runs into
+    # it, 13 cm at the kink (10 cm slits under the bonnet's brow read as decals); across the face the lower edge stays
+    # 4 cm clear of the nose seam (z .652). (Run up over the wing top to the side shut line it read as a hook, and
+    # the wrap view cannot place an edge on the near-level wing top: z there does not pick out one line.)
+    g['GW_HeadL'] = outline([(sX(.40), .796, .008), (sX(.55), .799, .03), (sX(.72), .806, .04), (sB(.25), .812, .02),
+                             (sB(.28), .806, .02), (sB(.32), .792, .03), (sB(.365), .768, .006), (sB(.35), .732, .02),
+                             (sB(.32), .706, .03), (sX(.78), .680, .03), (sX(.66), .672, .02), (sX(.52), .690, .03),
+                             (sX(.40), .703, .008)])
+    # bonnet: plan outline, and its front edge in the wrap view. The side edge runs back along the wing top 5 mm
+    # inside the wing crown (the Belt line), and on ahead outside the body; the front edge runs 1 cm inside the lamp's
+    # top edge across the face (the lamp cut makes the shut line there) and at the corner drops out of the way, so
+    # the side edge takes over where the face has turned up into the wing top
+    g['GT_Hood'] = outline([(-.25, -2.60, 0), gt(.760, -.30) + (.01,), gt(.763, .10) + (.01,), gt(.765, .40) + (.01,),
                             (.770, -1.65, .06), (.784, -1.45, .10), (.800, -1.10, .05), (.806, -0.945, .015),
                             (-.25, -0.940, 0)])
-    # (behind the face the hood's own points rose 4.4 cm at y = -1.92 and 3.1 cm at y = -1.60)
-    g['GW_HoodF'] = outline([(-.10, fl(.752), 0), (.335, fl(.752), .012), (.385, fl(.713), .006),
-                             (.550, fl(.731), .03), (sF[-2.20], fl(.747), .04), (sF[-2.10], fl(.761), .03),
-                             (sF[-2.02], fl(.777), .010), (sF[-1.92], .800, .05), (sF[-1.60], .800, .02),
-                             (3.0, .800, 0), (3.0, 3.0, 0), (-.10, 3.0, 0)])
+    # front edge: level at .800 over the grille bar (a 2.5 cm bumper lip above it), then 1 cm inside the lamp's top
+    # edge to the corner
+    g['GW_HoodF'] = outline([(-.10, .800, 0), (sX(.37), .800, .010), (sX(.42), .786, .006), (sX(.55), .789, .03),
+                             (sX(.72), .796, .04), (sB(.24), .801, .02), (sB(.27), .801, .004), (sB(.285), .700, .004),
+                             (3.0, .700, 0), (3.0, 3.0, 0), (-.10, 3.0, 0)])
     g['GT_Cowl'] = outline([(-.25, -0.952, 0), (.735, -0.952, .03), (.735, -0.860, .03), (-.25, -0.860, 0)])
     # windshield and backlight: plan outlines inside the A and C pillars
     ws = [(float(RR.x(y) - .052), y, .06) for y in (-0.70, -0.55, -0.40, -0.25)]
@@ -480,8 +518,11 @@ def make_graphics(lines):
                             (RS(.816), tlift(.846), .006), (RS(.955), tlift(.846), .006)])
 
     # bumpers: wrap-view regions; their top edges meet the hood, lamps and boot already cut
-    g['GW_BumperF'] = outline([(-.10, -1.0, 0), (sF[-1.62], -1.0, 0), (sF[-1.66], .50, .02), (sF[-1.80], .615, .08),
-                               (sF[-1.98], .742, .06), (sF[-2.10], fl(.770), .01), (-.10, fl(.770), 0)])
+    # front bumper cover: everything under the bonnet edge ahead of a split line that runs from the lamp's lower
+    # rear corner back and down to the arch 12 cm ahead of its top (a vertical shut line from the arch up to the
+    # lamp split the nose off as a snout)
+    g['GW_BumperF'] = outline([(-.10, -1.0, 0), (sB(.86), -1.0, 0), (sB(.86), .690, .02), (sB(.62), .730, .14),
+                               (sB(.38), .785, .01), (sB(.34), .820, .01), (-.10, .820, 0)])
     g['GW_BumperR'] = outline([(sR[1.62], -1.0, 0), (plan.length + .10, -1.0, 0), (plan.length + .10, .575, 0),
                                (sR[2.20], .575, .06), (sR[2.00], .568, .1), (sR[1.84], .540, .08),
                                (sR[1.66], .470, .02)])
@@ -491,7 +532,7 @@ def make_graphics(lines):
     # lower edge
     g['GS_SillTrim'] = outline([(-1.10, -1.0, 0), (1.10, -1.0, 0), (1.10, .262, 0), (0.50, .230, .30),
                                 (-0.60, .230, .30), (-1.10, .262, 0)])
-    g['GF_Lip'] = outline([(-.25, -1.0, 0), (.69, -1.0, 0), (.69, .246, .03), (.42, .236, .12), (-.25, .236, 0)])
+    g['GF_Lip'] = outline([(-.25, -1.0, 0), (.70, -1.0, 0), (.70, .246, .03), (.42, .236, .12), (-.25, .236, 0)])
     # (the diffuser stood 40 cm deep in the rear view, an oversized black oval under the bumper: now its top is 5 cm lower)
     # (top 2 cm higher again with the valance raised under it)
     # (a crisp trapezoid: with 4 / 12 cm corner rounds it read as an oval blob under the bumper)
@@ -499,22 +540,20 @@ def make_graphics(lines):
     # bumper turns under, and an edge drawn at 32-37 cm ran across faces tilted 45-55 degrees down at the corners,
     # where a millimetre of height moved it by centimetres (a lumpy, cloud-shaped top edge). It sweeps up 5 cm
     # towards the corners, as the bumper's lower edge rises there.
-    g['GR_Diffuser'] = outline([(-.25, -1.0, 0), (.62, -1.0, 0), (.62, .455, .03), (.42, .415, .14),
-                                (-.25, .405, 0)])
-    # front: one dark band across the face (the upper grille runs out to the headlamps' inner ends, only the lamp's
-    # shut line between them), the plate on the bumper under it, a slim lower intake. A grille boxed in body colour
-    # between the lamps over a 25 cm intake read as a 2000s face. The grille is 11.4 cm tall, its top 5 cm under
-    # the bonnet edge (fl(.752) = .804); its outer edge climbs to the lamp's lower inner corner (fl(.658) = .694 at
-    # s .365) and ends inside the lamp, so the lamp cut clips it. The nose seam (z = fl(.625) = .652) crosses inside
-    # it 1.6 cm above its lower edge, no edge running along it.
-    # Now one opening: from under the bonnet edge it runs down past the plate to 40 cm, its sides leaning out from the
-    # lamps' lower inner corners to 92 cm across the bottom (a 73 cm slot over a separate 100 cm intake, with 21 cm of
-    # blank bumper and the plate between them, read as a fish face). The plate stands on its mesh.
-    g['GF_Grille'] = outline([(-.25, .400, 0), (.400, .400, .05), (.460, .425, .03), (.430, .560, .03),
-                              (.372, .700, .006), (.372, .750, 0), (-.25, .750, 0)])
-    # corner vents: an upright slot in each bumper corner under the lamp's corner, its top leaning out (no intake
-    # band between them: the grille is the one opening; without them the corners read as blank cheeks)
-    g['GW_VentF'] = outline([(.612, .300, .02), (.684, .300, .02), (.712, .500, .02), (.648, .500, .02)])
+    # (lowered 5 cm and pulled in 4 cm at the ends: under a 23 cm black band the rear read as a tall bumper on a
+    # black tray; now the band shows 12-15 cm, its top on faces tilted 45-50 degrees down)
+    g['GR_Diffuser'] = outline([(-.25, -1.0, 0), (.58, -1.0, 0), (.58, .405, .03), (.40, .362, .14),
+                                (-.25, .355, 0)])
+    # front face: a slim gloss-black grille bar under the bonnet lip that runs from lamp to lamp (it ends inside the
+    # lamps, so their cuts clip it), the plate on the bumper below it, and one wide low intake (a 35 cm trapezoid
+    # grille between the lamps read as a 2010s spindle; corner slots beside it as fake vents). The nose seam
+    # (z .652) runs across the body between the bar and the plate, no edge along it.
+    g['GF_Grille'] = outline([(-.25, .705, 0), (.43, .705, .006), (.43, .775, .006), (-.25, .775, 0)])
+    # lower intake: 1.04 m across at the bottom, 16 cm tall, its outer ends leaning in and its top edge stepping down
+    # 1.5 cm over the outer third, 4 cm under the plate; it stays on the front face (run on round the corner, its
+    # bars showed in profile as a comb)
+    g['GF_Intake'] = outline([(-.25, .285, 0), (.44, .285, .05), (.555, .315, .04), (.54, .430, .03),
+                              (.42, .450, .10), (-.25, .450, 0)])
     return g
 
 
@@ -527,42 +566,30 @@ def make_lamps(lines):
     plan = PlanPath(W)
     L_ = plan.length
     RS = rear_wrap(plan)[0]
-    # wrap coordinate at drawn stations y before the nose compression; a corner s maps to its station, then back
-    ys = [-2.28, -2.25, -2.22, -2.20, -2.16, -2.12, -2.10, -2.06, -2.03, -2.00, -1.95]
-    s0 = [.7535, .8313, .8744, .8979, .9408, .9817, 1.0019, 1.0422, 1.0722, 1.1023, 1.1523]
-
-    def S(s):
-        if s <= .55:
-            return s
-        y = float(np.interp(s, [.55] + s0, [-2.30] + ys))
-        return float(plan.s_of([W.x(nose(y))], [nose(y)])[0]) if y > -2.30 else s
-
-    def pts(P):
-        return [[S(a), b] for a, b in P]
+    sX, sB, sT, _ = front_wrap(plan)
     head = {
-        # housing 8.5 cm deep behind the lens (at 6.5 the unit read as a shallow tray)
-        'depth': .085,
-        # one round projector (3.6 cm lens, the low beam) in the full-height part of the lamp, inboard of its
-        # lower-edge kink at sF[-2.22], recessed in a stepped bezel: two black walls 1.1 cm deep and chrome steps
-        # out to a chrome lip 7.2 cm across, set into a black inner bezel 1.4 cm behind the lens, the lens dome
-        # about 4.5 cm back; the inner end of the unit is the smoked inner bezel. (Two rectangular LED modules on a
-        # flat chrome plate read as square dice on a tray; two projector rings side by side read as aftermarket
-        # angel eyes; a slim LED bar tried inboard of it seated behind the inner bezel, out of sight.) The beam axis
-        # follows half the lens rake; the lips are sheared parallel to the lens (carkit.lamps.frame).
-        'proj': [[.565, .702, .018, .024, 4.]],
-        'proj_pitch': .5, 'mask': .014,
-        'tunnel': {'steps': [[.011, .004], [.011, .004]], 'lip': .003},
-        # DRL light guide: a level blade at the projector's centre height, from 3 cm outboard of its chrome lip to the
-        # corner, where it turns down 3 cm: a hockey stick through the middle of the lamp, under the amber blade.
-        # (pts() maps these drawn stations onto the wrap s, which crowds the front face's: drawn .70 is 1.3 cm off
-        # the projector's centre, and a blade from there ran through the ring, a stick through the projector. Run
-        # up the inner end and along the lower edge 1 cm in, it traced the lens outline, a cartoon stroke round the
-        # lamp; a J 2-2.5 cm above the lower edge still followed it and read the same.)
-        'drl': {'pts': pts([[.815, .699], [.850, .698], [.880, .696], [.925, .692], [.950, .684], [.965, .672]]),
-                'r': .004, 'depth': .010},
+        # housing 10 cm deep behind the lens
+        'depth': .10,
+        # one round projector (4.4 cm lens, the low beam) in the tall part of the lamp inboard of the kink, recessed
+        # in a stepped bezel: two black walls 1.3 cm deep and chrome steps out to a chrome lip 8 cm across, set into
+        # a black inner bezel 3 cm behind the lens, the lens dome about 6 cm back (with the bezel 1.4 cm back and the
+        # lens 4.5 cm, the unit read as a decal: no cavity behind the lens). (Two rectangular LED modules on a flat
+        # chrome plate read as square dice on a tray; two projector rings side by side read as aftermarket angel
+        # eyes.) The beam axis follows half the lens rake; the lips are sheared parallel to the lens (lamps.frame).
+        'proj': [[sX(.58), .741, .022, .029, 4.]],
+        'proj_pitch': .5, 'mask': .030,
+        'tunnel': {'steps': [[.013, .004], [.013, .004]], 'lip': .003},
+        # DRL light guide: a 1.2 cm tube at the projector's centre height, from 2 cm outboard of its chrome lip round
+        # the corner, where it turns down: a hockey stick through the middle of the lamp, under the amber blade, in
+        # front of the inner bezel. (Run along the lower edge or the inner end it traced the lens outline, a cartoon
+        # stroke round the lamp.)
+        'drl': {'pts': [[sX(.64), .741], [sX(.70), .741], [sX(.76), .740], [sB(.27), .737], [sB(.30), .731],
+                        [sB(.32), .722]],
+                'r': .006, 'depth': .013},
         # amber indicator blade under the top edge of the corner wrap, recessed: a 1.4 cm slot in the inner bezel, the
         # blade 4 mm behind it at the floor of a chrome trough (in front of the bezel it read as a floating pencil)
-        'ind': {'pts': pts([[.745, .7365], [.850, .742], [.950, .751]]), 'h': .008, 'depth': .018, 'th': .002,
+        'ind': {'pts': [[sX(.74), .788], [sB(.26), .793], [sB(.30), .784], [sB(.335), .766]], 'h': .008,
+                'depth': .022, 'th': .002,
                 'slot': .003},
     }
     tail = {
@@ -583,13 +610,13 @@ def make_lamps(lines):
         'dark': [[RS(.965), RS(.770), .852, .930, .036]],
         'chrome': [[RS(.960), RS(.812), .790, .848, .026]],
     }
-    # lens_edge: the lens return at its shut line, 5 mm (2.5 mm showed no lens thickness)
-    return {'head': head, 'tail': tail, 'lens_edge': .005}
+    # lens_edge: the lens return at its shut line, 6 mm (2.5 mm showed no lens thickness)
+    return {'head': head, 'tail': tail, 'lens_edge': .006}
 
 
 def _drop_lamps(lay):
-    """Lower every z of the lamp layout by DROP (the same stance drop as the graphics); the head lamp takes the face
-    lift first, the tail lamp the tail lift."""
+    """Lower every z of the lamp layout by DROP (the same stance drop as the graphics); the tail lamp takes the tail
+    lift first."""
     h, t = dict(lay['head']), dict(lay['tail'])
     for k in ('guide', 'lid_guide'):
         t[k] = dict(t[k], pts=[[s, tlift(z)] for s, z in t[k]['pts']])
@@ -598,10 +625,10 @@ def _drop_lamps(lay):
     for k in ('chrome', 'dark'):
         t[k] = [[a, b, tlift(z0) - DROP, tlift(z1) - DROP, *r] for a, b, z0, z1, *r in t.get(k, [])]
     for k in ('mod', 'proj'):
-        h[k] = [[s, fl(z) - DROP, *r] for s, z, *r in h.get(k, [])]
+        h[k] = [[s, z - DROP, *r] for s, z, *r in h.get(k, [])]
     for k in ('drl', 'ind'):
-        h[k] = dict(h[k], pts=[[s, fl(z) - DROP] for s, z in h[k]['pts']])
-    h['chrome'] = [[a, b, fl(z0) - DROP, fl(z1) - DROP, *r] for a, b, z0, z1, *r in h.get('chrome', [])]
+        h[k] = dict(h[k], pts=[[s, z - DROP] for s, z in h[k]['pts']])
+    h['chrome'] = [[a, b, z0 - DROP, z1 - DROP, *r] for a, b, z0, z1, *r in h.get('chrome', [])]
     for k in ('guide', 'lid_guide'):
         t[k] = dict(t[k], pts=[[s, z - DROP] for s, z in t[k]['pts']])
     return dict(lay, head=h, tail=t)
@@ -614,10 +641,19 @@ SEED['props']['grille'] = {'slats': []}
 # The bars sit 4.5 cm behind the face, inside the opening's painted surround (carkit.car: the bumper turns in 3.5 cm
 # round the opening before going dark), the backing 8.5 cm back: with the bars 2 cm back behind a 6 mm hem the grille
 # read as a flat black decal on the face
-SEED['props']['grille_mesh'] = {'pitch_z': .026, 'pitch_s': .046, 'bar': [.008, .010, .045],
-                                'fin': [.004, .020, .053], 'margin': .012, 's_max': .60}
+SEED['props']['grille_mesh'] = {'pitch_z': .017, 'pitch_s': .034, 'bar': [.006, .008, .030],
+                                'fin': [.003, .016, .038], 'margin': .010, 's_max': .45}
 SEED['props']['grille_surround'] = {'width': .012, 'depth': .035, 'backing': .085}
-# (no lower intake mesh: the corner vents are plain slots, and a mesh's bars run from the centre line)
+# the lower intake: the crate of gloss bars ahead of satin fins, 4.5 cm back inside the same deep painted return
+SEED['props']['intake_mesh'] = {'pitch_z': .026, 'pitch_s': .046, 'bar': [.008, .010, .045],
+                                'fin': [.004, .020, .053], 'margin': .012, 's_max': .66}
+SEED['props']['intake_surround'] = {'width': .012, 'backing': .085}
+# the nose corner crease (the 'w' ledge) at its place on the finished plan: up the corner from |x| .665 at the lip
+# to .73 under the lamp, fading out 4 cm below the lamp's lower edge
+_sX = front_wrap(PlanPath(Line('Width', SEED['lines']['Width'])))[0]
+SEED['props']['deform']['ledges'][1].update(
+    line=[(z, _sX(x)) for z, x in ((.17, .665), (.30, .675), (.40, .69), (.50, .71), (.58, .73), (.64, .75),
+                                   (.70, .78))], span=[.20, .26, .56, .62])
 # mesh rows (carkit.car): a level mesh line through the light bar across the boot lid, whose 2.3 cm band fell
 # between two rows of vertices there and was never cut
 SEED['props']['mesh_rows'] = [{'z': tlift(.9525) - DROP, 'x': [0., .64], 'y': [2.0, 3.0]}]

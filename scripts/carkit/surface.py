@@ -219,9 +219,12 @@ def _section_raw(D, y, P):
             pts[2 + i] = arc + (pts[2 + i] - arc) * k
     # door_crown: the body side between the widest point and the shoulder bows outward (a flat slab reads boxy)
     pts.append(V(w - .002 + P['door_crown'] * hsat(H, .5), zw + .45 * (zsh - zw)))
-    crease = [V(xsh + .004, zsh - P['shoulder_drop'] * hsat(H, .5)), V(xsh + .0012, zsh - .008 * hsat(H, .5)),
-              V(xsh - P['shoulder_r'], zsh + .003 * hsat(H, .5))]
-    sht = V(xsh - .016, zsh + .010 * hsat(H, .5))
+    # the shoulder: three points up the side to the Shoulder line and one above it (shoulder_ctrl: their [dx, dz] from
+    # the line; dz grows in with the section). The default is a small shelf rolled over the line.
+    sc = P.get('shoulder_ctrl') or [[.004, -P['shoulder_drop']], [.0012, -.008], [-P['shoulder_r'], .003],
+                                    [-.016, .010]]
+    crease = [V(xsh + dx, zsh + dz * hsat(H, .5)) for dx, dz in sc[:3]]
+    sht = V(xsh + sc[3][0], zsh + sc[3][1] * hsat(H, .5))
     crease.append(sht)
     bl = V(xbl, zbl)
     mid = .5 * (sht + bl)
