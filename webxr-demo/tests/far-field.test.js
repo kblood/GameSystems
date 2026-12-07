@@ -4,8 +4,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import {
-  FAR_TIERS, MACRO_CELL, boxVolumes, createFarField, deckAlong, descriptorVolumes, fillRegion, groupByCell, hillField, lightsAlong, mass, planBatches,
+  FAR_TIERS, MACRO_CELL, PROFILES, boxVolumes, createFarField, deckAlong, descriptorVolumes, fillRegion, groupByCell, hillField, lightsAlong, mass, planBatches,
   ringGrid, shadeRing, shoreline, tierMasses, farFogFactor, installFarFog, setFarFog,
+  BEACON_HEIGHT, FORMS, LIGHT_TONES, SKY_ROWS, beaconsOf, farThinning, hazeColor, lampTone, landmarkMasses, nodeInfluence, seeded, towerMasses, treeClump,
 } from '../../extensions/far-field/index.js';
 import { buildSite } from '../../extensions/buildings/index.js';
 
@@ -58,11 +59,13 @@ test('fillRegion: buildings by profile inside their zone, none where blocked, st
   assert.ok(cbd.length > 50 && sub.length > 100);
   assert.ok(cbd.some(m => m.y1 - m.y0 > 80), 'towers downtown');
   assert.ok(sub.filter(m => m.kind === 'gable').length > 40, 'pitched roofs in the suburb');
-  assert.ok(Math.max(...sub.filter(m => m.kind === 'box').map(m => m.y1 - m.y0)) < 16, 'low-rise suburb');
+  assert.ok(Math.max(...sub.filter(m => m.kind === 'box' && m.type !== 'landmark').map(m => m.y1 - m.y0)) < 16, 'low-rise suburb');
+  assert.ok(sub.some(m => m.type === 'landmark'), 'a water tower over the suburb');
   for (const m of masses) {
     if (m.kind === 'box') {
       assert.ok(!blocked(m.x, m.z), 'nothing where blocked');
-      assert.ok(Math.abs(m.y0 - (ground(m.x, m.z) - 1)) < 1e-9 || m.type === 'podium', 'sunk a metre into the ground');
+      // Bases sink a metre; the upper pieces of a tower form (setbacks, crowns, plant) stand on the piece below.
+      assert.ok(Math.abs(m.y0 - (ground(m.x, m.z) - 1)) < 1e-9 || m.type === 'podium' || m.y0 > ground(m.x, m.z), 'sunk a metre into the ground');
     }
   }
   assert.ok(lights.length > 300 && lights.length % 3 === 0);
@@ -181,9 +184,156 @@ test('far fog: the near scene hazes like the far field on a clear day and keeps 
   setFarFog(fog, { haze: 2400, wall: 214, weight: 1, near: 90 });
   assert.deepEqual([fog.near, fog.far], [90, 214], 'a full fog bank is the plain linear fog');
   assert.equal(farFogFactor(fog, 214), 1);
-  const chunk = THREE.ShaderChunk.fog_fragment;
+  const chunk = THREE.ShaderChunk.fog_fragment, pars = THREE.ShaderChunk.fog_pars_fragment;
   assert.equal(installFarFog(THREE), true);
   assert.equal(installFarFog(THREE), false, 'idempotent');
   assert.match(THREE.ShaderChunk.fog_fragment, /fogNear < 0\.0/);
+  assert.match(THREE.ShaderChunk.fog_pars_fragment, /vec3 farHaze/, 'the near fog shares the haze model of the far field');
   THREE.ShaderChunk.fog_fragment = chunk;
+  THREE.ShaderChunk.fog_pars_fragment = pars;
+});
+
+test('tower forms: setbacks, crowns and spires stack on the shaft, roof plant is detail, tall tops get an aviation light', () => {
+  const random = seeded(11);
+  const seen = new Set();
+  for (let i = 0; i < 80; i++) {
+    const H = 40 + i * 3;
+    const pieces = towerMasses({ x: 0, z: 0, y0: -1, y1: -1 + H, width: 36, depth: 30, group: 'region', type: 'tower' }, random);
+    seen.add(pieces[0].form);
+    assert.ok(FORMS.includes(pieces[0].form), pieces[0].form);
+    assert.equal(pieces[0].y0, -1, 'the base stands where the building does');
+    for (const p of pieces) {
+      assert.equal(p.h, H, 'every piece carries the building height');
+      assert.ok(p.width <= 36.01 && p.depth <= 36.01 && p.y1 > p.y0);
+    }
+    const shaft = pieces.filter(p => !p.detail);
+    assert.ok(Math.abs(Math.max(...shaft.map(p => p.y1)) - (-1 + H)) < H * 0.4 + 1, 'the form keeps the height (crowns and spires may top it)');
+    const tops = pieces.filter(p => p.beacon);
+    assert.equal(tops.length, Math.max(...shaft.map(p => p.y1)) + 1 >= BEACON_HEIGHT ? 1 : 0, `aviation light at ${H} m`);
+    if (tops.length) assert.equal(tops[0].y1, Math.max(...shaft.map(p => p.y1)), 'on the very top (plant aside)');
+  }
+  assert.ok(seen.size >= 4, [...seen].join());
+  assert.deepEqual(beaconsOf([{ x: 1, z: 2, y1: 100, beacon: true }, { x: 0, z: 0, y1: 50 }]), [1, 100.6, 2]);
+});
+
+test('landmarks: a tall tower, a church, a mast with lights up it, bridge pylons', () => {
+  const tower = landmarkMasses({ kind: 'tower', x: 100, z: 0, ground: 2, height: 240, seed: 0.3 });
+  assert.ok(Math.max(...tower.masses.map(m => m.y1)) > 2 + 240, 'a spire over the roof');
+  assert.equal(tower.beacons.length, 3, 'one light at the tip');
+  const church = landmarkMasses({ kind: 'church', x: 0, z: 0, height: 80 });
+  assert.ok(church.masses.some(m => m.kind === 'gable') && Math.max(...church.masses.map(m => m.y1)) === 80);
+  const mast = landmarkMasses({ kind: 'mast', x: 0, z: 0, height: 300 });
+  assert.ok(mast.beacons.length / 3 >= 3, 'lights up the mast');
+  const pylons = landmarkMasses({ kind: 'pylons', x: 0, z: 0, height: 90, line: [[0, 0], [600, 0]], deck: 12 });
+  assert.ok(pylons.masses.some(m => m.type === 'deck') && pylons.beacons.length / 3 === 4);
+  for (const m of [...tower.masses, ...church.masses, ...mast.masses]) assert.equal(m.group, 'region');
+});
+
+test('region nodes: towers cluster round a node and fall off with distance, condos line the shore', () => {
+  const nodes = [{ x: 0, z: 0, radius: 900, peak: 220 }];
+  assert.deepEqual(nodeInfluence(nodes, 0, 0), { k: 1, peak: 220 });
+  assert.equal(nodeInfluence(nodes, 1000, 0).k, 0);
+  const zones = [{ id: 'm', poly: square(0, 0, 1800), profile: 'midrise' }, { id: 'r', poly: square(6000, 0, 1500), profile: 'resort' }];
+  const { masses, beacons } = fillRegion(zones, { seed: 5, nodes, shore: (x) => x > 6800 });
+  const tall = masses.filter(m => m.group === 'region' && m.x < 2000 && (m.h ?? m.y1 - m.y0) > 60 && m.type !== 'landmark');
+  assert.ok(tall.length > 5, `${tall.length} tall pieces round the node`);
+  const near = tall.filter(m => Math.hypot(m.x, m.z) < 900).length;
+  assert.ok(near / tall.length > 0.8, 'clustered at the node');
+  assert.ok(Math.max(...tall.map(m => m.h ?? 0)) <= 221, 'never above the node peak');
+  assert.ok(beacons.length > 0 && beacons.length % 3 === 0, 'aviation lights on the tall ones');
+  const condos = masses.filter(m => m.type === 'condo');
+  assert.ok(condos.length > 3, 'condos on the resort shore');
+  assert.ok(condos.filter(m => m.x > 6800).length / condos.length > 0.6, 'mostly on the shore');
+});
+
+test('tiers: roof plant only on the detailed tiers, crowns kept by their building height', () => {
+  const masses = [
+    { x: 3000, z: 0, y0: 100, y1: 104, width: 4, depth: 4, group: 'region', type: 'tower', h: 100, detail: true },
+    { x: 3000, z: 0, y0: 100, y1: 108, width: 4, depth: 4, group: 'region', type: 'tower', h: 100 },
+  ];
+  assert.equal(tierMasses(masses, FAR_TIERS.HIGH).length, 2);
+  assert.equal(tierMasses(masses, FAR_TIERS.LOW).length, 1, 'no plant on LOW');
+  assert.equal(tierMasses(masses, FAR_TIERS.MINIMAL).length, 1, 'an 8 m crown on a 100 m tower is kept');
+});
+
+test('night lights: lamp kinds by neighbourhood, aviation lights from content and tall masses', () => {
+  const kinds = [0, 0, 0];
+  let agree = 0;
+  for (let i = 0; i < 4000; i++) {
+    const x = (i % 63) * 97, z = Math.floor(i / 63) * 131;
+    const t = lampTone(x, z, i);
+    kinds[t]++;
+    if (t === lampTone(Math.floor(x / 400) * 400 + 5, Math.floor(z / 400) * 400 + 5, 7)) agree++;
+  }
+  assert.ok(kinds[0] > kinds[1] && kinds[1] > kinds[2] && kinds[2] > 0, kinds.join());
+  assert.ok(agree / 4000 > 0.75, 'a neighbourhood keeps its lamps');
+  const scene = new THREE.Scene();
+  const far = createFarField({ THREE, parent: scene, tier: 'HIGH' });
+  far.setContent({
+    masses: [mass({ x: 2000, z: 0, y0: 0, y1: 150, width: 30, depth: 30, group: 'region', beacon: true })],
+    lights: [0, 6, 0, 500, 6, 0], beacons: [100, 300, 0],
+  });
+  const stats = far.stats();
+  assert.equal(stats.lights, 4);
+  assert.equal(stats.beacons, 2);
+  const tone = far.root.children.find(c => c.name === 'Far lights').geometry.attributes.tone.array;
+  assert.equal(tone[3], LIGHT_TONES.aviation);
+  far.dispose();
+});
+
+test('aerial perspective: thinning with height, haze colour by day and night, the horizon band with the land', () => {
+  assert.equal(farThinning(0, 0, 0), 1);
+  assert.ok(Math.abs(farThinning(0, 0.5, 900) - 1) < 1e-3, 'ground level');
+  const top = farThinning(0, 250, 900);
+  assert.ok(top < 1 && top > 0.8, `${top}`);
+  assert.ok(farThinning(100, 0, 900) > farThinning(100, 0, 0) - 1 && farThinning(400, 400, 900) < farThinning(0, 0, 900));
+  const sky = { r: 0.3, g: 0.5, b: 0.9 };
+  const day = hazeColor({}, sky);
+  assert.ok(day.r > sky.r && day.b < sky.b && day.g > sky.g, 'paler at the horizon by day');
+  const nightSky = { r: 0.01, g: 0.012, b: 0.03 };
+  const night = hazeColor({}, nightSky, { dark: 1 });
+  assert.ok(night.r > nightSky.r && night.r > night.b, 'a warm city glow at night');
+  const scene = new THREE.Scene();
+  const far = createFarField({ THREE, parent: scene, tier: 'MINIMAL' });
+  const grid = ringGrid({ inner: 500, outer: 8000, rings: 6, segments: 16 });
+  far.setContent({ masses: [], terrain: shadeRing(grid, { height: () => 3, cover: () => [0.3, 0.3, 0.2] }) });
+  const land = far.root.children.find(c => c.name === 'Far land');
+  const band = land.geometry.attributes.farSky.array.filter(e => e > -9).length;
+  assert.equal(band, SKY_ROWS.length * 64, 'the band is in the land mesh');
+  assert.ok(far.stats().meshes <= FAR_TIERS.MINIMAL.maxDraws);
+  const camera = new THREE.PerspectiveCamera(59, 1.7, 0.1, 6000);
+  far.update({ camera, sky: new THREE.Color(0.2, 0.4, 0.8), time: 12 });
+  assert.equal(far.uniforms.farSkyBand.value.x, 0.94 * 6000);
+  assert.equal(far.uniforms.farAerial.value.w, 12);
+  far.update({ camera });
+  assert.equal(far.uniforms.farSkyBand.value.x, 0, 'no sky colour: no band');
+  far.dispose();
+});
+
+test('tree clumps: green canopies over the suburbs, none where blocked, kept to the tier tree reach', () => {
+  const zones = [{ id: 'sub', poly: [[-1000, -1000], [1000, -1000], [1000, 1000], [-1000, 1000]], profile: 'suburb' }];
+  const blocked = (x, z) => x > 600;
+  const ground = () => 4;
+  const { masses } = fillRegion(zones, { seed: 9, blocked, ground });
+  const trees = masses.filter(m => m.type === 'trees');
+  // 4 clumps a hectare over 4 km2 less the blocked strip, 1-3 canopies each, most with a narrower crown over them.
+  assert.ok(trees.length > 1500 && trees.length < 14000, `${trees.length}`);
+  for (const t of trees) {
+    assert.ok(!blocked(t.x, t.z) && t.y0 >= 3 && t.y1 - 3 >= 5 && t.y1 - 3 <= 15 && t.facade === null && t.group === 'region');
+  }
+  const crowns = trees.filter(t => t.y0 > 3);
+  assert.ok(crowns.length > trees.length * 0.3 && crowns.length < trees.length * 0.5, `${crowns.length} crowns of ${trees.length}`);
+  assert.ok(crowns.every(c => c.width < 10.01), 'crowns narrower than the widest canopy');
+  // Their own random stream: the buildings are the same as without trees.
+  const noTrees = fillRegion([{ ...zones[0], profile: { ...PROFILES.suburb, trees: 0 } }], { seed: 9, blocked, ground }).masses;
+  assert.deepEqual(masses.filter(m => m.type !== 'trees').slice(0, 30), noTrees.slice(0, 30));
+  const kept = fillRegion(zones, { seed: 9, blocked, ground, treeBlocked: (x, z) => blocked(x, z) || x > 0 }).masses.filter(m => m.type === 'trees');
+  assert.ok(kept.length > 0 && kept.every(t => t.x <= 0), 'treeBlocked keeps the clumps back');
+  const one = treeClump([], 0, 0, seeded(3), { ground: () => 2 });
+  assert.ok(one.length >= 1 && one.length <= 6 && one.every(m => m.y0 >= 1) && one.some(m => m.y0 === 1));
+  const far = [mass({ x: 1900, z: 0, y0: 0, y1: 10, width: 10, depth: 10, group: 'region', type: 'trees' })];
+  assert.equal(tierMasses(far, FAR_TIERS.MINIMAL).length, 1);
+  assert.equal(tierMasses(far, FAR_TIERS.LOW).length, 1);
+  assert.equal(tierMasses([{ ...far[0], x: 2600 }], FAR_TIERS.LOW).length, 0);
+  assert.equal(tierMasses([{ ...far[0], x: 4000 }], FAR_TIERS.HIGH).length, 1);
 });
