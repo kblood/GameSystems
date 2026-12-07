@@ -60,7 +60,7 @@ def section_ctrl(D, y, P):
     # reference station at END_H squeezed onto its mid line (from the seam height at the centre to the widest point
     # at the side): every station then lies inside the one before it, and the face reads as one convex surface
     # closing onto that line.
-    for end, sgn in ((L['Top'].y0, 1.), (L['Top'].y1, -1.)):
+    for k_end, (end, sgn) in enumerate(((L['Top'].y0, 1.), (L['Top'].y1, -1.))):
         ys = end + sgn * np.linspace(0, .4, 4001)
         Hs = np.maximum(L['Top'].z(ys) - L['Bottom'].z(ys), 0.)
         if Hs.max() < END_H[1]:
@@ -76,8 +76,14 @@ def section_ctrl(D, y, P):
         ztr, zbr, wr = one(L['Top'].z), one(L['Bottom'].z), one(L['Width'].x)
         xw, zw = Cr[7]                               # the widest point of the reference section
 
-        def zmid(x):                                 # straight, so both sides of the closed section coincide
-            return zs + (zw - zs) * np.clip(x / xw, 0, 1)
+        # end_seam_p [nose, tail]: the seam rises from the centre to the widest point as (x / xw) ** p. p = 1 is
+        # straight, a shallow V across the face with its point at the centre (a crease in the bumper); p > 1 runs
+        # level through the middle and turns up into the corners (levelled outright, the copies pinched in two
+        # diagonal creases up from the seam's ends to the corners)
+        sp = (P.get('end_seam_p') or (1., 1.))[k_end]
+
+        def zmid(x):                                 # one height per x, so both sides of the closed section coincide
+            return zs + (zw - zs) * np.clip(x / xw, 0, 1) ** sp
         a = (w[zone] / wr)[:, None]
         # end_shrink: the copies also narrow as they close (to 1 - end_shrink of the reference width at the seam);
         # unshrunk, every copy's widest point sits on the seam end and the face corners pinch into a pole there
@@ -218,6 +224,13 @@ def _section_raw(D, y, P):
     zrr = np.where(inside, np.maximum(rr.z(y), zbl), zbl)
     h = np.maximum(zrr - zbl, 0.)
     g = sstep2(0., P['gh_grow'], h)
+    ghr = P.get('gh_rear')
+    if ghr:
+        # gh_rear [grow, power]: behind the roof's middle the greenhouse fades over h ** power (h falls fast behind
+        # the side glass as the roof drops to the deck, then slowly: faded over h itself, the roof fillet ended in
+        # 25 cm at the C pillar's top, a saddle that showed as a highlight loop at the backlight's upper corner)
+        gr = sstep2(0., ghr[0] ** ghr[1], h ** ghr[1])
+        g = np.where(y > .5 * (rr.y0 + rr.y1), gr, g)
 
     def V(x, z):
         return np.stack([np.broadcast_to(x, y.shape), np.broadcast_to(z, y.shape)], 1)

@@ -69,9 +69,9 @@ SEED = {
                    (0, -2.243, .339), (0, -2.239, .294), (0, -2.224, .255), (0, -2.136, .222),
                    (0, -1.900, .180), (0, -1.500, .173), (0, -.800, .157), (0, .000, .153),
                    (0, .800, .157), (0, 1.500, .180), (0, 1.850, .207), (0, 2.050, .245),
-                   (0, 2.200, .285), (0, 2.290, .315), (0, 2.322, .340), (0, 2.334, .372), (0, 2.339, .410),
-                   (0, 2.340, .445),
-                   (0, 2.340, .472), (0, 2.340, .495)],
+                   (0, 2.200, .285), (0, 2.262, .312), (0, 2.290, .340), (0, 2.310, .372), (0, 2.324, .410),
+                   (0, 2.333, .445),
+                   (0, 2.338, .472), (0, 2.340, .495)],
         # plan: maximum half width and the height where it occurs; haunches over both axles, narrower doors, and the
         # ends taper in ahead of and behind the arches (3-4 cm by 30 cm out), so the widest point is at the wheels.
         # The widest point climbs towards both ends (hips at 70 cm over the tail, fenders at 65.5 cm over the nose,
@@ -166,12 +166,22 @@ SEED = {
         # faintly hollow slab, one solid band in the zebra)
         'section': {'roof_fillet': .045, 'a_fillet': .028, 'floor_in': .040, 'rocker_r': .012,
                     'sill_face': .070, 'gh_grow': .26, 'smooth_u': .04, 'door_crown': .018, 'tuck': .012,
+                    # behind the roof's middle the greenhouse fades over sqrt(h) (h: rail over belt), near even in y
+                    # down the C pillar (over h itself the roof fillet ended in 25 cm at the pillar's top: a saddle,
+                    # a highlight loop round the backlight's upper corner)
+                    'gh_rear': [.30, .5],
                     'crease_fade': [-2.04, -1.80, 2.00, 2.24], 'sill_fade': [-2.05, -1.80, 1.80, 2.05],
                     'end_shrink': .25,
+                    # the tail's seam level through the middle of the face, turning up into the corners (straight
+                    # from the centre to the corners it showed as a V crease in the rear bumper); it is the
+                    # bumper's lower break: under it the lower bumper tucks in 4-5 cm to the floor (the Bottom line),
+                    # so the tail no longer ends in a flat slab
+                    'end_seam_p': [1., 2.5],
                     # hood: crowned right out to its shut lines, (1 - s)^2 from a 4 mm edge over the belt (with the 2 cm
                     # edge of the deck, the hood was 1.4 cm of crown on a flat top that rolled off at the edges: flat
-                    # and wide). The deck keeps its rolled edge.
-                    'top_edge': [[-2.5, .004], [-1.00, .004], [-0.75, .020], [2.5, .020]],
+                    # and wide). The deck: a 4 mm edge too (rolled 2 cm over the belt, its corners over the tail lamps
+                    # were soft domes, a bullseye in the zebra and in the paint; at 8 mm a few tight rings remained)
+                    'top_edge': [[-2.5, .004], [-1.00, .004], [-0.75, .020], [1.60, .020], [1.95, .004], [2.5, .004]],
                     # rocker: the sill face's top stands 2.5 cm outside the rocker crown, so the lower door stands within
                     # 5 degrees of vertical down to it and turns under in a 6 cm band (from 8 mm the lower door leaned
                     # in 10 degrees all the way down, one soft dark band)
@@ -218,8 +228,9 @@ SEED = {
             # cheeks under the lamps). 16 cm: at 12 the front still read as a straight bar between rounded corners
             'bow_front': [.17, .95, -2.16, -1.66, 1.5],
             # p = 1 (fifth entry): a plain parabola across the tail; the default bell turned concave towards the
-            # corners and dished the boot lid. 7.5 cm (at 5 cm the rear face read as a flat rectangle)
-            'bow_rear': [.075, 1.0, 2.30, 1.85, 1.],
+            # corners and dished the boot lid. 9.5 cm (at 5 cm the rear face read as a flat rectangle, at 7.5 still a
+            # flat face)
+            'bow_rear': [.095, 1.0, 2.30, 1.85, 1.],
             # arch flares: 1.8 / 2 cm (at 1 / 1.2 cm the arches read as plain holes, the stance weak)
             'flares': [[YF, .355 - DROP, .400, .018, .07], [YR, .355 - DROP, .400, .020, .08]],
             'flare_top': .86 - DROP,
@@ -228,9 +239,10 @@ SEED = {
             'flare_from': [.365 - DROP, .525 - DROP],
             'swages': [],   # a body-side swage (y0, z0, y1, z1, depth, width, ramp) read as a dent at .010; left out
             # ledges (final coordinates): a crisp step with a soft ramp above it. Side: a lower character line rising
-            # from 18 cm over the sill at the front door to 28 cm at the rear arch (at 4 cm of rise it read level, a
-            # static slab side), a 1.3 cm step under a 16 cm swell, so the lower door tucks in under it (at 5 mm the
-            # doors still read as one slab; at the widest point, 36-43 cm up, it read as no body line at all).
+            # 17 cm, from 34.5 cm off the ground at the front door to 51.5 cm at the rear arch (at 4 cm of rise it
+            # read level, a static slab side; at 11 cm still near level beside the shoulder), a 1.6 cm step under a
+            # 16 cm swell, so the lower door tucks in under it (at 5 mm the doors still read as one slab; at the
+            # widest point, 36-43 cm up, it read as no body line at all).
             # Boot lid lip: a 6 mm step drawn in the rear view on the roll from the deck down the face, the deck
             # side proud (it overhangs the face, a ducktail edge), fading out over the lid's outer 12 cm so it ends
             # before the quarters and the tail corners (a tail ledge run out to the corners twisted them; a 1 cm step
@@ -243,7 +255,7 @@ SEED = {
             # and then breaks onto the rounded corner (one round surface from the grille to the arch read as a
             # pillow, a soap-bar cheek in front view).
             'ledges': [
-                {'axis': 'x', 'line': [(-0.98, .365 - DROP), (1.0, .475 - DROP)], 'depth': .013, 'step': .003,
+                {'axis': 'x', 'line': [(-0.98, .385 - DROP), (1.0, .555 - DROP)], 'depth': .016, 'step': .003,
                  'ramp': .16,
                  'up': True, 'span': [-1.0, -.86, .86, 1.0], 'mask': [.72, .80]},
                 {'axis': 'w', 'line': [(.18, .712), (.30, .722), (.40, .733), (.50, .748), (.58, .768), (.64, .790),
@@ -429,6 +441,15 @@ def front_wrap(plan):
 _W0 = [(x, nose(corner(x, y)), z) for x, y, z in SEED['lines']['Width']]
 SEED['lines'] = {k: [warp(x, y, z) for x, y, z in v] for k, v in SEED['lines'].items()}
 
+# shoulder crease: a ledge drawn on the Shoulder key line itself (so it moves with the line), from behind the headlamp
+# to ahead of the tail lamp. The lower side stands 4 mm proud right at the line over a 5 mm step and blends back over
+# 9 cm, so the side breaks crisply onto the tumblehome there: the section's soft 8-degree turn alone read as no
+# shoulder at all, a soft flank without feature lines
+_SH = Line('Shoulder', SEED['lines']['Shoulder'])
+SEED['props']['deform']['ledges'].append(
+    {'axis': 'x', 'line': [(float(y), float(np.ravel(_SH.z(np.array([y])))[0])) for y in np.arange(-1.95, 2.051, .05)],
+     'depth': .004, 'step': .0025, 'ramp': .09, 'up': False, 'span': [-1.80, -1.62, 1.72, 1.90], 'mask': [.72, .80]})
+
 
 def rear_wrap(plan):
     """Rear wrap coordinates drawn before the rear corner pull, mapped onto `plan` so they keep their place on the
@@ -483,16 +504,19 @@ def make_graphics(lines):
     # on (run into the pillar foot as a point, it left a 2 cm sliver and the mirror on a stalk off the door skin).
     # The glass runs 3 cm under the roof rail, so the black frames over it are 1.6 cm (at 4.5 cm they read as thick
     # 2000s window surrounds and the glasshouse as boxy). The B pillar (both door frames, gloss black) is 8 cm wide
-    # and leans forward 4 degrees with height; the rear door glass rounds its rear top corner over 6 cm and the
-    # quarter glass's lower edge kicks up 2.5 cm into the C pillar, so the side glass reads as one arch
+    # and leans forward 4 degrees with height; the rear door glass rounds its rear top corner over 6 cm. The quarter
+    # glass is a long dart: its lower edge one straight line from the rear door to a sharp tail 1.8 cm under the roof
+    # rail, 20 cm further back than before, where the rail comes down to the belt (a rounded quarter glass under the
+    # arched roof, the side glass one soft arch, echoed an early-2000s compact saloon)
     g['GS_DLO_F'] = outline([bl(-0.600, .010) + (.010,), bl(0.125, .010) + (.012,), rr(0.098, .030) + (.015,)]
                             + [rr(y, .030) + (.05,) for y in (-0.10, -0.25, -0.40)]
                             + [rr(-0.520, .031) + (.015,), (-0.585, float(RR.z(-0.585) - .032), .010)])
     g['GS_DLO_R'] = outline([bl(0.205, .010) + (.012,), bl(0.925, .010) + (.012,), rr(0.880, .034) + (.06,)]
                             + [rr(y, .030) + (.05,) for y in (0.70, 0.45)]
                             + [rr(0.175, .030) + (.015,)])
-    g['GS_DLO_Q'] = outline([bl(0.985, .011) + (.012,), bl(1.20, .016) + (.20,), bl(1.36, .028) + (.03,),
-                             rr(1.50, .050) + (.015,), rr(1.30, .036) + (.04,), rr(0.980, .032) + (.015,)])
+    q0, q1 = bl(0.985, .011), rr(1.70, .018)
+    g['GS_DLO_Q'] = outline([q0 + (.012,), q1 + (.005,), rr(1.50, .026) + (.08,), rr(1.20, .032) + (.05,),
+                             rr(0.980, .032) + (.015,)])
     # flush door handles just under the shoulder crease
     g['GS_HandleF'] = outline([(-0.330, .834, .012), (-0.170, .834, .012), (-0.170, .861, .012), (-0.330, .861, .012)])
     g['GS_HandleR'] = outline([(0.600, .856, .012), (0.760, .856, .012), (0.760, .883, .012), (0.600, .883, .012)])
