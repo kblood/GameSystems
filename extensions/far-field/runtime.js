@@ -270,10 +270,14 @@ float farNoise( vec2 p ) { vec2 i = floor( p ), f = fract( p ); f = f * f * ( 3.
     const positions = t.positions.slice();
     const colors = t.colors.slice();
     if (!settings.sea) {
-      // One mesh: the sea is painted into the land at sea level.
+      // One mesh: the sea is painted into the land at sea level. Under the game's own sea (nearSea) it stays at the
+      // terrain's floor: painted at the near water's level it would z-fight with it in stripes at a distance.
+      const r = nearSea?.rect;
       for (let i = 0; i < t.water.length; i++) {
         if (!t.water[i]) continue;
-        positions[i * 3 + 1] = seaLevel;
+        const x = positions[i * 3], z = positions[i * 3 + 2];
+        const under = r && x >= r[0] && x <= r[2] && z >= r[1] && z <= r[3];
+        if (!under || positions[i * 3 + 1] > seaLevel) positions[i * 3 + 1] = seaLevel;
         colors[i * 3] = 0.03; colors[i * 3 + 1] = 0.085; colors[i * 3 + 2] = 0.11;
       }
     }
