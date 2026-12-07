@@ -20,13 +20,13 @@ import { groupByCell } from './massing.js';
  * roofs, lights = night point sprites, sea = separate sea mesh (else the sea is painted into the land mesh), aerial = the
  * clear-day haze length in metres (1 - exp(-d / aerial)), far = camera far plane, mergeBelow = region cells with fewer
  * masses than this share one batch, single = everything in one batch (with the sea painted into the land).
- * Draws at most (before frustum culling): HIGH 18, MEDIUM 14, LOW 8, MINIMAL 2.
+ * Draws at most (before frustum culling): HIGH 18, MEDIUM 14, LOW 8, MINIMAL 3.
  */
 export const FAR_TIERS = Object.freeze({
   HIGH: Object.freeze({ city: 768, region: 3072, mergeBelow: 160, cityReach: 4000, regionReach: 9800, houseReach: 4200, minRegionHeight: 0, gables: true, lights: true, sea: true, aerial: 5200, far: 16000, maxDraws: 18 }),
   MEDIUM: Object.freeze({ city: 768, region: 3072, mergeBelow: 280, cityReach: 3000, regionReach: 6500, houseReach: 2800, minRegionHeight: 9, gables: true, lights: true, sea: true, aerial: 3800, far: 12000, maxDraws: 14 }),
   LOW: Object.freeze({ city: Infinity, region: 6144, mergeBelow: 600, cityReach: 2000, regionReach: 3600, houseReach: 1500, minRegionHeight: 14, gables: false, lights: true, sea: true, aerial: 2400, far: 7000, maxDraws: 8 }),
-  MINIMAL: Object.freeze({ single: true, city: Infinity, region: 0, cityReach: 1500, regionReach: 1800, houseReach: 0, minRegionHeight: 18, gables: false, lights: false, sea: false, aerial: 1500, far: 4500, maxDraws: 2 }),
+  MINIMAL: Object.freeze({ single: true, city: Infinity, region: 0, cityReach: 1800, regionReach: 3200, houseReach: 0, minRegionHeight: 9, gables: false, lights: true, sea: false, aerial: 1800, far: 5500, maxDraws: 3 }),
 });
 
 const AERIAL_FOG = /* glsl */`
@@ -34,6 +34,21 @@ const AERIAL_FOG = /* glsl */`
   float farMist = 1.0 - exp( - max( vFogDepth, 0.0 ) / farAerial.x );
   gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor, farMist );
 #endif
+`;
+
+const ROOF_VARYINGS = /* glsl */`
+varying vec4 vFarRoof;
+varying vec3 vFarRoofW;
+`;
+
+const SEA_HEAD = /* glsl */`
+varying vec3 vFarSeaW;
+uniform vec3 farSeaDeep;
+uniform vec3 farSeaSky;
+uniform vec3 farSeaHorizon;
+uniform vec3 farSunDir;
+uniform vec3 farSunColor;
+uniform float farSunStrength;
 `;
 
 const HIDE_HEAD = /* glsl */`
@@ -128,12 +143,39 @@ export function createFarField({ THREE, parent, facades = null, tier = 'HIGH', t
       shader.vertexShader = HIDE_HEAD + shader.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>\n${HIDE_BODY}`);
       shader.fragmentShader = 'uniform vec4 farAerial;\n' + shader.fragmentShader.replace('#include <fog_fragment>', AERIAL_FOG);
     };
-    material.customProgramCacheKey = () => `far-field-1|${key}`;
+    material.customProgramCacheKey = () => `far-field-2|${key}`;
     return material;
   };
-  const massMaterial = hook(new THREE.MeshStandardMaterial({ roughness: 0.9 }), 'mass');
+  // Roofs and ground contact: a flat top takes a roof tone (bitumen, gravel, pale membrane, green) per building with a
+  // few rooftop plant blocks, and the walls darken over their lowest metres, so a far block reads as a building with a
+  // roof standing on the ground rather than one pale box. Applied to the final diffuse colour (after the facade).
+  const roofs = shader => {
+    shader.vertexShader = ROOF_VARYINGS + shader.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+#ifdef USE_INSTANCING
+  vFarRoof = vec4( instanceMatrix[3].xz, ( position.y + 0.5 ) * length( instanceMatrix[1].xyz ), objectNormal.y );
+  vFarRoofW = ( modelMatrix * instanceMatrix * vec4( position, 1.0 ) ).xyz;
+#else
+  vFarRoof = vec4( 0.0, 0.0, 99.0, objectNormal.y );
+  vFarRoofW = ( modelMatrix * vec4( position, 1.0 ) ).xyz;
+#endif`);
+    shader.fragmentShader = ROOF_VARYINGS + shader.fragmentShader.replace('#include <lights_physical_fragment>', `{
+  float farRh = fract( sin( dot( floor( vFarRoof.xy ), vec2( 12.9898, 78.233 ) ) ) * 43758.5453 );
+  vec3 farRoof = farRh < 0.42 ? vec3( 0.075, 0.075, 0.08 ) : farRh < 0.74 ? vec3( 0.26, 0.25, 0.235 )
+    : farRh < 0.9 ? vec3( 0.48, 0.48, 0.46 ) : vec3( 0.13, 0.17, 0.13 );
+  vec2 farCell = floor( vFarRoofW.xz / 5.0 );
+  float farPlant = step( 0.86, fract( sin( dot( farCell, vec2( 39.35, 11.13 ) ) ) * 24634.6345 ) );
+  float farPx = length( fwidth( vFarRoofW.xz ) );
+  farRoof = mix( farRoof, vec3( 0.42, 0.42, 0.41 ), farPlant * ( 1.0 - smoothstep( 2.5, 6.0, farPx ) ) * 0.8 );
+  float farTop = smoothstep( 0.96, 0.99, vFarRoof.w );
+  diffuseColor.rgb = mix( diffuseColor.rgb, farRoof, farTop );
+  float farWall = 1.0 - smoothstep( 0.15, 0.3, abs( vFarRoof.w ) );
+  diffuseColor.rgb *= 1.0 - 0.38 * farWall * ( 1.0 - smoothstep( 0.0, 7.0, vFarRoof.z ) );
+}
+#include <lights_physical_fragment>`);
+  };
+  const massMaterial = hook(new THREE.MeshStandardMaterial({ roughness: 0.9 }), 'mass', roofs);
   if (facades) patchFacadeMaterial(massMaterial, { ...facades.uniforms, fcTier: farTier });
-  const plainMaterial = hook(new THREE.MeshStandardMaterial({ roughness: 0.9 }), 'plain');
+  const plainMaterial = hook(new THREE.MeshStandardMaterial({ roughness: 0.9 }), 'plain', roofs);
   const geometries = { box: new THREE.BoxGeometry(), gable: gableGeometry(THREE) };
 
   // Land: vertex colours, a procedural patchwork of fields, lots and tree cover that fades to its mean with distance.
@@ -162,25 +204,36 @@ float farNoise( vec2 p ) { vec2 i = floor( p ), f = fract( p ); f = f * f * ( 3.
   // that reads the depth behind it would see a shallow column there.
   const blend = nearSea?.rect && nearSea.band > 0;
   const seaRect = { value: new THREE.Vector4(...(nearSea?.rect ?? [0, 0, 0, 0])) }, seaBand = { value: nearSea?.band ?? 0 };
+  // The colour model is the water kit's open sea (extensions/water three-surface.js): deep scattering colour, mirrored sky
+  // (horizon to zenith) by Schlick Fresnel, the sun's glint. setSeaLighting feeds it the same sky, horizon and sun as the
+  // game's water, so the far sea continues the near water's colour instead of meeting it at a grey band.
+  const seaLook = {
+    farSeaDeep: { value: new THREE.Color('#0b3442') }, farSeaSky: { value: new THREE.Color('#6f9fd8') },
+    farSeaHorizon: { value: new THREE.Color('#c9dcec') }, farSunDir: { value: new THREE.Vector3(0.3, 0.8, 0.2).normalize() },
+    farSunColor: { value: new THREE.Color('#fff4e0') }, farSunStrength: { value: 1 },
+  };
   const seaMaterial = hook(new THREE.MeshStandardMaterial({ color: '#1d4a5a', roughness: 0.12, metalness: 0, polygonOffset: true,
     // Behind the near water, or (blending) just in front of it, by more than its waves.
     polygonOffsetFactor: blend ? -2 : 2, polygonOffsetUnits: blend ? -8 : 8, transparent: blend, depthWrite: !blend }), blend ? 'sea-blend' : 'sea', shader => {
-    if (blend) {
-      Object.assign(shader.uniforms, { farSeaRect: seaRect, farSeaBand: seaBand });
-      shader.vertexShader = 'varying vec2 vFarSea;\n' + shader.vertexShader.replace('#include <begin_vertex>',
-        '#include <begin_vertex>\nvFarSea = ( modelMatrix * vec4( transformed, 1.0 ) ).xz;');
-    }
-    shader.fragmentShader = (blend ? 'varying vec2 vFarSea;\nuniform vec4 farSeaRect;\nuniform float farSeaBand;\n' : '') +
+    Object.assign(shader.uniforms, seaLook, blend ? { farSeaRect: seaRect, farSeaBand: seaBand } : {});
+    shader.vertexShader = 'varying vec3 vFarSeaW;\n' + shader.vertexShader.replace('#include <begin_vertex>',
+      '#include <begin_vertex>\nvFarSeaW = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;');
+    shader.fragmentShader = SEA_HEAD + (blend ? 'uniform vec4 farSeaRect;\nuniform float farSeaBand;\n' : '') +
       shader.fragmentShader.replace('#include <fog_fragment>', `{
-  float farFres = pow( 1.0 - clamp( abs( dot( normalize( vViewPosition ), normal ) ), 0.0, 1.0 ), 4.0 );
-  #ifdef USE_FOG
-    gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor * 0.92, 0.12 + 0.8 * farFres );
-  #endif
+  vec3 farV = normalize( cameraPosition - vFarSeaW );
+  float farF = 0.02 + 0.98 * pow( 1.0 - clamp( farV.y, 0.0, 1.0 ), 5.0 );
+  vec3 farR = vec3( - farV.x, abs( farV.y ), - farV.z );
+  vec3 farSky = mix( farSeaHorizon, farSeaSky, smoothstep( 0.0, 0.55, farR.y ) );
+  float farS = max( dot( farR, farSunDir ), 0.0 );
+  // Light scattered up out of the water (the water kit's): the sun's share, at night only what the sky gives.
+  float farLight = ( 0.55 + 0.45 * max( farSunDir.y, 0.0 ) ) * mix( max( dot( farSeaSky, vec3( 0.2126, 0.7152, 0.0722 ) ) * 1.4, 0.06 ), 1.0,
+    clamp( farSunStrength, 0.0, 1.0 ) );
+  gl_FragColor.rgb = mix( farSeaDeep * 0.8 * farLight, farSky + farSunColor * ( pow( farS, 900.0 ) * 9.0 + pow( farS, 90.0 ) * 0.18 ), farF );
 }
 #include <fog_fragment>${blend ? `
 {
   // Signed distance past the near water's rectangle (negative inside it): fade in over its last farSeaBand metres.
-  vec2 farOut = max( farSeaRect.xy - vFarSea, vFarSea - farSeaRect.zw );
+  vec2 farOut = max( farSeaRect.xy - vFarSeaW.xz, vFarSeaW.xz - farSeaRect.zw );
   float farA = smoothstep( - farSeaBand, 0.0, max( farOut.x, farOut.y ) );
   if ( farA < 0.004 ) discard;
   gl_FragColor.a = farA;
@@ -380,6 +433,19 @@ float farNoise( vec2 p ) { vec2 i = floor( p ), f = fract( p ); f = f * f * ( 3.
         if (changed) { t.attribute.needsUpdate = true; uploads++; }
       }
       return uploads;
+    },
+    /**
+     * The far sea's light, as the game's water gets it: sunDirection (towards the sun), sunColor, sky (zenith) and horizon
+     * colours (linear THREE.Color or hex), sunStrength (1 clear day .. 0 night), deep (the open sea's deep colour). Any may be
+     * left out.
+     */
+    setSeaLighting({ sunDirection, sunColor, sunStrength, sky, horizon, deep } = {}) {
+      if (sunStrength !== undefined) seaLook.farSunStrength.value = sunStrength;
+      if (sunDirection) seaLook.farSunDir.value.copy(sunDirection).normalize();
+      if (sunColor !== undefined) seaLook.farSunColor.value.set(sunColor);
+      if (sky !== undefined) seaLook.farSeaSky.value.set(sky);
+      if (horizon !== undefined) seaLook.farSeaHorizon.value.set(horizon);
+      if (deep !== undefined) seaLook.farSeaDeep.value.set(deep);
     },
     /** City masses without a tile whose centre is within `radius` of (x, z) are not drawn; near lights fade there. */
     setFocus(x, z, radius) { shared.farFocus.value.set(x, z, radius); },

@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import {
   FAR_TIERS, MACRO_CELL, boxVolumes, createFarField, deckAlong, descriptorVolumes, fillRegion, groupByCell, hillField, lightsAlong, mass, planBatches,
-  ringGrid, shadeRing, shoreline, tierMasses,
+  ringGrid, shadeRing, shoreline, tierMasses, farFogFactor, installFarFog, setFarFog,
 } from '../../extensions/far-field/index.js';
 import { buildSite } from '../../extensions/buildings/index.js';
 
@@ -169,4 +169,21 @@ test('createFarField: tile hand-off flags, tier rebuilds, the sea at its level, 
   assert.equal(far.uniforms.farAerial.value.x, FAR_TIERS.MINIMAL.aerial * 0.5, 'the haze closes in with the fog');
   far.dispose();
   assert.equal(scene.children.length, 0);
+});
+
+test('far fog: the near scene hazes like the far field on a clear day and keeps the fog wall in a fog bank', () => {
+  const fog = new THREE.Fog(0xffffff, 0, 1);
+  setFarFog(fog, { haze: 2400, wall: 214, weight: 0 });
+  for (const d of [100, 1200, 3000]) assert.ok(Math.abs(farFogFactor(fog, d) - (1 - Math.exp(-d / 2400))) < 1e-9, `clear at ${d} m`);
+  setFarFog(fog, { haze: 2400, wall: 214, weight: 0.5 });
+  const half = farFogFactor(fog, 150);
+  assert.ok(half > 1 - Math.exp(-150 / 2400) && half < 1, 'a fog bank thickens it');
+  setFarFog(fog, { haze: 2400, wall: 214, weight: 1, near: 90 });
+  assert.deepEqual([fog.near, fog.far], [90, 214], 'a full fog bank is the plain linear fog');
+  assert.equal(farFogFactor(fog, 214), 1);
+  const chunk = THREE.ShaderChunk.fog_fragment;
+  assert.equal(installFarFog(THREE), true);
+  assert.equal(installFarFog(THREE), false, 'idempotent');
+  assert.match(THREE.ShaderChunk.fog_fragment, /fogNear < 0\.0/);
+  THREE.ShaderChunk.fog_fragment = chunk;
 });
