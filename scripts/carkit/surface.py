@@ -241,11 +241,27 @@ def _section_raw(D, y, P):
         # bumper corners to the seams as a diagonal crease (rings and a bullseye on the lower corners in the zebra).
         k = (sstep2(sf[0], sf[1], y) * (1 - sstep2(sf[2], sf[3], y)))[:, None]
         A, B = pts[1], pts[7]
-        Q = V(xs + .008, zb)
-        for i in range(5):
-            s_ = (i + 1) / 6.
-            arc = (1 - s_) ** 2 * A + 2 * s_ * (1 - s_) * Q + s_ * s_ * B
-            pts[2 + i] = arc + (pts[2 + i] - arc) * k
+        sc = P.get('sill_corner')
+        if sc:
+            # sill_corner [dx, dz]: the relaxed lower end turns under at a defined corner dx inside the widest point
+            # and dz over the floor (scaled in with the section height), the side above it a near-plane face up to
+            # the widest point and the floor below it level (one quadratic from floor to widest point read as a soft
+            # soap-bar cheek, its underside a dark blob)
+            hs = hsat(H, .5)[:, None]
+            Kc = V(w - sc[0], zb + sc[1] * hsat(H, .5))
+            relaxed = [Kc + (A - Kc) * .40, Kc + (A - Kc) * .10, Kc + (B - Kc) * .12, Kc + (B - Kc) * .42,
+                       Kc + (B - Kc) * .72]
+            for i in range(5):
+                s_ = (i + 1) / 6.
+                arc = (1 - s_) ** 2 * A + 2 * s_ * (1 - s_) * V(xs + .008, zb) + s_ * s_ * B
+                tgt = arc + (relaxed[i] - arc) * hs
+                pts[2 + i] = tgt + (pts[2 + i] - tgt) * k
+        else:
+            Q = V(xs + .008, zb)
+            for i in range(5):
+                s_ = (i + 1) / 6.
+                arc = (1 - s_) ** 2 * A + 2 * s_ * (1 - s_) * Q + s_ * s_ * B
+                pts[2 + i] = arc + (pts[2 + i] - arc) * k
     # door_crown: the body side between the widest point and the shoulder bows outward (a flat slab reads boxy)
     pts.append(V(w - .002 + P['door_crown'] * hsat(H, .5), zw + .45 * (zsh - zw)))
     # the shoulder: three points up the side to the Shoulder line and one above it (shoulder_ctrl: their [dx, dz] from

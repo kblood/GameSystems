@@ -62,12 +62,15 @@ SEED = {
                 (0, 2.340, .570), (0, 2.340, .495)],
         # side silhouette bottom (x = 0): a crisp chin and rear valance, flat floor. Under the nose seam the face
         # leans back about 9 degrees to the chin (3.5 cm by z .36: standing within 2 cm of vertical for 26 cm it read
-        # as a blunt wall in the side view)
+        # as a blunt wall in the side view). Under the tail seam the face leans 10 degrees down to z .34 and turns
+        # under in 3 cm onto a 16-degree ramp (a rounded valance from z .44 down read as a bulbous bumper on a big
+        # black tray)
         'Bottom': [(0, -2.300, .625), (0, -2.300, .570), (0, -2.280, .512), (0, -2.263, .450), (0, -2.251, .391),
                    (0, -2.243, .339), (0, -2.239, .294), (0, -2.224, .255), (0, -2.136, .222),
                    (0, -1.900, .180), (0, -1.500, .173), (0, -.800, .157), (0, .000, .153),
-                   (0, .800, .157), (0, 1.500, .180), (0, 1.850, .207), (0, 2.050, .255),
-                   (0, 2.200, .300), (0, 2.275, .345), (0, 2.312, .395), (0, 2.332, .440),
+                   (0, .800, .157), (0, 1.500, .180), (0, 1.850, .207), (0, 2.050, .245),
+                   (0, 2.200, .285), (0, 2.290, .315), (0, 2.322, .340), (0, 2.334, .372), (0, 2.339, .410),
+                   (0, 2.340, .445),
                    (0, 2.340, .472), (0, 2.340, .495)],
         # plan: maximum half width and the height where it occurs; haunches over both axles, narrower doors, and the
         # ends taper in ahead of and behind the arches (3-4 cm by 30 cm out), so the widest point is at the wheels.
@@ -173,6 +176,11 @@ SEED = {
                     # 5 degrees of vertical down to it and turns under in a 6 cm band (from 8 mm the lower door leaned
                     # in 10 degrees all the way down, one soft dark band)
                     'sill_out': .025,
+                    # bumper ends: past the sill (sill_fade) the side runs down as a near-plane face, leaning 10-12
+                    # degrees, to a defined lower corner 3.5 cm inside the widest point and 6 cm over the floor, and
+                    # turns under there in a 6 cm band (one quadratic from the rocker to the widest point made a
+                    # soap-bar cheek whose underside showed as black blobs in the front and rear views)
+                    'sill_corner': [.035, .06],
                     # shoulder: one crisp break at the Shoulder line, 8-9 cm under the side glass, from 12 degrees
                     # of lean below it to 20 above it up to the belt, the turn over 2 cm (the default shelf rolled
                     # over the line read as no shoulder at all: a deep slab side)
@@ -538,9 +546,11 @@ def make_graphics(lines):
     g['GW_TailL'] = outline([(sR[2.06], tlift(.965), .015), (L_ + .10, tlift(.965), 0), (L_ + .10, tlift(.940), 0),
                              (RS(.58), tlift(.935), .03), (RS(.76), tlift(.912), .015), (RS(.80), tlift(.780), .02),
                              (sR[2.09], tlift(.780), .02)])
-    # the clear reverse-lamp section in the lower part of the corner block (one two-colour lens, no gap)
-    g['GW_RevL'] = outline([(RS(.955), tlift(.792), .006), (RS(.816), tlift(.792), .006),
-                            (RS(.816), tlift(.846), .006), (RS(.955), tlift(.846), .006)])
+    # the clear section: the lamp's lower 5 cm, from its side end round the corner to its inner edge, split from the red
+    # by one level line (one two-colour lens, no gap; the band runs past the lamp, which clips it). A clear box inset
+    # in the red, with red on three sides round it, read as a separate block stacked into the lamp
+    g['GW_RevL'] = outline([(s_rear(2.07), tlift(.765), 0), (RS(.70), tlift(.765), 0), (RS(.70), tlift(.832), 0),
+                            (s_rear(2.07), tlift(.832), 0)])
 
     # bumpers: wrap-view regions; their top edges meet the hood, lamps and boot already cut
     # front bumper cover: everything under the bonnet edge ahead of a split line that runs from the lamp's lower
@@ -590,7 +600,7 @@ def make_lamps(lines):
     W = Line('Width', lines['Width'])
     plan = PlanPath(W)
     L_ = plan.length
-    RS = rear_wrap(plan)[0]
+    RS, SRy = rear_wrap(plan)
     sX, sB, sT, _ = front_wrap(plan)
     head = {
         # housing 10 cm deep behind the lens
@@ -603,6 +613,9 @@ def make_lamps(lines):
         # eyes.) The beam axis follows half the lens rake; the lips are sheared parallel to the lens (lamps.frame).
         'proj': [[sX(.58), .741, .022, .029, 4.]],
         'proj_pitch': .5, 'mask': .030,
+        # high beam: one chrome reflector bowl inboard of the projector, 7 x 5 cm, 3.5 cm deep with a bulb shield
+        # (inboard of the projector the lamp was 13 cm of flat black bezel)
+        'bowl': [[sX(.468), .748, .035, .025, 0., .035]],
         'tunnel': {'steps': [[.013, .004], [.013, .004]], 'lip': .003},
         # DRL light guide: a 1.2 cm tube at the projector's centre height, from 2 cm outboard of its chrome lip round
         # the corner, where it turns down: a hockey stick through the middle of the lamp, under the amber blade, in
@@ -613,7 +626,8 @@ def make_lamps(lines):
                 'r': .006, 'depth': .013},
         # amber indicator blade under the top edge of the corner wrap, recessed: a 1.4 cm slot in the inner bezel, the
         # blade 4 mm behind it at the floor of a chrome trough (in front of the bezel it read as a floating pencil)
-        'ind': {'pts': [[sX(.74), .788], [sB(.26), .793], [sB(.30), .784], [sB(.335), .766]], 'h': .008,
+        # (it starts 77 cm out: from 74 cm its inner end bent down over the lens's turn into the hood corner, a hook)
+        'ind': {'pts': [[sX(.77), .790], [sB(.26), .793], [sB(.30), .784], [sB(.335), .766]], 'h': .008,
                 'depth': .022, 'th': .002,
                 'slot': .003},
     }
@@ -629,11 +643,13 @@ def make_lamps(lines):
         'trough': .004,
         'brake': [[RS(.955), RS(.774), .917, .009, .012], [RS(.955), RS(.776), .899, .009, .017],
                   [RS(.955), RS(.781), .881, .009, .022], [RS(.955), RS(.787), .863, .009, .027]],
-        # amber indicator and reverse share the clear section (an amber lamp cannot shine through red)
-        'ind': [[RS(.950), RS(.826), .829, .010, .014]],
-        'rev': [[RS(.950), RS(.826), .809, .010, .014]],
+        # amber indicator and reverse share the clear band along the lamp's foot (an amber lamp cannot shine through
+        # red), side by side at one height: the amber outboard from the side end round the corner, the reverse inboard,
+        # over a dished chrome reflector (stacked one over the other on a flat chrome plate they read as a cassette)
+        'ind': [[SRy(2.075) + .006, RS(.905), .806, .010, .014]],
+        'rev': [[RS(.895), RS(.817), .806, .010, .014]],
         'dark': [[RS(.965), RS(.770), .852, .930, .036]],
-        'chrome': [[RS(.960), RS(.812), .790, .848, .026]],
+        'chrome': [[SRy(2.075) + .004, RS(.808), .786, .828, .026, .006]],
     }
     # lens_edge: the lens return at its shut line, 6 mm (2.5 mm showed no lens thickness)
     return {'head': head, 'tail': tail, 'lens_edge': .006}
@@ -649,7 +665,7 @@ def _drop_lamps(lay):
         t[k] = [[a, b, tlift(z) - DROP, *r] for a, b, z, *r in t.get(k, [])]
     for k in ('chrome', 'dark'):
         t[k] = [[a, b, tlift(z0) - DROP, tlift(z1) - DROP, *r] for a, b, z0, z1, *r in t.get(k, [])]
-    for k in ('mod', 'proj'):
+    for k in ('mod', 'proj', 'bowl'):
         h[k] = [[s, z - DROP, *r] for s, z, *r in h.get(k, [])]
     for k in ('drl', 'ind'):
         h[k] = dict(h[k], pts=[[s, z - DROP] for s, z in h[k]['pts']])

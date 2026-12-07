@@ -473,6 +473,37 @@ def module(tag, C, a, hw, hh, P, depth=.045):
     return [bezel, refl, box, lens], emit
 
 
+def bowl(tag, C, a, hw, hh, P, depth=.035, N=None):
+    """A reflector bowl (a high beam): a chrome cavity from a rounded-rectangle rim hw x hh (on the plane through C
+    normal to the axis a, sheared parallel to the lens with N, see frame) narrowing `depth` back to a small floor,
+    with a chrome bulb shield standing in its middle. Static parts only (the high beam is off)."""
+    m = frame(C, a, N)
+    r = .45 * min(hw, hh)
+    inward = lambda c: (Vector((-c.x / hw, -c.y / hh, 0)).normalized() + Vector((0, 0, 1.2)))  # noqa: E731
+    cav = _loft(tag + '_Bowl', [(hw, hh, r, 0.), (hw * .94, hh * .90, r * .92, -depth * .25),
+                                (hw * .78, hh * .70, r * .75, -depth * .55), (hw * .52, hh * .45, r * .50, -depth * .82),
+                                (hw * .25, hh * .22, r * .24, -depth)], P['chrome'], m, inward, cap=True)
+    zc = -depth * .5
+    shield = _revolve(tag + '_Shield', [(0., -depth * .28), (.005, -depth * .30), (.008, -depth * .36),
+                                        (.009, -depth * .46), (.004, -depth * .62), (0., -depth * .64)],
+                      P['chrome'], m, lambda c: Vector((c.x, c.y, c.z - zc)), segs=24)
+    return [cav, shield]
+
+
+def rhole(C, a, hw, hh, r):
+    """A rounded-rectangle hole for cut_mask (hw x hh, corner radius r) in the plane normal to a through C: matches
+    the rim of a bowl() seen along its axis (the lens shear only moves points along a)."""
+    m = frame(C, a)
+    M3, inv = m.to_3x3(), m.inverted()
+
+    def f(p):
+        q = inv @ Vector(p)
+        cx = max(-(hw - r), min(hw - r, q.x))
+        cy = max(-(hh - r), min(hh - r, q.y))
+        return M3 @ Vector((q.x - cx, q.y - cy, 0.)), r, abs(q.z) < .05
+    return f
+
+
 def seat(bvh, C0, a, rad, clr, N=None):
     """Slide C0 along a so a ring of radius rad around the axis (in the sheared plane of frame(C0, a, N)) sits clr
     behind the lens everywhere."""
@@ -656,6 +687,18 @@ def build_lamps(D, sh, M, body, objs, parts, lit=('drl', 'tail')):
                     st, em = projector(tag, C, a, rl, rb, P, cup)
                     unit += st
                 emit.append(em)
+            # reflector bowls (a high beam): a chrome cavity whose rim sits just behind the inner bezel, the hole in
+            # the bezel 2 mm inside the rim (a flat black plate inboard of the projector read as a decal)
+            for i, (s, z, hw, hh, yaw, *dd) in enumerate(hl.get('bowl', [])):
+                C0, N0 = wm_h.at([s], [z], sd)
+                y = math.radians(yaw)
+                p = hl.get('proj_pitch', 0.) * math.asin(max(-1., min(1., float(N0[0][2]))))
+                a = Vector((math.sin(y) * sd * math.cos(p), -math.cos(y) * math.cos(p), math.sin(p)))
+                N = Vector(N0[0])
+                C = seat(bvh, Vector(C0[0]), a, max(hw, hh), (mask_d or .012) + .0015, N)
+                unit += bowl('Lamp_Head_%s_B%d' % (lab, i), C, a, hw, hh, P, dd[0] if dd else .035, N)
+                if mask_d:
+                    feats.append(rhole(C, a, hw - .002, hh - .002, .45 * min(hw, hh) - .002))
             for i, (s, z, hw, hh, yaw) in enumerate(hl.get('mod', [])):
                 C0, N0 = wm_h.at([s], [z], sd)
                 y = math.radians(yaw)
