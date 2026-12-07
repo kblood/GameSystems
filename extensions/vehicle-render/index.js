@@ -12,3 +12,5 @@ export { crackGlass, crackedGlassStage, scratchStage } from './warm.js';
 export { measureDents } from './dents.js';
 export { WHEEL_NODES } from './wheel-nodes.js';
 export { createVehicleImpostors, vehicleImpostorClassifier, VEHICLE_IMPOSTOR_TIERS, IMPOSTOR_FADE_SECONDS } from './impostors.js';
+export { buildCityBus, busLayout, busTriangles, BusMeshBuilder, CITY_BUS_12M } from './city-bus.js';
+export { createBusFleet, drawBusSign, BUS_LOD_COUNT } from './bus-fleet.js';
