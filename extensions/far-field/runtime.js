@@ -69,7 +69,7 @@ export function tierMasses(masses, settings, centre = [0, 0]) {
     if (!settings.region && !settings.single) continue;
     if (d > settings.regionReach) continue;
     const house = m.type === 'house' || m.type === 'roof';
-    if (house ? d > settings.houseReach : m.y1 - m.y0 < settings.minRegionHeight) continue;
+    if (m.type !== 'deck' && (house ? d > settings.houseReach : m.y1 - m.y0 < settings.minRegionHeight)) continue;
     keep.push(m);
   }
   return keep;
@@ -183,7 +183,7 @@ float farNoise( vec2 p ) { vec2 i = floor( p ), f = fract( p ); f = f * f * ( 3.
         float nearFade = smoothstep( farFocus.z * 0.92, farFocus.z * 1.08, distance( position.xz, farFocus.xy ) );
         vGlow = farAerial.y * nearFade * exp( - depth / ( farAerial.x * 1.6 ) ) * min( 1.0, size * size / 2.25 );
         vTone = tone;
-        gl_PointSize = clamp( size, 1.5, 6.0 );
+        gl_PointSize = clamp( size, 1.25, 4.0 );
         gl_Position = vGlow < 0.004 ? vec4( 0.0, 0.0, 2.0, 1.0 ) : projectionMatrix * mv;
       }`,
     fragmentShader: /* glsl */`

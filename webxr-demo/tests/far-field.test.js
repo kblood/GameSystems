@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import {
-  FAR_TIERS, MACRO_CELL, boxVolumes, createFarField, descriptorVolumes, fillRegion, groupByCell, hillField, lightsAlong, mass, planBatches,
+  FAR_TIERS, MACRO_CELL, boxVolumes, createFarField, deckAlong, descriptorVolumes, fillRegion, groupByCell, hillField, lightsAlong, mass, planBatches,
   ringGrid, shadeRing, tierMasses,
 } from '../../extensions/far-field/index.js';
 import { buildSite } from '../../extensions/buildings/index.js';
@@ -95,6 +95,18 @@ test('ringGrid and shadeRing: the ring meets the ground plane, the sea floor kee
   let up = 0;
   for (let i = 0; i < n.count; i++) if (n.getY(i) > 0.5) up++;
   assert.ok(up / n.count > 0.98, 'the land faces the sky');
+});
+
+test('deckAlong: a causeway deck over the water only, along the road, kept by every tier', () => {
+  const line = [[0, 0], [1000, 0], [1000, 600]];
+  const wet = (x, z) => x > 200 && x < 1100 && z < 400;
+  const decks = deckAlong(line, { keep: wet, y0: -1, y1: 3 });
+  assert.ok(decks.length > 5 && decks.every(m => m.type === 'deck' && m.y0 === -1 && m.y1 === 3 && m.depth === 26), 'deck boxes');
+  // Along x the pieces are unturned, along z a quarter turn (three.js: local +x to (cos yaw, -sin yaw)).
+  assert.ok(decks.filter(m => m.z === 0).every(m => Math.abs(m.yaw) < 1e-9));
+  assert.ok(decks.filter(m => m.x === 1000).every(m => Math.abs(Math.abs(m.yaw) - Math.PI / 2) < 1e-9));
+  assert.ok(!decks.some(m => m.x < 150), 'none on dry land');
+  for (const settings of Object.values(FAR_TIERS)) assert.equal(tierMasses(decks, settings).length, decks.length);
 });
 
 test('tiers: city masses by 768 m cell, sparse region cells merged, draws within budget', () => {

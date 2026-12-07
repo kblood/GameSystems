@@ -43,28 +43,29 @@ export function polylineDistance(line, x, z) {
  */
 const pick = (random, list) => list[Math.floor(random() * list.length) % list.length];
 const between = (random, lo, hi) => lo + (hi - lo) * random();
-const STUCCO = ['#efe4cf', '#e8d9bd', '#f1e6d6', '#ded3bf', '#eadfcb', '#d9c9ae', '#f0dccb', '#e5e0d2'];
-const BRICK = ['#9a5a45', '#a8674e', '#8f5444', '#b07a5f', '#7d4a3c'];
-const CONCRETE = ['#c9c5bb', '#bfb9ad', '#d2cdc2', '#b5b1a8', '#c7c2b6'];
-const METAL = ['#b9bdbf', '#a9b0b3', '#c6c3b9', '#8d9599', '#d0cdc4'];
+// Wall tints span what a real skyline shows from afar: pale render and stone, buff and red brick, weathered and dark concrete.
+const STUCCO = ['#efe4cf', '#e8d9bd', '#f1e6d6', '#ded3bf', '#d9c9ae', '#f0dccb', '#e5e0d2', '#cdbb9c', '#d8c7b4', '#c9b7a3'];
+const BRICK = ['#9a5a45', '#a8674e', '#8f5444', '#b07a5f', '#7d4a3c', '#6e4236', '#c29a74', '#a88466', '#874f3f'];
+const CONCRETE = ['#c9c5bb', '#bfb9ad', '#d2cdc2', '#b5b1a8', '#a8a49b', '#9a968e', '#8b877f', '#b3a998', '#7e7c78'];
+const METAL = ['#b9bdbf', '#a9b0b3', '#c6c3b9', '#8d9599', '#d0cdc4', '#7c8a8f', '#9aa39a'];
 const ROOF = ['#7d5a4a', '#8a6a55', '#6e5446', '#9a7158', '#5f5651', '#7a7068'];
 
 export const FACADE_PRESETS = Object.freeze({
   house(random) {
-    const brick = random() < 0.2;
+    const brick = random() < 0.3;
     return { color: brick ? pick(random, BRICK) : pick(random, STUCCO), spec: facadeSpec({ layer: brick ? 'brick' : random() < 0.5 ? 'siding' : 'stucco',
       scheme: 'punched', seed: random(), bay: between(random, 3.2, 4.2), storey: 3.0, ground: 3.0, parapet: 0, lit: 0.42,
       window: { width: 1.2, sill: 0.95, head: 2.2 }, room: 'apartment', roof: 'roof-tile', wear: between(random, 0.25, 0.5), trim: 0.92 }) };
   },
   walkup(random) {
-    const brick = random() < 0.4;
+    const brick = random() < 0.55;
     return { color: brick ? pick(random, BRICK) : pick(random, STUCCO), spec: facadeSpec({ layer: brick ? 'brick' : 'stucco', scheme: 'punched',
       seed: random(), flags: random() < 0.5 ? FLAGS.retail | FLAGS.streetPZ : 0, bay: between(random, 3.0, 3.7), storey: 3.1, ground: 4.2,
       window: { width: between(random, 1.1, 1.5), sill: 0.85, head: 2.5 }, lit: between(random, 0.3, 0.5), room: 'apartment', wear: between(random, 0.35, 0.7) }) };
   },
   apartment(random) {
-    const band = random() < 0.45;
-    return { color: pick(random, band ? STUCCO : CONCRETE), spec: facadeSpec({ layer: band ? 'stucco' : 'concrete', scheme: band ? 'ribbon' : 'punched',
+    const band = random() < 0.4, brick = !band && random() < 0.35;
+    return { color: pick(random, brick ? BRICK : band ? STUCCO : CONCRETE), spec: facadeSpec({ layer: brick ? 'brick' : band ? 'stucco' : 'concrete', scheme: band ? 'ribbon' : 'punched',
       seed: random(), bay: band ? 3.2 : 3.0, storey: 3.1, ground: 4.5, window: band ? { width: 3, sill: 0.9, head: 2.3 } : { width: 1.6, sill: 0.9, head: 2.4 },
       lit: between(random, 0.32, 0.5), room: 'apartment', wear: between(random, 0.3, 0.6) }) };
   },
@@ -210,6 +211,30 @@ export function lightsAlong(line, { spacing = 40, offset = 9, height = 9, blocke
         const x = ax + ux * t - uz * offset * side, z = az + uz * t + ux * offset * side;
         if (!blocked(x, z)) out.push(x, ground(x, z) + height, z);
       }
+    }
+  }
+  return out;
+}
+
+/**
+ * A causeway or bridge deck along a polyline, where `keep(x, z)` holds (over the water): box masses of up to `step` metres
+ * from `y0` to `y1`, `width` wide, type 'deck' (every tier keeps them, so the lights along them never float).
+ */
+export function deckAlong(line, { width = 26, y0 = 0, y1 = 4, step = 90, keep = () => true, color = '#a39e94', seed = 0, out = [] } = {}) {
+  const facade = facadeSpec({ layer: 'concrete', scheme: 'none', seed: hash01(`deck:${seed}:${line[0]}`), room: null, roof: 'membrane', lit: 0, wear: 0.6 });
+  for (let i = 1; i < line.length; i++) {
+    const [ax, az] = line[i - 1], [bx, bz] = line[i];
+    const len = Math.hypot(bx - ax, bz - az);
+    if (len < 1) continue;
+    const n = Math.max(1, Math.ceil(len / step));
+    // three.js turns local +x by `yaw` about +y to (cos yaw, -sin yaw) in (x, z).
+    const yaw = Math.atan2(-(bz - az), bx - ax);
+    for (let k = 0; k < n; k++) {
+      const t = (k + 0.5) / n, x = ax + (bx - ax) * t, z = az + (bz - az) * t;
+      // A piece runs from shore to shore: keep it when any of its ends or its middle is over the water.
+      const at = f => keep(ax + (bx - ax) * f, az + (bz - az) * f);
+      if (!at(t) && !at(k / n) && !at((k + 1) / n)) continue;
+      out.push(mass({ x, z, y0, y1, width: len / n + width * 0.5, depth: width, yaw, color, facade, group: 'region', type: 'deck' }));
     }
   }
   return out;
