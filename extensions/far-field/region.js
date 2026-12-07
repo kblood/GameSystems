@@ -138,7 +138,7 @@ export const FACADE_PRESETS = Object.freeze({
 export const PROFILES = Object.freeze({
   cbd: { block: 120, street: 24, lot: [40, 46], coverage: 0.72, fill: 0.92, types: [['office', 0.5, [22, 72]], ['apartment', 0.35, [20, 56]], ['tower', 0.15, [45, 100]]], trees: 0.3,
     node: [['tower', 0.5, [60, 270]], ['office', 0.3, [36, 100]], ['apartment', 0.2, [30, 72]]] },
-  midrise: { block: 110, street: 20, lot: [26, 34], coverage: 0.74, fill: 0.88, types: [['walkup', 0.5, [11, 22]], ['apartment', 0.32, [16, 34]], ['office', 0.18, [18, 42]]], trees: 1.2,
+  midrise: { block: 110, street: 20, lot: [26, 34], coverage: 0.74, fill: 0.88, types: [['walkup', 0.48, [11, 22]], ['apartment', 0.3, [16, 34]], ['office', 0.17, [18, 42]], ['tower', 0.05, [32, 58]]], trees: 1.2,
     node: [['tower', 0.45, [40, 130]], ['apartment', 0.35, [24, 64]], ['office', 0.2, [24, 80]]] },
   resort: { block: 120, street: 20, lot: [36, 40], coverage: 0.6, fill: 0.8, types: [['hotel', 0.55, [16, 64]], ['apartment', 0.25, [12, 30]], ['house', 0.2, [3.4, 6.5]]], trees: 3,
     node: [['condo', 0.6, [36, 150]], ['hotel', 0.4, [24, 90]]], shore: [['condo', 0.62, [30, 170]], ['hotel', 0.24, [18, 84]], ['apartment', 0.14, [10, 28]]] },
@@ -190,7 +190,13 @@ export function treeClump(out, x, z, random, { ground = () => 0, blocked = () =>
     const top = 1 + between(random, 6, 14), depth = r * 2 * between(random, 0.7, 1.2), yaw = random() * Math.PI;
     if (blocked(bx, bz)) continue;
     const g = ground(bx, bz) - 1;
-    out.push(mass({ x: bx, z: bz, y0: g, y1: g + top, width: r * 2, depth, yaw, color, group: 'region', type: 'trees' }));
+    // A canopy is wider low down than at its crown: a lower box and, mostly, a narrower crown over it, so a row of clumps
+    // has a stepped, uneven top instead of reading as a flat green wall.
+    const cx = bx + (random() - 0.5) * r * 0.5, cz = bz + (random() - 0.5) * r * 0.5;
+    const crown = random() < 0.7 && !blocked(cx, cz);
+    out.push(mass({ x: bx, z: bz, y0: g, y1: g + (crown ? top * 0.72 : top), width: r * 2, depth, yaw, color, group: 'region', type: 'trees' }));
+    if (crown) out.push(mass({ x: cx, z: cz, y0: g + top * 0.5, y1: g + top, width: r * 1.25, depth: depth * 0.65, yaw: yaw + 0.6, color,
+      group: 'region', type: 'trees' }));
   }
   return out;
 }
@@ -203,11 +209,13 @@ export function treeClump(out, x, z, random, { ground = () => 0, blocked = () =>
  * @param {(x: number, z: number) => boolean} [options.blocked] true where nothing may stand (water, the playable city)
  * @param {(x: number, z: number) => number} [options.ground] ground height (the horizon terrain), so masses and lights stand on it
  * @param {{x: number, z: number, radius: number, peak: number}[]} [options.nodes] density centres: a downtown core, stations
+ * @param {(x: number, z: number) => boolean} [options.treeBlocked] true where no tree clump may stand (default `blocked`; a game
+ *   can keep them back from its playable edge, where a clump is near enough to read as a box)
  * @param {(x: number, z: number) => boolean} [options.shore] true on a beachfront lot (the profile's `shore` buildings)
  * @returns {{ masses: object[], lights: number[], beacons: number[] }} masses, street-light points [x, y, z, ...] along the
  *   zone streets, and aviation-light points on the tall ones
  */
-export function fillRegion(zones, { seed = 1, blocked = () => false, ground = () => 0, nodes = [], shore = null, lightSpacing = 46, lightHeight = 6, maxBuildings = 48000, maxTrees = 32000 } = {}) {
+export function fillRegion(zones, { seed = 1, blocked = () => false, ground = () => 0, nodes = [], shore = null, lightSpacing = 46, lightHeight = 6, maxBuildings = 48000, maxTrees = 48000, treeBlocked = blocked } = {}) {
   const masses = [], lights = [], beacons = [], trees = [];
   // Trees are kept apart and appended last, so they never take the buildings' budget.
   const done = () => ({ masses: trees.length ? masses.concat(trees) : masses, lights, beacons });
@@ -236,8 +244,9 @@ export function fillRegion(zones, { seed = 1, blocked = () => false, ground = ()
         if (profile.trees) {
           const count = Math.floor(profile.trees * pitch * pitch / 1e4 + treeRandom());
           for (let i = 0; i < count; i++) {
-            const tx = gx + treeRandom() * pitch, tz = gz + treeRandom() * pitch;
-            if (trees.length < maxTrees && insidePolygon(zone.poly, tx, tz) && !blocked(tx, tz)) treeClump(trees, tx, tz, treeRandom, { ground, blocked });
+            // Inside the block (the lots' area), never on its streets: a clump in a street would close the view down it.
+            const tx = gx + street / 2 + treeRandom() * (pitch - street), tz = gz + street / 2 + treeRandom() * (pitch - street);
+            if (trees.length < maxTrees && insidePolygon(zone.poly, tx, tz) && !treeBlocked(tx, tz)) treeClump(trees, tx, tz, treeRandom, { ground, blocked: treeBlocked });
           }
         }
         if (random() > profile.fill) continue;

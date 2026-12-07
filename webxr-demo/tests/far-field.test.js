@@ -316,16 +316,21 @@ test('tree clumps: green canopies over the suburbs, none where blocked, kept to 
   const ground = () => 4;
   const { masses } = fillRegion(zones, { seed: 9, blocked, ground });
   const trees = masses.filter(m => m.type === 'trees');
-  // 4 clumps a hectare over 4 km2 less the blocked strip, 1-3 boxes each.
-  assert.ok(trees.length > 1500 && trees.length < 8000, `${trees.length}`);
+  // 4 clumps a hectare over 4 km2 less the blocked strip, 1-3 canopies each, most with a narrower crown over them.
+  assert.ok(trees.length > 1500 && trees.length < 14000, `${trees.length}`);
   for (const t of trees) {
-    assert.ok(!blocked(t.x, t.z) && t.y0 === 3 && t.y1 - t.y0 >= 7 && t.y1 - t.y0 <= 15 && t.facade === null && t.group === 'region');
+    assert.ok(!blocked(t.x, t.z) && t.y0 >= 3 && t.y1 - 3 >= 5 && t.y1 - 3 <= 15 && t.facade === null && t.group === 'region');
   }
+  const crowns = trees.filter(t => t.y0 > 3);
+  assert.ok(crowns.length > trees.length * 0.3 && crowns.length < trees.length * 0.5, `${crowns.length} crowns of ${trees.length}`);
+  assert.ok(crowns.every(c => c.width < 10.01), 'crowns narrower than the widest canopy');
   // Their own random stream: the buildings are the same as without trees.
   const noTrees = fillRegion([{ ...zones[0], profile: { ...PROFILES.suburb, trees: 0 } }], { seed: 9, blocked, ground }).masses;
   assert.deepEqual(masses.filter(m => m.type !== 'trees').slice(0, 30), noTrees.slice(0, 30));
+  const kept = fillRegion(zones, { seed: 9, blocked, ground, treeBlocked: (x, z) => blocked(x, z) || x > 0 }).masses.filter(m => m.type === 'trees');
+  assert.ok(kept.length > 0 && kept.every(t => t.x <= 0), 'treeBlocked keeps the clumps back');
   const one = treeClump([], 0, 0, seeded(3), { ground: () => 2 });
-  assert.ok(one.length >= 1 && one.length <= 3 && one.every(m => m.y0 === 1));
+  assert.ok(one.length >= 1 && one.length <= 6 && one.every(m => m.y0 >= 1) && one.some(m => m.y0 === 1));
   const far = [mass({ x: 1900, z: 0, y0: 0, y1: 10, width: 10, depth: 10, group: 'region', type: 'trees' })];
   assert.equal(tierMasses(far, FAR_TIERS.MINIMAL).length, 1);
   assert.equal(tierMasses(far, FAR_TIERS.LOW).length, 1);

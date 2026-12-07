@@ -49,10 +49,13 @@ runs along the box's local x after `yaw`; a gable is a prism with its ridge alon
   profile's `node` table, its height capped by `peak * k^1.2` (k the node's pull, `nodeInfluence`) and long-tailed, so a
   centre gets a few towers over many mid-rises. `shore(x, z)` marks beachfront lots, which take the profile's `shore`
   table (condo slabs on a resort strip). Suburbs, industry and villages get a water tower every few km². Every profile has
-  `trees` (clumps per hectare): `treeClump` canopies of one to three turned green boxes, 7 to 15 m tall, type `trees`, kept
-  to the tier's `treeReach`. They give a far district its green floor and a far shore the dark band of trees and low
-  buildings under its towers. They draw from their own random stream and their own budget (`maxTrees`), so the buildings
-  stay the same with or without them. Returns `{ masses, lights, beacons }`. `lightsAlong(line)` puts lights along a road polyline.
+  `trees` (clumps per hectare, inside the blocks, never on their streets): `treeClump` gives one to three canopies 7 to
+  15 m tall, each a turned green box, most with a narrower crown box over it so a row of clumps has an uneven top. They
+  are type `trees`, kept to the tier's `treeReach`. They give a far district its green floor and a far shore the dark
+  band of trees and low buildings under its towers. `treeBlocked` (default `blocked`) keeps them back, for example from
+  a playable edge where a clump is near enough to read as a box. They draw from their own random stream and their own
+  budget (`maxTrees`), so the buildings stay the same with or without them. Returns `{ masses, lights, beacons }`.
+  `lightsAlong(line)` puts lights along a road polyline.
 - `towerMasses(base, random)` (forms.js) gives a building of `FORM_HEIGHT` (36 m) or more its silhouette: one of `FORMS`
   (plain, setback, stepped, slab, crown, spire), with roof plant flagged `detail` (dropped on LOW and MINIMAL). Every piece
   carries `h`, the whole building's height, so a tier keeps or drops a building whole. The top of a building of 90 m or
@@ -89,8 +92,13 @@ rooms and no normal fetches (a pixel there is a storey), the rest (window grids,
   sea painted into the land), the painted sea under that rectangle stays at the floor, so it cannot z-fight the near water.
 - The far sea's colour is the water kit's open sea (deep colour, sky by Schlick Fresnel, the sun's glint), with a mean wave
   slope of 0.1: a real far sea reflects less, and higher sky, than a mirror at grazing angles, so it reads darker than the
-  sky at the horizon line instead of a pale band. The painted sea on MINIMAL uses the same model in the land shader, so it
-  meets the game's water without a tone step.
+  sky at the horizon line instead of a pale band. Two octaves of value noise, in cells that grow with the distance, vary
+  that slope, so the far sea keeps long horizontal swell streaks instead of a flat sheet. The painted sea on MINIMAL uses
+  the same model in the land shader; there the slope comes in over `band` metres past the rectangle (flush with the near
+  water it must match the near water's flat look), so the two meet without a tone step.
+- `setSeaLighting({ sunDirection, sunColor, sunStrength, sky, horizon, deep, shallow, shallowShare })` feeds it the game
+  water's light. `shallow` and `shallowShare` give a shallow shelf: that share of the shallow colour in the body colour at
+  the near water's rectangle, fading to `deep` 1.5 km past it, so a shallow bay's turquoise runs on into the far sea.
 - The game should keep the ring floor deep under its own water (OpenCity: -40 m). A water shader that reads the depth
   behind it then sees open sea, not a floor 0.5 m down.
 - `shoreline(wet, height, { level })` turns a wet/dry test into straight, clean coasts. It bisects the coast along eight

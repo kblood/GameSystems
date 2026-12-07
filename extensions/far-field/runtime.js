@@ -60,7 +60,10 @@ varying vec3 vFarRoofW;
 const SEA_LOOK = /* glsl */`
 uniform vec4 farSeaRect;
 uniform float farSeaBand;
+uniform float farSlopeBand;
 uniform vec3 farSeaDeep;
+uniform vec3 farSeaShallow;
+uniform float farSeaShallowShare;
 uniform vec3 farSeaSky;
 uniform vec3 farSeaHorizon;
 uniform vec3 farSunDir;
@@ -75,11 +78,28 @@ vec3 farSeaOut( vec3 linear ) {
 // The open sea's colour seen from the camera at world point w (the water kit's model, in the output colour space).
 // A far sea is not a mirror: its waves tilt the facets that face the camera up to it (about 0.1 of slope), so at grazing
 // angles it reflects less, and higher (bluer, darker) sky than the horizon. It reads darker than the sky at the horizon
-// line, as a real one does, instead of a pale band that melts into the haze. The slope comes in over farSeaBand metres
-// past the near water's rectangle (farSeaRect), so where they meet the far sea has the near water's mirror look.
+// line, as a real one does, instead of a pale band that melts into the haze. Where the far sea is painted flush with the
+// near water (MINIMAL's land mesh), the slope comes in over farSlopeBand metres past the near water's rectangle
+// (farSeaRect), so where they meet it has the near water's flat look; the sea mesh fades in over the near water instead
+// and takes the full slope (farSlopeBand 0).
+float farSeaHash( vec2 p ) { p = fract( p * vec2( 0.1031, 0.1030 ) ); p += dot( p, p.yx + 33.33 ); return fract( ( p.x + p.y ) * p.x ); }
+float farSeaNoise( vec2 p ) {
+  vec2 i = floor( p ), f = fract( p );
+  f = f * f * ( 3.0 - 2.0 * f );
+  return mix( mix( farSeaHash( i ), farSeaHash( i + vec2( 1.0, 0.0 ) ), f.x ), mix( farSeaHash( i + vec2( 0.0, 1.0 ) ), farSeaHash( i + 1.0 ), f.x ), f.y );
+}
 vec3 farSeaColour( vec3 w ) {
   vec2 farOut2 = max( farSeaRect.xy - w.xz, w.xz - farSeaRect.zw );
-  float farSlope = 0.1 * ( farSeaBand > 0.0 ? smoothstep( 0.0, farSeaBand, max( farOut2.x, farOut2.y ) ) : 1.0 );
+  float farPast = max( farOut2.x, farOut2.y );
+  float farSlope = 0.1 * ( farSlopeBand > 0.0 ? smoothstep( 0.0, farSlopeBand, farPast ) : 1.0 );
+  // Wave texture: swells and calm patches vary the slope, in cells that grow with the distance (two octaves, blended by
+  // log2 of it) so they stay a few pixels deep and read as the long horizontal streaks of a real far sea.
+  float farD = length( cameraPosition.xz - w.xz );
+  float farLod = log2( max( farD, 50.0 ) / 50.0 );
+  vec2 farP = w.xz / ( 6.0 * exp2( floor( farLod ) ) );
+  farSlope *= 0.55 + 0.9 * mix( farSeaNoise( farP ), farSeaNoise( farP * 0.5 ), fract( farLod ) );
+  // The shelf's body colour: shallower (greener) water near the near water's rectangle, open-sea deep 1.5 km past it.
+  vec3 farBody = mix( farSeaDeep, farSeaShallow, farSeaShallowShare * ( 1.0 - smoothstep( 0.0, 1500.0, farPast ) ) );
   vec3 farV = normalize( cameraPosition - w );
   float farCos = clamp( farV.y + farSlope, 0.0, 1.0 );
   float farF = 0.02 + 0.98 * pow( 1.0 - farCos, 5.0 );
@@ -90,7 +110,7 @@ vec3 farSeaColour( vec3 w ) {
   float farLight = ( 0.55 + 0.45 * max( farSunDir.y, 0.0 ) ) * mix( max( dot( farSeaSky, vec3( 0.2126, 0.7152, 0.0722 ) ) * 1.4, 0.06 ), 1.0,
     clamp( farSunStrength, 0.0, 1.0 ) );
   // Mixed in the output colour space, like the water kit: this runs after the tone mapping and the colour space conversion.
-  return mix( farSeaOut( farSeaDeep * 0.8 * farLight ),
+  return mix( farSeaOut( farBody * 0.8 * farLight ),
     farSeaOut( farSky + farSunColor * ( pow( farS, 900.0 ) * 9.0 + pow( farS, 90.0 ) * 0.18 ) ), farF );
 }
 `;
@@ -277,7 +297,7 @@ vFarSky = farSky;
 if ( farSky > -9.0 ) transformed = cameraPosition + vec3( position.x * cos( farSky ), sin( farSky ), position.z * cos( farSky ) ) * farSkyBand.x;
 vFarW = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;`);
     // The painted sea (tiers without the sea mesh) takes the sea mesh's colour model: farSky -20 marks its vertices.
-    Object.assign(shader.uniforms, seaLook, { farSeaRect: seaRect, farSeaBand: seaBand });
+    Object.assign(shader.uniforms, seaLook, { farSeaRect: seaRect, farSeaBand: seaBand, farSlopeBand: seaBand });
     shader.fragmentShader = SEA_LOOK + `varying vec3 vFarW;
 varying float vFarSky;
 float farHash( vec2 p ) { p = fract( p * vec2( 0.1031, 0.1030 ) ); p += dot( p, p.yx + 33.33 ); return fract( ( p.x + p.y ) * p.x ); }
@@ -314,14 +334,15 @@ if ( vFarSky > -9.0 ) {
   // (horizon to zenith) by Schlick Fresnel, the sun's glint. setSeaLighting feeds it the same sky, horizon and sun as the
   // game's water, so the far sea continues the near water's colour instead of meeting it at a grey band.
   const seaLook = {
-    farSeaDeep: { value: new THREE.Color('#0b3442') }, farSeaSky: { value: new THREE.Color('#6f9fd8') },
+    farSeaDeep: { value: new THREE.Color('#0b3442') }, farSeaShallow: { value: new THREE.Color('#3fb7a6') }, farSeaShallowShare: { value: 0 },
+    farSeaSky: { value: new THREE.Color('#6f9fd8') },
     farSeaHorizon: { value: new THREE.Color('#c9dcec') }, farSunDir: { value: new THREE.Vector3(0.3, 0.8, 0.2).normalize() },
     farSunColor: { value: new THREE.Color('#fff4e0') }, farSunStrength: { value: 1 },
   };
   const seaMaterial = hook(new THREE.MeshStandardMaterial({ color: '#1d4a5a', roughness: 0.12, metalness: 0, polygonOffset: true,
     // Behind the near water, or (blending) just in front of it, by more than its waves.
     polygonOffsetFactor: blend ? -2 : 2, polygonOffsetUnits: blend ? -8 : 8, transparent: blend, depthWrite: !blend }), blend ? 'sea-blend' : 'sea', shader => {
-    Object.assign(shader.uniforms, seaLook, { farSeaRect: seaRect, farSeaBand: seaBand });
+    Object.assign(shader.uniforms, seaLook, { farSeaRect: seaRect, farSeaBand: seaBand, farSlopeBand: { value: 0 } });
     shader.vertexShader = 'varying vec3 vFarSeaW;\n' + shader.vertexShader.replace('#include <begin_vertex>',
       '#include <begin_vertex>\nvFarSeaW = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;');
     shader.fragmentShader = SEA_HEAD +
@@ -576,16 +597,19 @@ if ( vFarSky > -9.0 ) {
     },
     /**
      * The far sea's light, as the game's water gets it: sunDirection (towards the sun), sunColor, sky (zenith) and horizon
-     * colours (linear THREE.Color or hex), sunStrength (1 clear day .. 0 night), deep (the open sea's deep colour). Any may be
-     * left out.
+     * colours (linear THREE.Color or hex), sunStrength (1 clear day .. 0 night), deep (the open sea's deep colour),
+     * shallow and shallowShare (the shelf's colour and its share in the body colour at the near water's rectangle, fading
+     * to the deep colour 1.5 km past it; share 0 by default). Any may be left out.
      */
-    setSeaLighting({ sunDirection, sunColor, sunStrength, sky, horizon, deep } = {}) {
+    setSeaLighting({ sunDirection, sunColor, sunStrength, sky, horizon, deep, shallow, shallowShare } = {}) {
       if (sunStrength !== undefined) seaLook.farSunStrength.value = sunStrength;
       if (sunDirection) seaLook.farSunDir.value.copy(sunDirection).normalize();
       if (sunColor !== undefined) seaLook.farSunColor.value.set(sunColor);
       if (sky !== undefined) seaLook.farSeaSky.value.set(sky);
       if (horizon !== undefined) seaLook.farSeaHorizon.value.set(horizon);
       if (deep !== undefined) seaLook.farSeaDeep.value.set(deep);
+      if (shallow !== undefined) seaLook.farSeaShallow.value.set(shallow);
+      if (shallowShare !== undefined) seaLook.farSeaShallowShare.value = shallowShare;
     },
     /** City masses without a tile whose centre is within `radius` of (x, z) are not drawn; near lights fade there. */
     setFocus(x, z, radius) { shared.farFocus.value.set(x, z, radius); },
