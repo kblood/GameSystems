@@ -141,7 +141,7 @@ export function drawBusSign(g, width, height, { route = '', destination = '' }) 
   fit(String(route), width * 0.02, width * 0.21, Math.round(height * 0.82));
   fit(String(destination), width * 0.27, width * 0.71, Math.round(height * 0.62));
   // the LED grid: dark lines between the dots
-  g.fillStyle = 'rgba(0, 0, 0, 0.55)';
+  g.fillStyle = 'rgba(0, 0, 0, 0.35)';
   for (let x = 0; x < width; x += 3) g.fillRect(x, 0, 1, height);
   for (let y = 0; y < height; y += 3) g.fillRect(0, y, width, 1);
 }
