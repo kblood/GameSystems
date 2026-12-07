@@ -4,9 +4,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import {
-  FAR_TIERS, MACRO_CELL, boxVolumes, createFarField, deckAlong, descriptorVolumes, fillRegion, groupByCell, hillField, lightsAlong, mass, planBatches,
+  FAR_TIERS, MACRO_CELL, PROFILES, boxVolumes, createFarField, deckAlong, descriptorVolumes, fillRegion, groupByCell, hillField, lightsAlong, mass, planBatches,
   ringGrid, shadeRing, shoreline, tierMasses, farFogFactor, installFarFog, setFarFog,
-  BEACON_HEIGHT, FORMS, LIGHT_TONES, SKY_ROWS, beaconsOf, farThinning, hazeColor, lampTone, landmarkMasses, nodeInfluence, seeded, towerMasses,
+  BEACON_HEIGHT, FORMS, LIGHT_TONES, SKY_ROWS, beaconsOf, farThinning, hazeColor, lampTone, landmarkMasses, nodeInfluence, seeded, towerMasses, treeClump,
 } from '../../extensions/far-field/index.js';
 import { buildSite } from '../../extensions/buildings/index.js';
 
@@ -308,4 +308,27 @@ test('aerial perspective: thinning with height, haze colour by day and night, th
   far.update({ camera });
   assert.equal(far.uniforms.farSkyBand.value.x, 0, 'no sky colour: no band');
   far.dispose();
+});
+
+test('tree clumps: green canopies over the suburbs, none where blocked, kept to the tier tree reach', () => {
+  const zones = [{ id: 'sub', poly: [[-1000, -1000], [1000, -1000], [1000, 1000], [-1000, 1000]], profile: 'suburb' }];
+  const blocked = (x, z) => x > 600;
+  const ground = () => 4;
+  const { masses } = fillRegion(zones, { seed: 9, blocked, ground });
+  const trees = masses.filter(m => m.type === 'trees');
+  // 4 clumps a hectare over 4 km2 less the blocked strip, 1-3 boxes each.
+  assert.ok(trees.length > 1500 && trees.length < 8000, `${trees.length}`);
+  for (const t of trees) {
+    assert.ok(!blocked(t.x, t.z) && t.y0 === 3 && t.y1 - t.y0 >= 7 && t.y1 - t.y0 <= 15 && t.facade === null && t.group === 'region');
+  }
+  // Their own random stream: the buildings are the same as without trees.
+  const noTrees = fillRegion([{ ...zones[0], profile: { ...PROFILES.suburb, trees: 0 } }], { seed: 9, blocked, ground }).masses;
+  assert.deepEqual(masses.filter(m => m.type !== 'trees').slice(0, 30), noTrees.slice(0, 30));
+  const one = treeClump([], 0, 0, seeded(3), { ground: () => 2 });
+  assert.ok(one.length >= 1 && one.length <= 3 && one.every(m => m.y0 === 1));
+  const far = [mass({ x: 1900, z: 0, y0: 0, y1: 10, width: 10, depth: 10, group: 'region', type: 'trees' })];
+  assert.equal(tierMasses(far, FAR_TIERS.MINIMAL).length, 1);
+  assert.equal(tierMasses(far, FAR_TIERS.LOW).length, 1);
+  assert.equal(tierMasses([{ ...far[0], x: 2600 }], FAR_TIERS.LOW).length, 0);
+  assert.equal(tierMasses([{ ...far[0], x: 4000 }], FAR_TIERS.HIGH).length, 1);
 });

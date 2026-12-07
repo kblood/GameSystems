@@ -18,7 +18,8 @@ import { FAR_HAZE_GLSL } from './fog.js';
 /**
  * Per tier: city = macro cell size the playable city's masses are batched by (Infinity: one batch), region = cell size of
  * the region masses (0: none), cityReach / regionReach / houseReach = how far from the city centre masses are kept,
- * minRegionHeight = region masses lower than this are dropped (except houses inside houseReach), gables = draw pitched
+ * treeReach = how far tree clumps (region type `trees`) are kept, minRegionHeight = region masses lower than this are
+ * dropped (except houses inside houseReach), gables = draw pitched
  * roofs, lights = night point sprites, sea = separate sea mesh (else the sea is painted into the land mesh), aerial = the
  * clear-day haze length in metres (1 - exp(-d / aerial)), far = camera far plane, mergeBelow = region cells with fewer
  * masses than this share one batch, single = everything in one batch (with the sea painted into the land), detail = keep
@@ -27,10 +28,10 @@ import { FAR_HAZE_GLSL } from './fog.js';
  * land (the same mesh), the aviation lights with the street lights.
  */
 export const FAR_TIERS = Object.freeze({
-  HIGH: Object.freeze({ city: 768, region: 3072, mergeBelow: 160, cityReach: 4000, regionReach: 9800, houseReach: 4200, minRegionHeight: 0, gables: true, lights: true, sea: true, detail: true, aerial: 5200, thin: 900, far: 16000, maxDraws: 18 }),
-  MEDIUM: Object.freeze({ city: 768, region: 3072, mergeBelow: 280, cityReach: 3000, regionReach: 7000, houseReach: 2800, minRegionHeight: 9, gables: true, lights: true, sea: true, detail: true, aerial: 4200, thin: 900, far: 12000, maxDraws: 14 }),
-  LOW: Object.freeze({ city: Infinity, region: 6144, mergeBelow: 600, cityReach: 2000, regionReach: 4200, houseReach: 1500, minRegionHeight: 14, gables: false, lights: true, sea: true, detail: false, aerial: 3000, thin: 900, far: 8000, maxDraws: 8 }),
-  MINIMAL: Object.freeze({ single: true, city: Infinity, region: 0, cityReach: 1800, regionReach: 3800, houseReach: 0, minRegionHeight: 12, gables: false, lights: true, sea: false, detail: false, aerial: 2700, thin: 900, far: 7000, maxDraws: 3 }),
+  HIGH: Object.freeze({ city: 768, region: 3072, mergeBelow: 160, cityReach: 4000, regionReach: 9800, houseReach: 4200, treeReach: 4200, minRegionHeight: 0, gables: true, lights: true, sea: true, detail: true, aerial: 5200, thin: 900, far: 16000, maxDraws: 18 }),
+  MEDIUM: Object.freeze({ city: 768, region: 3072, mergeBelow: 280, cityReach: 3000, regionReach: 7000, houseReach: 2800, treeReach: 3000, minRegionHeight: 9, gables: true, lights: true, sea: true, detail: true, aerial: 4200, thin: 900, far: 12000, maxDraws: 14 }),
+  LOW: Object.freeze({ city: Infinity, region: 6144, mergeBelow: 600, cityReach: 2000, regionReach: 4200, houseReach: 1500, treeReach: 2200, minRegionHeight: 14, gables: false, lights: true, sea: true, detail: false, aerial: 3000, thin: 900, far: 8000, maxDraws: 8 }),
+  MINIMAL: Object.freeze({ single: true, city: Infinity, region: 0, cityReach: 1800, regionReach: 3800, houseReach: 0, treeReach: 2000, minRegionHeight: 12, gables: false, lights: true, sea: false, detail: false, aerial: 2700, thin: 900, far: 7000, maxDraws: 3 }),
 });
 
 // The far field's aerial perspective: the haze thins with height (farAerial.z, 0 = uniform), so a tower's top stands out
@@ -56,8 +57,9 @@ varying vec4 vFarRoof;
 varying vec3 vFarRoofW;
 `;
 
-const SEA_HEAD = /* glsl */`
-varying vec3 vFarSeaW;
+const SEA_LOOK = /* glsl */`
+uniform vec4 farSeaRect;
+uniform float farSeaBand;
 uniform vec3 farSeaDeep;
 uniform vec3 farSeaSky;
 uniform vec3 farSeaHorizon;
@@ -70,7 +72,29 @@ vec3 farSeaOut( vec3 linear ) {
   #endif
   return linearToOutputTexel( vec4( linear, 1.0 ) ).rgb;
 }
+// The open sea's colour seen from the camera at world point w (the water kit's model, in the output colour space).
+// A far sea is not a mirror: its waves tilt the facets that face the camera up to it (about 0.1 of slope), so at grazing
+// angles it reflects less, and higher (bluer, darker) sky than the horizon. It reads darker than the sky at the horizon
+// line, as a real one does, instead of a pale band that melts into the haze. The slope comes in over farSeaBand metres
+// past the near water's rectangle (farSeaRect), so where they meet the far sea has the near water's mirror look.
+vec3 farSeaColour( vec3 w ) {
+  vec2 farOut2 = max( farSeaRect.xy - w.xz, w.xz - farSeaRect.zw );
+  float farSlope = 0.1 * ( farSeaBand > 0.0 ? smoothstep( 0.0, farSeaBand, max( farOut2.x, farOut2.y ) ) : 1.0 );
+  vec3 farV = normalize( cameraPosition - w );
+  float farCos = clamp( farV.y + farSlope, 0.0, 1.0 );
+  float farF = 0.02 + 0.98 * pow( 1.0 - farCos, 5.0 );
+  vec3 farR = normalize( vec3( - farV.x, abs( farV.y ) + 2.0 * farSlope, - farV.z ) );
+  vec3 farSky = mix( farSeaHorizon, farSeaSky, smoothstep( 0.0, 0.55, farR.y ) );
+  float farS = max( dot( farR, farSunDir ), 0.0 );
+  // Light scattered up out of the water (the water kit's): the sun's share, at night only what the sky gives.
+  float farLight = ( 0.55 + 0.45 * max( farSunDir.y, 0.0 ) ) * mix( max( dot( farSeaSky, vec3( 0.2126, 0.7152, 0.0722 ) ) * 1.4, 0.06 ), 1.0,
+    clamp( farSunStrength, 0.0, 1.0 ) );
+  // Mixed in the output colour space, like the water kit: this runs after the tone mapping and the colour space conversion.
+  return mix( farSeaOut( farSeaDeep * 0.8 * farLight ),
+    farSeaOut( farSky + farSunColor * ( pow( farS, 900.0 ) * 9.0 + pow( farS, 90.0 ) * 0.18 ) ), farF );
+}
 `;
+const SEA_HEAD = 'varying vec3 vFarSeaW;\n' + SEA_LOOK;
 
 const HIDE_HEAD = /* glsl */`
 attribute float farGroup;
@@ -133,6 +157,7 @@ export function tierMasses(masses, settings, centre = [0, 0]) {
     if (m.group === 'city') { if (d <= settings.cityReach) keep.push(m); continue; }
     if (!settings.region && !settings.single) continue;
     if (d > settings.regionReach) continue;
+    if (m.type === 'trees') { if (d <= (settings.treeReach ?? settings.houseReach)) keep.push(m); continue; }
     const house = m.type === 'house' || m.type === 'roof';
     // A piece of a tall building (crown, spire) goes by the whole building's height (forms.js `h`).
     if (m.type !== 'deck' && (house ? d > settings.houseReach : (m.h ?? m.y1 - m.y0) < settings.minRegionHeight)) continue;
@@ -251,7 +276,9 @@ vFarSky = farSky;
 // model matrix is the identity); at radius 0 the band collapses to a point and draws nothing.
 if ( farSky > -9.0 ) transformed = cameraPosition + vec3( position.x * cos( farSky ), sin( farSky ), position.z * cos( farSky ) ) * farSkyBand.x;
 vFarW = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;`);
-    shader.fragmentShader = `varying vec3 vFarW;
+    // The painted sea (tiers without the sea mesh) takes the sea mesh's colour model: farSky -20 marks its vertices.
+    Object.assign(shader.uniforms, seaLook, { farSeaRect: seaRect, farSeaBand: seaBand });
+    shader.fragmentShader = SEA_LOOK + `varying vec3 vFarW;
 varying float vFarSky;
 float farHash( vec2 p ) { p = fract( p * vec2( 0.1031, 0.1030 ) ); p += dot( p, p.yx + 33.33 ); return fract( ( p.x + p.y ) * p.x ); }
 float farNoise( vec2 p ) { vec2 i = floor( p ), f = fract( p ); f = f * f * ( 3.0 - 2.0 * f );
@@ -266,7 +293,8 @@ float farNoise( vec2 p ) { vec2 i = floor( p ), f = fract( p ); f = f * f * ( 3.
   float fade1 = 1.0 - smoothstep( 40.0, 160.0, farPx );
   float fade2 = 1.0 - smoothstep( 2.0, 9.0, farPx );
   diffuseColor.rgb *= 1.0 + ( patchwork - 0.5 ) * 0.32 * fade1 + ( speckle - 0.5 ) * 0.5 * fade2;
-}`).replace('#include <fog_fragment>', `#include <fog_fragment>
+}`).replace('#include <fog_fragment>', `if ( vFarSky < -10.01 ) gl_FragColor.rgb = mix( gl_FragColor.rgb, farSeaColour( vFarW ), clamp( - 10.0 - vFarSky, 0.0, 10.0 ) * 0.1 );
+#include <fog_fragment>
 if ( vFarSky > -9.0 ) {
   float farT = clamp( ( 1.0 - exp( - max( vFarSky, 0.0 ) * 9.0 ) ) / ( 1.0 - exp( - farSkyBand.y * 9.0 ) ), 0.0, 1.0 );
 #ifdef USE_FOG
@@ -293,23 +321,11 @@ if ( vFarSky > -9.0 ) {
   const seaMaterial = hook(new THREE.MeshStandardMaterial({ color: '#1d4a5a', roughness: 0.12, metalness: 0, polygonOffset: true,
     // Behind the near water, or (blending) just in front of it, by more than its waves.
     polygonOffsetFactor: blend ? -2 : 2, polygonOffsetUnits: blend ? -8 : 8, transparent: blend, depthWrite: !blend }), blend ? 'sea-blend' : 'sea', shader => {
-    Object.assign(shader.uniforms, seaLook, blend ? { farSeaRect: seaRect, farSeaBand: seaBand } : {});
+    Object.assign(shader.uniforms, seaLook, { farSeaRect: seaRect, farSeaBand: seaBand });
     shader.vertexShader = 'varying vec3 vFarSeaW;\n' + shader.vertexShader.replace('#include <begin_vertex>',
       '#include <begin_vertex>\nvFarSeaW = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;');
-    shader.fragmentShader = SEA_HEAD + (blend ? 'uniform vec4 farSeaRect;\nuniform float farSeaBand;\n' : '') +
-      shader.fragmentShader.replace('#include <fog_fragment>', `{
-  vec3 farV = normalize( cameraPosition - vFarSeaW );
-  float farF = 0.02 + 0.98 * pow( 1.0 - clamp( farV.y, 0.0, 1.0 ), 5.0 );
-  vec3 farR = vec3( - farV.x, abs( farV.y ), - farV.z );
-  vec3 farSky = mix( farSeaHorizon, farSeaSky, smoothstep( 0.0, 0.55, farR.y ) );
-  float farS = max( dot( farR, farSunDir ), 0.0 );
-  // Light scattered up out of the water (the water kit's): the sun's share, at night only what the sky gives.
-  float farLight = ( 0.55 + 0.45 * max( farSunDir.y, 0.0 ) ) * mix( max( dot( farSeaSky, vec3( 0.2126, 0.7152, 0.0722 ) ) * 1.4, 0.06 ), 1.0,
-    clamp( farSunStrength, 0.0, 1.0 ) );
-  // Mixed in the output colour space, like the water kit: this runs after the tone mapping and the colour space conversion.
-  gl_FragColor.rgb = mix( farSeaOut( farSeaDeep * 0.8 * farLight ),
-    farSeaOut( farSky + farSunColor * ( pow( farS, 900.0 ) * 9.0 + pow( farS, 90.0 ) * 0.18 ) ), farF );
-}
+    shader.fragmentShader = SEA_HEAD +
+      shader.fragmentShader.replace('#include <fog_fragment>', `gl_FragColor.rgb = farSeaColour( vFarSeaW );
 #include <fog_fragment>${blend ? `
 {
   // Signed distance past the near water's rectangle (negative inside it): fade in over its last farSeaBand metres.
@@ -427,6 +443,7 @@ if ( vFarSky > -9.0 ) {
     const allPositions = new Float32Array((n + band) * 3), allColors = new Float32Array((n + band) * 3);
     allPositions.set(positions); allColors.set(colors);
     const sky = new Float32Array(n + band).fill(-10);
+    if (!settings.sea) for (let i = 0; i < t.water.length; i++) if (t.water[i]) sky[i] = -20;
     for (let r = 0; r < rows; r++) {
       for (let k = 0; k < SKY_SEGMENTS; k++) {
         const i = n + r * SKY_SEGMENTS + k, a = (k / SKY_SEGMENTS) * Math.PI * 2;

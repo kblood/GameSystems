@@ -51,7 +51,10 @@ const CONCRETE = ['#c9c5bb', '#bfb9ad', '#d2cdc2', '#b5b1a8', '#a8a49b', '#9a968
 const METAL = ['#b9bdbf', '#a9b0b3', '#c6c3b9', '#8d9599', '#d0cdc4', '#7c8a8f', '#9aa39a'];
 const TOWER_PALE = ['#d9d5cc', '#e4e1d8', '#cfcabe', '#bfc3c4', '#d6cfc2'];
 const STONE = ['#d8cbb0', '#c9b79a', '#e2d9c8', '#bba98d', '#cdb9a6', '#a99d8c'];
-const CONDO = ['#f4f1ea', '#efe8da', '#e9eef0', '#f1e3cf', '#e2ece9', '#f3e6de', '#ece9e2'];
+// Beachfront condominiums: mostly white and cream render, with the coast's sand, peach, coral and pale aqua ones.
+const CONDO = ['#f4f1ea', '#efe8da', '#e9eef0', '#f1e3cf', '#e2ece9', '#f3e6de', '#ece9e2', '#ead3b0', '#f0cdb4', '#e3b9a2', '#cfe2e0', '#dfe8d2', '#e8dcb8'];
+// Tree canopy from afar: live oak, sea grape and palm greens, darker than the lawns under them.
+const TREE = ['#3d5530', '#465e36', '#38492b', '#4f6440', '#41573a', '#566a42', '#334a2e'];
 const ROOF = ['#7d5a4a', '#8a6a55', '#6e5446', '#9a7158', '#5f5651', '#7a7068'];
 
 export const FACADE_PRESETS = Object.freeze({
@@ -93,10 +96,16 @@ export const FACADE_PRESETS = Object.freeze({
       window: ribbon ? { width: 3, sill: 0.8, head: 3.1 } : { width: 1.5, sill: 0.8, head: 3.0 }, room: 'office', lit: between(random, 0.32, 0.5), wear: 0.3, trim: 0.75 }) };
   },
   condo(random) {
-    // Florida beachfront condominium: pale render, balcony bands (ribbon glazing), tall storeys of flats.
+    // Florida beachfront condominium: pale render, balcony bands (ribbon glazing), tall storeys of flats; a newer one is
+    // a glass tower. Many flats are second homes, so fewer windows are lit at night than in a city block.
+    if (random() < 0.28) {
+      return { color: pick(random, CONCRETE), spec: facadeSpec({ layer: 'concrete', scheme: 'curtain', seed: random(), bay: between(random, 1.8, 3.0),
+        storey: between(random, 3.1, 3.4), ground: 6, parapet: 1.4, window: { width: 3, sill: 0, head: 3.3 }, room: 'apartment',
+        lit: between(random, 0.18, 0.42), wear: 0.15, trim: 0.9 }) };
+    }
     return { color: pick(random, CONDO), spec: facadeSpec({ layer: 'stucco', scheme: random() < 0.7 ? 'ribbon' : 'punched', seed: random(), bay: between(random, 3.0, 3.8),
       storey: between(random, 3.0, 3.3), ground: 5.5, parapet: 1.1, window: { width: 2.8, sill: 0.15, head: 2.7 }, room: random() < 0.85 ? 'apartment' : 'hotel',
-      lit: between(random, 0.3, 0.55), wear: between(random, 0.15, 0.35), trim: 0.95 }) };
+      lit: between(random, 0.18, 0.45), wear: between(random, 0.15, 0.35), trim: 0.95 }) };
   },
   hotel(random) {
     return { color: pick(random, STUCCO), spec: facadeSpec({ layer: 'stucco', scheme: random() < 0.5 ? 'ribbon' : 'punched', seed: random(), bay: 3.4,
@@ -123,21 +132,23 @@ export const FACADE_PRESETS = Object.freeze({
  * `types` with a chance that grows towards the centre; their heights are drawn from [min, the node's peak]. shore: the
  * buildings on lots within the `shore` test (the beachfront), e.g. the condominium towers of a barrier island.
  * waterTowers: one municipal water tower per this many square kilometres of the zone (US suburbs and towns).
+ * trees: tree clumps per hectare (type 'trees', facade-less green masses): street trees, yards, hammocks and shore scrub,
+ * so a far district has a green floor and a far shore a dark band under its towers.
  */
 export const PROFILES = Object.freeze({
-  cbd: { block: 120, street: 24, lot: [40, 46], coverage: 0.72, fill: 0.92, types: [['office', 0.5, [22, 72]], ['apartment', 0.35, [20, 56]], ['tower', 0.15, [45, 100]]],
+  cbd: { block: 120, street: 24, lot: [40, 46], coverage: 0.72, fill: 0.92, types: [['office', 0.5, [22, 72]], ['apartment', 0.35, [20, 56]], ['tower', 0.15, [45, 100]]], trees: 0.3,
     node: [['tower', 0.5, [60, 270]], ['office', 0.3, [36, 100]], ['apartment', 0.2, [30, 72]]] },
-  midrise: { block: 110, street: 20, lot: [26, 34], coverage: 0.74, fill: 0.88, types: [['walkup', 0.5, [11, 22]], ['apartment', 0.32, [16, 34]], ['office', 0.18, [18, 42]]],
+  midrise: { block: 110, street: 20, lot: [26, 34], coverage: 0.74, fill: 0.88, types: [['walkup', 0.5, [11, 22]], ['apartment', 0.32, [16, 34]], ['office', 0.18, [18, 42]]], trees: 1.2,
     node: [['tower', 0.45, [40, 130]], ['apartment', 0.35, [24, 64]], ['office', 0.2, [24, 80]]] },
-  resort: { block: 120, street: 20, lot: [36, 40], coverage: 0.6, fill: 0.8, types: [['hotel', 0.55, [16, 64]], ['apartment', 0.25, [12, 30]], ['house', 0.2, [3.4, 6.5]]],
-    node: [['condo', 0.6, [36, 150]], ['hotel', 0.4, [24, 90]]], shore: [['condo', 0.78, [36, 160]], ['hotel', 0.22, [24, 96]]] },
-  suburb: { block: 140, street: 16, lot: [20, 34], coverage: 0.36, fill: 0.82, types: [['house', 0.9, [3.2, 6.6]], ['walkup', 0.06, [7, 12]], ['retail', 0.04, [4.5, 6]]],
+  resort: { block: 120, street: 20, lot: [36, 40], coverage: 0.6, fill: 0.8, types: [['hotel', 0.55, [16, 64]], ['apartment', 0.25, [12, 30]], ['house', 0.2, [3.4, 6.5]]], trees: 3,
+    node: [['condo', 0.6, [36, 150]], ['hotel', 0.4, [24, 90]]], shore: [['condo', 0.62, [30, 170]], ['hotel', 0.24, [18, 84]], ['apartment', 0.14, [10, 28]]] },
+  suburb: { block: 140, street: 16, lot: [20, 34], coverage: 0.36, fill: 0.82, types: [['house', 0.9, [3.2, 6.6]], ['walkup', 0.06, [7, 12]], ['retail', 0.04, [4.5, 6]]], trees: 4,
     node: [['apartment', 0.5, [12, 48]], ['office', 0.25, [12, 40]], ['walkup', 0.25, [9, 16]]], waterTowers: 4 },
-  industrial: { block: 170, street: 22, lot: [58, 70], coverage: 0.58, fill: 0.78, types: [['shed', 0.86, [7, 15]], ['office', 0.08, [10, 18]], ['retail', 0.06, [5, 7]]],
+  industrial: { block: 170, street: 22, lot: [58, 70], coverage: 0.58, fill: 0.78, types: [['shed', 0.86, [7, 15]], ['office', 0.08, [10, 18]], ['retail', 0.06, [5, 7]]], trees: 0.6,
     node: [['office', 0.6, [14, 36]], ['shed', 0.4, [10, 18]]], waterTowers: 6 },
-  village: { block: 160, street: 14, lot: [24, 36], coverage: 0.3, fill: 0.45, types: [['house', 0.92, [3.2, 6]], ['retail', 0.08, [4.5, 6]]],
+  village: { block: 160, street: 14, lot: [24, 36], coverage: 0.3, fill: 0.45, types: [['house', 0.92, [3.2, 6]], ['retail', 0.08, [4.5, 6]]], trees: 3,
     node: [['walkup', 0.6, [7, 14]], ['retail', 0.4, [5, 8]]], waterTowers: 3 },
-  rural: { block: 420, street: 10, lot: [40, 60], coverage: 0.12, fill: 0.12, types: [['house', 0.6, [3.5, 6]], ['shed', 0.4, [5, 9]]] },
+  rural: { block: 420, street: 10, lot: [40, 60], coverage: 0.12, fill: 0.12, types: [['house', 0.6, [3.5, 6]], ['shed', 0.4, [5, 9]]], trees: 1.4 },
 });
 
 /** Buildings this tall (above their ground) or taller take a tower form (forms.js): setbacks, crowns, plant, spires. */
@@ -166,6 +177,25 @@ export function nodeInfluence(nodes, x, z) {
 }
 
 /**
+ * One clump of trees about (x, z): one to three overlapping canopy boxes turned at random, 7-15 m tall, so a far clump has
+ * an uneven outline. Each box is sunk a metre into the ground under it and left off where blocked. Pushed into out as
+ * region masses of type 'trees' (no facade: plain foliage colour).
+ */
+export function treeClump(out, x, z, random, { ground = () => 0, blocked = () => false } = {}) {
+  const color = pick(random, TREE);
+  const n = 1 + Math.floor(random() * 3);
+  for (let i = 0; i < n; i++) {
+    const r = between(random, 3.5, 8);
+    const bx = x + (random() - 0.5) * r * 1.8, bz = z + (random() - 0.5) * r * 1.8;
+    const top = 1 + between(random, 6, 14), depth = r * 2 * between(random, 0.7, 1.2), yaw = random() * Math.PI;
+    if (blocked(bx, bz)) continue;
+    const g = ground(bx, bz) - 1;
+    out.push(mass({ x: bx, z: bz, y0: g, y1: g + top, width: r * 2, depth, yaw, color, group: 'region', type: 'trees' }));
+  }
+  return out;
+}
+
+/**
  * Fills zones with far masses.
  * @param {object[]} zones `{ id, poly, profile }` (profile = PROFILES key or a profile object)
  * @param {object} options
@@ -177,13 +207,15 @@ export function nodeInfluence(nodes, x, z) {
  * @returns {{ masses: object[], lights: number[], beacons: number[] }} masses, street-light points [x, y, z, ...] along the
  *   zone streets, and aviation-light points on the tall ones
  */
-export function fillRegion(zones, { seed = 1, blocked = () => false, ground = () => 0, nodes = [], shore = null, lightSpacing = 46, lightHeight = 6, maxBuildings = 48000 } = {}) {
-  const masses = [], lights = [], beacons = [];
-  const done = () => ({ masses, lights, beacons });
+export function fillRegion(zones, { seed = 1, blocked = () => false, ground = () => 0, nodes = [], shore = null, lightSpacing = 46, lightHeight = 6, maxBuildings = 48000, maxTrees = 32000 } = {}) {
+  const masses = [], lights = [], beacons = [], trees = [];
+  // Trees are kept apart and appended last, so they never take the buildings' budget.
+  const done = () => ({ masses: trees.length ? masses.concat(trees) : masses, lights, beacons });
   for (const zone of zones) {
     const profile = typeof zone.profile === 'string' ? PROFILES[zone.profile] : zone.profile;
     if (!profile) continue;
     const random = seeded(Math.floor(hash01(`${seed}:${zone.id}`) * 2 ** 31));
+    const treeRandom = seeded(Math.floor(hash01(`${seed}:${zone.id}:trees`) * 2 ** 31));
     const [bx0, bz0, bx1, bz1] = polygonBounds(zone.poly);
     const pitch = profile.block, street = profile.street;
     // Each zone's street grid has its own phase, so neighbouring districts do not line up street for street.
@@ -198,6 +230,14 @@ export function fillRegion(zones, { seed = 1, blocked = () => false, ground = ()
         for (let t = 0; t < pitch; t += lightSpacing) {
           for (const [lx, lz] of [[gx + t, gz + street * 0.42], [gx + street * 0.42, gz + t]]) {
             if (insidePolygon(zone.poly, lx, lz) && !blocked(lx, lz)) lights.push(lx, ground(lx, lz) + lightHeight, lz);
+          }
+        }
+        // Tree clumps over the block (their own random stream, so the buildings do not change with them).
+        if (profile.trees) {
+          const count = Math.floor(profile.trees * pitch * pitch / 1e4 + treeRandom());
+          for (let i = 0; i < count; i++) {
+            const tx = gx + treeRandom() * pitch, tz = gz + treeRandom() * pitch;
+            if (trees.length < maxTrees && insidePolygon(zone.poly, tx, tz) && !blocked(tx, tz)) treeClump(trees, tx, tz, treeRandom, { ground, blocked });
           }
         }
         if (random() > profile.fill) continue;
@@ -225,7 +265,7 @@ export function fillRegion(zones, { seed = 1, blocked = () => false, ground = ()
             // At a node the range tops out at the node's peak, reached only at its centre (the cap falls off with the pull),
             // and the draw stays long-tailed: many mid-rises, a few towers, the tallest one or two in the middle.
             const hMax = atNode ? Math.max(hMin + 4, Math.min(hMax0, hMin + (pull.peak - hMin) * pull.k ** 1.2)) : hMax0;
-            const skew = random() ** (atNode ? 4.0 - 2.2 * pull.k : front_ ? 1.6 : 2.2);
+            const skew = random() ** (atNode ? 4.0 - 2.2 * pull.k : front_ ? 2.1 : 2.2);
             let height = hMin + (hMax - hMin) * skew;
             const lotDepth = rows === 2 ? depth : inner;
             const cover = Math.sqrt(profile.coverage) * between(random, 0.86, 1.06);
