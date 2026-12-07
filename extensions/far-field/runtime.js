@@ -243,7 +243,9 @@ float farNoise( vec2 p ) { vec2 i = floor( p ), f = fract( p ); f = f * f * ( 3.
 {
   // Signed distance past the near water's rectangle (negative inside it): fade in over its last farSeaBand metres.
   vec2 farOut = max( farSeaRect.xy - vFarSeaW.xz, vFarSeaW.xz - farSeaRect.zw );
-  float farA = smoothstep( - farSeaBand, 0.0, max( farOut.x, farOut.y ) );
+  // Never over the water round the camera, where the near water's waves and foam are the detail.
+  float farA = smoothstep( - farSeaBand, 0.0, max( farOut.x, farOut.y ) )
+    * smoothstep( 0.12 * farSeaBand, 0.4 * farSeaBand, length( vFarSeaW.xz - cameraPosition.xz ) );
   if ( farA < 0.004 ) discard;
   gl_FragColor.a = farA;
 }` : ''}`);

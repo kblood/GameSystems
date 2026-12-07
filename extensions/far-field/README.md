@@ -69,7 +69,8 @@ rooms and no normal fetches (a pixel there is a storey), the rest (window grids,
 
 - `createFarField({ seaLevel, nearSea })`: `seaLevel` is the near water's level. `nearSea: { rect: [x0, z0, x1, z1], band }`
   names the rectangle that the game's own water covers. Inside it, the far sea is not drawn. Over its last `band` metres
-  the far sea fades in, drawn after the near water with no depth writes, so the two meet without a line. On MINIMAL (the
+  the far sea fades in, drawn after the near water with no depth writes, so the two meet without a line. It stays off the
+  water within 0.12 `band` of the camera (full from 0.4 `band`), where the near water's waves and foam are the detail. On MINIMAL (the
   sea painted into the land), the painted sea under that rectangle stays at the floor, so it cannot z-fight the near water.
 - The game should keep the ring floor deep under its own water (OpenCity: -40 m). A water shader that reads the depth
   behind it then sees open sea, not a floor 0.5 m down.
