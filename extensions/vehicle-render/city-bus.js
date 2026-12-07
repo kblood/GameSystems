@@ -34,7 +34,7 @@ export const CITY_BUS_12M = Object.freeze({
 const hex = value => new THREE.Color(value);
 const C = {
   paint: null, roof: '#eef0ee', band: '#0b0d0f', skirt: '#30353a', bumper: '#222528', lining: '#aab1b7', floor: '#474c52', nosing: '#d2a72a',
-  fabric: '#2b3a58', shell: '#59626c', pole: '#e0b31c', rail: '#b8bdc2', ceiling: '#d3d6d8', led: '#f4f6ff', tyre: '#1a1b1d', rim: '#a5abb1',
+  fabric: '#2b3a58', shell: '#46536a', pole: '#e0b31c', rail: '#b8bdc2', ceiling: '#d3d6d8', led: '#f4f6ff', tyre: '#1a1b1d', rim: '#a5abb1',
   hub: '#575c62', liner: '#121314', housing: '#17191c', head: '#e9eef3', tail: '#6e0d0d', amber: '#b86c0c', sign: '#040404', plate: '#e8e8e0',
   mirror: '#111213', dash: '#1f2226', glass: '#1d2b34', farWindow: '#1f2a33', grille: '#15171a', vent: '#2b3035',
 };
@@ -589,9 +589,9 @@ function sideDetails(b, spec, layout, level) {
   // inside the glass, facing out on the kerb side, just behind the front door
   const s = spec.kerbSide;
   const door = layout.doors.reduce((p, q) => (q.z > p.z ? q : p));
-  const z1 = door.z0 - 0.2, z0 = z1 - 0.9;
+  const z1 = door.z0 - 0.15, z0 = z1 - 1.25; // about 1.25 x 0.22 m: readable from the stop, within one window bay
   const x = s * (hw - 0.058);
-  b.with({ color: 'sign', lamp: 6 }, () => b.quad(v3(x, 2.06, z0), v3(x, 2.06, z1), v3(x, 2.3, z1), v3(x, 2.3, z0), v3(s, 0, 0),
+  b.with({ color: 'sign', lamp: 6 }, () => b.quad(v3(x, 2.07, z0), v3(x, 2.07, z1), v3(x, 2.29, z1), v3(x, 2.29, z0), v3(s, 0, 0),
     s < 0 ? [[0, 0], [1, 0], [1, 1], [0, 1]] : [[1, 0], [0, 0], [0, 1], [1, 1]]));
   b.with({ color: 'housing' }, () => b.box(Math.min(x - s * 0.003, x - s * 0.04), 2.03, z0 - 0.03, Math.max(x - s * 0.003, x - s * 0.04), 2.33, z1 + 0.03));
 }
