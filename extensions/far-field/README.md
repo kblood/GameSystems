@@ -28,6 +28,11 @@ far.update({ camera, height: canvas.height, fog: scene.fog, clearFar, dark });  
 Set `camera.far` to `far.settings.far` and the scene fog to `near = 0, far = far.settings.aerial` on a clear day: linear fog
 to L stays within a few per cent of the far field's `1 - exp(-d / L)` over the first kilometre, where the hand-off happens.
 
+A long far plane also draws near-only content that used to rely on the short one to vanish (shop signs, pickups, markers:
+about 50 draws on OpenCity's real city from a roof). Cull those yourself at the old distance (OpenCity's `createNearCull`
+takes them off layer 0 past it). Bigger things that the clear haze now shows, such as trains and the near water's own tiles,
+stay drawn, and their draws count against the frame, not against the far field's budget.
+
 ## Masses
 
 `{ x, z, y0, y1, width, depth, yaw, color, facade, kind: 'box' | 'gable', group: 'city' | 'region', type, tile }`. Width
@@ -59,6 +64,19 @@ a few kB and links nothing. Masses without a tile fall back to the focus radius.
 
 Region cells with fewer masses than `mergeBelow` share one batch. The far facades run at `fcTier = (0, 0, 0.8)`: no parallax
 rooms and no normal fetches (a pixel there is a storey), the rest (window grids, night lighting, wear) as near.
+
+## Sea and shore
+
+- `createFarField({ seaLevel, nearSea })`: `seaLevel` is the near water's level. `nearSea: { rect: [x0, z0, x1, z1], band }`
+  names the rectangle that the game's own water covers. Inside it, the far sea is not drawn. Over its last `band` metres
+  the far sea fades in, drawn after the near water with no depth writes, so the two meet without a line. On MINIMAL (the
+  sea painted into the land), the painted sea under that rectangle stays at the floor, so it cannot z-fight the near water.
+- The game should keep the ring floor deep under its own water (OpenCity: -40 m). A water shader that reads the depth
+  behind it then sees open sea, not a floor 0.5 m down.
+- `shoreline(wet, height, { level })` turns a wet/dry test into straight, clean coasts. It bisects the coast along eight
+  directions and ramps the height through `level` over a short beach.
+- `deckAlong(line, { y0, y1, width, keep })` puts a low concrete deck under a causeway's over-water stretch, so its lights
+  stand on something.
 
 ## Terrain
 
