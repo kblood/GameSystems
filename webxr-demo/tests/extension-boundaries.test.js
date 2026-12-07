@@ -13,12 +13,12 @@ const root = fileURLToPath(new URL('../../extensions/', import.meta.url));
 
 /** Extensions an extension's runtime may import (its public API or a named file). Every extension folder is listed. */
 const DEPS = {
-  ai: [], 'anim-graph': ['humanoid'],
+  ai: [], 'anim-graph': ['humanoid'], 'gunshot-audio': [], onboarding: [], parking: [],
   acoustics: ['host'], audio: ['host'], adapters: ['host'], alarms: ['host'], avatar: ['humanoid'], backpack: ['host'], bottles: ['host'], buildings: ['host'], business: [], cameras: ['host'],
   'character-cc': ['humanoid'], 'character-vrm': ['humanoid'], checkpoint: ['host', 'supply'], coatings: ['host'],
   electricity: ['host'], facades: [], 'far-field': ['facades'], fauna: ['host'], 'fauna-view': [], 'fire-fx': [], flamethrower: [], flow: ['host'], furniture: ['host', 'mechanics', 'audio', 'backpack', 'grasp'], garages: ['host'], gore: ['host', 'humanoid'], grasp: [], hitreact: ['humanoid'], host: [], humanoid: [], impostors: [], lod: [], materials: ['host'], mechanics: ['host'],
   melee: ['anim-graph', 'hitreact'], missions: ['host'], perception: ['ai', 'host'], 'police-response': [], social: [], barks: [], 'pool-interest': ['host', 'pools'], pools: ['host', 'thermal'], smashables: [], smoke: ['host'], sprinklers: ['host'], 'static-instances': [],
-  supply: ['host'], thermal: ['host'], tools: ['host'], transit: [], vehicle: ['host'], 'vehicle-render': ['vehicle', 'vehicle-damage', 'vehicle-dynamics', 'impostors'], 'vehicle-dynamics': ['host', 'vehicle', 'vehicle-damage'], 'vehicle-damage': [], 'vehicle-spec': [], water: ['host', 'humanoid'], 'weapon-pose': ['anim-graph'], weapons: [], weather: ['host'], workshop: [], 'world-layout': [],
+  supply: ['host'], thermal: ['host'], tools: ['host'], transit: [], vehicle: ['host'], 'vehicle-render': ['vehicle', 'vehicle-damage', 'vehicle-dynamics', 'impostors', 'lod'], 'vehicle-dynamics': ['host', 'vehicle', 'vehicle-damage'], 'vehicle-damage': [], 'vehicle-spec': [], water: ['host', 'humanoid'], 'weapon-pose': ['anim-graph'], weapons: [], weather: ['host'], workshop: [], 'world-layout': [],
 };
 /** Packages beyond three (three and three/addons/* are allowed everywhere except PURE). */
 const PACKAGES = { adapters: ['cannon-es'], 'character-vrm': ['@pixiv/three-vrm'] };
