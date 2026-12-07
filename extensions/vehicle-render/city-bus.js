@@ -222,7 +222,7 @@ export function busLayout(spec = CITY_BUS_12M) {
   const bays = side => {
     const list = [];
     const ends = [-hz + 0.25, hz - 0.15];
-    const stops = side === spec.kerbSide ? doors.flatMap(door => [door.z0 - 0.1, door.z1 + 0.1]) : [];
+    const stops = side === spec.kerbSide ? [...doors].sort((p, q) => p.z - q.z).flatMap(door => [door.z0 - 0.1, door.z1 + 0.1]) : [];
     const spans = [];
     let from = ends[0];
     for (let i = 0; i < stops.length; i += 2) {
