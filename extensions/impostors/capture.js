@@ -186,6 +186,29 @@ export function withCaptureMaterials(root, { classify = () => PART.PLAIN, frameM
 }
 
 /**
+ * Links the capture programs of `root` (as `withCaptureMaterials` with these options would draw it into an atlas) without
+ * waiting for them: three's compileAsync, which with KHR_parallel_shader_compile links off the main thread. A bake started
+ * after the promise resolves draws at once; one started before waits (tens to hundreds of ms per new program) on the frame.
+ */
+export function compileCapture(renderer, root, options = {}) {
+  const old = renderer.getRenderTarget();
+  // Programs are keyed by the target they draw into (colour space, tone mapping): compile against an atlas-like target.
+  const target = createAtlasTarget(1, 1, 'capture compile');
+  const camera = new THREE.OrthographicCamera();
+  renderer.setRenderTarget(target);
+  try {
+    return Promise.resolve(withCaptureMaterials(root, options, () => {
+      // compile() walks hidden meshes too: a hidden part would link its scene material against the atlas for nothing.
+      // (withCaptureMaterials puts every mesh's own material back afterwards.)
+      root.traverse(object => { if (object.isMesh && !object.visible) object.material = null; });
+      return renderer.compileAsync(root, camera);
+    })).finally(() => target.dispose());
+  } finally {
+    renderer.setRenderTarget(old);
+  }
+}
+
+/**
  * A two-target RGBA8 atlas: textures[0] albedo (mipmapped, linear), textures[1] normal + part class + roughness (nearest, no
  * mips: averaging packed bytes, or normals with the empty background, gives garbage that lit far impostors pale).
  */
