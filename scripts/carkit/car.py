@@ -54,8 +54,8 @@ def body_mats(paint=None):
         cavity=K.material('Cavity_Black', (.012, .012, .013), .65, 0.),
         glass=K.material('Glass_Laminated_Smoke', (.06, .07, .075), .02, 0., transmission=.0, coat=1.,
                          coat_rough=.0, specular=.6),
-        lens=K.material('Lamp_Lens_Clear', (.9, .92, .95), .02, 0., transmission=1., ior=1.49),
-        lens_red=K.material('Lamp_Lens_Red', (.55, .02, .02), .04, 0., transmission=.85, ior=1.49),
+        lens=K.thin_cover(K.material('Lamp_Lens_Clear', (.9, .92, .95), .02, 0., transmission=1., ior=1.49)),
+        lens_red=K.thin_cover(K.material('Lamp_Lens_Red', (.55, .02, .02), .04, 0., transmission=.85, ior=1.49)),
         reflector=K.material('Chrome_LampReflector', (.85, .86, .88), .12, 1.),
         satin=K.material('Trim_SatinBlack', (.018, .018, .019), .45, 0.),
         gloss=K.material('Trim_GlossBlack', (.008, .008, .009), .08, 0., coat=1., coat_rough=.02),
@@ -98,6 +98,21 @@ def cut(sh, fn, allowed, inside, gap=G):
     sh.field(fn, [-gap, gap], [(-1e5, -gap, inside), (-gap, gap, None), (gap, 1e5, 'keep')], allowed=allowed)
 
 
+def lens_grid(sh, parts, step):
+    """A lamp's lens is the body surface inside its cut, where the body mesh runs 2-2.5 cm triangles: their exact
+    normals, interpolated across them, drew the highlights on the lens as jagged strokes. Iso-lines of the wrap
+    coordinate s and of z through the parts (step [ds, dz], the design's lens_grid) give the lens a vertex every
+    ds x dz, each with its exact normal. Faces keep their parts."""
+    verts = [v for v in sh.bm.verts if any(f[sh.PL] in parts for f in v.link_faces)]
+    if not verts:
+        return
+    _, V = sh.attrs(verts, normals=False)
+    for key, d in zip(('s', 'z'), step):
+        lo, hi = float(V[key].min()), float(V[key].max())
+        levels = [float(v) for v in np.arange(np.ceil(lo / d) * d, hi, d)]
+        sh.field(lambda W, k=key: W[k], levels, [(-1e5, 1e5, 'keep')], allowed=parts)
+
+
 # ---------------------------------------------------------------- the recipe
 def cut_body(D, sh):
     g = D.graphics.get
@@ -123,13 +138,18 @@ def cut_body(D, sh):
         sh.field(lambda V: V['z'] - z0, [0.], [(-1e5, 1e5, BODY)], allowed=(TMP,))
     f_head = lambda V: isect(g('GW_HeadL').sdf(V), m_front(V, -1.6), m_out(V, .05))  # noqa: E731
     f_tail = lambda V: isect(g('GW_TailL').sdf(V), m_rear(V, 1.6))  # noqa: E731
+    lg = D.props.get('lens_grid')
     if g('GW_HeadL'):
         cut(sh, f_head, (BODY,), HEAD)
+        if lg:
+            lens_grid(sh, (HEAD,), lg)
     if g('GW_TailL'):
         cut(sh, f_tail, (BODY,), TAIL)
         if g('GW_RevL'):
             sh.field(lambda V: isect(g('GW_RevL').sdf(V), m_rear(V, 1.6)), [0.],
                      [(-1e5, 0., REV), (0., 1e5, 'keep')], allowed=(TAIL,))
+        if lg:
+            lens_grid(sh, (TAIL, REV), lg)
     if g('GF_Grille'):
         cut(sh, lambda V: isect(g('GF_Grille').sdf(V), m_front(V, -2.0)), (BODY,), GRILLE)
     if g('GF_Intake'):
@@ -203,8 +223,10 @@ def cut_body(D, sh):
     # grille surround: the bumper faces within `width` of the grille opening (no gap; they stay in the bumper), so
     # the opening can turn in as a deep painted return like a pressed bumper's (a 6 mm hem going dark at once read
     # as a flat decal on the face)
-    # (the lower intake takes the same band when the design gives it an intake_surround)
-    for name, key in (('GF_Grille', 'grille_surround'), ('GF_Intake', 'intake_surround')):
+    # (the lower intake and the corner vents take the same band when the design gives them an intake_surround /
+    # vent_surround)
+    for name, key in (('GF_Grille', 'grille_surround'), ('GF_Intake', 'intake_surround'),
+                      ('GW_VentF', 'vent_surround')):
         gs = D.props.get(key)
         if gs and g(name):
             sh.field(lambda V, G=g(name), w=gs.get('width', .012): isect(G.sdf(V) - w, m_front(V, -2.0)), [0.],
@@ -280,7 +302,7 @@ def add_kits(D, bvh, M, body, objs):
         hit, nrm = kits.surface_hit(bvh, (2.0, y, z), (-1, 0, 0))
         if hit is not None:
             for lab, sd in SIDES:
-                for o in kits.mirror(lab, sd, M, body, (hit.x, y, z), normal=nrm):
+                for o in kits.mirror(lab, sd, M, body, (hit.x, y, z), normal=nrm, **(k.get('mirror_opts') or {})):
                     objs[o.name] = o
     if k.get('wipers'):
         for o in kits.wipers(bvh, M, body, k['wipers']):
@@ -293,7 +315,8 @@ def add_kits(D, bvh, M, body, objs):
         hit, nrm = kits.surface_hit(bvh, origin, direction)
         if hit is not None:
             n = nrm if nrm.dot(__import__('mathutils').Vector(direction)) < 0 else -nrm
-            for o in kits.plate(name, hit + n * .005, n, M, body):   # (12 mm proud read as a stuck-on edge)
+            # (12 mm proud read as a stuck-on edge); <key>_mount: a bracket block behind it (a plate on a grille)
+            for o in kits.plate(name, hit + n * .005, n, M, body, mount=k.get(key + '_mount', 0.)):
                 objs[o.name] = o
 
 

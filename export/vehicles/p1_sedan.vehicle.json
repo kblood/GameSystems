@@ -3,9 +3,9 @@
   "schema": 2,
   "name": "P1 sedan",
   "dimensionsM": [
-    2.07,
+    2.114,
     1.431,
-    4.764
+    4.769
   ],
   "forward": [
     0,
@@ -25,9 +25,9 @@
       "kind": "door",
       "side": "left",
       "pivot": [
-        -0.8321,
+        -0.8318,
         0.7728,
-        0.927
+        0.9271
       ],
       "axis": [
         0,
@@ -43,9 +43,9 @@
       "kind": "door",
       "side": "right",
       "pivot": [
-        0.8321,
+        0.8318,
         0.7728,
-        0.927
+        0.9271
       ],
       "axis": [
         0,
@@ -61,7 +61,7 @@
       "kind": "door",
       "side": "left",
       "pivot": [
-        -0.7841,
+        -0.7792,
         0.7794,
         -0.1833
       ],
@@ -79,7 +79,7 @@
       "kind": "door",
       "side": "right",
       "pivot": [
-        0.7841,
+        0.7792,
         0.7794,
         -0.1833
       ],
@@ -97,8 +97,8 @@
       "kind": "fuel_flap",
       "side": "right",
       "pivot": [
-        0.9072,
-        0.7387,
+        0.9067,
+        0.7389,
         -1.5884
       ],
       "axis": [
@@ -116,8 +116,8 @@
       "side": "front",
       "pivot": [
         0.0,
-        0.8964,
-        1.0758
+        0.8988,
+        0.99
       ],
       "axis": [
         1,
@@ -134,7 +134,7 @@
       "side": "rear",
       "pivot": [
         0.0,
-        0.96,
+        0.9623,
         -1.9244
       ],
       "axis": [
@@ -246,14 +246,14 @@
     "trackM": 1.6,
     "radiusM": 0.3313,
     "chassisSizeM": [
-      1.91,
+      1.954,
       0.92,
-      4.644
+      4.649
     ],
     "chassisOffsetM": [
       0,
       0.7,
-      -0.053
+      -0.05
     ]
   },
   "source": "vehicles/p1_sedan/design.blend",
@@ -265,17 +265,17 @@
   ],
   "lodStats": {
     "0": {
-      "triangles": 205264,
+      "triangles": 240640,
       "materials": 32,
       "textures": 0
     },
     "1": {
-      "triangles": 58191,
+      "triangles": 58192,
       "materials": 32,
       "textures": 0
     },
     "2": {
-      "triangles": 8891,
+      "triangles": 8887,
       "materials": 21,
       "textures": 0
     }

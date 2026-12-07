@@ -37,6 +37,9 @@ LOD_BUDGET = {0: None, 1: 60000, 2: 9000}
 # lamp meshes (thin light-guide sweeps, LED blades, the unit tubs) go down by a fixed ratio first: left whole they
 # alone are 27k triangles, three times the LOD2 budget, and the uniform pass would then crush the body to fit
 LAMP_RATIO = {1: .5, 2: .08}
+# ... and at most this share of the tier's budget: the lens grid (lens_grid) took the lamps to 50k triangles, and at
+# a fixed ratio they kept 25k of LOD1's 60k, crushing the painted body from 21.8k to 6.5k triangles
+LAMP_SHARE = {1: .22, 2: .25}
 # kept as their own meshes when a rigid group is joined
 PROTECT = ('Lamp_', 'Glass_', 'Tire_', 'Bumper_')
 # only worth drawing up close: dropped from LOD2 (its glass is opaque dark, hiding the cabin)
@@ -72,6 +75,9 @@ def runtime_materials():
         if p is None:
             continue
         if m.name in COVERS:
+            out = next((n for n in m.node_tree.nodes if n.type == 'OUTPUT_MATERIAL'), None)
+            if out is not None:                     # (thin_cover's render mix -> the Principled again)
+                m.node_tree.links.new(p.outputs[0], out.inputs['Surface'])
             p.inputs['Transmission Weight'].default_value = 0.
             p.inputs['Roughness'].default_value = .05
             p.inputs['Metallic'].default_value = 0.
@@ -181,10 +187,13 @@ def prepare(out, lod):
                 with bpy.context.temp_override(object=o, active_object=o, selected_objects=[o],
                                                selected_editable_objects=[o]):
                     bpy.ops.mesh.customdata_custom_splitnormals_clear()
-        for o in meshes:
-            t = evaluated_tris([o]) if o.name.startswith('Lamp_') else 0
+        lamps = [o for o in meshes if o.name.startswith('Lamp_')]
+        lt = {o.name: evaluated_tris([o]) for o in lamps}
+        lr = min(LAMP_RATIO[lod], LAMP_SHARE[lod] * target / max(sum(lt.values()), 1))
+        for o in lamps:
+            t = lt[o.name]
             if t > 40:
-                decimate(o, max(LAMP_RATIO[lod], 40 / t))
+                decimate(o, max(lr, 40 / t))
         floor = 300 if lod == 1 else 60
         for _ in range(10):
             tris = {o.name: evaluated_tris([o]) for o in meshes}

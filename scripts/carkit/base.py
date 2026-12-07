@@ -69,6 +69,46 @@ def material(name, color, rough=.4, metal=0., transmission=0., coat=0., coat_rou
     return m
 
 
+def thin_cover(m, ior=1.49):
+    """Render a material made by material() as a thin moulded cover: Fresnel reflection over a tinted see-through
+    (Transparent, with the diffuse share 1 - transmission), no refraction. A lamp lens is one sheet of the body
+    surface; rendered as solid glass (one surface, IOR 1.49) every ray through it stayed bent, and at the grazing
+    top band of a lamp the internals behind came through torn into white strokes (the DRL guide seen twice). A real
+    3 mm cover bends rays back out at its inner face, and the runtime draws it as an alpha cover (export relinks
+    the Principled node, which stays in the tree with its values)."""
+    nt = m.node_tree
+    p = principled(m)
+    out = next(n for n in nt.nodes if n.type == 'OUTPUT_MATERIAL')
+    if 'ThinCover' in nt.nodes:                     # (built once per material; relinked if export unlinked it)
+        nt.links.new(nt.nodes['ThinCover'].outputs[0], out.inputs['Surface'])
+        return m
+    col = p.inputs['Base Color'].default_value
+    tr = p.inputs['Transmission Weight'].default_value
+    fr = nt.nodes.new('ShaderNodeFresnel')
+    fr.inputs['IOR'].default_value = ior
+    see = nt.nodes.new('ShaderNodeBsdfTransparent')
+    see.inputs['Color'].default_value = col
+    body = see
+    if tr < 1:
+        dif = nt.nodes.new('ShaderNodeBsdfDiffuse')
+        dif.inputs['Color'].default_value = col
+        mix0 = nt.nodes.new('ShaderNodeMixShader')
+        mix0.inputs['Fac'].default_value = 1. - tr
+        nt.links.new(see.outputs[0], mix0.inputs[1])
+        nt.links.new(dif.outputs[0], mix0.inputs[2])
+        body = mix0
+    gl = nt.nodes.new('ShaderNodeBsdfGlossy')
+    gl.inputs['Color'].default_value = (1., 1., 1., 1.)
+    gl.inputs['Roughness'].default_value = p.inputs['Roughness'].default_value
+    mix = nt.nodes.new('ShaderNodeMixShader')
+    mix.name = 'ThinCover'
+    nt.links.new(fr.outputs[0], mix.inputs['Fac'])
+    nt.links.new(body.outputs[0], mix.inputs[1])
+    nt.links.new(gl.outputs[0], mix.inputs[2])
+    nt.links.new(mix.outputs[0], out.inputs['Surface'])
+    return m
+
+
 # ---------------------------------------------------------------- object helpers
 
 

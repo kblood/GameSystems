@@ -530,12 +530,30 @@ def lens_bvh(o):
     return BVHTree.FromPolygons([o.matrix_world @ v.co for v in me.vertices], [tuple(p.vertices) for p in me.polygons])
 
 
+def thin(o, edge=.02):
+    """Collapse a hidden sheet copied from a lens (a tub back, an inner bezel mask) down to triangles about `edge`
+    across. The lens takes a fine grid for its highlights (lens_grid); its black copies behind it took the grid too,
+    three times over (back, mask, and the mask's hole subdivision on top), and the head lamp units alone came to
+    86k triangles."""
+    if o is None:
+        return o
+    me = o.data
+    t = sum(len(p.vertices) - 2 for p in me.polygons)
+    area = sum(p.area for p in me.polygons)
+    ratio = max(200., area / (edge * edge * .433)) / max(t, 1)
+    if ratio < .9:
+        d = o.modifiers.new('thin', 'DECIMATE')
+        d.ratio = ratio
+        K.apply_mods(o)
+    return o
+
+
 def tub(sh, name, parts, side, depth, mat, parent):
     """Housing tub behind a lens: walls along the lens edge (from the end of the lens return) and a back."""
     hem = .0025
     w = sh.to_object(name + '_w', parts, mat, parent, side=side, exact_normals=False,
                      flange=((hem, 0.), (depth, 0.)), flange_mat=mat)
-    b = sh.to_object(name + '_b', parts, mat, parent, side=side, inset=depth + hem)
+    b = thin(sh.to_object(name + '_b', parts, mat, parent, side=side, inset=depth + hem))
     if w is not None:
         bm = bmesh.new()
         bm.from_mesh(w.data)
@@ -546,6 +564,93 @@ def tub(sh, name, parts, side, depth, mat, parent):
         bm.free()
         w.data.materials.pop(index=1)
     return K.join([b, w], name)
+
+
+def crown_lens(o, sh, parts, G, crown, ramp=.04, fit_r=.012):
+    """Bulge a lens cut from the body surface out by `crown` (metres, along its normals), rising from nothing at its
+    outline G (the lamp's wrap-view graphic) over `ramp` inside it, so the lens stands proud of the paint like a
+    moulded cover instead of lying flush in it like a decal. Lens vertices are matched to the shell vertices they
+    were cut from (the return flange, on the outline, does not move). Each moved vertex goes out along its exact
+    normal, and its new normal is the exact one tilted by the crown's slope there (n - grad d): the face normals of
+    the cut mesh, slivers and all, drew the lens highlights as jagged strokes and crumpled foil. grad d is the
+    smoothstep's exact derivative times the gradient of the outline's distance field, fitted over the lens vertices
+    within fit_r in the tangent plane. The distance is near-linear there, so the fit is accurate even over slivers;
+    fitted over the displacement itself (curved across the ramp), the curvature came back as normal noise in the
+    edge bands (wavy zebra along the top and bottom of the head lamp and at the lid bar's end)."""
+    if not crown or o is None or G is None:
+        return
+    verts = [v for v in sh.bm.verts if any(f[sh.PL] in parts for f in v.link_faces)]
+    if not verts:
+        return
+    _, V = sh.attrs(verts, normals=False)
+    F = G.sdf(V)
+    XYZ = list(zip(V['X'], V['Y'], V['Z']))
+    kd = kdtree.KDTree(len(verts))
+    for i, q in enumerate(XYZ):
+        kd.insert(q, i)
+    kd.balance()
+    # where the lens is narrower than two ramps (the lid bar, a lamp's tip) the ramps from the two edges met in a
+    # ridge along the middle, wandering with the outline's sampling: a torn highlight along the bar. There the ramp
+    # is the local half-width (the deepest point within a ramp, averaged over half a ramp), so the crown tops out
+    # flat in the middle, and the crown scales with it (the same edge slope as on the wide lens)
+    hw = np.array([max(-F[j] for _, j, _ in kd.find_range(q, ramp)) for q in XYZ])
+    r = np.clip(np.array([np.mean([hw[j] for _, j, _ in kd.find_range(q, .5 * ramp)]) for q in XYZ]),
+                1e-4, ramp)
+    u = np.clip(-F / r, 0., 1.)
+    w = u * u * (3 - 2 * u) * r / ramp
+    dw = np.where((u > 0) & (u < 1), -6 * u * (1 - u) / ramp, 0.)      # dw / d sdf (r / ramp * the smoothstep's)
+    me = o.data
+    nv = len(me.vertices)
+    old = [Vector(n.vector) for n in me.corner_normals]
+    N = np.zeros((nv, 3))
+    for lp in me.loops:
+        N[lp.vertex_index] += old[lp.index]
+    N /= np.maximum(np.linalg.norm(N, axis=1), 1e-12)[:, None]
+    mw = o.matrix_world
+    P = np.array([v.co[:] for v in me.vertices])
+    disp = np.zeros(nv)
+    sdf = np.zeros(nv)
+    slope = np.zeros(nv)
+    matched = np.zeros(nv, bool)
+    for v in me.vertices:
+        _, i, dist = kd.find(mw @ v.co)
+        if i is not None and dist < 1e-5:
+            disp[v.index] = crown * w[i]
+            sdf[v.index] = F[i]
+            slope[v.index] = crown * dw[i]
+            matched[v.index] = True
+    # the fit takes every matched vertex within 1.2 cm: the wrap coordinate s is piecewise linear round the tail
+    # corners (a kink every plan sample), and over the two rings alone the distance's gradient jumped at each kink
+    # (waves along the outer end of the lid bar)
+    kl = kdtree.KDTree(int(matched.sum()))
+    for j in np.nonzero(matched)[0]:
+        kl.insert(P[j], int(j))
+    kl.balance()
+    newn = {}
+    for i in np.nonzero(disp > 0)[0]:
+        n = N[i]
+        if slope[i] == 0.:
+            newn[i] = n
+            continue
+        ring = {j for _, j, _ in kl.find_range(P[i], fit_r)}
+        ring.discard(i)
+        if len(ring) < 2:
+            newn[i] = n
+            continue
+        t1 = np.cross(n, (1., 0., 0.) if abs(n[0]) < .9 else (0., 1., 0.))
+        t1 /= np.linalg.norm(t1)
+        t2 = np.cross(n, t1)
+        R = list(ring)
+        D = P[R] - P[i]
+        A = np.stack([D @ t1, D @ t2], 1)
+        g = np.linalg.lstsq(A, sdf[R] - sdf[i], rcond=None)[0] * slope[i]
+        m = n - g[0] * t1 - g[1] * t2
+        newn[i] = m / np.linalg.norm(m)
+    for i in np.nonzero(disp > 0)[0]:
+        me.vertices[i].co = Vector(P[i] + N[i] * disp[i])
+    me.update()
+    me.normals_split_custom_set([tuple(newn[lp.vertex_index]) if lp.vertex_index in newn else tuple(old[lp.index])
+                                 for lp in me.loops])
 
 
 def node(name, objs, parent, emit_name):
@@ -595,6 +700,14 @@ def grille_mesh(D, sh, part, M, body, objs, key='intake_mesh', tag='Intake'):
         return None
     mg = lay.get('margin', .012)
     fwd = (0., -1., 0.)
+    if lay.get('pattern') == 'diamond':
+        out = _diamond(wm, S, Z, lay, mg, M, tag, fwd, D.graphics.get(lay.get('graphic', '')))
+        if not out:
+            return None
+        o = K.join(out, '%s_Mesh' % tag)
+        o.parent = body
+        objs[o.name] = o
+        return o
     bh, bth, bd = lay['bar']
     fw, fth, fd = lay['fin']
     out = []
@@ -629,6 +742,65 @@ def grille_mesh(D, sh, part, M, body, objs, key='intake_mesh', tag='Intake'):
     return o
 
 
+def _diamond(wm, S, Z, lay, mg, M, tag, fwd, G=None):
+    """A diamond lattice: two families of gloss bars at +-angle to the horizontal, `pitch` apart (square to the bars),
+    clipped to the opening less the margin; symmetric about the centre line, where both families cross on the same
+    points. The opening is the front-view graphic G (lay['graphic'], on the sheet s is x) when given, else the cells
+    holding its vertices (S, Z: one side, s >= 0). lay['bar']: [width in the face, thickness back, depth behind the
+    face]."""
+    bw, bth, bd = lay['bar']
+    ang = math.radians(lay.get('angle', 30.))
+    p = lay['pitch'] / math.cos(ang)               # the families' spacing along the centre line
+    cell = .005
+    s_hi, z_lo, z_hi = S.max(), Z.min(), Z.max()
+    if G is not None:
+        (_, z_lo), (s_hi, z_hi) = G.bbox()
+    ns, nz = int(s_hi / cell) + 3, int((z_hi - z_lo) / cell) + 3
+    occ = np.zeros((ns, nz), bool)
+    occ[np.clip((S / cell).astype(int), 0, ns - 1), np.clip(((Z - z_lo) / cell).astype(int), 0, nz - 1)] = True
+    # fill each column between its lowest and highest vertex (the opening is convex in z), then erode by the margin
+    for i in range(ns):
+        k = np.nonzero(occ[i])[0]
+        if len(k):
+            occ[i, k.min():k.max() + 1] = True
+    for _ in range(max(1, int(mg / cell))):
+        e = occ.copy()
+        e[1:, :] &= occ[:-1, :]
+        e[:-1, :] &= occ[1:, :]
+        e[:, 1:] &= occ[:, :-1]
+        e[:, :-1] &= occ[:, 1:]
+        e[0, :] = occ[0, :]                          # the centre line is no edge
+        occ = e
+
+    def inside(s, z):
+        if G is not None:
+            return float(G.sdf({'x': np.array([s]), 'z': np.array([z])})[0]) < -mg
+        i, j = int(s / cell), int((z - z_lo) / cell)
+        return 0 <= i < ns and 0 <= j < nz and occ[i, j]
+    out, prof = [], [(bw / 2, 0.), (-bw / 2, 0.), (-bw / 2, bth), (bw / 2, bth)]
+    t = math.tan(ang)
+    n = 0
+    for lab, sd in LAB.items():
+        for fam in (1., -1.):
+            z0 = z_lo - s_hi * t - p
+            while z0 < z_hi + s_hi * t + p:
+                # the line z = z0 + fam * t * s, s from 0 out; keep its longest inside run
+                ss = np.arange(0., s_hi + cell, cell * .5)
+                zz = z0 + fam * t * ss
+                ok = np.array([inside(a, b) for a, b in zip(ss, zz)])
+                if ok.sum() > 3:
+                    k = np.nonzero(ok)[0]
+                    runs = np.split(k, np.nonzero(np.diff(k) > 1)[0] + 1)
+                    r = max(runs, key=len)
+                    if len(r) > 3:
+                        a, b = r[0], r[-1]
+                        out.append(strip(wm, '%s_Bar_%s%d' % (tag, lab, n), [(ss[a], zz[a]), (ss[b], zz[b])], prof,
+                                         bd, M['gloss'], sd, step=.02, closed=True, ndir=fwd))
+                        n += 1
+                z0 += p
+    return out
+
+
 # ---------------------------------------------------------------- the recipe
 def build_lamps(D, sh, M, body, objs, parts, lit=('drl', 'tail')):
     """parts: dict of the shell part ids (HEAD, TAIL, TAIL_IN, REV). Adds the lamp objects to objs (static parts and
@@ -653,7 +825,10 @@ def build_lamps(D, sh, M, body, objs, parts, lit=('drl', 'tail')):
     # for the wear system); all ride the boot pivot
     if sh.faces((TAIL_IN,)):
         for lab, sd in LAB.items():
-            keep(sh.to_object('Lamp_TailLid_%s_Lens' % lab, (TAIL_IN,), P['lens_red'], grp, side=sd, flange=flange))
+            ll = keep(sh.to_object('Lamp_TailLid_%s_Lens' % lab, (TAIL_IN,), P['lens_red'], grp, side=sd,
+                                   flange=flange))
+            crown_lens(ll, sh, (TAIL_IN,), D.graphics.get('GW_TailL'),
+                       *(tl.get('lid_crown', tl.get('crown')) or (0.,)))
         keep(tub(sh, 'Lamp_TailLid_Housing', (TAIL_IN,), None, tl.get('lid_depth', .03), P['housing'], grp))
     for lab, sd in LAB.items():
         # ---- headlamp
@@ -662,6 +837,8 @@ def build_lamps(D, sh, M, body, objs, parts, lit=('drl', 'tail')):
             unit = [tub(sh, 'Lamp_Head_%s_Housing' % lab, (HEAD,), sd, hl.get('depth', .065), P['housing'], grp)]
             emit = []
             bvh = lens_bvh(lens)
+            # (the internals are seated on the flush lens: the crown goes on after the bvh is taken)
+            crown_lens(lens, sh, (HEAD,), D.graphics.get('GW_HeadL'), *(hl.get('crown') or (0.,)))
             cup = hl.get('cup', 0.)
             # inner bezel mask: a black sheet `mask` behind the lens over the whole unit, round holes where the
             # projectors' stepped tunnels (tn: walls and steps, lip) come through it; it hides the tub
@@ -747,7 +924,7 @@ def build_lamps(D, sh, M, body, objs, parts, lit=('drl', 'tail')):
                 mo = sh.to_object('Lamp_Head_%s_Mask' % lab, (HEAD,), P['housing'], grp, side=sd, inset=mask_d,
                                   exact_normals=False)
                 if mo is not None:
-                    unit.append(cut_mask(mo, feats))
+                    unit.append(cut_mask(thin(mo), feats))
             keep(K.join(unit, 'Lamp_Head_%s_Unit' % lab))
             for nm, ob, en in (('Lamp_Head_%s' % lab, emit, 'Lamp_Head_%s_Emit' % lab),
                                ('Lamp_DRL_%s' % lab, [drl_o], 'Lamp_DRL_%s_Guide' % lab),
@@ -757,8 +934,9 @@ def build_lamps(D, sh, M, body, objs, parts, lit=('drl', 'tail')):
                     nodes[nm] = nd
         # ---- taillamp (quarter part; the boot-lid lens and tub are above)
         if wm_t is not None and sh.faces((TAIL, REV)):
-            keep(sh.to_object('Lamp_Tail_%s_Lens' % lab, (TAIL, REV), {TAIL: P['lens_red'], REV: P['lens']}, grp,
-                              side=sd, flange=flange))
+            tlens = keep(sh.to_object('Lamp_Tail_%s_Lens' % lab, (TAIL, REV), {TAIL: P['lens_red'], REV: P['lens']},
+                                      grp, side=sd, flange=flange))
+            crown_lens(tlens, sh, (TAIL, REV), D.graphics.get('GW_TailL'), *(tl.get('crown') or (0.,)))
             unit = [tub(sh, 'Lamp_Tail_%s_Housing' % lab, (TAIL, REV), sd, tl.get('depth', .055), P['housing'], grp)]
             g = tl.get('guide')
             tail = []
@@ -773,6 +951,15 @@ def build_lamps(D, sh, M, body, objs, parts, lit=('drl', 'tail')):
             if lg and sh.faces((TAIL_IN,)):
                 lid = guide(wm_t, 'Lamp_TailLid_%s_Guide' % lab, lg['pts'], lg['r'], lg['depth'], P['tail'], sd,
                             smooth=0)
+                if lg.get('channel'):
+                    # the bar in a chrome channel `channel` wide, from just behind the lens to behind the guide
+                    # (it rides the boot pivot with the guide: Lamp_TailLid_ name); rings every 3 mm (at 1 cm its
+                    # facets drew the sky's reflection in the chrome as a torn, saw-toothed patch along the bar)
+                    ch = lg['channel'] / 2
+                    cho = strip(wm_t, 'Lamp_TailLid_%s_Channel' % lab, lg['pts'],
+                                [(ch, -lg['depth'] + .002), (ch * .55, lg['r'] * 1.6), (-ch * .55, lg['r'] * 1.6),
+                                 (-ch, -lg['depth'] + .002)], lg['depth'], P['chrome'], sd, step=.003)
+                    keep(cho).parent = grp
             elif lg:
                 tail.append(guide(wm_t, 'Lamp_Tail_%s_GuideLid' % lab, lg['pts'], lg['r'], lg['depth'], P['tail'],
                                   sd, smooth=0))

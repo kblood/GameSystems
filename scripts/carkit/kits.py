@@ -76,7 +76,8 @@ def _hull2(P):
     return lo[:-1] + hi[:-1]
 
 
-def mirror(label, side, M, parent, root_pt, w=.225, h=.140, stalk=.022, normal=None, toe=5.):
+def mirror(label, side, M, parent, root_pt, w=.225, h=.140, stalk=.022, normal=None, toe=5., sweep=.036, lift=.016,
+           arm='pedestal'):
     """Door mirror: a wedge housing (body-colour shell, black rim round a flat glass) on a slim black blade that
     rises from a 6 cm pad on the door skin just under the belt. root_pt: (x, y, z) on the door skin, +x side;
     side = -1 builds the left one; normal: the skin normal there (the pad and the blade's foot lie flush with it).
@@ -87,7 +88,9 @@ def mirror(label, side, M, parent, root_pt, w=.225, h=.140, stalk=.022, normal=N
     front sweeps back into the outer end. (A level top, a 5.5 cm outer round and a rounder section read as a 1990s
     capsule.) It is toed in by
     `toe` degrees (outer end rearward, the glass facing the driver). Local frame: lx outward from the skin, +y
-    rearward, z up."""
+    rearward, z up. sweep: how far the front sweeps back from the inboard to the outer end; lift: the housing's
+    inboard lower edge over the root. arm: 'pedestal' (a broad satin neck from a satin pad, for a root on the black
+    sail) or 'flat' (a flat body-colour arm `stalk` long from a body-colour base on the door skin)."""
     import bmesh
     x0, y0, z0 = root_pt
     lean = 0.
@@ -100,7 +103,7 @@ def mirror(label, side, M, parent, root_pt, w=.225, h=.140, stalk=.022, normal=N
     xa, xb = stalk, stalk + w             # housing: inboard and outboard ends, outward from the skin
     # glass plane behind the root; the housing's inboard lower edge 1.6 cm over it (at 2.8 cm the neck stood 6 cm
     # tall and read as a gooseneck stalk)
-    yg, zb0 = .030, .016
+    yg, zb0 = .030, lift
     ta = math.radians(toe)
     NR, NF, NB = 36, 30, 8
 
@@ -124,7 +127,7 @@ def mirror(label, side, M, parent, root_pt, w=.225, h=.140, stalk=.022, normal=N
         f = ends(lx)
         zt, zb = zb0 + h - .030 * t ** 1.15, zb0 + .032 * t ** 1.4   # top falls 3 cm, lower edge rises 3.2 cm outboard
         zc, cz = (zt + zb) / 2, f * (zt - zb) / 2
-        D = f * (.088 - .036 * t)                                # depth ahead of the glass, sweeping back outboard
+        D = f * (.088 - sweep * t)                               # depth ahead of the glass, sweeping back outboard
         pts = []
         for k in range(NF + 1):                                  # front: top rim -> bottom rim
             ph = math.pi * k / NF
@@ -184,13 +187,20 @@ def mirror(label, side, M, parent, root_pt, w=.225, h=.140, stalk=.022, normal=N
     # neck: a broad pedestal rising from the pad into the housing's inboard underside, 10 cm long at the foot and
     # 8.4 cm under the housing, 4.4 cm thick at the foot (at 6.6 cm long and 3.4 thick it read as a gooseneck stalk
     # holding a lollipop); its foot is sheared to the leaning skin
+    flat = arm == 'flat'
     arm_rings = []
     for i in range(17):
         u = i / 16
         k = K.smoothstep(0., 1., u)
         lx = -.004 + u * (xa + .036)
-        cy, cz = K.lerp(.002, yg - .044, k), K.lerp(.006, zb0 + .030, K.smoothstep(0., .8, u))
-        ay, az = K.lerp(.050, .042, k), K.lerp(.022, .015, k)
+        if flat:
+            # a flat blade: 7 cm along the car at the base, 5.6 at the housing, 2.6 cm thick at the base and 2 cm
+            # at the housing, rising gently into the housing's inboard underside
+            cy, cz = K.lerp(.004, yg - .040, k), K.lerp(.010, zb0 + .016, K.smoothstep(.2, 1., u))
+            ay, az = K.lerp(.035, .028, k), K.lerp(.013, .010, k)
+        else:
+            cy, cz = K.lerp(.002, yg - .044, k), K.lerp(.006, zb0 + .030, K.smoothstep(0., .8, u))
+            ay, az = K.lerp(.050, .042, k), K.lerp(.022, .015, k)
         rg = []
         for j in range(24):
             ph = 2 * math.pi * j / 24
@@ -199,10 +209,16 @@ def mirror(label, side, M, parent, root_pt, w=.225, h=.140, stalk=.022, normal=N
             rg.append(W(lx - (1. - k) * lz * tl, cy + ay * c, lz))
         arm_rings.append(rg)
     # (satin: a gloss-black neck mirrors the sky and reads as chrome)
-    arm = K.loft_rings('Mirror_%s_Arm' % label, arm_rings, M['satin'], close_ends=True, parent=parent)
-    # pad: 10.8 cm along the door under the pedestal's foot, flush on the skin
-    base = superellipsoid('Mirror_%s_Base' % label, .005, .054, .025, .55, .45, nu=28, nv=12, mat=M['satin'],
-                          parent=parent, flip_x=side < 0)
+    arm = K.loft_rings('Mirror_%s_Arm' % label, arm_rings, M['paint'] if flat else M['satin'], close_ends=True,
+                       parent=parent)
+    # pad: 10.8 cm along the door under the pedestal's foot, flush on the skin (flat arm: a body-colour base 9 cm
+    # along the door and 4.4 cm tall, the arm's root fairing)
+    if flat:
+        base = superellipsoid('Mirror_%s_Base' % label, .008, .045, .022, .55, .45, nu=28, nv=12, mat=M['paint'],
+                              parent=parent, flip_x=side < 0)
+    else:
+        base = superellipsoid('Mirror_%s_Base' % label, .005, .054, .025, .55, .45, nu=28, nv=12, mat=M['satin'],
+                              parent=parent, flip_x=side < 0)
     base.location = W(.002, .002, .002)
     base.rotation_euler = (0., -side * lean, 0.)
     return [cap, glass, base, arm]
@@ -252,19 +268,24 @@ def wipers(bvh, M, parent, spec):
     return out
 
 
-def plate(name, centre, normal, M, parent, w=.520, h=.110, t=.010):
-    """Blank plate on a black holder, facing along `normal`."""
+def plate(name, centre, normal, M, parent, w=.520, h=.110, t=.010, mount=0.):
+    """Blank plate on a black holder, facing along `normal`. mount: the depth of a black bracket block behind the
+    holder (a plate carried across a grille opening stands on it instead of floating in front of the mesh)."""
     hold = K.box(name + '_Holder', (0, 0, 0), (w + .02, t, h + .02), M['satin'], bevel=.004, parent=parent)
     face = K.box(name, (0, -t * .55, 0), (w, .002, h), K.material('Plate_Blank', (.82, .83, .80), .35, 0.),
                  bevel=.003, parent=parent)
+    parts = [hold, face]
+    if mount > 0:
+        parts.append(K.box(name + '_Mount', (0, t * .5 + mount * .5, 0), (w * .62, mount, h * .55), M['satin'],
+                           bevel=.003, parent=parent))
     n = Vector(normal).normalized()
     q = n.to_track_quat('-Y', 'Z')
-    for o in (hold, face):
+    for o in parts:
         loc = Vector(centre) + q @ Vector(o.location)
         o.rotation_mode = 'QUATERNION'
         o.rotation_quaternion = q
         o.location = loc
-    return [hold, face]
+    return parts
 
 
 def surface_hit(bvh, origin, direction):

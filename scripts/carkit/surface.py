@@ -231,6 +231,12 @@ def _section_raw(D, y, P):
         # 25 cm at the C pillar's top, a saddle that showed as a highlight loop at the backlight's upper corner)
         gr = sstep2(0., ghr[0] ** ghr[1], h ** ghr[1])
         g = np.where(y > .5 * (rr.y0 + rr.y1), gr, g)
+    ghf = P.get('gh_front')
+    if ghf:
+        # gh_front [y0, y1]: ahead of the roof's middle the greenhouse is also grown in along y, fully by y1 (at the
+        # A-pillar root). Grown over h alone it was still growing half-way up the windshield, its pillar points
+        # sliding 25 cm out from the hood crown's: a highlight loop in the glass's lower corners
+        g = np.where(y <= .5 * (rr.y0 + rr.y1), np.maximum(g, sstep2(ghf[0], ghf[1], y)), g)
 
     def V(x, z):
         return np.stack([np.broadcast_to(x, y.shape), np.broadcast_to(z, y.shape)], 1)
