@@ -72,7 +72,7 @@ function patchBody(material) {
         #ifdef USE_INSTANCING_COLOR
           vColor = mix(vColor, instanceColor.rgb, busAccent);
         #endif
-        vec3 busEmit = busGlow > 0.0 ? vColor * busGlow * busLights.z : vec3(1.0, 0.86, 0.62) * (-busGlow) * busLights.z;
+        vec3 busEmit = busGlow > 0.0 ? vColor * busGlow * busLights.z * 2.4 : vec3(1.0, 0.86, 0.62) * (-busGlow) * busLights.z;
         float lamp = busLamp;
         if (abs(lamp - 1.0) < 0.5) busEmit = vec3(1.0, 0.94, 0.84) * busLights.x * 3.0;
         else if (abs(lamp - 2.0) < 0.5) busEmit = vec3(1.0, 0.04, 0.02) * (busLights.y * 1.6 + busState.z * 5.0);

@@ -326,14 +326,18 @@ function sideWall(b, spec, layout, side, level) {
   const windows = layout.windows[side];
   const bandTop = spec.band;
   const doorTop = layout.doorTop;
-  const bandBottom = [[-hz, spec.sill]];
-  if (kerb) for (const door of [...doors].sort((p, q) => p.z0 - q.z0)) bandBottom.push([door.z0, spec.sill], [door.z0, doorTop], [door.z1, doorTop], [door.z1, spec.sill]);
-  bandBottom.push([hz, spec.sill]);
-  const bandContour = [...bandBottom, [hz, bandTop], [-hz, bandTop]];
+  const cuts = [
+    ...(level.openings ? windows.map(([z0, z1]) => [z0, z1, layout.glassBottom, layout.glassTop]) : []),
+    ...(kerb ? doors.map(door => [door.z0, door.z1, spec.sill - 1, doorTop]) : []),
+  ];
   const holes = level.openings ? windows.map(([z0, z1]) => [[z0, layout.glassBottom], [z1, layout.glassBottom], [z1, layout.glassTop], [z0, layout.glassTop]]) : [];
-  b.with({ color: 'band' }, () => b.plane2D(bandContour, holes, outer, facing));
+  // the band as rectangles round its openings (a triangulation with holes beside the door notches left stray triangles)
+  const panel = (map, face) => {
+    for (const [z0, z1, y0, y1] of panelRects(-hz, hz, spec.sill, bandTop, cuts)) b.quad(map(z0, y0), map(z1, y0), map(z1, y1), map(z0, y1), face);
+  };
+  b.with({ color: 'band' }, () => panel(outer, facing));
   if (level.openings) {
-    b.with({ color: 'lining', glow: 0.24 }, () => b.plane2D(bandContour, holes, inner, facing.clone().negate()));
+    b.with({ color: 'lining', glow: 0.24 }, () => panel(inner, facing.clone().negate()));
     b.with({ color: 'band' }, () => {
       for (const hole of holes) b.reveal(hole, outer, inner);
       if (kerb) for (const door of doors) b.reveal([[door.z0, spec.skirt], [door.z0, doorTop], [door.z1, doorTop], [door.z1, spec.skirt]], outer, inner, false);
@@ -348,6 +352,27 @@ function sideWall(b, spec, layout, side, level) {
       for (const [z0, z1] of windows) b.quad(v3(x + side * 0.004, layout.glassBottom, z0), v3(x + side * 0.004, layout.glassBottom, z1), v3(x + side * 0.004, layout.glassTop, z1), v3(x + side * 0.004, layout.glassTop, z0), facing);
     });
   }
+}
+
+/**
+ * A rectangle [z0, z1] x [y0, y1] minus axis-aligned cut-outs [z0, z1, y0, y1], as rectangles: split at every cut edge along z,
+ * then each column is the free y spans between the cuts it crosses (neighbouring columns with the same spans are merged).
+ */
+export function panelRects(z0, z1, y0, y1, cuts) {
+  const zs = [...new Set([z0, z1, ...cuts.flatMap(c => [c[0], c[1]]).filter(z => z > z0 && z < z1)])].sort((a, b) => a - b);
+  const columns = [];
+  for (let i = 0; i + 1 < zs.length; i++) {
+    const za = zs[i], zb = zs[i + 1], mid = (za + zb) / 2;
+    const blocked = cuts.filter(c => c[0] < mid && c[1] > mid).map(c => [Math.max(y0, c[2]), Math.min(y1, c[3])]).filter(([a, b]) => b > a).sort((p, q) => p[0] - q[0]);
+    const free = [];
+    let y = y0;
+    for (const [a, b] of blocked) { if (a > y + 1e-6) free.push([y, a]); y = Math.max(y, b); }
+    if (y1 > y + 1e-6) free.push([y, y1]);
+    const last = columns.at(-1);
+    if (last && last.zb === za && JSON.stringify(last.free) === JSON.stringify(free)) last.zb = zb;
+    else columns.push({ za, zb, free });
+  }
+  return columns.flatMap(({ za, zb, free }) => free.map(([a, b]) => [za, zb, a, b]));
 }
 
 /** Clips a simple polygon to the horizontal band y0 <= y <= y1 (Sutherland-Hodgman twice); returns [] or [polygon]. */
@@ -457,7 +482,7 @@ function front(b, spec, layout, level) {
   }
   // the destination display, flush in the black band over the windscreen (lamp 6: drawn from the sign atlas)
   b.with({ color: 'sign', lamp: 6 }, () => b.quad(v3(-0.98, 2.52, z + 0.004), v3(0.98, 2.52, z + 0.004), v3(0.98, 2.82, z + 0.004), v3(-0.98, 2.82, z + 0.004),
-    facing, [[1, 0], [0, 0], [0, 1], [1, 1]]));
+    facing, [[0, 0], [1, 0], [1, 1], [0, 1]]));
   if (level.openings && level.details) b.with({ color: 'mirror' }, () => {
     // wipers parked along the bottom of the screen
     b.box(-0.95, ws.y0 + 0.03, z + 0.01, -0.05, ws.y0 + 0.05, z + 0.03, 'nz');
@@ -504,7 +529,7 @@ function rear(b, spec, layout, level) {
   b.with({ color: 'tail', lamp: 3 }, () => b.quad(v3(-0.4, spec.band + 0.04, z - 0.004), v3(0.4, spec.band + 0.04, z - 0.004), v3(0.4, spec.band + 0.09, z - 0.004), v3(-0.4, spec.band + 0.09, z - 0.004), facing));
   // the route number on the back: the left quarter of the sign row
   b.with({ color: 'sign', lamp: 6 }, () => b.quad(v3(-0.3, spec.band + 0.14, z - 0.004), v3(0.3, spec.band + 0.14, z - 0.004), v3(0.3, spec.band + 0.4, z - 0.004), v3(-0.3, spec.band + 0.4, z - 0.004),
-    facing, [[0, 0], [0.25, 0], [0.25, 1], [0, 1]]));
+    facing, [[0.25, 0], [0, 0], [0, 1], [0.25, 1]]));
   if (level.details) b.with({ color: 'plate' }, () => b.box(-0.26, 0.31, z - 0.03, 0.26, 0.43, z - 0.02, 'pz'));
 }
 
