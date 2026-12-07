@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import {
   FAR_TIERS, MACRO_CELL, boxVolumes, createFarField, deckAlong, descriptorVolumes, fillRegion, groupByCell, hillField, lightsAlong, mass, planBatches,
-  ringGrid, shadeRing, tierMasses,
+  ringGrid, shadeRing, shoreline, tierMasses,
 } from '../../extensions/far-field/index.js';
 import { buildSite } from '../../extensions/buildings/index.js';
 
@@ -107,6 +107,21 @@ test('deckAlong: a causeway deck over the water only, along the road, kept by ev
   assert.ok(decks.filter(m => m.x === 1000).every(m => Math.abs(Math.abs(m.yaw) - Math.PI / 2) < 1e-9));
   assert.ok(!decks.some(m => m.x < 150), 'none on dry land');
   for (const settings of Object.values(FAR_TIERS)) assert.equal(tierMasses(decks, settings).length, decks.length);
+});
+
+test('shoreline: the height crosses the sea surface where the water really ends', () => {
+  const wet = (x, z) => x + 0.3 * z > 700;
+  const height = shoreline(wet, (x, z) => (wet(x, z) ? -9 : 4), { level: -2 });
+  // Two ring vertices either side of the shore: the straight line between them meets the sea surface on the shore.
+  for (const [a, b] of [[[660, 10], [730, 40]], [[690, -50], [720, -30]], [[620, 200], [700, 10]]]) {
+    const ha = height(...a), hb = height(...b);
+    assert.ok(ha > -2 && hb < -2, `${ha} ${hb}`);
+    const t = (ha + 2) / (ha - hb);
+    const x = a[0] + (b[0] - a[0]) * t, z = a[1] + (b[1] - a[1]) * t;
+    assert.ok(Math.abs(x + 0.3 * z - 700) < 4, `crossing ${x.toFixed(1)}, ${z.toFixed(1)}`);
+  }
+  assert.equal(height(0, 0), 4, 'inland keeps its height');
+  assert.equal(height(2000, 0), -9, 'open water keeps its depth');
 });
 
 test('tiers: city masses by 768 m cell, sparse region cells merged, draws within budget', () => {

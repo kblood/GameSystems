@@ -116,3 +116,33 @@ export function hillField(hills, { roughness = 0.35 } = {}) {
     return h;
   };
 }
+
+const SHORE_DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1], [0.7071, 0.7071], [-0.7071, 0.7071], [0.7071, -0.7071], [-0.7071, -0.7071]];
+
+/**
+ * Sharpens a coastline the ring grid would draw in steps. Near the water's edge the height becomes a ramp through `level`
+ * (the sea surface) proportional to the signed distance to the edge, found by bisection along eight directions; a triangle
+ * across the edge then meets the sea surface where the edge really is, so a straight shore is drawn straight. `wet(x, z)`
+ * is the water test, `height(x, z)` the natural height; `reach(x, z)` is how far to look (about a grid step there) and
+ * `within` the radius past which the natural height is returned as it is (the shore is under a pixel there).
+ */
+export function shoreline(wet, height, { level = 0, slope = 0.08, within = 7000, reach = (x, z) => Math.max(24, Math.hypot(x, z) * 0.05) } = {}) {
+  return (x, z) => {
+    const h = height(x, z);
+    if (Math.hypot(x, z) > within) return h;
+    const w = wet(x, z);
+    const r = reach(x, z);
+    let d = Infinity;
+    for (const [dx, dz] of SHORE_DIRS) {
+      if (wet(x + dx * r, z + dz * r) === w) continue;
+      let lo = 0, hi = r;
+      for (let k = 0; k < 7; k++) {
+        const m = (lo + hi) / 2;
+        if (wet(x + dx * m, z + dz * m) === w) lo = m; else hi = m;
+      }
+      d = Math.min(d, (lo + hi) / 2);
+    }
+    if (d === Infinity) return h;
+    return w ? Math.max(h, level - d * slope) : Math.min(h, level + d * slope);
+  };
+}

@@ -106,8 +106,11 @@ export function planBatches(masses, settings) {
 /**
  * centre: the playable city's centre (reach is measured from it); seaLevel: the height of the far sea (the near water's
  * sea level, so the two meet). Masses with a `tile` key hand over by tile (setNearTiles), the rest by distance (setFocus).
+ * nearSea: { rect: [x0, z0, x1, z1], band } when the game draws its own water over that rectangle: the far sea is then
+ * drawn over the near water's last `band` metres, fading in towards the rectangle's edge, so the two shaders never meet
+ * at a hard line. Without it the far sea stays behind any near water at the same level.
  */
-export function createFarField({ THREE, parent, facades = null, tier = 'HIGH', tiers = FAR_TIERS, centre = [0, 0], seaLevel = 0 }) {
+export function createFarField({ THREE, parent, facades = null, tier = 'HIGH', tiers = FAR_TIERS, centre = [0, 0], seaLevel = 0, nearSea = null }) {
   const root = new THREE.Group();
   root.name = 'Far field';
   root.matrixAutoUpdate = root.matrixWorldAutoUpdate = false;
@@ -155,15 +158,31 @@ float farNoise( vec2 p ) { vec2 i = floor( p ), f = fract( p ); f = f * f * ( 3.
   });
   // Sea: deep water that turns to the sky colour at grazing angles (Fresnel), with the sun's highlight from the standard BRDF.
   // Behind any near water it overlaps (the near sea is drawn by the game at the same level).
+  const blend = nearSea?.rect && nearSea.band > 0;
+  const seaRect = { value: new THREE.Vector4(...(nearSea?.rect ?? [0, 0, 0, 0])) }, seaBand = { value: nearSea?.band ?? 0 };
   const seaMaterial = hook(new THREE.MeshStandardMaterial({ color: '#1d4a5a', roughness: 0.12, metalness: 0, polygonOffset: true,
-    polygonOffsetFactor: 2, polygonOffsetUnits: 8 }), 'sea', shader => {
-    shader.fragmentShader = shader.fragmentShader.replace('#include <fog_fragment>', `{
+    // Behind the near water, or (blending) just in front of it, by more than its waves.
+    polygonOffsetFactor: blend ? -2 : 2, polygonOffsetUnits: blend ? -8 : 8, transparent: blend }), blend ? 'sea-blend' : 'sea', shader => {
+    if (blend) {
+      Object.assign(shader.uniforms, { farSeaRect: seaRect, farSeaBand: seaBand });
+      shader.vertexShader = 'varying vec2 vFarSea;\n' + shader.vertexShader.replace('#include <begin_vertex>',
+        '#include <begin_vertex>\nvFarSea = ( modelMatrix * vec4( transformed, 1.0 ) ).xz;');
+    }
+    shader.fragmentShader = (blend ? 'varying vec2 vFarSea;\nuniform vec4 farSeaRect;\nuniform float farSeaBand;\n' : '') +
+      shader.fragmentShader.replace('#include <fog_fragment>', `{
   float farFres = pow( 1.0 - clamp( abs( dot( normalize( vViewPosition ), normal ) ), 0.0, 1.0 ), 4.0 );
   #ifdef USE_FOG
     gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor * 0.92, 0.12 + 0.8 * farFres );
   #endif
 }
-#include <fog_fragment>`);
+#include <fog_fragment>${blend ? `
+{
+  // Signed distance past the near water's rectangle (negative inside it): fade in over its last farSeaBand metres.
+  vec2 farOut = max( farSeaRect.xy - vFarSea, vFarSea - farSeaRect.zw );
+  float farA = smoothstep( - farSeaBand, 0.0, max( farOut.x, farOut.y ) );
+  if ( farA < 0.004 ) discard;
+  gl_FragColor.a = farA;
+}` : ''}`);
   });
 
   // Night street lights: point sprites, a few pixels at most, hidden where the real lamps stand.
