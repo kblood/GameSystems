@@ -5,6 +5,7 @@
 // (block pitch and street width), lots along the block edges, coverage, a height distribution and the facade presets
 // the buildings draw with. Masses come out in the format of massing.js with group 'region'.
 import { facadeSpec, FLAGS } from '../facades/params.js';
+import { landmarkMasses, towerMasses } from './forms.js';
 import { hash01, mass, seeded } from './massing.js';
 
 /** Even-odd point-in-polygon test; poly is [[x, z], ...]. */
@@ -48,6 +49,9 @@ const STUCCO = ['#efe4cf', '#e8d9bd', '#f1e6d6', '#ded3bf', '#d9c9ae', '#f0dccb'
 const BRICK = ['#9a5a45', '#a8674e', '#8f5444', '#b07a5f', '#7d4a3c', '#6e4236', '#c29a74', '#a88466', '#874f3f'];
 const CONCRETE = ['#c9c5bb', '#bfb9ad', '#d2cdc2', '#b5b1a8', '#a8a49b', '#9a968e', '#8b877f', '#b3a998', '#7e7c78'];
 const METAL = ['#b9bdbf', '#a9b0b3', '#c6c3b9', '#8d9599', '#d0cdc4', '#7c8a8f', '#9aa39a'];
+const TOWER_PALE = ['#d9d5cc', '#e4e1d8', '#cfcabe', '#bfc3c4', '#d6cfc2'];
+const STONE = ['#d8cbb0', '#c9b79a', '#e2d9c8', '#bba98d', '#cdb9a6', '#a99d8c'];
+const CONDO = ['#f4f1ea', '#efe8da', '#e9eef0', '#f1e3cf', '#e2ece9', '#f3e6de', '#ece9e2'];
 const ROOF = ['#7d5a4a', '#8a6a55', '#6e5446', '#9a7158', '#5f5651', '#7a7068'];
 
 export const FACADE_PRESETS = Object.freeze({
@@ -75,9 +79,24 @@ export const FACADE_PRESETS = Object.freeze({
       wear: between(random, 0.3, 0.55) }) };
   },
   tower(random) {
-    const bay = pick(random, [1.5, 1.8, 2.4, 3.0]), storey = pick(random, [3.6, 3.8, 4.0, 4.2]);
-    return { color: pick(random, CONCRETE), spec: facadeSpec({ layer: 'concrete', scheme: 'curtain', seed: random(), bay, storey, ground: 5.5,
-      parapet: 1.2, window: { width: bay, sill: 0, head: storey }, room: random() < 0.75 ? 'office' : 'hotel', lit: between(random, 0.34, 0.52), wear: 0.3, trim: 0.8 }) };
+    // Most towers are curtain wall; a share are precast or stone with punched or ribbon windows, which gives a skyline its
+    // warm and pale tones between the glass.
+    const roll = random();
+    if (roll < 0.6) {
+      const bay = pick(random, [1.5, 1.8, 2.4, 3.0]), storey = pick(random, [3.6, 3.8, 4.0, 4.2]);
+      return { color: pick(random, CONCRETE), spec: facadeSpec({ layer: 'concrete', scheme: 'curtain', seed: random(), bay, storey, ground: 5.5,
+        parapet: 1.2, window: { width: bay, sill: 0, head: storey }, room: random() < 0.75 ? 'office' : 'hotel', lit: between(random, 0.34, 0.52), wear: 0.3, trim: 0.8 }) };
+    }
+    const ribbon = roll < 0.8;
+    return { color: pick(random, ribbon ? TOWER_PALE : STONE), spec: facadeSpec({ layer: ribbon ? 'concrete' : 'stucco', scheme: ribbon ? 'ribbon' : 'punched',
+      seed: random(), flags: FLAGS.frameMetal, bay: ribbon ? 3.0 : between(random, 1.8, 2.6), storey: between(random, 3.5, 3.9), ground: 5.5, parapet: 1.2,
+      window: ribbon ? { width: 3, sill: 0.8, head: 3.1 } : { width: 1.5, sill: 0.8, head: 3.0 }, room: 'office', lit: between(random, 0.32, 0.5), wear: 0.3, trim: 0.75 }) };
+  },
+  condo(random) {
+    // Florida beachfront condominium: pale render, balcony bands (ribbon glazing), tall storeys of flats.
+    return { color: pick(random, CONDO), spec: facadeSpec({ layer: 'stucco', scheme: random() < 0.7 ? 'ribbon' : 'punched', seed: random(), bay: between(random, 3.0, 3.8),
+      storey: between(random, 3.0, 3.3), ground: 5.5, parapet: 1.1, window: { width: 2.8, sill: 0.15, head: 2.7 }, room: random() < 0.85 ? 'apartment' : 'hotel',
+      lit: between(random, 0.3, 0.55), wear: between(random, 0.15, 0.35), trim: 0.95 }) };
   },
   hotel(random) {
     return { color: pick(random, STUCCO), spec: facadeSpec({ layer: 'stucco', scheme: random() < 0.5 ? 'ribbon' : 'punched', seed: random(), bay: 3.4,
@@ -99,16 +118,30 @@ export const FACADE_PRESETS = Object.freeze({
  * Profiles: how a district kind is built. block = street pitch (m), street = right-of-way, lot = [frontage, depth],
  * coverage = share of a lot's area under the building, types = [[preset, weight, [minH, maxH]], ...]. Heights are drawn
  * skewed low (most buildings near the minimum, a few near the maximum), so a skyline has a profile.
+ *
+ * node: the buildings round a density centre (fillRegion `nodes`: a downtown core, a station, a mall), drawn instead of
+ * `types` with a chance that grows towards the centre; their heights are drawn from [min, the node's peak]. shore: the
+ * buildings on lots within the `shore` test (the beachfront), e.g. the condominium towers of a barrier island.
+ * waterTowers: one municipal water tower per this many square kilometres of the zone (US suburbs and towns).
  */
 export const PROFILES = Object.freeze({
-  cbd: { block: 120, street: 24, lot: [40, 46], coverage: 0.72, fill: 0.92, types: [['tower', 0.62, [55, 215]], ['office', 0.28, [24, 60]], ['apartment', 0.1, [20, 40]]] },
-  midrise: { block: 110, street: 20, lot: [26, 34], coverage: 0.74, fill: 0.88, types: [['walkup', 0.5, [11, 22]], ['apartment', 0.32, [16, 34]], ['office', 0.18, [18, 42]]] },
-  resort: { block: 120, street: 20, lot: [36, 40], coverage: 0.6, fill: 0.8, types: [['hotel', 0.55, [16, 64]], ['apartment', 0.25, [12, 30]], ['house', 0.2, [3.4, 6.5]]] },
-  suburb: { block: 140, street: 16, lot: [20, 34], coverage: 0.36, fill: 0.82, types: [['house', 0.9, [3.2, 6.6]], ['walkup', 0.06, [7, 12]], ['retail', 0.04, [4.5, 6]]] },
-  industrial: { block: 170, street: 22, lot: [58, 70], coverage: 0.58, fill: 0.78, types: [['shed', 0.86, [7, 15]], ['office', 0.08, [10, 18]], ['retail', 0.06, [5, 7]]] },
-  village: { block: 160, street: 14, lot: [24, 36], coverage: 0.3, fill: 0.45, types: [['house', 0.92, [3.2, 6]], ['retail', 0.08, [4.5, 6]]] },
+  cbd: { block: 120, street: 24, lot: [40, 46], coverage: 0.72, fill: 0.92, types: [['office', 0.5, [22, 72]], ['apartment', 0.35, [20, 56]], ['tower', 0.15, [45, 100]]],
+    node: [['tower', 0.5, [60, 270]], ['office', 0.3, [36, 100]], ['apartment', 0.2, [30, 72]]] },
+  midrise: { block: 110, street: 20, lot: [26, 34], coverage: 0.74, fill: 0.88, types: [['walkup', 0.5, [11, 22]], ['apartment', 0.32, [16, 34]], ['office', 0.18, [18, 42]]],
+    node: [['tower', 0.45, [40, 130]], ['apartment', 0.35, [24, 64]], ['office', 0.2, [24, 80]]] },
+  resort: { block: 120, street: 20, lot: [36, 40], coverage: 0.6, fill: 0.8, types: [['hotel', 0.55, [16, 64]], ['apartment', 0.25, [12, 30]], ['house', 0.2, [3.4, 6.5]]],
+    node: [['condo', 0.6, [36, 150]], ['hotel', 0.4, [24, 90]]], shore: [['condo', 0.78, [36, 160]], ['hotel', 0.22, [24, 96]]] },
+  suburb: { block: 140, street: 16, lot: [20, 34], coverage: 0.36, fill: 0.82, types: [['house', 0.9, [3.2, 6.6]], ['walkup', 0.06, [7, 12]], ['retail', 0.04, [4.5, 6]]],
+    node: [['apartment', 0.5, [12, 48]], ['office', 0.25, [12, 40]], ['walkup', 0.25, [9, 16]]], waterTowers: 4 },
+  industrial: { block: 170, street: 22, lot: [58, 70], coverage: 0.58, fill: 0.78, types: [['shed', 0.86, [7, 15]], ['office', 0.08, [10, 18]], ['retail', 0.06, [5, 7]]],
+    node: [['office', 0.6, [14, 36]], ['shed', 0.4, [10, 18]]], waterTowers: 6 },
+  village: { block: 160, street: 14, lot: [24, 36], coverage: 0.3, fill: 0.45, types: [['house', 0.92, [3.2, 6]], ['retail', 0.08, [4.5, 6]]],
+    node: [['walkup', 0.6, [7, 14]], ['retail', 0.4, [5, 8]]], waterTowers: 3 },
   rural: { block: 420, street: 10, lot: [40, 60], coverage: 0.12, fill: 0.12, types: [['house', 0.6, [3.5, 6]], ['shed', 0.4, [5, 9]]] },
 });
+
+/** Buildings this tall (above their ground) or taller take a tower form (forms.js): setbacks, crowns, plant, spires. */
+export const FORM_HEIGHT = 36;
 
 function chooseType(types, random) {
   const total = types.reduce((n, t) => n + t[1], 0);
@@ -118,16 +151,35 @@ function chooseType(types, random) {
 }
 
 /**
+ * The pull of the density centres at (x, z): 0 outside every node, 1 at a centre, with the peak height of the strongest.
+ * node = { x, z, radius, peak }.
+ */
+export function nodeInfluence(nodes, x, z) {
+  let best = 0, peak = 0;
+  for (const n of nodes) {
+    const d2 = ((x - n.x) ** 2 + (z - n.z) ** 2) / (n.radius * n.radius);
+    if (d2 >= 1) continue;
+    const k = (1 - d2) ** 2;
+    if (k > best) { best = k; peak = n.peak; }
+  }
+  return { k: best, peak };
+}
+
+/**
  * Fills zones with far masses.
  * @param {object[]} zones `{ id, poly, profile }` (profile = PROFILES key or a profile object)
  * @param {object} options
  * @param {number} [options.seed]
  * @param {(x: number, z: number) => boolean} [options.blocked] true where nothing may stand (water, the playable city)
  * @param {(x: number, z: number) => number} [options.ground] ground height (the horizon terrain), so masses and lights stand on it
- * @returns {{ masses: object[], lights: number[] }} masses, and street-light points [x, y, z, ...] along the zone streets
+ * @param {{x: number, z: number, radius: number, peak: number}[]} [options.nodes] density centres: a downtown core, stations
+ * @param {(x: number, z: number) => boolean} [options.shore] true on a beachfront lot (the profile's `shore` buildings)
+ * @returns {{ masses: object[], lights: number[], beacons: number[] }} masses, street-light points [x, y, z, ...] along the
+ *   zone streets, and aviation-light points on the tall ones
  */
-export function fillRegion(zones, { seed = 1, blocked = () => false, ground = () => 0, lightSpacing = 46, lightHeight = 6, maxBuildings = 40000 } = {}) {
-  const masses = [], lights = [];
+export function fillRegion(zones, { seed = 1, blocked = () => false, ground = () => 0, nodes = [], shore = null, lightSpacing = 46, lightHeight = 6, maxBuildings = 48000 } = {}) {
+  const masses = [], lights = [], beacons = [];
+  const done = () => ({ masses, lights, beacons });
   for (const zone of zones) {
     const profile = typeof zone.profile === 'string' ? PROFILES[zone.profile] : zone.profile;
     if (!profile) continue;
@@ -136,6 +188,8 @@ export function fillRegion(zones, { seed = 1, blocked = () => false, ground = ()
     const pitch = profile.block, street = profile.street;
     // Each zone's street grid has its own phase, so neighbouring districts do not line up street for street.
     const phaseX = random() * pitch, phaseZ = random() * pitch;
+    const zoneNodes = nodes.filter(n => n.x + n.radius > bx0 && n.x - n.radius < bx1 && n.z + n.radius > bz0 && n.z - n.radius < bz1);
+    const towers = [];
     for (let gx = Math.floor((bx0 - phaseX) / pitch) * pitch + phaseX; gx < bx1; gx += pitch) {
       for (let gz = Math.floor((bz0 - phaseZ) / pitch) * pitch + phaseZ; gz < bz1; gz += pitch) {
         const cx = gx + pitch / 2, cz = gz + pitch / 2;
@@ -158,45 +212,74 @@ export function fillRegion(zones, { seed = 1, blocked = () => false, ground = ()
           const count = Math.max(1, Math.floor(inner / front));
           const frontage = inner / count;
           for (let k = 0; k < count; k++) {
-            if (masses.length >= maxBuildings) return { masses, lights };
+            if (masses.length >= maxBuildings) return done();
             const lx = gx + street / 2 + frontage * (k + 0.5);
             const lz = lotZ0 + (rows === 2 ? depth : inner) / 2;
             if (blocked(lx, lz) || !insidePolygon(zone.poly, lx, lz)) continue;
-            const [type, , [hMin, hMax]] = chooseType(profile.types, random);
-            const skew = random() ** 2.2;
+            // Which table: the beachfront's, a density centre's (more likely nearer it), else the district's own.
+            const pull = profile.node && zoneNodes.length ? nodeInfluence(zoneNodes, lx, lz) : { k: 0, peak: 0 };
+            const front_ = profile.shore && shore?.(lx, lz);
+            const atNode = pull.k > 0 && random() < Math.min(0.9, pull.k * 1.3);
+            const table = front_ ? profile.shore : atNode ? profile.node : profile.types;
+            const [type, , [hMin, hMax0]] = chooseType(table, random);
+            // At a node the range tops out at the node's peak, reached only at its centre (the cap falls off with the pull),
+            // and the draw stays long-tailed: many mid-rises, a few towers, the tallest one or two in the middle.
+            const hMax = atNode ? Math.max(hMin + 4, Math.min(hMax0, hMin + (pull.peak - hMin) * pull.k ** 1.2)) : hMax0;
+            const skew = random() ** (atNode ? 4.0 - 2.2 * pull.k : front_ ? 1.6 : 2.2);
             let height = hMin + (hMax - hMin) * skew;
+            const lotDepth = rows === 2 ? depth : inner;
             const cover = Math.sqrt(profile.coverage) * between(random, 0.86, 1.06);
-            let w = Math.min(frontage - 2, frontage * cover), d = Math.min((rows === 2 ? depth : inner) - 2, (rows === 2 ? depth : inner) * cover);
-            if (type === 'tower') { w = Math.min(w, between(random, 26, 44)); d = Math.min(d, between(random, 26, 44)); }
+            let w = Math.min(frontage - 2, frontage * cover), d = Math.min(lotDepth - 2, lotDepth * cover);
+            if (type === 'tower') { w = Math.min(w, between(random, 26, 46)); d = Math.min(d, between(random, 26, 44)); }
+            if (type === 'condo') { w = Math.min(frontage - 2, between(random, 34, 56)); d = Math.min(d, between(random, 16, 24)); }
             if (w < 5 || d < 5) continue;
             const { color, spec } = FACADE_PRESETS[type](random);
-            const setback = ((rows === 2 ? depth : inner) - d) * (type === 'house' ? 0.35 : 0.15);
-            const z = lz + facing * (((rows === 2 ? depth : inner) - d) / 2 - setback);
+            const setback = (lotDepth - d) * (type === 'house' ? 0.35 : 0.15);
+            const z = lz + facing * ((lotDepth - d) / 2 - setback);
             const x = lx + (random() - 0.5) * Math.max(0, frontage - 2 - w);
             if (blocked(x, z)) continue;
             if (type === 'house') height = Math.round(height / 3) * 3 || 3.2;
             // Sunk a metre into the ground, so a mass on a slope never floats on its low side.
             const g = ground(x, z) - 1;
-            height += g;
-            const base = { x, z, y0: g, y1: height, width: w, depth: d, color, facade: spec, group: 'region', type };
-            masses.push(mass(base));
+            const tall = height >= FORM_HEIGHT && type !== 'house' && type !== 'shed';
+            const base = { x, z, y0: g, y1: g + height, width: w, depth: d, color, facade: spec, group: 'region', type };
+            if (tall) {
+              // An upper piece over a blocked spot (the lot runs to the water's edge) is left off.
+              const pieces = towerMasses(base, random).filter((p, i) => i === 0 || !blocked(p.x, p.z));
+              masses.push(...pieces);
+              towers.push(pieces);
+            } else masses.push(mass(base));
             if (type === 'house') {
               const alongX = w >= d;
               const rise = Math.min(w, d) * between(random, 0.22, 0.38);
-              masses.push({ x, z, y0: height - 0.02, y1: height + rise, width: (alongX ? w : d) + 0.7, depth: (alongX ? d : w) + 0.7,
+              masses.push({ x, z, y0: g + height - 0.02, y1: g + height + rise, width: (alongX ? w : d) + 0.7, depth: (alongX ? d : w) + 0.7,
                 yaw: alongX ? 0 : Math.PI / 2, color: pick(random, ROOF), kind: 'gable', group: 'region', type: 'roof',
                 facade: facadeSpec({ layer: 'siding', scheme: 'none', seed: random(), roof: 'roof-tile', room: null, wear: 0.4 }) });
-            } else if (type === 'tower' && height > 70 && random() < 0.6) {
+            } else if ((type === 'tower' || type === 'condo') && height > 70 && random() < 0.6) {
               // A podium under the taller towers: the base fills the lot, the shaft steps back.
               masses.push(mass({ x: lx, z: lz, y0: g, y1: g + between(random, 9, 16), width: Math.min(frontage - 2, w + 14),
-                depth: Math.min((rows === 2 ? depth : inner) - 2, d + 12), color, facade: FACADE_PRESETS.office(random).spec, group: 'region', type: 'podium' }));
+                depth: Math.min(lotDepth - 2, d + 12), color, facade: FACADE_PRESETS.office(random).spec, group: 'region', type: 'podium', h: height }));
             }
           }
         }
       }
     }
+    for (const pieces of towers) for (const m of pieces) if (m.beacon) beacons.push(m.x, m.y1 + 0.6, m.z);
+    // Water towers: a few per zone, on open lots, never in the water.
+    if (profile.waterTowers) {
+      const area = ((bx1 - bx0) * (bz1 - bz0)) / 1e6;
+      const count = Math.floor(area / profile.waterTowers + random());
+      for (let i = 0, tries = 0; i < count && tries < count * 8; tries++) {
+        const x = bx0 + (bx1 - bx0) * random(), z = bz0 + (bz1 - bz0) * random();
+        if (!insidePolygon(zone.poly, x, z) || blocked(x, z)) continue;
+        const { masses: tower } = landmarkMasses({ kind: 'water', x, z, ground: ground(x, z) - 1, height: between(random, 36, 48), seed: random(),
+          color: pick(random, ['#e6e8e4', '#dfe6ea', '#e9e4d6', '#cfd8dc']) });
+        masses.push(...tower);
+        i++;
+      }
+    }
   }
-  return { masses, lights };
+  return done();
 }
 
 /** Points every `spacing` m along a polyline, `offset` to each side (street lights along a macro road), into `out`. */
