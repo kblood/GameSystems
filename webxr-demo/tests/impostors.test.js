@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
-import { atlasBytes, createOctahedralMaterial, createYawRingAtlas, createYawRingMaterial, hemiOctaGridToDir, PART, renderTiles, withCaptureMaterials }
+import { atlasBytes, createAtlasTarget, createOctahedralMaterial, createYawRingAtlas, createYawRingMaterial, hemiOctaGridToDir, PART, renderTiles, withCaptureMaterials }
   from '../src/vendor/extensions/impostors/index.js';
 import { geometryLODs, simplifierReady, triangleCount } from '../src/vendor/extensions/lod/index.js';
 
@@ -153,4 +153,23 @@ test('capture stand-ins read the source colour on every capture: a rig recoloure
   material.color.set(0xaa5500);
   assert.equal(captured(), 0xaa5500);
   assert.equal(root.children[0].material, material);
+});
+
+test('an octahedral atlas carries a filterable paint and lamp mask beside the nearest-sampled part classes', () => {
+  const plain = createAtlasTarget(8, 8), masked = createAtlasTarget(8, 8, 'car', { mask: true });
+  try {
+    assert.equal(plain.textures.length, 2);
+    assert.equal(masked.textures.length, 3);
+    assert.equal(masked.textures[2].minFilter, THREE.LinearMipmapLinearFilter, 'the mask filters with the albedo');
+    assert.equal(masked.textures[1].minFilter, THREE.NearestFilter);
+    assert.ok(Math.abs(atlasBytes(8, 8, true) - atlasBytes(8, 8) - 8 * 8 * 4 * 4 / 3) <= 1);
+  } finally {
+    plain.dispose();
+    masked.dispose();
+  }
+  const material = createOctahedralMaterial({ name: 'car', center: new THREE.Vector3(), radius: 1, sprites: 4, albedo: null, normal: null, mask: null });
+  const shader = { uniforms: {}, vertexShader: '#include <common>\n#include <project_vertex>', fragmentShader: '#include <common>\n#include <map_fragment>\n#include <normal_fragment_begin>' };
+  material.onBeforeCompile(shader);
+  assert.ok('impostorMask' in shader.uniforms);
+  assert.match(shader.fragmentShader, /impMask\.r \* impTintGain/, 'paint is tinted by its filtered share');
 });

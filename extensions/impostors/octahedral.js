@@ -5,7 +5,7 @@
 // TINT part class), lamp glow (the LAMP class), a dithered cross-fade, lighting with normals in the model's frame, and a fix
 // for the straight-down view.
 import * as THREE from 'three';
-import { atlasBytes, createAtlasTarget, DITHER_GLSL, IMPOSTOR_PART_GLSL, PART, renderTiles, TINT_BASE, withCaptureMaterials } from './capture.js';
+import { atlasBytes, createAtlasTarget, DITHER_GLSL, IMPOSTOR_PART_GLSL, renderTiles, TINT_BASE, withCaptureMaterials } from './capture.js';
 
 /** Hemi-octahedral grid cell (0..1, 0..1) to a direction (y >= 0). */
 export function hemiOctaGridToDir(u, v, target = new THREE.Vector3()) {
@@ -33,7 +33,7 @@ export function bakeOctahedral(renderer, target, { sprites = 12, spriteSize = 64
   target.traverseVisible(object => { if (object.isMesh) box.expandByObject(object, true); });
   const sphere = box.getBoundingSphere(new THREE.Sphere());
   const size = sprites * spriteSize;
-  const atlas = createAtlasTarget(size, size, `${name} impostor`);
+  const atlas = createAtlasTarget(size, size, `${name} impostor`, { mask: true });
   const camera = new THREE.OrthographicCamera(-sphere.radius, sphere.radius, sphere.radius, -sphere.radius, 0.001, sphere.radius * 2 + 0.001);
   const dir = new THREE.Vector3();
   try {
@@ -59,8 +59,8 @@ export function bakeOctahedral(renderer, target, { sprites = 12, spriteSize = 64
     parent?.add(target);
   }
   return {
-    name, target: atlas, albedo: atlas.textures[0], normal: atlas.textures[1], center: sphere.center.clone(), radius: sphere.radius,
-    sprites, size, bytes: atlasBytes(size, size),
+    name, target: atlas, albedo: atlas.textures[0], normal: atlas.textures[1], mask: atlas.textures[2], center: sphere.center.clone(),
+    radius: sphere.radius, sprites, size, bytes: atlasBytes(size, size, true),
     dispose() { atlas.dispose(); },
   };
 }
@@ -135,6 +135,7 @@ gl_Position = projectionMatrix * mvPosition;
 const fragmentPars = /* glsl */`
 uniform sampler2D impostorAlbedo;
 uniform sampler2D impostorNormal;
+uniform sampler2D impostorMask;
 uniform float impostorSprites;
 uniform float impostorAlphaClamp;
 flat varying vec4 vImpWeights;
@@ -156,32 +157,35 @@ const fragmentMap = /* glsl */`
 vec2 impA = impSpriteUV(vImpUV1, vImpSprite1);
 vec2 impB = impSpriteUV(vImpUV2, vImpSprite2);
 vec2 impC = impSpriteUV(vImpUV3, vImpSprite3);
-// Each view is tinted by its own part classes before the three views blend: where the views disagree (paint in one, glass
-// or the background in another) one view's class says nothing about the others' pixels, and a paint pixel left untinted
-// is the grey it was captured in.
+// Paint is tinted through the filterable mask: albedo and mask are both coverage-weighted and mip-filtered alike, so the paint
+// share of any blended texel (a far mip, the silhouette, a paint edge against glass) takes exactly its share of the tint. The
+// nearest-sampled part class could only tint a texel all or nothing, which left far cars grey-speckled and their outline pale.
 vec4 impN1 = texture(impostorNormal, impA), impN2 = texture(impostorNormal, impB), impN3 = texture(impostorNormal, impC);
 vec2 impP1 = impostorPart(impN1.a), impP2 = impostorPart(impN2.a), impP3 = impostorPart(impN3.a);
 vec4 impS1 = texture(impostorAlbedo, impA), impS2 = texture(impostorAlbedo, impB), impS3 = texture(impostorAlbedo, impC);
-impS1.rgb *= impP1.x == ${PART.TINT}.0 ? vImpTint * ${(1 / TINT_BASE).toFixed(4)} : vec3(1.0);
-impS2.rgb *= impP2.x == ${PART.TINT}.0 ? vImpTint * ${(1 / TINT_BASE).toFixed(4)} : vec3(1.0);
-impS3.rgb *= impP3.x == ${PART.TINT}.0 ? vImpTint * ${(1 / TINT_BASE).toFixed(4)} : vec3(1.0);
+vec4 impM1 = texture(impostorMask, impA), impM2 = texture(impostorMask, impB), impM3 = texture(impostorMask, impC);
+vec3 impTintGain = vImpTint * ${(1 / TINT_BASE).toFixed(4)} - 1.0;
 vec4 impColor = impS1 * vImpWeights.x + impS2 * vImpWeights.y + impS3 * vImpWeights.z;
+vec2 impMask = impM1.rg * vImpWeights.x + impM2.rg * vImpWeights.y + impM3.rg * vImpWeights.z;
 if (impColor.a <= impostorAlphaClamp || impostorDither(gl_FragCoord.xy) >= vImpParams.x) discard;
-impColor.rgb /= impColor.a;
+impColor.rgb = max(impColor.rgb + impMask.r * impTintGain, 0.0) / impColor.a;
 // Normal, roughness and lamp from the views that see the model there (the empty background holds no normal).
 vec3 impHit = vImpWeights.xyz * vec3(step(0.01, dot(impN1.xyz, impN1.xyz)), step(0.01, dot(impN2.xyz, impN2.xyz)),
   step(0.01, dot(impN3.xyz, impN3.xyz)));
-impHit /= max(impHit.x + impHit.y + impHit.z, 1e-4);
+float impSeen = impHit.x + impHit.y + impHit.z;
+impHit /= max(impSeen, 1e-4);
 vec3 impObjectNormal = (impN1.xyz * 2.0 - 1.0) * impHit.x + (impN2.xyz * 2.0 - 1.0) * impHit.y + (impN3.xyz * 2.0 - 1.0) * impHit.z;
-vec2 impPart = vec2(0.0, dot(vec3(impP1.y, impP2.y, impP3.y), impHit));
+// A silhouette texel the filtered albedo covers but no nearest normal texel does has no normal or roughness of its own: it is
+// lit facing the camera at a mid roughness (it was a NaN normal and a mirror finish, a bright rim round the impostor).
+vec2 impPart = vec2(0.0, impSeen > 1e-4 ? dot(vec3(impP1.y, impP2.y, impP3.y), impHit) : 0.6);
 diffuseColor.rgb *= impColor.rgb;
-float impLamp = dot(vec3(impP1.x == ${PART.LAMP}.0 ? 1.0 : 0.0, impP2.x == ${PART.LAMP}.0 ? 1.0 : 0.0,
-  impP3.x == ${PART.LAMP}.0 ? 1.0 : 0.0), impHit) * vImpParams.y;
+float impLamp = impMask.g / impColor.a * vImpParams.y;
 `;
 
 const fragmentNormal = /* glsl */`
 float faceDirection = 1.0;
-vec3 normal = normalize(vImpToView * impObjectNormal);
+vec3 impViewNormal = vImpToView * impObjectNormal;
+vec3 normal = dot(impViewNormal, impViewNormal) > 1e-6 ? normalize(impViewNormal) : vec3(0.0, 0.0, 1.0);
 vec3 nonPerturbedNormal = normal;
 `;
 
@@ -192,7 +196,7 @@ export function createOctahedralMaterial(bake, { roughness = 0.58, metalness = 0
   const transform = new THREE.Matrix4().makeScale(bake.radius * 2, bake.radius * 2, bake.radius * 2).setPosition(bake.center);
   const uniforms = {
     impostorTransform: { value: transform }, impostorSprites: { value: bake.sprites }, impostorAlphaClamp: { value: alphaClamp },
-    impostorAlbedo: { value: bake.albedo }, impostorNormal: { value: bake.normal },
+    impostorAlbedo: { value: bake.albedo }, impostorNormal: { value: bake.normal }, impostorMask: { value: bake.mask },
   };
   material.userData.impostorUniforms = uniforms;
   material.onBeforeCompile = shader => {
@@ -208,7 +212,7 @@ export function createOctahedralMaterial(bake, { roughness = 0.58, metalness = 0
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = impPart.y;')
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * impLamp;');
   };
-  material.customProgramCacheKey = () => 'gs-octahedral-impostor-4';
+  material.customProgramCacheKey = () => 'gs-octahedral-impostor-5';
   return material;
 }
 

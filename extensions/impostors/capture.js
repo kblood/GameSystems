@@ -69,6 +69,7 @@ uniform float captureCut;
 varying vec3 vCaptureNormal;
 layout(location = 0) out vec4 gAlbedo;
 layout(location = 1) out vec4 gNormal;
+layout(location = 2) out vec4 gMask; // ignored by a two-target atlas
 void main() {
   vec4 diffuseColor = vec4(diffuse, opacity);
   #include <map_fragment>
@@ -79,6 +80,9 @@ void main() {
   vec3 n = normalize(vCaptureNormal) * (gl_FrontFacing ? 1.0 : -1.0);
   // Part class in the high bits, roughness (0..31) in the low bits of one byte: decode with IMPOSTOR_PART_GLSL.
   gNormal = vec4(n * 0.5 + 0.5, (captureClass * 32.0 + floor(clamp(captureRough, 0.0, 1.0) * 31.0 + 0.5)) / 255.0);
+  // The filterable mask (octahedral atlases): r the captured paint grey of a TINT part, g lamp coverage. Mip-filtered with the
+  // albedo, it tints exactly the paint share of a blended texel, where the nearest-sampled class could only tint all or none.
+  gMask = vec4(captureClass == ${PART.TINT}.0 ? dot(diffuseColor.rgb, vec3(1.0 / 3.0)) : 0.0, captureClass == ${PART.LAMP}.0 ? 1.0 : 0.0, 0.0, 1.0);
 }`;
 
 const frame = { value: new THREE.Matrix3() };
@@ -210,12 +214,19 @@ export function compileCapture(renderer, root, options = {}) {
 
 /**
  * A two-target RGBA8 atlas: textures[0] albedo (mipmapped, linear), textures[1] normal + part class + roughness (nearest, no
- * mips: averaging packed bytes, or normals with the empty background, gives garbage that lit far impostors pale).
+ * mips: averaging packed bytes, or normals with the empty background, gives garbage that lit far impostors pale). `mask` adds
+ * textures[2], the paint and lamp mask (mipmapped, linear; see the capture shader).
  */
-export function createAtlasTarget(width, height, name = 'impostor atlas') {
-  const target = new THREE.WebGLRenderTarget(width, height, { count: 2, depthBuffer: true, generateMipmaps: false,
+export function createAtlasTarget(width, height, name = 'impostor atlas', { mask = false } = {}) {
+  const target = new THREE.WebGLRenderTarget(width, height, { count: mask ? 3 : 2, depthBuffer: true, generateMipmaps: false,
     type: THREE.UnsignedByteType });
-  const [albedo, normal] = target.textures;
+  const [albedo, normal, paint] = target.textures;
+  if (paint) {
+    paint.name = `${name} mask`;
+    paint.minFilter = THREE.LinearMipmapLinearFilter;
+    paint.magFilter = THREE.LinearFilter;
+    paint.colorSpace = THREE.NoColorSpace;
+  }
   albedo.name = `${name} albedo`;
   albedo.minFilter = THREE.LinearMipmapLinearFilter;
   albedo.magFilter = THREE.LinearFilter;
@@ -228,8 +239,8 @@ export function createAtlasTarget(width, height, name = 'impostor atlas') {
   return target;
 }
 
-/** Bytes an atlas target holds on the GPU (two RGBA8 textures with full mip chains). */
-export const atlasBytes = (width, height) => Math.round(width * height * 4 * (4 / 3 + 1));
+/** Bytes an atlas target holds on the GPU (RGBA8: the albedo and the mask with full mip chains, the normal without). */
+export const atlasBytes = (width, height, mask = false) => Math.round(width * height * 4 * (4 / 3 * (mask ? 2 : 1) + 1));
 
 /**
  * Renders into `target` with the renderer state saved and restored. `views(render)` calls `render(object, camera, x, y, w, h,
