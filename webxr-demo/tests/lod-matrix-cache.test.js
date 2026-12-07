@@ -119,6 +119,25 @@ test('a hand-kept matrix (matrixAutoUpdate off) follows applyMatrix4 and matrixW
   assertWorlds(scene);
 }));
 
+test('a world matrix held (matrixWorldAutoUpdate off) catches up when it is switched on again', () => withCache((stats, reset) => {
+  const { scene, nodes } = chain(3);
+  scene.updateMatrixWorld();
+  nodes[0].matrixWorldAutoUpdate = false;
+  nodes[0].position.x = 12; // moves while held: three keeps the old world matrix, children follow it
+  scene.updateMatrixWorld();
+  const held = nodes[0].matrixWorld.elements[12];
+  assert.equal(held, 0);
+  nodes[0].matrixWorldAutoUpdate = true;
+  scene.updateMatrixWorld();
+  assertWorlds(scene);
+  // A node held for good is not walked again every frame.
+  nodes[1].matrixWorldAutoUpdate = false;
+  scene.updateMatrixWorld();
+  reset();
+  scene.updateMatrixWorld();
+  assert.equal(stats.multiplied, 0);
+}));
+
 test('updateWorldMatrix and force still compute what three.js computes', () => withCache(() => {
   const { scene, nodes } = chain(5);
   scene.updateMatrixWorld();

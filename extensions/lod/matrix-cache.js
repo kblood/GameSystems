@@ -8,7 +8,7 @@
 // comparisons; the world-matrix multiply runs for what moved and what hangs below it.
 //
 // Same results as three.js for every documented way of moving a node (position / rotation / quaternion / scale, lookAt,
-// applyMatrix4, updateMatrix, matrixWorldNeedsUpdate, re-parenting). What it does not see: a `.matrix` written by hand on a
+// applyMatrix4, updateMatrix, matrixWorldNeedsUpdate, re-parenting, matrixWorldAutoUpdate switched off and on again). What it does not see: a `.matrix` written by hand on a
 // node with `matrixAutoUpdate` off and no `matrixWorldNeedsUpdate = true` after it (three.js documents that flag for this),
 // and a world matrix written by hand (three.js overwrites those too, a frame later).
 //
@@ -67,12 +67,15 @@ export function installMatrixCache(Object3D, { stats = null } = {}) {
       this._lodParent = this.parent;
       this.matrixWorldNeedsUpdate = true;
     }
-    if (this.matrixWorldNeedsUpdate || force) {
+    // `_lodStale`: a change arrived while `matrixWorldAutoUpdate` was off. three composes every frame, so it multiplies
+    // as soon as the flag is back on; without the per-frame compose the cache has to remember the change.
+    if (this.matrixWorldNeedsUpdate || force || (this._lodStale === true && this.matrixWorldAutoUpdate === true)) {
       if (this.matrixWorldAutoUpdate === true) {
         if (this.parent === null) this.matrixWorld.copy(this.matrix);
         else this.matrixWorld.multiplyMatrices(this.parent.matrixWorld, this.matrix);
+        this._lodStale = false;
         if (stats) stats.multiplied++;
-      }
+      } else this._lodStale = true;
       this.matrixWorldNeedsUpdate = false;
       force = true;
     }
