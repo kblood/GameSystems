@@ -154,7 +154,8 @@ export function createFarField({ THREE, parent, facades = null, tier = 'HIGH', t
   };
   // Roofs and ground contact: a flat top takes a roof tone (bitumen, gravel, pale membrane, green) per building with a
   // few rooftop plant blocks, and the walls darken over their lowest metres, so a far block reads as a building with a
-  // roof standing on the ground rather than one pale box. Applied to the final diffuse colour (after the facade).
+  // roof standing on the ground rather than one pale box. Only on masses without facade numbers: with them the facade
+  // shader draws the same roof and wall as the near building, so the hand-off keeps its colour.
   const roofs = shader => {
     shader.vertexShader = ROOF_VARYINGS + shader.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
 #ifdef USE_INSTANCING
@@ -179,7 +180,7 @@ export function createFarField({ THREE, parent, facades = null, tier = 'HIGH', t
 }
 #include <lights_physical_fragment>`);
   };
-  const massMaterial = hook(new THREE.MeshStandardMaterial({ roughness: 0.9 }), 'mass', roofs);
+  const massMaterial = hook(new THREE.MeshStandardMaterial({ roughness: 0.9 }), 'mass');
   if (facades) patchFacadeMaterial(massMaterial, { ...facades.uniforms, fcTier: farTier });
   const plainMaterial = hook(new THREE.MeshStandardMaterial({ roughness: 0.9 }), 'plain', roofs);
   const geometries = { box: new THREE.BoxGeometry(), gable: gableGeometry(THREE) };

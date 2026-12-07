@@ -287,7 +287,10 @@ void fcFacade( vec3 tint ) {
   vec3 baseTint = tint;
   if ( roofTop && base == FC_MEMBRANE ) {
     float rv = fcHash( vec3( seed * 31.7, 4.1, 1.3 ) );
-    baseTint = rv < 0.12 ? vec3( 0.2, 0.2, 0.21 ) : mix( vec3( 0.5, 0.5, 0.49 ), vec3( 0.8, 0.8, 0.78 ), ( rv - 0.12 ) / 0.88 );
+    // A city seen from above is a mix: dark bitumen decks, weathered grey gravel and the paler modern membranes.
+    baseTint = rv < 0.3 ? mix( vec3( 0.12, 0.12, 0.125 ), vec3( 0.2, 0.2, 0.21 ), rv / 0.3 )
+      : rv < 0.6 ? mix( vec3( 0.3, 0.3, 0.29 ), vec3( 0.42, 0.41, 0.39 ), ( rv - 0.3 ) / 0.3 )
+      : mix( vec3( 0.5, 0.5, 0.49 ), vec3( 0.8, 0.8, 0.78 ), ( rv - 0.6 ) / 0.4 );
   }
   vec2 uv = fm * fcLayer[ base ].x + vec2( seed * 7.31, seed * 3.17 );
   if ( base == FC_BLOCK ) uv.x *= 1.5;
