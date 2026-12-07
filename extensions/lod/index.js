@@ -11,3 +11,4 @@ export const simplifierReady = () => MeshoptSimplifier.ready;
 /** `geometryLODs(THREE, geometry, options)` with the vendored simplifier; await `simplifierReady()` first. */
 export const geometryLODs = (THREE, geometry, options) => lodsWith(THREE, MeshoptSimplifier, geometry, options);
 export { installMatrixCache, markRig, skipHidden, unmarkRig } from './matrix-cache.js';
+export { hideBones } from './hide-bones.js';
