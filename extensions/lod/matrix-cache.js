@@ -12,7 +12,15 @@
 // node with `matrixAutoUpdate` off and no `matrixWorldNeedsUpdate = true` after it (three.js documents that flag for this),
 // and a world matrix written by hand (three.js overwrites those too, a frame later).
 //
-// Engine-free: pass three's Object3D class. Opt in once at start-up: `installMatrixCache(THREE.Object3D)`.
+// Skinned rigs (`markRig(root)`): while nothing under a marked root changed since the last walk (a pose not applied again,
+// a seated driver), the rig is held: its bones keep their world matrices and its skeletons their bone texture (no
+// multiply, no Skeleton.update, no upload), and the skinned meshes' bind inverses stay with them. three skins a vertex with
+// meshWorld x bindMatrixInverse x boneWorld x boneInverse, so a held rig whose root moves draws exactly as if it had been
+// walked: the pose relative to the mesh did not change. Anything hung under a bone (a hat) follows the root by the
+// root's own move since the last walk. The first change under the root walks the whole rig again.
+//
+// Engine-free: pass three's Object3D (and Skeleton, for held bone textures). Opt in once at start-up:
+// `installMatrixCache(THREE.Object3D, { Skeleton: THREE.Skeleton })`.
 
 const INSTALLED = Symbol.for('gamesystems.lod.matrixCache');
 
@@ -34,14 +42,75 @@ function moved(cache, object) {
     cache[7] !== s.x || cache[8] !== s.y || cache[9] !== s.z;
 }
 
+/** True when no node under `node` moved, changed parent or was flagged since the last walk. */
+function still(node) {
+  const children = node.children;
+  for (let i = 0, l = children.length; i < l; i++) {
+    const child = children[i], cache = child._lodLocal;
+    if (cache === undefined || child._lodParent !== node || child.matrixWorldNeedsUpdate === true) return false;
+    if (cache[10] !== (child.matrixAutoUpdate ? 1 : 0) || moved(cache, child)) return false;
+    if (child._lodStale === true && child.matrixWorldAutoUpdate === true) return false;
+    if (!still(child)) return false;
+  }
+  return true;
+}
+
+/** After a full walk of a rig: the root's world, the skeletons drawn under it and the world of everything under a bone. */
+function prime(rig, node, underBone) {
+  const children = node.children;
+  for (let i = 0, l = children.length; i < l; i++) {
+    const child = children[i];
+    if (child.isSkinnedMesh === true && child.skeleton && !rig.skeletons.includes(child.skeleton)) rig.skeletons.push(child.skeleton);
+    if (underBone && child.isBone !== true) (child._lodHeldWorld ??= child.matrixWorld.clone()).copy(child.matrixWorld);
+    prime(rig, child, underBone || child.isBone === true);
+  }
+}
+
+/** A held rig whose root moved: meshes follow their parents, bones keep their worlds, what hangs under a bone moves by delta. */
+function follow(node, delta, underBone, stats) {
+  const children = node.children;
+  for (let i = 0, l = children.length; i < l; i++) {
+    const child = children[i];
+    if (child.isBone === true) { follow(child, delta, true, stats); continue; }
+    if (child.matrixWorldAutoUpdate === true) {
+      if (underBone && child._lodHeldWorld !== undefined) child.matrixWorld.multiplyMatrices(delta, child._lodHeldWorld);
+      else child.matrixWorld.multiplyMatrices(node.matrixWorld, child.matrix);
+      if (stats) stats.multiplied++;
+    }
+    follow(child, delta, underBone, stats);
+  }
+}
+
+/** Marks `root` as a skinned rig the matrix cache may hold (bones and skeletons under it). Idempotent. */
+export function markRig(root) {
+  root._lodRig ??= { primed: false, drift: false, world0: null, delta: null, skeletons: [] };
+  return root;
+}
+
+/** Ends holding `root` (its skeletons update again); the next walk is a full one. */
+export function unmarkRig(root) {
+  const rig = root._lodRig;
+  if (!rig) return root;
+  for (const skeleton of rig.skeletons) skeleton._lodHeld = false;
+  delete root._lodRig;
+  return root;
+}
+
 /**
- * Patches `Object3D.prototype` (`updateMatrix`, `updateMatrixWorld`) of the given three.js build. Idempotent. Returns a
- * function that restores the original methods. `stats` (optional) counts per walk: `{ visited, composed, multiplied }`.
+ * Patches `Object3D.prototype` (`updateMatrix`, `updateMatrixWorld`) of the given three.js build, and with `Skeleton`
+ * `Skeleton.prototype.update` (a held rig keeps its bone texture). Idempotent. Returns a function that restores the
+ * original methods. `stats` (optional) counts per walk: `{ visited, composed, multiplied, held }`.
  */
-export function installMatrixCache(Object3D, { stats = null } = {}) {
+export function installMatrixCache(Object3D, { stats = null, Skeleton = null } = {}) {
   const proto = Object3D.prototype;
   if (proto[INSTALLED]) return proto[INSTALLED];
   const compose = proto.updateMatrix, walk = proto.updateMatrixWorld;
+  const boneUpdate = Skeleton?.prototype.update;
+  if (Skeleton) {
+    Skeleton.prototype.update = function update() {
+      if (this._lodHeld !== true) boneUpdate.call(this);
+    };
+  }
 
   proto.updateMatrix = function updateMatrix() {
     compose.call(this);
@@ -79,11 +148,37 @@ export function installMatrixCache(Object3D, { stats = null } = {}) {
       this.matrixWorldNeedsUpdate = false;
       force = true;
     }
+    const rig = this._lodRig;
+    if (rig !== undefined) {
+      if (rig.primed && still(this)) {
+        // Held: `force` here means the root's world changed this walk (or a caller forced it).
+        for (const skeleton of rig.skeletons) skeleton._lodHeld = true;
+        if (force) {
+          rig.delta.copy(rig.world0).invert().premultiply(this.matrixWorld);
+          follow(this, rig.delta, false, stats);
+          rig.drift = true;
+        }
+        if (stats) stats.held++;
+        return;
+      }
+      // Bones held while the root moved are where the root was: walk them all again.
+      if (rig.drift) force = true;
+      for (const skeleton of rig.skeletons) skeleton._lodHeld = false;
+    }
     const children = this.children;
     for (let i = 0, l = children.length; i < l; i++) children[i].updateMatrixWorld(force);
+    if (rig !== undefined) {
+      rig.skeletons.length = 0;
+      prime(rig, this, false);
+      (rig.world0 ??= this.matrixWorld.clone()).copy(this.matrixWorld);
+      rig.delta ??= this.matrixWorld.clone();
+      rig.primed = true;
+      rig.drift = false;
+    }
   };
 
   const uninstall = () => {
+    if (Skeleton) Skeleton.prototype.update = boneUpdate;
     proto.updateMatrix = compose;
     proto.updateMatrixWorld = walk;
     delete proto[INSTALLED];

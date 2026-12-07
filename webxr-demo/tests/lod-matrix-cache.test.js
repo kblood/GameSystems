@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
-import { installMatrixCache } from '../src/vendor/extensions/lod/matrix-cache.js';
+import { installMatrixCache, markRig, unmarkRig } from '../src/vendor/extensions/lod/matrix-cache.js';
 
 /** World matrix three.js would compute from scratch: parent chain of composed (or hand-kept) local matrices. */
 function reference(object) {
@@ -172,3 +172,88 @@ test('a skinned mesh keeps its bind inverse and bones follow a moving root', () 
     mesh.bindMatrixInverse.elements.forEach((value, i) => assert.ok(Math.abs(value - inverse[i]) < 1e-9));
   }
 }));
+
+/** A two-bone rig under `root` (Armature -> mesh + hips -> head -> hat) the way glTF characters come. */
+function rig() {
+  const scene = new THREE.Scene(), root = new THREE.Group(), armature = new THREE.Object3D();
+  const hips = new THREE.Bone(), head = new THREE.Bone(), hat = new THREE.Mesh();
+  hips.name = 'hips'; head.name = 'head'; hat.name = 'hat';
+  head.position.y = 0.6;
+  hat.position.y = 0.2;
+  hips.add(head);
+  head.add(hat);
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 0, 1, 0, 1, 0, 0], 3));
+  geometry.setAttribute('skinIndex', new THREE.Uint16BufferAttribute([0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0], 4));
+  geometry.setAttribute('skinWeight', new THREE.Float32BufferAttribute([1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0], 4));
+  const mesh = new THREE.SkinnedMesh(geometry, new THREE.MeshBasicMaterial());
+  mesh.name = 'mesh';
+  armature.add(hips, mesh);
+  root.add(armature);
+  scene.add(root);
+  scene.updateMatrixWorld();
+  mesh.bind(new THREE.Skeleton([hips, head]));
+  return { scene, root, mesh, hips, head, hat };
+}
+
+/** What the shader skins with (meshWorld x bindMatrixInverse x boneMatrix) must equal what three would skin with (bone matrices are float32). */
+function assertSkinned({ mesh, hat }) {
+  const { skeleton } = mesh;
+  skeleton.bones.forEach((bone, i) => {
+    const boneMatrix = new THREE.Matrix4().fromArray(skeleton.boneMatrices, i * 16);
+    const drawn = mesh.matrixWorld.clone().multiply(mesh.bindMatrixInverse).multiply(boneMatrix).elements;
+    const expected = reference(bone).multiply(skeleton.boneInverses[i]).elements;
+    for (let k = 0; k < 16; k++) assert.ok(Math.abs(drawn[k] - expected[k]) < 1e-5, `${bone.name}[${k}] ${drawn[k]} vs ${expected[k]}`);
+  });
+  const hatWorld = reference(hat).elements;
+  for (let k = 0; k < 16; k++) assert.ok(Math.abs(hat.matrixWorld.elements[k] - hatWorld[k]) < 1e-9, `hat[${k}]`);
+}
+
+test('a marked rig is held while its pose stands still and draws as if walked while its root moves', () => {
+  const stats = { visited: 0, composed: 0, multiplied: 0, held: 0 };
+  const uninstall = installMatrixCache(THREE.Object3D, { stats, Skeleton: THREE.Skeleton });
+  try {
+    const parts = rig();
+    const { scene, root, mesh, head } = parts;
+    markRig(root);
+    const frame = () => { scene.updateMatrixWorld(); mesh.skeleton.update(); };
+    frame();
+    assertSkinned(parts);
+    let updates = 0;
+    const update = mesh.skeleton.update;
+    mesh.skeleton.update = function () { updates++; return update.call(this); };
+    for (let i = 0; i < 5; i++) {
+      root.position.x += 0.7;
+      root.rotation.y += 0.4;
+      stats.held = 0;
+      frame();
+      assert.equal(stats.held, 1, 'the rig is held');
+      assertSkinned(parts);
+    }
+    assert.equal(updates, 5);
+    assert.equal(mesh.skeleton._lodHeld, true, 'the held bone texture is kept');
+    // A new pose walks the whole rig again (bones caught up with the root) and updates the skeleton.
+    head.rotation.x = 0.5;
+    stats.held = 0;
+    frame();
+    assert.equal(stats.held, 0);
+    assert.equal(mesh.skeleton._lodHeld, false);
+    assertSkinned(parts);
+    // Crouching the root (a transform of the root itself) still holds; a hat taken off breaks it.
+    root.position.y = -0.3;
+    frame();
+    assertSkinned(parts);
+    parts.hat.removeFromParent();
+    root.add(parts.hat);
+    stats.held = 0;
+    frame();
+    assert.equal(stats.held, 0);
+    unmarkRig(root);
+    root.position.x = 3;
+    stats.held = 0;
+    frame();
+    assert.equal(stats.held, 0);
+    assert.equal(mesh.skeleton._lodHeld, false);
+    assertSkinned(parts);
+  } finally { uninstall(); }
+});
