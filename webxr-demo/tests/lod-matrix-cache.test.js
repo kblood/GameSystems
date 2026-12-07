@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
-import { installMatrixCache, markRig, unmarkRig } from '../src/vendor/extensions/lod/matrix-cache.js';
+import { installMatrixCache, markRig, skipHidden, unmarkRig } from '../src/vendor/extensions/lod/matrix-cache.js';
 
 /** World matrix three.js would compute from scratch: parent chain of composed (or hand-kept) local matrices. */
 function reference(object) {
@@ -257,3 +257,23 @@ test('a marked rig is held while its pose stands still and draws as if walked wh
     assertSkinned(parts);
   } finally { uninstall(); }
 });
+
+test('skipHidden: hidden nodes are not walked, and catch up with a moved parent when shown', () => withCache((stats, reset) => {
+  const { scene, nodes } = chain(4);
+  skipHidden(nodes[0]);
+  scene.updateMatrixWorld();
+  nodes[2].visible = false;
+  nodes[1].position.x = 5; // moves the hidden subtree's parent
+  reset();
+  scene.updateMatrixWorld();
+  assert.equal(stats.visited, 3, 'scene, n0, n1; n2 and n3 skipped');
+  nodes[2].visible = true;
+  scene.updateMatrixWorld();
+  assertWorlds(scene);
+  // Outside a skipHidden root, hidden nodes are walked as three does.
+  skipHidden(nodes[0], false);
+  nodes[3].visible = false;
+  nodes[0].position.z = 2;
+  scene.updateMatrixWorld();
+  assertWorlds(scene);
+}));

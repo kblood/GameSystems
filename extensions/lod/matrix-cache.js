@@ -23,6 +23,8 @@
 // `installMatrixCache(THREE.Object3D, { Skeleton: THREE.Skeleton })`.
 
 const INSTALLED = Symbol.for('gamesystems.lod.matrixCache');
+/** Depth of `skipHidden` roots the current walk is inside (hidden nodes under them are not walked). */
+let hiddenDepth = 0;
 
 /** Stores the transform a node's local matrix was composed from (`composed` 1) or last seen at (0, a hand-kept matrix). */
 function store(object, composed) {
@@ -50,7 +52,7 @@ function still(node) {
     if (cache === undefined || child._lodParent !== node || child.matrixWorldNeedsUpdate === true) return false;
     if (cache[10] !== (child.matrixAutoUpdate ? 1 : 0) || moved(cache, child)) return false;
     if (child._lodStale === true && child.matrixWorldAutoUpdate === true) return false;
-    if (!still(child)) return false;
+    if (child._lodSkipped === true || !still(child)) return false;
   }
   return true;
 }
@@ -79,6 +81,16 @@ function follow(node, delta, underBone, stats) {
     }
     follow(child, delta, underBone, stats);
   }
+}
+
+/**
+ * Hidden nodes under `root` (not `root` itself) are not walked while hidden, and are walked whole when shown again (an
+ * interior shown only while ridden, a level of detail switched off). Only for subtrees where nothing reads the world
+ * matrix of a hidden node directly (`getWorldPosition` and other `updateWorldMatrix` callers are fine).
+ */
+export function skipHidden(root, on = true) {
+  root._lodSkipHidden = on;
+  return root;
 }
 
 /** Marks `root` as a skinned rig the matrix cache may hold (bones and skeletons under it). Idempotent. */
@@ -118,7 +130,16 @@ export function installMatrixCache(Object3D, { stats = null, Skeleton = null } =
   };
 
   proto.updateMatrixWorld = function updateMatrixWorld(force) {
+    if (hiddenDepth > 0 && this.visible === false) {
+      this._lodSkipped = true;
+      return;
+    }
     if (stats) stats.visited++;
+    // Shown again after being skipped: its parent may have moved meanwhile.
+    if (this._lodSkipped === true) {
+      this._lodSkipped = false;
+      force = true;
+    }
     const cache = this._lodLocal;
     if (this.matrixAutoUpdate) {
       // Composed from this very transform already: nothing to do (three composes again every frame).
@@ -166,7 +187,14 @@ export function installMatrixCache(Object3D, { stats = null, Skeleton = null } =
       for (const skeleton of rig.skeletons) skeleton._lodHeld = false;
     }
     const children = this.children;
-    for (let i = 0, l = children.length; i < l; i++) children[i].updateMatrixWorld(force);
+    if (this._lodSkipHidden === true) {
+      hiddenDepth++;
+      try {
+        for (let i = 0, l = children.length; i < l; i++) children[i].updateMatrixWorld(force);
+      } finally {
+        hiddenDepth--;
+      }
+    } else for (let i = 0, l = children.length; i < l; i++) children[i].updateMatrixWorld(force);
     if (rig !== undefined) {
       rig.skeletons.length = 0;
       prime(rig, this, false);
