@@ -41,3 +41,18 @@ metalness cap) · `warm.js` (scratch and cracked-glass shader stages) · `dents.
 `platform` and per-part metadata (`slot, joint, massKg, attach, zone, deform, glass, component, material, repair, collider`) and seat
 `pose`/`ik`. `validateSchema3Structure` ships with the loader; pass the vehicle-spec JSON-Schema validator as `validateSchema3` to enforce
 the full schema. v1 and v2 definitions gain `class: 'car'` and otherwise load as before. See `vehicle_model_spec.md`.
+
+## City bus (`city-bus.js`, `bus-fleet.js`)
+An original, generic 12 m low-floor city bus built in code (no asset file, MIT like the kit): `CITY_BUS_12M` is the spec (12 x 2.55 x
+3.1 m, axles, two kerb-side double doors, `kerbSide: -1` = the right of travel, the bus frame's -X, +Z forward). `buildCityBus(spec)`
+returns four levels `[{ body, glass }]` (about 7.6k, 3.9k, 1.2k and 0.5k triangles; LOD2 and LOD3 have opaque lit windows and no glass)
+and `.cutaway`, LOD0 without its roof and ceiling for a camera inside. Body vertices carry `busAccent` (painted with the route colour),
+`busGlow` (saloon light), `busLamp` (1 head, 2 tail+brake, 3 brake, 4 amber, 5 DRL, 6 display), `busDoor` (the leaf's open offset) and
+`busHub` (wheel spin).
+
+`createBusFleet({ parent, spec, capacity, shadows, drawSign })` draws every bus in at most six calls: one body `InstancedMesh` per level,
+one shared glass mesh (LOD0, LOD1 and the cutaway) and one cutaway body. Per bus: `add(id, { accent, route, destination })`,
+`set(id, { x, y, z, yaw, pitch, lod, doors, braking, cutaway, visible })`, `sign(id, route, destination)`, `remove(id)`, `pose(id)`.
+Per frame: `setLights({ night, interior, display })` and `update(dt)`, which opens or closes the doors (1.1 s) and rolls the wheels by
+the distance moved. The display text is a canvas atlas row per route and destination; `drawSign(g, w, h, { route, destination })`
+replaces the amber LED look. `draws`, `levels` and `triangles` report what the fleet costs.
