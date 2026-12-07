@@ -589,7 +589,8 @@ function sideDetails(b, spec, layout, level) {
   // inside the glass, facing out on the kerb side, just behind the front door
   const s = spec.kerbSide;
   const door = layout.doors.reduce((p, q) => (q.z > p.z ? q : p));
-  const z1 = door.z0 - 0.15, z0 = z1 - 1.25; // about 1.25 x 0.22 m: readable from the stop, within one window bay
+  // clear of the door leaf, which slides 0.56 m back along the body when the door opens; about 0.88 x 0.22 m
+  const z1 = door.z0 - (door.width / 2 - 0.04) - 0.06, z0 = z1 - 0.88;
   const x = s * (hw - 0.058);
   b.with({ color: 'sign', lamp: 6 }, () => b.quad(v3(x, 2.07, z0), v3(x, 2.07, z1), v3(x, 2.29, z1), v3(x, 2.29, z0), v3(s, 0, 0),
     s < 0 ? [[0, 0], [1, 0], [1, 1], [0, 1]] : [[1, 0], [0, 0], [0, 1], [1, 1]]));
