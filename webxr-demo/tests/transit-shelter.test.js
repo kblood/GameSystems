@@ -52,3 +52,20 @@ test('a stop without a shelter keeps only its pole', () => {
   assert.ok(boxes.length <= 6);
   assert.ok(panes.every(pane => pane.kind === 'flag' || pane.kind === 'timetable'));
 });
+
+test('the pane shader declares what it uses before it uses it (a program that fails to link draws nothing)', async () => {
+  const THREE = await import('three');
+  const { createShelterPanes } = await import('../../extensions/transit/shelter-view.js');
+  const view = createShelterPanes({ THREE });
+  const shader = { uniforms: {}, vertexShader: THREE.ShaderLib.physical.vertexShader, fragmentShader: THREE.ShaderLib.physical.fragmentShader };
+  view.mesh.material.onBeforeCompile(shader);
+  for (const [source, names] of [[shader.vertexShader, ['paneCell', 'vPaneUv', 'vPaneMetres', 'vPaneKind']],
+    [shader.fragmentShader, ['paneArt', 'paneAtlas', 'paneLights', 'vPaneUv', 'vPaneMetres', 'vPaneKind']]]) {
+    for (const name of names) {
+      const declared = source.search(new RegExp(`(attribute|uniform|varying|vec2|vec3|float|sampler2D)\\s+${name}\\b`));
+      const used = source.search(new RegExp(`\\b${name}\\b`));
+      assert.ok(declared >= 0 && declared <= used, `${name} declared before use`);
+    }
+  }
+  view.dispose();
+});

@@ -104,3 +104,25 @@ test('the far bus levels carry their own contact shadow (no glass draw there)', 
   for (const level of [2, 3]) assert.ok(bus[level].body.getAttribute('busShade').array.some(value => value > 1), `LOD${level}`);
   assert.ok(!bus[0].body.getAttribute('busShade').array.some(value => value > 1));
 });
+
+test('every fleet mesh fits the 16 vertex attributes WebGL guarantees, and the packed part still hides the right ends', () => {
+  const parent = new THREE.Group();
+  const fleet = createTrainFleet({ parent, capacity: 4 });
+  const meshes = [];
+  parent.traverse(object => { if (object.isInstancedMesh) meshes.push(object); });
+  assert.ok(meshes.length >= 5);
+  for (const mesh of meshes) {
+    // instanceMatrix takes four slots, instanceColor one; every geometry attribute one (they are all <= vec4)
+    const slots = Object.keys(mesh.geometry.attributes).length + 4 + (mesh.instanceColor ? 1 : 0);
+    assert.ok(slots <= 16, `${mesh.name}: ${slots} attributes`);
+    assert.equal(mesh.geometry.getAttribute('trainPart'), undefined, `${mesh.name}: trainPart rides in busHub.x`);
+  }
+  // busHub.x = hub flag + 2 * part: the same parts as the unpacked geometry
+  const packed = meshes.find(mesh => mesh.name === 'Metro car LOD0').geometry.getAttribute('busHub');
+  const part = lods[0].body.getAttribute('trainPart'), hub = lods[0].body.getAttribute('busHub');
+  for (let i = 0; i < part.count; i += 97) {
+    assert.equal(Math.floor(packed.getX(i) / 2 + 0.01), part.getX(i));
+    assert.equal(packed.getX(i) % 2 > 0.5, hub.getX(i) > 0.5);
+  }
+  fleet.dispose?.();
+});
