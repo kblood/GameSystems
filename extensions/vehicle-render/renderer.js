@@ -94,7 +94,15 @@ export function createVehicleRenderer(baseURL, onLOD, { emit, compile, resolveMo
     debrisRoot,
     get debrisCount() { return debris.active; },
     get scratchPool() { return scratches?.stats; },
-    warmRoots(quality, signal) {
+    /**
+     * Async iterable of staged roots, one per program variant to compile. By default each batch-warm root is cleared as soon as
+     * the consumer asks for the next one, so the consumer compiles (and draws) one root at a time.
+     * `{ retain: true }` keeps those roots alive until the iterable's `release()` is called, so a consumer can start the compile
+     * of every root as it arrives (three queues a program's link synchronously in compileAsync) and draw them afterwards:
+     * the links then run in parallel instead of one after another. Always call `release()` when done, also on abort.
+     */
+    warmRoots(quality, signal, { retain = false } = {}) {
+      const held = [];
       const files = new Map();
       for (const id of warmModelIds()) {
         const { definition } = resolveModel(id);
@@ -113,7 +121,7 @@ export function createVehicleRenderer(baseURL, onLOD, { emit, compile, resolveMo
         if (!disposed) sources.delete(file);
         return null;
       }));
-      return (async function* () {
+      const stream = (async function* () {
         for (const next of pending) {
           signal.throwIfAborted();
           const asset = await next;
@@ -122,7 +130,7 @@ export function createVehicleRenderer(baseURL, onLOD, { emit, compile, resolveMo
           if (batches) for (const [simplified, merged] of asset.variants.values()) {
             const staged = batches.warm(asset.root, simplified, asset.fullDetail && !simplified && !merged, merged);
             try { yield staged; }
-            finally { staged.clear(); }
+            finally { if (retain) held.push(staged); else staged.clear(); }
           }
           if (flags.warmDamage && scratches) {
             // A staged copy of the car with the scratch shader patched in: compiles the shared variant before the first scratch.
@@ -153,6 +161,8 @@ export function createVehicleRenderer(baseURL, onLOD, { emit, compile, resolveMo
           if (materialHooks.warm) yield* materialHooks.warm(asset.root, { quality, id: asset.id }) ?? [];
         }
       })();
+      stream.release = () => { for (const staged of held.splice(0)) staged.clear(); };
+      return stream;
     },
     create(modelId, paint, parent, onReady, quality = 'MEDIUM', impacts, replay = false, id) {
       const { definition } = resolveModel(modelId);
