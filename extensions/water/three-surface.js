@@ -142,6 +142,9 @@ void main() {
   vec2 p = vWorld.xz;
   // Screen-space footprint of the surface: every pattern finer than a few pixels fades to its mean (no moire far out).
   vec2 dpx = dFdx(p), dpy = dFdy(p);
+  // A skirt hangs straight down, so p does not change down it and its footprint reads as tiny: the detail waves and
+  // sparkle then alias on it into a dashed dark or bright seam along the LOD lines. A skirt takes no detail at all.
+  if (vSkirt > 0.0) { dpx = vec2(1e3); dpy = vec2(1e3); }
   float fw = max(length(dpx), length(dpy));
   vec3 N = normalize(vNormalW);
   float calm = clamp(vMod * 4.0, 0.15, 1.0);
