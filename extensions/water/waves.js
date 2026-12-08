@@ -206,9 +206,13 @@ vec3 waterDisplace(vec2 p0, float m, out vec3 normal) {
 float waterWaveWeight(float wavelength, float edge0, float edge1, float size) {
   return 1.0 - smoothstep(edge0 * wavelength, edge1 * wavelength, size);
 }
-vec3 waterDisplaceFiltered(vec2 p0, float m, float spacing, vec2 viewH, float along, float across, out vec3 normal) {
+// lost: the slope variance of the waves the pixels could resolve but the mesh cannot carry (dropped from the normal by
+// the spacing filter alone). A coarse mesh is otherwise flatter than the sea it stands for, and flat water at a grazing
+// angle mirrors the pale horizon: a coarse tier's sea whitened from tens of metres out.
+vec3 waterDisplaceFiltered(vec2 p0, float m, float spacing, vec2 viewH, float along, float across, out vec3 normal, out float lost) {
   vec3 d = vec3(0.0);
   vec3 n = vec3(0.0, 1.0, 0.0);
+  lost = 0.0;
   for (int i = 0; i < WATER_WAVES; i++) {
     vec4 A = uWaveA[i];
     vec4 B = uWaveB[i];
@@ -217,7 +221,8 @@ vec3 waterDisplaceFiltered(vec2 p0, float m, float spacing, vec2 viewH, float al
     c2 *= c2;
     float footprint = sqrt(c2 * along * along + (1.0 - c2) * across * across);
     float wd = waterWaveWeight(wavelength, ${FILTER_SPACING[0].toFixed(3)}, ${FILTER_SPACING[1].toFixed(3)}, spacing);
-    float wn = min(wd, waterWaveWeight(wavelength, ${FILTER_PIXEL[0].toFixed(3)}, ${FILTER_PIXEL[1].toFixed(3)}, footprint));
+    float wp = waterWaveWeight(wavelength, ${FILTER_PIXEL[0].toFixed(3)}, ${FILTER_PIXEL[1].toFixed(3)}, footprint);
+    float wn = min(wd, wp);
     float th = A.z * dot(A.xy, p0) - A.w;
     float c = cos(th), s = sin(th);
     d.x += wd * B.y * A.x * c;
@@ -227,8 +232,14 @@ vec3 waterDisplaceFiltered(vec2 p0, float m, float spacing, vec2 viewH, float al
     n.x -= A.x * ka * c;
     n.z -= A.y * ka * c;
     n.y -= wn * A.z * B.y * m * s;
+    float slope = A.z * B.x * m;
+    lost += 0.5 * (wp * wp - wn * wn) * slope * slope;
   }
   normal = normalize(n);
   return d * m;
+}
+vec3 waterDisplaceFiltered(vec2 p0, float m, float spacing, vec2 viewH, float along, float across, out vec3 normal) {
+  float lost;
+  return waterDisplaceFiltered(p0, m, spacing, viewH, along, across, normal, lost);
 }
 `;

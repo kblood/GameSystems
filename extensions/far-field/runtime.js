@@ -30,8 +30,8 @@ import { FAR_HAZE_GLSL } from './fog.js';
 export const FAR_TIERS = Object.freeze({
   HIGH: Object.freeze({ city: 768, region: 3072, mergeBelow: 160, cityReach: 4000, regionReach: 9800, houseReach: 4200, treeReach: 3000, minRegionHeight: 0, gables: true, lights: true, sea: true, detail: true, aerial: 5200, thin: 900, far: 16000, maxDraws: 18 }),
   MEDIUM: Object.freeze({ city: 768, region: 3072, mergeBelow: 280, cityReach: 3000, regionReach: 7000, houseReach: 2800, treeReach: 3000, minRegionHeight: 9, gables: true, lights: true, sea: true, detail: true, aerial: 4200, thin: 900, far: 12000, maxDraws: 14 }),
-  LOW: Object.freeze({ city: Infinity, region: 6144, mergeBelow: 600, cityReach: 2000, regionReach: 4200, houseReach: 1500, treeReach: 2200, minRegionHeight: 14, gables: false, lights: true, sea: true, detail: false, aerial: 3600, thin: 900, far: 8000, maxDraws: 8 }),
-  MINIMAL: Object.freeze({ single: true, city: Infinity, region: 0, cityReach: 1800, regionReach: 3800, houseReach: 0, treeReach: 2000, minRegionHeight: 12, gables: false, lights: true, sea: false, detail: false, aerial: 3600, thin: 900, far: 7000, maxDraws: 3 }),
+  LOW: Object.freeze({ city: Infinity, region: 6144, mergeBelow: 600, cityReach: 2000, regionReach: 4200, houseReach: 1500, treeReach: 2200, minRegionHeight: 14, gables: false, lights: true, sea: true, detail: false, aerial: 4200, thin: 900, far: 8000, maxDraws: 8 }),
+  MINIMAL: Object.freeze({ single: true, city: Infinity, region: 0, cityReach: 1800, regionReach: 3800, houseReach: 0, treeReach: 2000, minRegionHeight: 12, gables: false, lights: true, sea: false, detail: false, aerial: 4400, thin: 900, far: 7000, maxDraws: 3 }),
 });
 
 // The far field's aerial perspective: the haze thins with height (farAerial.z, 0 = uniform), so a tower's top stands out
