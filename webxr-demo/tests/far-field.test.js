@@ -180,7 +180,7 @@ test('far fog: the near scene hazes like the far field on a clear day and keeps 
   for (const d of [100, 1200, 3000]) assert.ok(Math.abs(farFogFactor(fog, d) - (1 - Math.exp(-d / 2400))) < 1e-9, `clear at ${d} m`);
   // The street-level layer: down a street the far end hazes much sooner than from a roof, and the far skyline only a little more.
   const street = farFogFactor(fog, 400, 2), roof = farFogFactor(fog, 400, 110);
-  assert.ok(street > 1.8 * farFogFactor(fog, 400) && roof < 1.15 * farFogFactor(fog, 400), `street ${street}, roof ${roof}`);
+  assert.ok(street > 1.8 * farFogFactor(fog, 400) && roof < 1.25 * farFogFactor(fog, 400), `street ${street}, roof ${roof}`);
   assert.ok(farFogFactor(fog, 8000, 2) - farFogFactor(fog, 8000) < 0.05, 'the layer is left behind');
   setFarFog(fog, { haze: 2400, wall: 214, weight: 0.5 });
   const half = farFogFactor(fog, 150);

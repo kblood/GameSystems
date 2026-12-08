@@ -35,9 +35,9 @@ vec3 farHaze( vec3 c, vec3 haze, float tau ) {
   c = mix( c, vec3( l ), min( 1.0, tau * 0.9 ) * 0.6 );
   return mix( c, haze, m );
 }
-#define FAR_GROUND 1.2
+#define FAR_GROUND 2.5
 #define FAR_GROUND_H 45.0
-#define FAR_GROUND_REACH 1200.0
+#define FAR_GROUND_REACH 1000.0
 float farGround( float hc, float d ) {
   return FAR_GROUND * min( d, FAR_GROUND_REACH ) * exp( - max( hc, 0.0 ) / FAR_GROUND_H );
 }
@@ -52,7 +52,7 @@ float farThinning( float hc, float hp, float H ) {
 `;
 
 /** The street-level layer's share (farGround), as the shader has it. */
-export const FAR_GROUND = Object.freeze({ share: 1.2, height: 45, reach: 1200 });
+export const FAR_GROUND = Object.freeze({ share: 2.5, height: 45, reach: 1000 });
 
 /** farGround on the CPU (the shader's formula): extra optical path in metres. */
 export function farGround(hc, d) {
