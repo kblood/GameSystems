@@ -1,12 +1,13 @@
 // Loads the facade atlas (export/facades, built by tools/facades/build_atlas.py and tools/facades/pack_rooms.py) into
-// three.js texture arrays: one layer per material or room card, mipmapped, anisotropic.
+// three.js texture arrays: one layer per material, room card or shop sign, mipmapped, anisotropic.
 //
 // Strips are WebP images with the layers stacked top to bottom, each layer already stored bottom-up (v = 0 is its bottom
 // row), so a strip uploads as a DataArrayTexture without a flip. KTX2 hook: pass `decode` to supply the layers some
 // other way (a KTX2 transcoder once R4-3 lands); it receives the url and must resolve to { data, width, height }.
 const bytesOf = texture => {
   const { width, height, depth } = texture.image;
-  return Math.round(width * height * depth * 4 * (texture.generateMipmaps ? 4 / 3 : 1));
+  const channels = texture.userData?.channels ?? 4;
+  return Math.round(width * height * depth * channels * (texture.generateMipmaps ? 4 / 3 : 1));
 };
 
 /** Decodes an image URL to RGBA bytes in the browser (createImageBitmap + a 2D canvas). Opaque images only. */
@@ -23,11 +24,22 @@ export async function decodeImage(url, { fetch = globalThis.fetch } = {}) {
   return { data: new Uint8Array(data.buffer), width: canvas.width, height: canvas.height };
 }
 
-/** A texture array from one decoded strip of `layers` square layers. */
-export function arrayTexture(THREE, { data, width, height }, layers, { srgb = false, repeat = true, anisotropy = 8 } = {}) {
-  if (height !== width * layers) throw new Error(`facades: strip is ${width}x${height}, expected ${layers} layers of ${width}`);
-  const texture = new THREE.DataArrayTexture(data, width, width, layers);
-  texture.format = THREE.RGBAFormat;
+/**
+ * A texture array from one decoded strip of `layers` layers, each `width` x `width / aspect` (square by default).
+ * `red: true` keeps only the red channel (a one-byte mask, such as the sign lettering).
+ */
+export function arrayTexture(THREE, { data, width, height }, layers, { srgb = false, repeat = true, anisotropy = 8, aspect = 1, red = false } = {}) {
+  const layerHeight = width / aspect;
+  if (height !== layerHeight * layers) throw new Error(`facades: strip is ${width}x${height}, expected ${layers} layers of ${width}x${layerHeight}`);
+  let pixels = data;
+  if (red) {
+    pixels = new Uint8Array(width * height);
+    for (let i = 0; i < pixels.length; i++) pixels[i] = data[i * 4];
+  }
+  const texture = new THREE.DataArrayTexture(pixels, width, layerHeight, layers);
+  texture.format = red ? THREE.RedFormat : THREE.RGBAFormat;
+  if (red) texture.unpackAlignment = 1;
+  texture.userData.channels = red ? 1 : 4;
   texture.type = THREE.UnsignedByteType;
   texture.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
   texture.wrapS = texture.wrapT = repeat ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping;
@@ -50,14 +62,16 @@ export function fallbackTextures(THREE, { layers, rooms }) {
   };
   const albedo = fill(layers, [188, 188, 188, 255]);
   albedo.colorSpace = THREE.SRGBColorSpace;
-  return { albedo, normal: fill(layers, [128, 128, 230, 255]), rooms: fill(rooms, [70, 62, 54, 255]), fallback: true };
+  // No lettering until the sign atlas arrives: the shader draws plain fascia panels (fcSign.x = 0).
+  return { albedo, normal: fill(layers, [128, 128, 230, 255]), rooms: fill(rooms, [70, 62, 54, 255]), signs: fill(1, [0, 0, 0, 255]),
+    fallback: true };
 }
 
 /**
- * Loads the material strips at `materialSize` and the room strip at `roomSize`.
- * @returns {Promise<{manifest: object, rooms: object|null, textures: {albedo, normal, rooms}, bytes: number}>}
+ * Loads the material strips at `materialSize`, the room strip at `roomSize` and the sign lettering at `signSize`.
+ * @returns {Promise<{manifest: object, rooms: object|null, signs: object[]|null, textures: {albedo, normal, rooms, signs}, bytes: number}>}
  */
-export async function loadFacadeAtlas({ THREE, baseUrl, materialSize = 512, roomSize = 512, anisotropy = 8,
+export async function loadFacadeAtlas({ THREE, baseUrl, materialSize = 512, roomSize = 512, signSize = 512, anisotropy = 8,
   fetch = globalThis.fetch, decode = url => decodeImage(url, { fetch }) }) {
   const base = baseUrl.endsWith('/') ? baseUrl : baseUrl + '/';
   const json = async name => {
@@ -80,9 +94,16 @@ export async function loadFacadeAtlas({ THREE, baseUrl, materialSize = 512, room
     roomTexture = arrayTexture(THREE, await decode(`${base}rooms-${roomSizeUsed}.webp`), rooms.length,
       { srgb: true, repeat: false, anisotropy: Math.min(anisotropy, 4) });
   }
-  const textures = { albedo, normal, rooms: roomTexture };
+  let signs = null, signTexture = null;
+  if (manifest.signs?.length) {
+    signs = manifest.signs;
+    const signSizeUsed = pick(manifest.signSizes ?? [signSize], signSize);
+    signTexture = arrayTexture(THREE, await decode(`${base}signs-${signSizeUsed}.webp`), signs.length,
+      { repeat: false, anisotropy: Math.min(anisotropy, 8), aspect: manifest.signAspect ?? 8, red: true });
+  }
+  const textures = { albedo, normal, rooms: roomTexture, signs: signTexture };
   const bytes = Object.values(textures).filter(Boolean).reduce((sum, texture) => sum + bytesOf(texture), 0);
-  return { manifest, rooms, textures, bytes, size };
+  return { manifest, rooms, signs, textures, bytes, size };
 }
 
 export { bytesOf as textureBytes };

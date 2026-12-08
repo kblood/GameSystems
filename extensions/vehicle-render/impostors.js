@@ -8,7 +8,11 @@
 //   impostors.show(key, modelId, paint, position, yaw, { lamp, now });  // fades in; impostors.opaque(key) once it covers
 //   impostors.hide(key, { now, fade: true });                          // fades out, then frees the instance
 //   impostors.update(now);                                             // advances the fades, once per frame
-import { bakeOctahedral, createOctahedralImpostors, PART } from '../impostors/index.js';
+//
+// Bakes stay off the start-up path: with `held: true` none starts until `hold(false)` (call it after the first frames), and
+// then they run one at a time, at most one per animation frame and `bakeGap` seconds apart, each after its capture
+// programs have linked off the main thread. Until its model is baked a car keeps its mesh (`show` returns false).
+import { bakeOctahedral, compileCapture, createOctahedralImpostors, PART } from '../impostors/index.js';
 import { VEHICLE_LAMPS } from '../vehicle/visuals.js';
 
 /** Atlas per tier: sprites per side and pixels per sprite (bytes per model: two RGBA8 textures with mips). */
@@ -36,11 +40,30 @@ export function vehicleImpostorClassifier(definition) {
   };
 }
 
-export function createVehicleImpostors({ renderer, scene, loadSource, resolveModel, quality = 'HIGH', capacity = 160, lod = 1 }) {
+export function createVehicleImpostors({ renderer, scene, loadSource, resolveModel, quality = 'HIGH', capacity = 160, lod = 1,
+  held = false, bakeGap = 0.12 }) {
   let tier = VEHICLE_IMPOSTOR_TIERS[quality] ? quality : 'HIGH';
   const models = new Map();   // modelId -> { bake, batch } | Promise
   const shown = new Map();    // key -> { modelId, fade, target, from, at }
   let generation = 0;
+  // Bakes waiting for their turn (FIFO); a turn is handed out by `pump`, one per animation frame, `bakeGap` apart.
+  const turns = [];
+  let lastBake = -Infinity, pumping = false;
+  const clock = () => (globalThis.performance?.now() ?? Date.now()) / 1000;
+  const nextFrame = callback => (globalThis.requestAnimationFrame ? requestAnimationFrame(callback) : setTimeout(callback, 16));
+  function pump() {
+    if (pumping || held || !turns.length) return;
+    pumping = true;
+    nextFrame(() => {
+      pumping = false;
+      if (held || !turns.length) return;
+      if (clock() - lastBake < bakeGap) { pump(); return; }
+      lastBake = clock();
+      turns.shift()();
+      pump();
+    });
+  }
+  const turn = () => new Promise(resolve => { turns.push(resolve); pump(); });
 
   async function bakeModel(modelId) {
     const own = generation;
@@ -49,7 +72,15 @@ export function createVehicleImpostors({ renderer, scene, loadSource, resolveMod
     const { definition } = resolveModel(modelId);
     const root = source.clone(true);
     root.name = modelId;
-    const bake = bakeOctahedral(renderer, root, { ...VEHICLE_IMPOSTOR_TIERS[tier], classify: vehicleImpostorClassifier(definition), name: modelId });
+    const options = { ...VEHICLE_IMPOSTOR_TIERS[tier], classify: vehicleImpostorClassifier(definition), name: modelId };
+    await turn();
+    if (own !== generation) return null;
+    // Link the capture programs off the main thread, then wait for another turn to draw the atlas.
+    await compileCapture(renderer, root, { classify: options.classify, frameMatrix: null });
+    if (own !== generation) return null;
+    await turn();
+    if (own !== generation) return null;
+    const bake = bakeOctahedral(renderer, root, options);
     const batch = createOctahedralImpostors({ scene, bake, capacity, name: `Far cars ${modelId}` });
     const entry = { bake, batch };
     models.set(modelId, entry);
@@ -90,7 +121,10 @@ export function createVehicleImpostors({ renderer, scene, loadSource, resolveMod
   }
 
   return {
-    /** Bakes the given models now (call while loading). */
+    /** Holds (true) or releases (false) the bakes; a held model's `show` keeps returning false. */
+    hold(on = true) { held = Boolean(on); pump(); },
+    get held() { return held; },
+    /** Bakes the given models (resolves when all are baked; held bakes wait for `hold(false)`). */
     async prepare(modelIds) {
       await Promise.all(modelIds.map(id => (model(id), models.get(id))));
     },

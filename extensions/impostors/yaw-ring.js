@@ -2,16 +2,18 @@
 // its walk cycle (or once, seated or standing still), into one slot of a shared atlas. Far away a person is one card that
 // turns about +Y toward the camera, shows the two nearest views blended, steps through the walk frames, and is lit by the
 // scene from the baked normals. Slots are recycled least-recently-used, so the atlas holds the looks on screen, not every
-// look in the game. Built on the capture of capture.js (three.ez octahedral-impostor's atlas capture, MIT).
+// look in the game. With `hold`, a look drawn in the last `hold` frames (see tick()) is never evicted: when every slot is
+// that recent, a bake is refused instead, so more people than slots cannot thrash the atlas (each eviction re-baked next frame). Built on the capture of capture.js (three.ez octahedral-impostor's atlas capture, MIT).
 import * as THREE from 'three';
-import { atlasBytes, createAtlasTarget, DITHER_GLSL, renderTiles, withCaptureMaterials } from './capture.js';
+import { atlasBytes, createAtlasTarget, DITHER_GLSL, IMPOSTOR_PART_GLSL, renderTiles, withCaptureMaterials } from './capture.js';
 
 /**
  * @param options.slots looks held at once; options.yaws views around a person; options.phases walk frames
  * @param options.tile [width, height] pixels of one view; options.frame [width, height, bottom] metres the view covers
+ * @param options.hold frames a drawn look is protected from eviction (null: plain LRU, any slot may be taken)
  */
 export function createYawRingAtlas(renderer, { slots = 24, yaws = 8, phases = 6, tile = [28, 56], frame = [1.1, 2.2, -0.05],
-  name = 'people' } = {}) {
+  name = 'people', hold = null } = {}) {
   const [tileW, tileH] = tile, [frameW, frameH, bottom] = frame;
   const slotW = yaws * tileW, slotH = phases * tileH;
   const perRow = Math.max(1, Math.ceil(Math.sqrt(slots * slotH / slotW)));
@@ -19,8 +21,20 @@ export function createYawRingAtlas(renderer, { slots = 24, yaws = 8, phases = 6,
   const width = perRow * slotW, height = rows * slotH;
   const target = createAtlasTarget(width, height, `${name} yaw-ring`);
   const camera = new THREE.OrthographicCamera(-frameW / 2, frameW / 2, frameH, 0, 0.01, 20);
-  const keys = new Array(slots).fill(null), used = new Float64Array(slots), byKey = new Map();
-  let clock = 0;
+  const keys = new Array(slots).fill(null), used = new Float64Array(slots), usedFrame = new Float64Array(slots).fill(-Infinity);
+  const byKey = new Map();
+  let clock = 0, frameNo = 0, ringCams = null;
+  // The slot a new look would take: a free one, else the least recently used one not drawn in the last `hold` frames; -1.
+  const freeSlot = () => {
+    let slot = keys.indexOf(null);
+    if (slot >= 0) return slot;
+    let best = -1;
+    for (let i = 0; i < slots; i++) {
+      if (hold !== null && usedFrame[i] > frameNo - hold) continue;
+      if (best < 0 || used[i] < used[best]) best = i;
+    }
+    return best;
+  };
   const atlas = {
     name, target, albedo: target.textures[0], normal: target.textures[1], slots, yaws, phases, tile, frame, perRow, rows,
     width, height, bytes: atlasBytes(width, height), bakes: 0,
@@ -29,24 +43,30 @@ export function createYawRingAtlas(renderer, { slots = 24, yaws = 8, phases = 6,
       const slot = byKey.get(key);
       if (slot === undefined) return -1;
       used[slot] = ++clock;
+      usedFrame[slot] = frameNo;
       return slot;
     },
     has: key => byKey.has(key),
+    /** Next frame (for `hold`). */
+    tick() { frameNo++; },
+    /** Whether `key` is held or could be baked now without evicting a look drawn recently. */
+    canBake: key => byKey.has(key) || freeSlot() >= 0,
     /**
      * Photographs `root` (a person, standing at its own origin facing +Z) into the slot for `key`, evicting the least
      * recently used look. `poseAt(phase)` poses it for walk frame `phase` (0..phases-1) before each row is captured.
-     * Returns the slot.
+     * Returns the slot, or -1 (nothing drawn) when every slot holds a look drawn in the last `hold` frames.
      */
     bake(key, root, poseAt = () => {}, { classify, frameMatrix } = {}) {
       let slot = byKey.get(key);
       if (slot === undefined) {
-        slot = keys.indexOf(null);
-        if (slot < 0) slot = used.indexOf(Math.min(...used));
+        slot = freeSlot();
+        if (slot < 0) return -1;
         if (keys[slot] !== null) byKey.delete(keys[slot]);
         keys[slot] = key;
         byKey.set(key, slot);
       }
       used[slot] = ++clock;
+      usedFrame[slot] = frameNo;
       const x0 = (slot % perRow) * slotW, y0 = Math.floor(slot / perRow) * slotH;
       const parent = root.parent;
       const saved = { position: root.position.clone(), quaternion: root.quaternion.clone() };
@@ -56,24 +76,29 @@ export function createYawRingAtlas(renderer, { slots = 24, yaws = 8, phases = 6,
       const visible = root.visible;
       root.visible = true;
       try {
-        for (let phase = 0; phase < phases; phase++) {
-          poseAt(phase);
-          root.updateMatrixWorld(true);
-          withCaptureMaterials(root, { classify, frameMatrix: frameMatrix ?? new THREE.Matrix4() }, () =>
-            renderTiles(renderer, target, render => {
+        // One capture pass for every phase and yaw (one material swap, one mipmap rebuild); each phase is posed just
+        // before its first tile is drawn.
+        const cams = ringCams ??= Array.from({ length: yaws }, (_, yaw) => {
+          const angle = yaw / yaws * Math.PI * 2;
+          const cam = camera.clone();
+          cam.top = bottom + frameH;
+          cam.bottom = bottom;
+          cam.updateProjectionMatrix();
+          cam.position.set(Math.sin(angle) * 10, 0, Math.cos(angle) * 10);
+          cam.lookAt(0, 0, 0);
+          cam.updateMatrixWorld(true);
+          return cam;
+        });
+        const pose = phase => () => { poseAt(phase); root.updateMatrixWorld(true); };
+        pose(0)();
+        withCaptureMaterials(root, { classify, frameMatrix: frameMatrix ?? new THREE.Matrix4() }, () =>
+          renderTiles(renderer, target, render => {
+            for (let phase = 0; phase < phases; phase++) {
               for (let yaw = 0; yaw < yaws; yaw++) {
-                const angle = yaw / yaws * Math.PI * 2;
-                const cam = camera.clone();
-                cam.top = bottom + frameH;
-                cam.bottom = bottom;
-                cam.updateProjectionMatrix();
-                cam.position.set(Math.sin(angle) * 10, 0, Math.cos(angle) * 10);
-                cam.lookAt(0, 0, 0);
-                cam.updateMatrixWorld(true);
-                render(root, cam, x0 + yaw * tileW, y0 + phase * tileH, tileW, tileH);
+                render(root, cams[yaw], x0 + yaw * tileW, y0 + phase * tileH, tileW, tileH, yaw === 0 && phase > 0 ? pose(phase) : undefined);
               }
-            }));
-        }
+            }
+          }));
       } finally {
         root.visible = visible;
         root.position.copy(saved.position);
@@ -90,6 +115,7 @@ export function createYawRingAtlas(renderer, { slots = 24, yaws = 8, phases = 6,
       byKey.delete(key);
       keys[slot] = null;
       used[slot] = 0;
+      usedFrame[slot] = -Infinity;
     },
     dispose() { target.dispose(); byKey.clear(); },
   };
@@ -143,6 +169,7 @@ flat varying float vImpBlend;
 flat varying float vImpFade;
 flat varying mat3 vImpToView;
 ${DITHER_GLSL}
+${IMPOSTOR_PART_GLSL}
 `;
 
 const fragmentMap = /* glsl */`
@@ -155,6 +182,8 @@ if (impColor.a <= impostorAlphaClamp || impostorDither(gl_FragCoord.xy) >= vImpF
 impColor.rgb /= impColor.a;
 vec3 impObjectNormal = mix(texture(impostorNormal, impA).xyz, texture(impostorNormal, impB).xyz, vImpBlend) * 2.0 - 1.0;
 diffuseColor.rgb *= impColor.rgb;
+// The garment's own roughness, kept off the glossy end (skin and cloth are never mirror-like at this size).
+float impRough = max(impostorPart(texture(impostorNormal, impA).a).y, 0.55);
 `;
 
 const fragmentNormal = /* glsl */`
@@ -181,9 +210,10 @@ export function createYawRingMaterial(atlas, { roughness = 0.82, metalness = 0, 
       .replace('#include <common>', `#include <common>\n${fragmentPars}`)
       .replace('#include <map_fragment>', fragmentMap)
       .replace('#include <normal_fragment_begin>', fragmentNormal)
-      .replace('#include <normal_fragment_maps>', '');
+      .replace('#include <normal_fragment_maps>', '')
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = impRough;');
   };
-  material.customProgramCacheKey = () => 'gs-yaw-ring-impostor-1';
+  material.customProgramCacheKey = () => 'gs-yaw-ring-impostor-2';
   return material;
 }
 

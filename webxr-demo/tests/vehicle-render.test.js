@@ -154,12 +154,13 @@ test('pristine full-detail cars batch opaque parts and restore the shared origin
     assert.equal(wheelMesh.instanceMatrix.version, uploaded[meshes.indexOf(wheelMesh)][0] + 1);
     assert.deepEqual(uploads().map(([, paint]) => paint), uploaded.map(([, paint]) => paint));
     const { root, setBatched } = cars[0];
-    assert.equal(root.getObjectByName('Body').layers.mask, 0);
+    // Frozen leaves drawn by a batch leave the scene graph while batched (no per-frame traversal); live ones stay, hidden.
+    assert.equal(root.getObjectByName('Body'), undefined);
     for (const name of ['Lamp_Head_L', 'Sign', 'Caster', 'Receiver']) {
       assert.equal(root.getObjectByName(name).layers.mask, 1);
     }
     // Both panes (one mirrored) hide behind a single merged transparent mesh that keeps the shared material.
-    for (const name of ['Glass_Door', 'Glass_Mirror']) assert.equal(root.getObjectByName(name).layers.mask, 0);
+    for (const name of ['Glass_Door', 'Glass_Mirror']) assert.equal(root.getObjectByName(name), undefined);
     const panes = root.children.filter(node => node.name === 'Vehicle glass');
     assert.equal(panes.length, 1);
     assert.equal(panes[0].material, glass);
@@ -333,6 +334,14 @@ test('prepareVehicleSource turns transmission into tinted alpha glass, caps pain
   off.add(keep);
   prepareVehicleSource(off, { distant: true, flags: { ...DEFAULT_RENDER_FLAGS, farGlass: false }, batched: false });
   assert.equal(keep.material, opaque);
+  // A mid-distance level's transmission pane is tinted like the near one, so the windscreen does not lighten at LOD0 -> 1.
+  const lodGlass = new THREE.MeshPhysicalMaterial({ name: 'Glass', transmission: 1 });
+  const lodPane = new THREE.Mesh(bodyGeometry, lodGlass);
+  lodPane.name = 'Glass_Door';
+  const lod1 = new THREE.Group();
+  lod1.add(lodPane);
+  prepareVehicleSource(lod1, { distant: true, flags: DEFAULT_RENDER_FLAGS, batched: true });
+  assert.deepEqual([lodGlass.color.getHex(), lodGlass.opacity, lodGlass.roughness], [glass.color.getHex(), glass.opacity, glass.roughness]);
 });
 
 test('the renderer loads each model file once through the injected loader, runs the material hooks and disposes what it owns', async () => {
@@ -368,4 +377,294 @@ test('the renderer loads each model file once through the injected loader, runs 
   assert.ok(hooked.every(info => info.distant));
   renderer.dispose();
   assert.equal(disposed.length, requested.length, 'the renderer disposes the materials of every file it loaded');
+});
+
+test('a batched car settles while it stands still and keeps its root walked while it moves (the driven car)', async () => {
+  const { createVehicleRenderer } = await import('../src/vendor/extensions/vehicle-render/index.js');
+  const { vehicleDefinition, loadVehicleDefinition, createVehicleSystem } = await import('../src/vendor/extensions/vehicle/index.js');
+  const { readFileSync } = await import('node:fs');
+  const raw = JSON.parse(readFileSync(new URL('../../export/vehicles/halden_suv.vehicle.json', import.meta.url), 'utf8'));
+  const seats = JSON.parse(readFileSync(new URL('../../export/vehicles/halden_suv.seats.json', import.meta.url), 'utf8'));
+  const definition = vehicleDefinition(loadVehicleDefinition(raw, seats));
+  const core = createVehicleSystem().add('player-car', { definition });
+  const geometry = new THREE.BoxGeometry(), paint = new THREE.MeshStandardMaterial({ name: 'Paint' });
+  const loader = { loadAsync: () => {
+    const scene = new THREE.Group();
+    const part = (name, parent = scene) => {
+      const node = new THREE.Group();
+      node.name = name;
+      const mesh = new THREE.Mesh(geometry, paint);
+      mesh.name = `${name}_Mesh`;
+      node.add(mesh);
+      parent.add(node);
+      return node;
+    };
+    part('Body');
+    for (const name of ['Door_FL', 'Door_FR', 'Door_RL', 'Door_RR', 'Hood', 'Tailgate', 'FuelFlap']) part(name);
+    for (const wheel of ['FL', 'FR', 'RL', 'RR']) part(`Wheel_${wheel}`, part(`Steer_${wheel}`));
+    return Promise.resolve({ scene });
+  } };
+  const scene = new THREE.Scene();
+  const renderer = createVehicleRenderer('http://localhost/vehicles/', () => {}, {
+    scene, loader, emit() {}, compile: async () => {}, resolveModel: () => ({ definition }), warmModelIds: () => [],
+    flags: { ...DEFAULT_RENDER_FLAGS, warmDamage: false, scratches: false },
+  });
+  const camera = new THREE.PerspectiveCamera();
+  const car = renderer.create(definition.id, '#1144aa', scene, () => {}, 'LOW', undefined, false, 'player-car');
+  const state = z => ({ position: [0, 0, z], quaternion: [0, 0, 0, 1], health: 1, zones: {}, scratches: [], destroyed: false,
+    wheels: [[-0.8, 0.3, 1.4], [0.8, 0.3, 1.4], [-0.8, 0.3, -1.4], [0.8, 0.3, -1.4]].map(([x, y, dz]) => ({ position: [x, y, z + dz] })) });
+  const frame = () => { scene.updateMatrixWorld(); scene.onBeforeRender(null, scene, camera, null); };
+  try {
+    await car.setLOD(0);
+    car.update(state(0), core);
+    frame();
+    frame();
+    assert.equal(car.root.matrixWorldAutoUpdate, false, 'a parked car settles after its one update');
+    for (let z = 1; z <= 5; z++) {
+      car.update(state(z), core);
+      frame();
+      assert.equal(car.root.matrixWorldAutoUpdate, true, 'a moving car is never settled');
+      assert.equal(car.root.matrixWorld.elements[14], z, 'its root matrix follows the car');
+    }
+    car.update(state(5), core);
+    frame();
+    frame();
+    assert.equal(car.root.matrixWorldAutoUpdate, false, 'stopped again, it settles');
+  } finally {
+    car.dispose();
+    renderer.dispose();
+  }
+});
+
+test('distant cars instance their panes and the lenses of multi-primitive lamps instead of drawing them per car', () => {
+  const scene = new THREE.Scene();
+  const source = new THREE.Group();
+  const geometry = new THREE.BoxGeometry();
+  geometry.clearGroups();
+  const paint = new THREE.MeshStandardMaterial({ name: 'Paint' });
+  const glass = new THREE.MeshStandardMaterial({ name: 'Glass_Far', transparent: true, opacity: 0.38, depthWrite: false });
+  const lens = new THREE.MeshStandardMaterial({ name: 'Lamp_Tail', emissive: 0x220000 });
+  const cavity = new THREE.MeshStandardMaterial({ name: 'Cavity_Black' });
+  // A lamp with two primitives loads as a group named for the lamp over one mesh per primitive.
+  const lamp = new THREE.Group();
+  lamp.name = 'Lamp_Tail_L';
+  source.add(lamp);
+  for (const [name, parent, material] of [['Body', source, paint], ['Glass_Door', source, glass], ['Glass_Rear', source, glass],
+    ['Lamp_Tail_L_1', lamp, lens], ['Lamp_Tail_L_2', lamp, cavity]]) {
+    const node = new THREE.Mesh(geometry, material);
+    node.name = name;
+    parent.add(node);
+  }
+  const batches = createVehicleBatches(scene, { sharedPivots: false, sharedLamps: true });
+  const cars = [-1.5, 1.5].map(x => {
+    const root = source.clone();
+    root.position.set(x, 0, -6);
+    scene.add(root);
+    batches.bind(root, source, '#1144aa', false, false)(true);
+    return root;
+  });
+  const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 100);
+  try {
+    scene.updateMatrixWorld();
+    camera.updateMatrixWorld();
+    scene.onBeforeRender(null, scene, camera, null);
+    const meshes = scene.children.filter(object => object.isInstancedMesh && object.visible);
+    assert.equal(meshes.length, 4, 'paint, cavity, glass and the tail-lamp channel: one draw each for both cars');
+    assert.ok(meshes.every(mesh => mesh.count === 2));
+    const panes = meshes.find(mesh => mesh.material.transparent);
+    assert.equal(panes.material.opacity, 0.38);
+    for (const root of cars) {
+      assert.equal(root.children.filter(node => node.name === 'Vehicle glass').length, 0);
+      assert.equal(root.getObjectByName('Glass_Door'), undefined);
+      assert.equal(root.getObjectByName('Lamp_Tail_L_1').layers.isEnabled(0), false, 'the lens is drawn by its lamp channel');
+    }
+  } finally {
+    batches.dispose();
+    for (const material of [paint, glass, lens, cavity]) material.dispose();
+    geometry.dispose();
+  }
+});
+
+test('a batched car leaves only its root, wheel anchors and lamps in the graph, and gets every node back unbatched', () => {
+  const scene = new THREE.Scene();
+  const source = new THREE.Group();
+  const geometry = new THREE.BoxGeometry();
+  geometry.clearGroups();
+  const paint = new THREE.MeshStandardMaterial({ name: 'Paint' });
+  const trim = new THREE.MeshStandardMaterial({ name: 'Trim' });
+  const lens = new THREE.MeshStandardMaterial({ name: 'Lamp_Head', emissive: 0x222222 });
+  // Body: a multi-primitive mesh (a group of primitives) inside a plain group; a wheel group; a marker empty; a lamp.
+  const shell = new THREE.Group(); shell.name = 'Body_Shell';
+  const body = new THREE.Group(); body.name = 'Body';
+  const wheel = new THREE.Group(); wheel.name = 'Wheel_FL';
+  const marker = new THREE.Object3D(); marker.name = 'Seat_Driver';
+  source.add(shell, wheel, marker);
+  shell.add(body);
+  for (const [name, parent, material] of [['Body_1', body, paint], ['Body_2', body, trim], ['Tire_FL', wheel, trim], ['Lamp_Head_L', source, lens]]) {
+    const node = new THREE.Mesh(geometry, material);
+    node.name = name;
+    parent.add(node);
+  }
+  const batches = createVehicleBatches(scene, { sharedPivots: false, sharedLamps: false });
+  const root = source.clone();
+  scene.add(root);
+  const names = object => { const list = []; object.traverse(node => list.push(node.name)); return list.sort(); };
+  const before = names(root);
+  try {
+    const setBatched = batches.bind(root, source, '#1144aa', false, false);
+    setBatched(true);
+    assert.deepEqual(names(root), ['', 'Lamp_Head_L', 'Seat_Driver', 'Wheel_FL'].sort(),
+      'the emptied body groups leave with their primitives; the wheel anchor, the marker and the lamp stay');
+    setBatched(false);
+    assert.deepEqual(names(root), before);
+    assert.equal(root.getObjectByName('Body_1').parent, root.getObjectByName('Body'));
+    assert.equal(root.getObjectByName('Body').parent, root.getObjectByName('Body_Shell'));
+  } finally {
+    batches.dispose();
+    for (const material of [paint, trim, lens]) material.dispose();
+    geometry.dispose();
+  }
+});
+
+test('a settled car root stops its matrix walk after the next scene update and walks again when unsettled', () => {
+  const scene = new THREE.Scene();
+  const batches = createVehicleBatches(scene);
+  const root = new THREE.Group();
+  scene.add(root);
+  const camera = new THREE.PerspectiveCamera();
+  try {
+    batches.settle(root, true);
+    assert.equal(root.matrixWorldAutoUpdate, true, 'still walked by the update of the frame that settled it');
+    scene.updateMatrixWorld();
+    scene.onBeforeRender(null, scene, camera, null);
+    assert.equal(root.matrixWorldAutoUpdate, false);
+    batches.settle(root, false);
+    assert.equal(root.matrixWorldAutoUpdate, true);
+    scene.onBeforeRender(null, scene, camera, null);
+    assert.equal(root.matrixWorldAutoUpdate, true, 'an unsettled root is not stopped by a later frame');
+  } finally {
+    batches.dispose();
+  }
+});
+
+test('prepareVehicleSource with cabin: false hides the meshes only seen up close and keeps their nodes', () => {
+  const scene = new THREE.Group();
+  const geometry = new THREE.BoxGeometry();
+  const parts = [['Floor', 'Carpet'], ['Engine', 'Engine_Metal'], ['Seat_FL', 'Leather'], ['Body', 'Paint']].map(([name, material]) => {
+    const node = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ name: material }));
+    node.name = name;
+    scene.add(node);
+    return node;
+  });
+  prepareVehicleSource(scene, { distant: true, flags: {}, cabin: false });
+  assert.deepEqual(parts.map(node => node.visible), [false, false, true, true]);
+  assert.equal(scene.getObjectByName('Floor'), parts[0]);
+  geometry.dispose();
+});
+
+test('multiDraw draws the same-looking parts of different models as one BatchedMesh and writes only what moved', () => {
+  const scene = new THREE.Scene();
+  const model = (size) => {
+    const source = new THREE.Group();
+    for (const [name, material] of [['Body', new THREE.MeshStandardMaterial({ name: 'Paint' })],
+      ['Bumper', new THREE.MeshStandardMaterial({ name: 'Black_Trim', color: 0x111111 })]]) {
+      const geometry = new THREE.BoxGeometry(size, 1, 1);
+      geometry.clearGroups();
+      const node = new THREE.Mesh(geometry, material);
+      node.name = name;
+      source.add(node);
+    }
+    return source;
+  };
+  const sources = [model(1), model(2)];
+  const batches = createVehicleBatches(scene, { sharedPivots: false, sharedLamps: false, multiDraw: true });
+  const cars = [[sources[0], -2, '#1144aa'], [sources[1], 2, '#aa4411'], [sources[1], 0, '#11aa44']].map(([source, x, paint]) => {
+    const root = source.clone();
+    root.position.set(x, 0, -8);
+    scene.add(root);
+    batches.bind(root, source, paint, false, true)(true);
+    return root;
+  });
+  const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 100);
+  const draw = () => {
+    scene.updateMatrixWorld();
+    camera.updateMatrixWorld();
+    scene.onBeforeRender(null, scene, camera, null);
+    return scene.children.filter(object => object.isBatchedMesh && object.visible);
+  };
+  try {
+    const pools = draw();
+    assert.equal(pools.length, 2, 'one draw for the paint of both models, one for the trim');
+    assert.equal(scene.children.filter(object => object.isInstancedMesh).length, 0);
+    for (const pool of pools) assert.equal(pool.instanceCount, 3);
+    const paint = pools.find(pool => pool._colorsTexture);
+    const colors = [0, 1, 2].map(i => `#${paint.getColorAt(i, new THREE.Color()).getHexString()}`).sort();
+    assert.deepEqual(colors, ['#1144aa', '#11aa44', '#aa4411']);
+    const versions = () => pools.map(pool => [pool._matricesTexture.version, pool._colorsTexture?.version]);
+    const settled = versions();
+    draw();
+    assert.deepEqual(versions(), settled, 'parked cars upload nothing');
+    cars[1].position.y = 1;
+    draw();
+    assert.ok(pools.every((pool, i) => pool._matricesTexture.version > settled[i][0]));
+    cars[2].visible = false;
+    draw();
+    const visible = pool => [0, 1, 2].filter(i => pool.getVisibleAt(i)).length;
+    assert.deepEqual(pools.map(visible), [2, 2], 'a hidden car leaves the multi-draw');
+  } finally {
+    batches.dispose();
+  }
+});
+
+test('a merged far level draws a car\'s opaque parts, wheels included, as one tinted draw that keeps each part\'s look', async () => {
+  const { simplifierReady } = await import('../src/vendor/extensions/lod/index.js');
+  await simplifierReady();
+  const scene = new THREE.Scene();
+  const source = new THREE.Group();
+  const part = (name, material, parent = source, size = 1) => {
+    const geometry = new THREE.SphereGeometry(size, 48, 32);
+    const node = new THREE.Mesh(geometry, material);
+    node.name = name;
+    parent.add(node);
+    return node;
+  };
+  part('Body', new THREE.MeshPhysicalMaterial({ name: 'Paint', roughness: 0.3, metalness: 0.5, clearcoat: 1, clearcoatRoughness: 0.1 }));
+  part('Trim', new THREE.MeshStandardMaterial({ name: 'Trim_GlossBlack', color: 0x101010, roughness: 0.2, metalness: 0 }));
+  const steer = new THREE.Object3D();
+  steer.name = 'Steer_FL';
+  steer.position.set(1, 0, 1);
+  source.add(steer);
+  part('Tire_FL', new THREE.MeshStandardMaterial({ name: 'Rubber_Tire', color: 0x202020, roughness: 0.9 }), steer, 0.4);
+  part('Glass_Front', new THREE.MeshStandardMaterial({ name: 'Glass_Far', transparent: true, opacity: 0.4 }));
+  const batches = createVehicleBatches(scene, { sharedLamps: false, multiDraw: true });
+  const root = source.clone();
+  root.position.set(0, 0, -8);
+  scene.add(root);
+  batches.bind(root, source, '#aa2211', false, false, true)(true);
+  const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 100);
+  scene.updateMatrixWorld();
+  camera.updateMatrixWorld();
+  try {
+    scene.onBeforeRender(null, scene, camera, null);
+    const merged = scene.children.filter(object => object.isInstancedMesh && object.visible && object.material.name === 'Vehicle merged');
+    assert.equal(merged.length, 1, 'one draw for body, trim and wheel');
+    const [mesh] = merged;
+    const { geometry } = mesh;
+    for (const name of ['position', 'normal', 'color', 'carSurface', 'carCoat', 'vehiclePivot']) assert.ok(geometry.attributes[name], name);
+    assert.ok(geometry.index.count / 3 <= 8000 * 1.15, `about MERGED_TRIANGLES (${geometry.index.count / 3})`);
+    const surface = geometry.attributes.carSurface, pivot = geometry.attributes.vehiclePivot;
+    const looks = new Set(), slots = new Set();
+    for (let i = 0; i < surface.count; i++) { looks.add(`${surface.getX(i).toFixed(2)},${surface.getY(i).toFixed(2)},${surface.getZ(i)}`); slots.add(pivot.getX(i)); }
+    assert.deepEqual([...looks].sort(), ['0.20,0.00,0', '0.30,0.50,1', '0.90,0.00,0'], 'roughness, metalness and paint mask per part');
+    assert.deepEqual([...slots].sort(), [0, 1], 'the tire rides its wheel pivot');
+    assert.equal(`#${new THREE.Color().fromArray(mesh.instanceColor.array).getHexString()}`, '#aa2211', 'the instance carries the paint');
+    const shader = { vertexShader: THREE.ShaderLib.physical.vertexShader, fragmentShader: THREE.ShaderLib.physical.fragmentShader, uniforms: {} };
+    mesh.material.onBeforeCompile(shader);
+    assert.match(shader.vertexShader, /mix\(vec3\(1\.0\), instanceColor\.xyz, carSurface\.z\)/);
+    assert.match(shader.vertexShader, /vehiclePivots/);
+    assert.match(shader.fragmentShader, /material\.clearcoat = vCarCoat\.x/);
+    assert.ok(scene.children.some(object => (object.isInstancedMesh || object.isBatchedMesh) && object.visible && object.material.name === 'Glass_Far'), 'glass stays its own draw');
+  } finally {
+    batches.dispose();
+  }
 });

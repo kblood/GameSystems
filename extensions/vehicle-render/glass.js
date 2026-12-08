@@ -27,16 +27,22 @@ export function skyGlass(material) {
   };
 }
 
+/** Materials inside a car that its glass does not show from afar (the seats and dash do, as the dark shapes behind the panes). */
+export const CABIN = /^(?:Carpet|Headliner|Gauge|Display|Engine|Reservoir|Cargo_Floor|Cargo_Liner)/;
+
 /**
  * Prepares a freshly loaded vehicle GLB in place: the far-LOD window pane, the paint metalness cap, and the transmission-to-alpha
  * conversion with the tinted near glass. Returns the set of GPU resources (geometries, materials, textures) the file owns, so the
  * renderer can dispose them. `batched` (the instanced path is on) also stops distant meshes casting shadows. `distant` is true for the `_low` and `_lod1`/`_lod2` files.
  */
-export function prepareVehicleSource(scene, { distant, flags, batched = false }) {
+export function prepareVehicleSource(scene, { distant, flags, batched = false, cabin = true }) {
   const owned = new Set();
   let farGlass;
   scene.traverse(node => {
     if (!node.isMesh) return;
+    // `cabin: false` (the furthest mesh level) leaves out what only shows up close: carpet, headliner, screens, the engine bay
+    // and a box body's load floor. The nodes stay (attach points); their meshes do not draw.
+    if (!cabin && materialsOf(node).every(material => CABIN.test(material.name ?? ''))) node.visible = false;
     if (batched && distant) node.castShadow = false; // batched far cars cast no shadow (the instanced draws are shadowless)
     owned.add(node.geometry);
     // The far LOD bakes its windows as opaque dark panes (a shared atlas or a flat Glass_Dark), which hides the driver and
@@ -61,7 +67,9 @@ export function prepareVehicleSource(scene, { distant, flags, batched = false })
       // the shader program twice per pane per frame (OpenCity P1 profile: the largest single CPU cost in the render loop).
       material.forceSinglePass = true;
       material.metalness = 0;
-      if (flags.nearGlass && !distant && /^Glass(?:_|$)/.test(material.name)) {
+      // Every mesh level tints its panes alike: a `_lod1` pane left at the file's pale transmission colour lit up the windscreen
+      // as the car switched level (L1-perf).
+      if (flags.nearGlass && /^Glass(?:_|$)/.test(material.name)) {
         // Keep the dielectric highlight while alpha blending leaves the occupants readable.
         material.color.set('#263b4a');
         material.opacity = 0.55;

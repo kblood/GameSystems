@@ -3,7 +3,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
-import { atlasBytes, createYawRingAtlas, hemiOctaGridToDir, PART, renderTiles } from '../src/vendor/extensions/impostors/index.js';
+import { atlasBytes, createAtlasTarget, createOctahedralMaterial, createYawRingAtlas, createYawRingMaterial, hemiOctaGridToDir, PART, renderTiles, withCaptureMaterials }
+  from '../src/vendor/extensions/impostors/index.js';
 import { geometryLODs, simplifierReady, triangleCount } from '../src/vendor/extensions/lod/index.js';
 
 function stubRenderer() {
@@ -65,6 +66,26 @@ test('a yaw-ring atlas lays out yaws x phases per slot and recycles the least re
   assert.equal(person.children[0].material.name, 'Skin', 'materials restored after capture');
 });
 
+test('a yaw-ring atlas with hold never evicts a look drawn in the last frames: the bake is refused instead', () => {
+  const renderer = stubRenderer();
+  const atlas = createYawRingAtlas(renderer, { slots: 2, yaws: 4, phases: 1, tile: [8, 16], hold: 3 });
+  const person = new THREE.Group().add(new THREE.Mesh(new THREE.BoxGeometry(0.4, 1.7, 0.3), new THREE.MeshStandardMaterial()));
+  const a = atlas.bake('a', person), b = atlas.bake('b', person);
+  assert.ok(a >= 0 && b >= 0);
+  atlas.tick();
+  atlas.slotOf('a');
+  atlas.slotOf('b');
+  const renders = renderer.calls.length;
+  assert.equal(atlas.canBake('c'), false);
+  assert.equal(atlas.bake('c', person), -1, 'both looks are on screen');
+  assert.equal(renderer.calls.length, renders, 'a refused bake draws nothing');
+  assert.equal(atlas.slotOf('a'), a);
+  for (let i = 0; i < 3; i++) { atlas.tick(); atlas.slotOf('a'); }
+  assert.equal(atlas.canBake('c'), true, 'b has not been drawn for 3 frames');
+  assert.equal(atlas.bake('c', person), b);
+  assert.equal(atlas.has('b'), false);
+});
+
 test('geometryLODs: index-only levels share every attribute (skin weights included) and keep groups', async () => {
   await simplifierReady();
   const geometry = new THREE.SphereGeometry(0.5, 64, 48);
@@ -83,4 +104,72 @@ test('geometryLODs: index-only levels share every attribute (skin weights includ
   }
   assert.ok(triangleCount(levels[1]) < triangleCount(geometry) * 0.6);
   assert.ok(triangleCount(levels[2]) < triangleCount(levels[1]));
+});
+
+test('geometryLODs with morphInfluences: levels carry the morphs applied, not the morph targets', async () => {
+  await simplifierReady();
+  const geometry = new THREE.SphereGeometry(0.5, 48, 32);
+  const count = geometry.attributes.position.count;
+  const lift = new Float32Array(count * 3);
+  for (let i = 0; i < count; i++) lift[i * 3 + 1] = 0.1;
+  geometry.morphAttributes.position = [new THREE.Float32BufferAttribute(lift, 3)];
+  geometry.morphTargetsRelative = true;
+  const [source, one] = geometryLODs(THREE, geometry, { morphInfluences: [0.5] });
+  assert.equal(source, geometry);
+  assert.equal(one.morphAttributes.position, undefined, 'no morph texture for the level');
+  assert.notEqual(one.attributes.position, geometry.attributes.position);
+  assert.ok(Math.abs(one.attributes.position.getY(0) - (geometry.attributes.position.getY(0) + 0.05)) < 1e-6);
+  assert.equal(one.attributes.uv, geometry.attributes.uv, 'other attributes still shared');
+  const [, plain] = geometryLODs(THREE, geometry, { morphInfluences: [0] });
+  assert.equal(plain.attributes.position, geometry.attributes.position, 'zero weights: the source positions');
+  assert.equal(plain.morphAttributes.position, undefined);
+});
+
+test('both impostor materials patch the standard shader and decode the part class and roughness from the normal alpha', () => {
+  const texture = new THREE.Texture();
+  const materials = [
+    createOctahedralMaterial({ name: 'car', radius: 2, center: new THREE.Vector3(), sprites: 12, albedo: texture, normal: texture }),
+    createYawRingMaterial({ name: 'people', yaws: 8, phases: 6, perRow: 8, rows: 6, frame: [1.1, 2.2, -0.05], albedo: texture, normal: texture }),
+  ];
+  for (const material of materials) {
+    const shader = { uniforms: {}, vertexShader: THREE.ShaderLib.standard.vertexShader, fragmentShader: THREE.ShaderLib.standard.fragmentShader };
+    material.onBeforeCompile(shader);
+    assert.match(shader.fragmentShader, /vec2 impostorPart\(float/, material.name);
+    assert.doesNotMatch(shader.fragmentShader, /#include <roughnessmap_fragment>/, material.name);
+    assert.ok(shader.uniforms.impostorNormal, material.name);
+  }
+});
+
+test('capture stand-ins read the source colour on every capture: a rig recoloured in place is photographed in its new colours', () => {
+  const material = new THREE.MeshStandardMaterial({ color: 0x112233 });
+  const root = new THREE.Group();
+  root.add(new THREE.Mesh(new THREE.BoxGeometry(), material));
+  const captured = () => {
+    let hex = null;
+    withCaptureMaterials(root, {}, () => { hex = root.children[0].material.uniforms.diffuse.value.getHex(); });
+    return hex;
+  };
+  assert.equal(captured(), 0x112233);
+  material.color.set(0xaa5500);
+  assert.equal(captured(), 0xaa5500);
+  assert.equal(root.children[0].material, material);
+});
+
+test('an octahedral atlas carries a filterable paint and lamp mask beside the nearest-sampled part classes', () => {
+  const plain = createAtlasTarget(8, 8), masked = createAtlasTarget(8, 8, 'car', { mask: true });
+  try {
+    assert.equal(plain.textures.length, 2);
+    assert.equal(masked.textures.length, 3);
+    assert.equal(masked.textures[2].minFilter, THREE.LinearMipmapLinearFilter, 'the mask filters with the albedo');
+    assert.equal(masked.textures[1].minFilter, THREE.NearestFilter);
+    assert.ok(Math.abs(atlasBytes(8, 8, true) - atlasBytes(8, 8) - 8 * 8 * 4 * 4 / 3) <= 1);
+  } finally {
+    plain.dispose();
+    masked.dispose();
+  }
+  const material = createOctahedralMaterial({ name: 'car', center: new THREE.Vector3(), radius: 1, sprites: 4, albedo: null, normal: null, mask: null });
+  const shader = { uniforms: {}, vertexShader: '#include <common>\n#include <project_vertex>', fragmentShader: '#include <common>\n#include <map_fragment>\n#include <normal_fragment_begin>' };
+  material.onBeforeCompile(shader);
+  assert.ok('impostorMask' in shader.uniforms);
+  assert.match(shader.fragmentShader, /impMask\.r \* impTintGain/, 'paint is tinted by its filtered share');
 });

@@ -648,5 +648,67 @@
    "sha256": "f6f69f4dbf8d6cd51eadeaf9854aa106cd837537f07bc30f4563580b8f34bd28",
    "licence": "CC0-1.0"
   }
+ ],
+ "fonts": [
+  {
+   "id": "sans",
+   "font": "Barlow Condensed SemiBold",
+   "source": "https://raw.githubusercontent.com/google/fonts/main/ofl/barlowcondensed/BarlowCondensed-SemiBold.ttf",
+   "sha256": "7b619d14bc2327509a9ef32b0890f709626f7ecc9ff61191c2a4314c5499d2d9",
+   "licenceText": "https://raw.githubusercontent.com/google/fonts/main/ofl/barlowcondensed/OFL.txt",
+   "licenceSha256": "186d750eb496a4c17a76385f82be6aea2ac1cf2de074a811d63786cf374ea73f",
+   "author": "The Barlow Project Authors (Jeremy Tribby)",
+   "licence": "OFL-1.1",
+   "licenceUrl": "https://openfontlicense.org",
+   "use": "rendered into the sign lettering atlas at build time; the font files are not distributed"
+  },
+  {
+   "id": "slab",
+   "font": "Arvo Bold",
+   "source": "https://raw.githubusercontent.com/google/fonts/main/ofl/arvo/Arvo-Bold.ttf",
+   "sha256": "6239b2edee762db0ab99343137c9ba15ae81fc843da2e76a0a395781748cc21f",
+   "licenceText": "https://raw.githubusercontent.com/google/fonts/main/ofl/arvo/OFL.txt",
+   "licenceSha256": "359671bf16c00cae69cb66d041296b2adc7a4becd73a463cb8c5e101d97c7986",
+   "author": "Anton Koovit",
+   "licence": "OFL-1.1",
+   "licenceUrl": "https://openfontlicense.org",
+   "use": "rendered into the sign lettering atlas at build time; the font files are not distributed"
+  },
+  {
+   "id": "script",
+   "font": "Lobster",
+   "source": "https://raw.githubusercontent.com/google/fonts/main/ofl/lobster/Lobster-Regular.ttf",
+   "sha256": "d6568e697fd50cedc0be04d8aae4127fe95add607e7bff954ca88604be80c205",
+   "licenceText": "https://raw.githubusercontent.com/google/fonts/main/ofl/lobster/OFL.txt",
+   "licenceSha256": "88aece7d90f2bb7049719f11619a560af22af3451af141f12aa4f46bb157a99b",
+   "author": "The Lobster Project Authors (Pablo Impallari)",
+   "licence": "OFL-1.1",
+   "licenceUrl": "https://openfontlicense.org",
+   "use": "rendered into the sign lettering atlas at build time; the font files are not distributed"
+  }
+ ],
+ "signFiles": [
+  {
+   "file": "signs-512.webp",
+   "size": 512,
+   "kind": "signs",
+   "layers": 64,
+   "bytes": 199404,
+   "sha256": "ac73ddda92ff599a985d7ceb4938e9656f59d25ddccae9645b4788c541f467de",
+   "licence": "CC0-1.0",
+   "author": "GameSystems contributors",
+   "note": "lettering rendered from the OFL fonts above (rendered text is not Font Software); names are original (extensions/buildings/names.js, with its real-brand deny-list)"
+  },
+  {
+   "file": "signs-256.webp",
+   "size": 256,
+   "kind": "signs",
+   "layers": 64,
+   "bytes": 96652,
+   "sha256": "b6e09931bca1b3c5b69610c653e5f2625c2b0b47dc14b2aecb9c9e021f94eaae",
+   "licence": "CC0-1.0",
+   "author": "GameSystems contributors",
+   "note": "lettering rendered from the OFL fonts above (rendered text is not Font Software); names are original (extensions/buildings/names.js, with its real-brand deny-list)"
+  }
  ]
 }
