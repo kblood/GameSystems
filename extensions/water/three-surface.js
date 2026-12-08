@@ -32,6 +32,7 @@ varying float vMod;
 varying float vLevel;
 varying float vCrest;
 varying float vLost;
+varying float vSkirt;
 uniform float uAmpSum;
 uniform vec4 uFilter;      // x near vertex spacing (m), y z LOD distances (m), w pixel angle (rad)
 uniform vec3 uLodFactor;
@@ -63,6 +64,7 @@ void main() {
   // point reads as a shallower water column and a different view angle, a seam along the tile edges.
   vWorld = world;
   world.y -= aSkirt;
+  vSkirt = aSkirt;
   vNormalW = n;
   vBed = aBed;
   vMod = aMod;
@@ -114,6 +116,7 @@ varying float vMod;
 varying float vLevel;
 varying float vCrest;
 varying float vLost;
+varying float vSkirt;
 varying float vMurk;
 #include <common>
 #include <fog_pars_fragment>
@@ -208,7 +211,9 @@ void main() {
   }
   N = normalize(N);
   vec3 V = normalize(cameraPosition - vWorld);
-  bool fromBelow = !gl_FrontFacing || uTier2.y > 0.5;
+  // A skirt seen from behind (where a neighbouring LOD's surface dips under this tile's rim) is still the surface seen
+  // from above; shaded as the underside it drew a dashed dark or white seam along the tile edges.
+  bool fromBelow = (!gl_FrontFacing && vSkirt < 1e-4) || uTier2.y > 0.5;
   if (fromBelow) {
     // Looking up from under the surface: Snell's window to the sky, total internal reflection outside it.
     vec3 Nb = -N;
