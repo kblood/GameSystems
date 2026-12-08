@@ -20,14 +20,17 @@ const FLAG = { frontCab: 1, rearCab: 2, pantograph: 4, doorsLeft: 8, doorsRight:
 
 // ---- shaders --------------------------------------------------------------------------------------------------------------
 
+// WebGL2 guarantees 16 vertex attributes and the car uses them all: `trainPart` rides in busHub.x (hub flag + 2 * part, see
+// packPart) instead of an attribute of its own.
 const VERTEX_HEAD = /* glsl */`
-attribute float trainPart;
 attribute vec2 busDoor;
 attribute vec3 busHub;
 attribute vec4 busState; // per car: door opening 0..1, wheel turn (rad), flags, sign row
 float trainFlag(float bit) { return mod(floor(busState.z / bit + 0.01), 2.0); }
+float trainPartOf() { return floor(busHub.x * 0.5 + 0.01); }
+bool trainHub() { return mod(busHub.x + 0.01, 2.0) > 0.5; }
 bool trainHidden() {
-  float p = trainPart;
+  float p = trainPartOf();
   if (p < 0.5) return false;
   if (p < 1.5) return trainFlag(1.0) < 0.5;
   if (p < 2.5) return trainFlag(1.0) > 0.5;
@@ -37,11 +40,12 @@ bool trainHidden() {
   return false;
 }
 vec3 trainMove(vec3 p) {
-  float side = trainPart > 6.5 ? trainFlag(16.0) : (trainPart > 5.5 ? trainFlag(8.0) : 0.0);
+  float part = trainPartOf();
+  float side = part > 6.5 ? trainFlag(16.0) : (part > 5.5 ? trainFlag(8.0) : 0.0);
   float open = busState.x * side;
   p.x += busDoor.x * clamp(open * 4.0, 0.0, 1.0);
   p.z += busDoor.y * smoothstep(0.12, 1.0, open);
-  if (busHub.x > 0.5) {
+  if (trainHub()) {
     float c = cos(busState.y), s = sin(busState.y);
     vec2 q = p.yz - busHub.yz;
     p.yz = busHub.yz + vec2(c * q.x - s * q.y, s * q.x + c * q.y);
@@ -50,7 +54,7 @@ vec3 trainMove(vec3 p) {
   return p;
 }
 vec3 trainTurn(vec3 n) {
-  if (busHub.x > 0.5) {
+  if (trainHub()) {
     float c = cos(busState.y), s = sin(busState.y);
     n.yz = vec2(c * n.y - s * n.z, s * n.y + c * n.z);
   }
@@ -65,6 +69,15 @@ const DITHER = /* glsl */`
     if (noise > vTrainShade - 1.0) discard;
   }
 `;
+
+/** Folds the `trainPart` attribute into busHub.x (hub flag + 2 * part): one attribute fewer, under WebGL's 16. */
+export function packPart(geometry) {
+  const part = geometry.getAttribute('trainPart'), hub = geometry.getAttribute('busHub');
+  if (!part || !hub) return geometry;
+  for (let i = 0; i < hub.count; i++) hub.setX(i, (hub.getX(i) > 0.5 ? 1 : 0) + 2 * part.getX(i));
+  geometry.deleteAttribute('trainPart');
+  return geometry;
+}
 
 function patchBody(material) {
   material.customProgramCacheKey = () => 'metro-train-body';
@@ -203,7 +216,7 @@ export function createTrainFleet({ parent, spec = METRO_CAR_12M, capacity = 48, 
 
   const meshes = [];
   const mesh = (geometry, material, size, name, accented = true) => {
-    const own = geometry.clone();
+    const own = packPart(geometry.clone());
     const instanced = new THREE.InstancedMesh(own, material, size);
     instanced.name = name;
     instanced.frustumCulled = false;

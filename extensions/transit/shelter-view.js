@@ -166,20 +166,30 @@ export function createShelterPanes({ THREE, parent, range = 170, art = SHELTER_A
     shader.uniforms.paneAtlasSize = atlasSize;
     shader.uniforms.paneLights = lights;
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec2 paneCell;\nuniform vec2 paneAtlasSize;\nvarying vec2 vPaneUv;\nvarying float vPaneKind;')
+      .replace('#include <common>', '#include <common>\nattribute vec2 paneCell;\nuniform vec2 paneAtlasSize;\nvarying vec2 vPaneUv;\nvarying vec2 vPaneMetres;\nvarying float vPaneKind;')
       .replace('#include <uv_vertex>', `#include <uv_vertex>
         vPaneKind = paneCell.x;
         vec2 paneOrigin = vec2(mod(paneCell.y, paneAtlasSize.x), floor(paneCell.y / paneAtlasSize.x));
-        vPaneUv = vec2((paneOrigin.x + uv.x) / paneAtlasSize.x, 1.0 - (paneOrigin.y + 1.0 - uv.y) / paneAtlasSize.y);`);
+        vPaneUv = vec2((paneOrigin.x + uv.x) / paneAtlasSize.x, 1.0 - (paneOrigin.y + 1.0 - uv.y) / paneAtlasSize.y);
+        vPaneMetres = uv * vec2(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz));`);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform sampler2D paneAtlas;\nuniform vec2 paneLights;\nvarying vec2 vPaneUv;\nvarying float vPaneKind;')
+      .replace('#include <common>', '#include <common>\nuniform sampler2D paneAtlas;\nuniform vec2 paneLights;\nvarying vec2 vPaneUv;\nvarying vec2 vPaneMetres;\nvarying float vPaneKind;')
       .replace('#include <color_fragment>', `#include <color_fragment>
-        vec3 paneArt = texture2D(paneAtlas, vPaneUv).rgb;
-        if (vPaneKind < 0.5) diffuseColor = vec4(0.62, 0.72, 0.74, 0.16);
+        if (vPaneKind < 0.5) {
+          // toughened glass with a manifestation band at eye height: a row of white frit dots (3.5 cm pitch) so the pane reads as
+          // glass to a walker; far away the dots average out instead of shimmering
+          vec2 m = vPaneMetres;
+          float band = step(1.16, m.y) * step(m.y, 1.4);
+          float dots = step(length(fract(m / 0.035) - 0.5), 0.32);
+          float fade = clamp(fwidth(m.x) / 0.035, 0.0, 1.0);
+          float frit = band * mix(dots, 0.32, fade);
+          diffuseColor = vec4(mix(vec3(0.6, 0.7, 0.72), vec3(0.93), frit), mix(0.22, 0.88, frit));
+        }
         else diffuseColor = vec4(paneArt * 0.92, 1.0);`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
         if (vPaneKind > 0.5) roughnessFactor = 0.55;`)
       .replace('vec3 totalEmissiveRadiance = emissive;', `vec3 totalEmissiveRadiance = emissive;
+        vec3 paneArt = texture2D(paneAtlas, vPaneUv).rgb; // declared here: the emissive line comes before color_fragment
         // the map and the advert are back-lit (a little by day, fully at night); the timetable shares the pole's lamp
         if (vPaneKind > 0.5 && vPaneKind < 2.5) totalEmissiveRadiance += paneArt * (0.18 + paneLights.x * 1.1);
         else if (vPaneKind > 3.5) totalEmissiveRadiance += paneArt * paneLights.x * 0.35;`)
@@ -189,7 +199,7 @@ export function createShelterPanes({ THREE, parent, range = 170, art = SHELTER_A
           float facing = abs(dot(normalize(normal), normalize(vViewPosition)));
           float fresnel = pow(1.0 - facing, 3.0);
           outgoingLight = mix(outgoingLight, vec3(0.55, 0.64, 0.72) * paneLights.y, fresnel * 0.7);
-          diffuseColor.a = mix(diffuseColor.a, 0.6, fresnel);
+          diffuseColor.a = max(diffuseColor.a, mix(diffuseColor.a, 0.6, fresnel));
         }
         #include <opaque_fragment>`);
   };
