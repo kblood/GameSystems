@@ -235,12 +235,16 @@ void main() {
   // body would otherwise read as a hole in the lawn from above, and a uniform sheen as a pale slab.
   // The slopes a coarse mesh drops (vLost, their variance) still turn the facets towards the eye and the reflection up
   // the sky, as the waves a finer mesh carries do: without them a coarse tier's sea mirrored the pale horizon.
-  float cosV = sqrt(pow2(clamp(dot(N, V), 0.0, 1.0)) + vLost);
-  float F = 0.02 + 0.98 * pow(1.0 - cosV, 5.0);
+  // Far out (a few hundred metres on) every wave is finer than a pixel and the normal is flat; open water there still
+  // tilts its facets about 0.1 towards the eye (the far field's sea model, which it meets), so it reads darker than the
+  // horizon sky instead of a pale band that melts into the haze. Sheltered and still water keep their mirror.
+  float farTilt = 0.1 * smoothstep(80.0, 400.0, length(cameraPosition.xz - vWorld.xz)) * smoothstep(0.1, 0.5, vMod);
+  float cosV = sqrt(pow2(clamp(dot(N, V), 0.0, 1.0)) + vLost) + farTilt;
+  float F = 0.02 + 0.98 * pow(1.0 - min(cosV, 1.0), 5.0);
   F += uLook.z * (1.0 - F) * (1.0 - cosV) * (1.0 - cosV);
   vec3 R = reflect(-V, N);
   R.y = abs(R.y);
-  vec3 sky = mix(uHorizon, uSky, smoothstep(0.0, 0.55, sqrt(R.y * R.y + 4.0 * vLost)));
+  vec3 sky = mix(uHorizon, uSky, smoothstep(0.0, 0.55, sqrt(R.y * R.y + 4.0 * vLost) + 2.0 * farTilt));
   float sun = pow(max(dot(R, uSunDir), 0.0), 900.0) * 9.0 + pow(max(dot(R, uSunDir), 0.0), 90.0) * 0.18;
   if (uTier2.x > 0.5) sun += step(0.9965, max(dot(R, uSunDir), 0.0)) * mix(vnoise(p * 9.0 + uTime * 3.0), 0.5, smoothstep(0.03, 0.08, fw)) * 4.0;
   vec3 reflection = sky + uSunColor * sun;
@@ -251,6 +255,8 @@ void main() {
   float path = column / max(0.14, V.y) * (1.0 + murk * 2.5);
   vec3 T = exp(-uAbsorb * path * uClarity);
   float transmit = clamp(dot(T, vec3(0.299, 0.587, 0.114)), 0.0, 1.0);
+  // Silt dims every colour alike: murky shallows over pale sand read grey-green, not the clear lagoon's cyan.
+  T = mix(T, vec3(transmit), vMurk * 0.85);
   // Shallow turns to deep over several metres of clear sea, but within a metre or two of a murky pond or canal (water
   // clearer than the sea never stretches it: a pool's colour comes from its bed).
   float deepRate = 0.28 * max(uClarity, 1.0) * (1.0 + 2.5 * uTier2.z);
