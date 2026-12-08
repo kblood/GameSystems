@@ -28,18 +28,19 @@ import { FAR_HAZE_GLSL } from './fog.js';
  * land (the same mesh), the aviation lights with the street lights.
  */
 export const FAR_TIERS = Object.freeze({
-  HIGH: Object.freeze({ city: 768, region: 3072, mergeBelow: 160, cityReach: 4000, regionReach: 9800, houseReach: 4200, treeReach: 4200, minRegionHeight: 0, gables: true, lights: true, sea: true, detail: true, aerial: 5200, thin: 900, far: 16000, maxDraws: 18 }),
+  HIGH: Object.freeze({ city: 768, region: 3072, mergeBelow: 160, cityReach: 4000, regionReach: 9800, houseReach: 4200, treeReach: 3000, minRegionHeight: 0, gables: true, lights: true, sea: true, detail: true, aerial: 5200, thin: 900, far: 16000, maxDraws: 18 }),
   MEDIUM: Object.freeze({ city: 768, region: 3072, mergeBelow: 280, cityReach: 3000, regionReach: 7000, houseReach: 2800, treeReach: 3000, minRegionHeight: 9, gables: true, lights: true, sea: true, detail: true, aerial: 4200, thin: 900, far: 12000, maxDraws: 14 }),
-  LOW: Object.freeze({ city: Infinity, region: 6144, mergeBelow: 600, cityReach: 2000, regionReach: 4200, houseReach: 1500, treeReach: 2200, minRegionHeight: 14, gables: false, lights: true, sea: true, detail: false, aerial: 3000, thin: 900, far: 8000, maxDraws: 8 }),
-  MINIMAL: Object.freeze({ single: true, city: Infinity, region: 0, cityReach: 1800, regionReach: 3800, houseReach: 0, treeReach: 2000, minRegionHeight: 12, gables: false, lights: true, sea: false, detail: false, aerial: 2700, thin: 900, far: 7000, maxDraws: 3 }),
+  LOW: Object.freeze({ city: Infinity, region: 6144, mergeBelow: 600, cityReach: 2000, regionReach: 4200, houseReach: 1500, treeReach: 2200, minRegionHeight: 14, gables: false, lights: true, sea: true, detail: false, aerial: 3600, thin: 900, far: 8000, maxDraws: 8 }),
+  MINIMAL: Object.freeze({ single: true, city: Infinity, region: 0, cityReach: 1800, regionReach: 3800, houseReach: 0, treeReach: 2000, minRegionHeight: 12, gables: false, lights: true, sea: false, detail: false, aerial: 3600, thin: 900, far: 7000, maxDraws: 3 }),
 });
 
 // The far field's aerial perspective: the haze thins with height (farAerial.z, 0 = uniform), so a tower's top stands out
 // of the haze its base sits in, and the colour drains and shifts towards the haze colour per channel (farHaze, fog.js),
-// as the near field's fog does at the same optical depth.
+// as the near field's fog does at the same optical depth; both add the street-level layer (farGround).
 const AERIAL_FOG = /* glsl */`
 #ifdef USE_FOG
-  gl_FragColor.rgb = farHaze( gl_FragColor.rgb, fogColor, max( vFogDepth, 0.0 ) / farAerial.x * farThinning( cameraPosition.y, vFarWorld.x, farAerial.z ) );
+  gl_FragColor.rgb = farHaze( gl_FragColor.rgb, fogColor, ( max( vFogDepth, 0.0 ) * farThinning( cameraPosition.y, vFarWorld.x, farAerial.z )
+    + farGround( cameraPosition.y, max( vFogDepth, 0.0 ) ) ) / farAerial.x );
   // Whatever reaches the horizon sky band's radius has turned to the haze it meets there (no line along the band).
   gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor, smoothstep( 0.62, 0.97, vFarWorld.y / max( farSkyBand.x, 1.0 ) ) * step( 1.0, farSkyBand.x ) );
 #endif
@@ -361,7 +362,7 @@ if ( vFarSky > -9.0 ) {
 
   // Night street lights: point sprites, a few pixels at most, hidden where the real lamps stand. tone (LIGHT_TONES): the
   // lamp kind, chosen per neighbourhood (a district keeps its sodium or its LEDs), 3 = an aviation light on a tall
-  // building's top (red, a slow flash, seen from further and never hidden by the near field). The glow saturates softly
+  // building's top (red, a slow blink in step with its district, seen from further and never hidden by the near field). The glow saturates softly
   // (1 - exp) instead of adding past white, so a dense street reads as a warm line, not a white smear.
   const lightMaterial = new THREE.ShaderMaterial({
     uniforms: { ...shared, farPixels: { value: 900 } },
@@ -379,8 +380,11 @@ if ( vFarSky > -9.0 ) {
         float beacon = step( 2.5, tone );
         float nearFade = max( beacon, smoothstep( farFocus.z * 0.92, farFocus.z * 1.08, distance( position.xz, farFocus.xy ) ) );
         float reach = farAerial.x * mix( 1.6, 3.2, beacon );
-        float phase = fract( sin( dot( position.xz, vec2( 12.9898, 78.233 ) ) ) * 43758.5453 ) * 6.2832;
-        float flash = mix( 1.0, 0.35 + 0.65 * smoothstep( 0.2, 0.9, sin( farAerial.w * 1.9 + phase ) * 0.5 + 0.5 ), beacon );
+        // Aviation lights blink slowly, about 20 times a minute (on 0.9 s, dark 2.1 s), in step across a 2 km district (an
+        // obstruction-light system flashes in sync), each district on its own beat; the lights up one mast share theirs.
+        float phase = fract( sin( dot( floor( position.xz / 2000.0 ), vec2( 12.9898, 78.233 ) ) ) * 43758.5453 );
+        float beat = fract( farAerial.w / 3.0 + phase );
+        float flash = mix( 1.0, smoothstep( 0.0, 0.05, beat ) * ( 1.0 - smoothstep( 0.25, 0.32, beat ) ), beacon );
         vGlow = farAerial.y * nearFade * flash * exp( - depth / reach ) * min( 1.0, size * size / 2.25 + beacon );
         vLamp = tone < 0.5 ? vec3( 1.0, 0.52, 0.16 ) : tone < 1.5 ? vec3( 1.0, 0.78, 0.5 ) : tone < 2.5 ? vec3( 0.95, 0.88, 0.74 )
           : vec3( 1.0, 0.06, 0.03 );

@@ -38,7 +38,9 @@ function upper(facade) {
  */
 export function towerMasses(base, random, { beaconHeight = BEACON_HEIGHT, plant = true } = {}) {
   const ground = base.y0, H = base.y1 - base.y0;
-  const form = base.form ?? (base.type === 'condo' ? 'slab' : pick(random, ['plain', 'setback', 'setback', 'crown', 'crown', 'stepped', 'spire']));
+  // A condominium is mostly a slab; some are terraced (wedding cake), set back or crowned with a penthouse block.
+  const form = base.form ?? (base.type === 'condo' ? pick(random, ['slab', 'slab', 'slab', 'stepped', 'setback', 'crown'])
+    : pick(random, ['plain', 'setback', 'setback', 'crown', 'crown', 'stepped', 'spire']));
   const out = [];
   const piece = (fx, fz, y0, y1, extra = {}) => mass({
     x: base.x + fx.dx, z: base.z + fz.dz, y0, y1, width: fx.w, depth: fz.d, yaw: base.yaw ?? 0, color: base.color, facade: base.facade,

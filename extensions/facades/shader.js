@@ -155,15 +155,19 @@ void fcGlass( vec2 p, vec3 room, float kind, vec3 cell, vec2 glassUV, vec3 Vt, v
   float h1 = fcHash( cell ), h2 = fcHash( cell + 3.7 ), h3 = fcHash( cell + 11.3 );
   float night = fcLight.x;
   vec3 interior = vec3( 0.0 );
-  // How many rooms are lit: the facade's share, times a per-building factor (an office tower that has gone home, a block
-  // of flats where everyone is in), times a per-storey one (a cleaning crew on one floor, a dark floor to let).
+  // How many rooms are lit: the facade's share, times a per-building factor (an office tower that has gone home, one in
+  // five nearly dark; a block of flats where everyone is in), times a per-storey one (a cleaning crew on one floor, a
+  // dark floor to let), times a per-section one (about 12 bays by 4 storeys: one tenant's offices, one stair of flats).
   // From afar, where a pixel holds several windows, a window is its run's or its building's mean (fa: bays merged,
   // fcFarY: storeys merged) - lit share, brightness and colour alike - so a far wall glows in coherent floors and
-  // buildings instead of pixel speckle.
+  // buildings instead of pixel speckle. The sections are never merged: they are what keeps a far skyline's windows
+  // from reading as one even grid.
   float fa = smoothstep( 0.3, 1.0, far );
-  float bLit = 0.35 + 1.25 * fcHash( vec3( vFcA.z * 91.0, 7.7, 2.1 ) );
+  float bh = fcHash( vec3( vFcA.z * 91.0, 7.7, 2.1 ) );
+  float bLit = bh < 0.2 ? 0.12 + bh : 0.35 + 2.0 * ( bh - 0.2 );
   float floorLit = mix( 0.45 + 1.1 * fcHash( vec3( cell.y, vFcA.z * 91.0, 4.1 ) ), 1.0, fcFarY * fa );
-  float litProb = clamp( vFcC.w * bLit * floorLit, 0.0, 1.0 );
+  vec3 section = vec3( floor( cell.x / 12.0 + fract( bh * 7.1 ) ), floor( cell.y / 4.0 + fract( bh * 13.3 ) ), cell.z + 5.3 );
+  float litProb = clamp( vFcC.w * bLit * floorLit * ( 0.3 + 1.4 * fcHash( section ) ), 0.0, 1.0 );
   vec3 run = vec3( floor( cell.x / 6.0 ), cell.y, cell.z + 2.9 );
   float rh = fcHash( run ), rFar = max( fcFarRun, fcFarY );
   float lit = mix( step( h2, litProb ), mix( step( rh, litProb ), litProb, rFar ), fa );

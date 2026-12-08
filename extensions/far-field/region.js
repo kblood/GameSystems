@@ -52,7 +52,9 @@ const METAL = ['#b9bdbf', '#a9b0b3', '#c6c3b9', '#8d9599', '#d0cdc4', '#7c8a8f',
 const TOWER_PALE = ['#d9d5cc', '#e4e1d8', '#cfcabe', '#bfc3c4', '#d6cfc2'];
 const STONE = ['#d8cbb0', '#c9b79a', '#e2d9c8', '#bba98d', '#cdb9a6', '#a99d8c'];
 // Beachfront condominiums: mostly white and cream render, with the coast's sand, peach, coral and pale aqua ones.
-const CONDO = ['#f4f1ea', '#efe8da', '#e9eef0', '#f1e3cf', '#e2ece9', '#f3e6de', '#ece9e2', '#ead3b0', '#f0cdb4', '#e3b9a2', '#cfe2e0', '#dfe8d2', '#e8dcb8'];
+// A strip of them is not one white wall: weathered cream, sand and stone, the odd salmon or grey-blue one, older ones greyed.
+const CONDO = ['#f4f1ea', '#efe8da', '#e9eef0', '#f1e3cf', '#e2ece9', '#f3e6de', '#ece9e2', '#ead3b0', '#f0cdb4', '#e3b9a2', '#cfe2e0', '#dfe8d2', '#e8dcb8',
+  '#cdbb9f', '#d6b49c', '#b9c5c7', '#c8c2b4', '#d9c3a0', '#a9b4b2'];
 // Tree canopy from afar: live oak, sea grape and palm greens, darker than the lawns under them.
 const TREE = ['#3d5530', '#465e36', '#38492b', '#4f6440', '#41573a', '#566a42', '#334a2e'];
 const ROOF = ['#7d5a4a', '#8a6a55', '#6e5446', '#9a7158', '#5f5651', '#7a7068'];
@@ -213,7 +215,9 @@ export function treeClump(out, x, z, random, { ground = () => 0, blocked = () =>
  *   can keep them back from its playable edge, where a clump is near enough to read as a box)
  * @param {(x: number, z: number) => boolean} [options.shore] true on a beachfront lot (the profile's `shore` buildings)
  * @returns {{ masses: object[], lights: number[], beacons: number[] }} masses, street-light points [x, y, z, ...] along the
- *   zone streets, and aviation-light points on the tall ones
+ *   zone streets, and aviation-light points that stand on no mass (none from the fill itself: a tall building's top piece
+ *   carries `beacon`, and the runtime lights it only on the tiers that keep the building, so a tier that drops a far tower
+ *   never leaves its red light floating over nothing)
  */
 export function fillRegion(zones, { seed = 1, blocked = () => false, ground = () => 0, nodes = [], shore = null, lightSpacing = 46, lightHeight = 6, maxBuildings = 48000, maxTrees = 48000, treeBlocked = blocked } = {}) {
   const masses = [], lights = [], beacons = [], trees = [];
@@ -229,7 +233,6 @@ export function fillRegion(zones, { seed = 1, blocked = () => false, ground = ()
     // Each zone's street grid has its own phase, so neighbouring districts do not line up street for street.
     const phaseX = random() * pitch, phaseZ = random() * pitch;
     const zoneNodes = nodes.filter(n => n.x + n.radius > bx0 && n.x - n.radius < bx1 && n.z + n.radius > bz0 && n.z - n.radius < bz1);
-    const towers = [];
     for (let gx = Math.floor((bx0 - phaseX) / pitch) * pitch + phaseX; gx < bx1; gx += pitch) {
       for (let gz = Math.floor((bz0 - phaseZ) / pitch) * pitch + phaseZ; gz < bz1; gz += pitch) {
         const cx = gx + pitch / 2, cz = gz + pitch / 2;
@@ -268,19 +271,28 @@ export function fillRegion(zones, { seed = 1, blocked = () => false, ground = ()
             // Which table: the beachfront's, a density centre's (more likely nearer it), else the district's own.
             const pull = profile.node && zoneNodes.length ? nodeInfluence(zoneNodes, lx, lz) : { k: 0, peak: 0 };
             const front_ = profile.shore && shore?.(lx, lz);
+            // The odd beachfront lot is a gap (a beach park, a car park, a low beach club), so the strip has breaks.
+            if (front_ && random() < 0.12) continue;
             const atNode = pull.k > 0 && random() < Math.min(0.9, pull.k * 1.3);
             const table = front_ ? profile.shore : atNode ? profile.node : profile.types;
             const [type, , [hMin, hMax0]] = chooseType(table, random);
             // At a node the range tops out at the node's peak, reached only at its centre (the cap falls off with the pull),
             // and the draw stays long-tailed: many mid-rises, a few towers, the tallest one or two in the middle.
             const hMax = atNode ? Math.max(hMin + 4, Math.min(hMax0, hMin + (pull.peak - hMin) * pull.k ** 1.2)) : hMax0;
-            const skew = random() ** (atNode ? 4.0 - 2.2 * pull.k : front_ ? 2.1 : 2.2);
+            const skew = random() ** (atNode ? 4.0 - 2.2 * pull.k : front_ ? 2.5 : 2.2);
             let height = hMin + (hMax - hMin) * skew;
             const lotDepth = rows === 2 ? depth : inner;
             const cover = Math.sqrt(profile.coverage) * between(random, 0.86, 1.06);
             let w = Math.min(frontage - 2, frontage * cover), d = Math.min(lotDepth - 2, lotDepth * cover);
             if (type === 'tower') { w = Math.min(w, between(random, 26, 46)); d = Math.min(d, between(random, 26, 44)); }
-            if (type === 'condo') { w = Math.min(frontage - 2, between(random, 34, 56)); d = Math.min(d, between(random, 16, 24)); }
+            // A condo slab runs along the beach or, as often, stands end on to it (every flat gets the sea view), so seen across
+            // the water a strip of them is a rhythm of broad and narrow towers, not one row of equal slabs.
+            let yaw = 0;
+            if (type === 'condo') {
+              w = Math.min(frontage - 2, between(random, 34, 56)); d = Math.min(d, between(random, 16, 24));
+              if (random() < 0.42) { const long = Math.min(lotDepth - 2, w); w = Math.min(frontage - 2, d); d = long; }
+              yaw = (random() - 0.5) * 0.14;
+            }
             if (w < 5 || d < 5) continue;
             const { color, spec } = FACADE_PRESETS[type](random);
             const setback = (lotDepth - d) * (type === 'house' ? 0.35 : 0.15);
@@ -291,12 +303,11 @@ export function fillRegion(zones, { seed = 1, blocked = () => false, ground = ()
             // Sunk a metre into the ground, so a mass on a slope never floats on its low side.
             const g = ground(x, z) - 1;
             const tall = height >= FORM_HEIGHT && type !== 'house' && type !== 'shed';
-            const base = { x, z, y0: g, y1: g + height, width: w, depth: d, color, facade: spec, group: 'region', type };
+            const base = { x, z, y0: g, y1: g + height, width: w, depth: d, yaw, color, facade: spec, group: 'region', type };
             if (tall) {
               // An upper piece over a blocked spot (the lot runs to the water's edge) is left off.
               const pieces = towerMasses(base, random).filter((p, i) => i === 0 || !blocked(p.x, p.z));
               masses.push(...pieces);
-              towers.push(pieces);
             } else masses.push(mass(base));
             if (type === 'house') {
               const alongX = w >= d;
@@ -313,7 +324,6 @@ export function fillRegion(zones, { seed = 1, blocked = () => false, ground = ()
         }
       }
     }
-    for (const pieces of towers) for (const m of pieces) if (m.beacon) beacons.push(m.x, m.y1 + 0.6, m.z);
     // Water towers: a few per zone, on open lots, never in the water.
     if (profile.waterTowers) {
       const area = ((bx1 - bx0) * (bz1 - bz0)) / 1e6;

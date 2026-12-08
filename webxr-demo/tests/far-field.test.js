@@ -178,6 +178,10 @@ test('far fog: the near scene hazes like the far field on a clear day and keeps 
   const fog = new THREE.Fog(0xffffff, 0, 1);
   setFarFog(fog, { haze: 2400, wall: 214, weight: 0 });
   for (const d of [100, 1200, 3000]) assert.ok(Math.abs(farFogFactor(fog, d) - (1 - Math.exp(-d / 2400))) < 1e-9, `clear at ${d} m`);
+  // The street-level layer: down a street the far end hazes much sooner than from a roof, and the far skyline only a little more.
+  const street = farFogFactor(fog, 400, 2), roof = farFogFactor(fog, 400, 110);
+  assert.ok(street > 1.8 * farFogFactor(fog, 400) && roof < 1.15 * farFogFactor(fog, 400), `street ${street}, roof ${roof}`);
+  assert.ok(farFogFactor(fog, 8000, 2) - farFogFactor(fog, 8000) < 0.05, 'the layer is left behind');
   setFarFog(fog, { haze: 2400, wall: 214, weight: 0.5 });
   const half = farFogFactor(fog, 150);
   assert.ok(half > 1 - Math.exp(-150 / 2400) && half < 1, 'a fog bank thickens it');
@@ -240,7 +244,12 @@ test('region nodes: towers cluster round a node and fall off with distance, cond
   const near = tall.filter(m => Math.hypot(m.x, m.z) < 900).length;
   assert.ok(near / tall.length > 0.8, 'clustered at the node');
   assert.ok(Math.max(...tall.map(m => m.h ?? 0)) <= 221, 'never above the node peak');
-  assert.ok(beacons.length > 0 && beacons.length % 3 === 0, 'aviation lights on the tall ones');
+  // The tall ones carry their aviation light as a flag on their top piece (lit only on the tiers that keep them), never as
+  // a loose point that would float over nothing on a tier that drops the tower.
+  assert.equal(beacons.length, 0, 'no loose aviation lights from the fill');
+  const lit = masses.filter(m => m.beacon);
+  assert.ok(lit.length > 0 && lit.every(m => m.y1 + 1 >= BEACON_HEIGHT), 'aviation lights on the tall ones');
+  assert.equal(beaconsOf(tierMasses(lit, { ...FAR_TIERS.LOW, regionReach: 0 })).length, 0, 'gone with their tower');
   const condos = masses.filter(m => m.type === 'condo');
   assert.ok(condos.length > 3, 'condos on the resort shore');
   assert.ok(condos.filter(m => m.x > 6800).length / condos.length > 0.6, 'mostly on the shore');
@@ -292,7 +301,7 @@ test('aerial perspective: thinning with height, haze colour by day and night, th
   assert.ok(day.r > sky.r && day.b < sky.b && day.g > sky.g, 'paler at the horizon by day');
   const nightSky = { r: 0.01, g: 0.012, b: 0.03 };
   const night = hazeColor({}, nightSky, { dark: 1 });
-  assert.ok(night.r > nightSky.r && night.r > night.b, 'a warm city glow at night');
+  assert.ok(night.r > nightSky.r && night.r > night.g && night.g > night.b, 'a warm city glow at night, not purple');
   const scene = new THREE.Scene();
   const far = createFarField({ THREE, parent: scene, tier: 'MINIMAL' });
   const grid = ringGrid({ inner: 500, outer: 8000, rings: 6, segments: 16 });
@@ -335,5 +344,6 @@ test('tree clumps: green canopies over the suburbs, none where blocked, kept to 
   assert.equal(tierMasses(far, FAR_TIERS.MINIMAL).length, 1);
   assert.equal(tierMasses(far, FAR_TIERS.LOW).length, 1);
   assert.equal(tierMasses([{ ...far[0], x: 2600 }], FAR_TIERS.LOW).length, 0);
-  assert.equal(tierMasses([{ ...far[0], x: 4000 }], FAR_TIERS.HIGH).length, 1);
+  assert.equal(tierMasses([{ ...far[0], x: 2900 }], FAR_TIERS.HIGH).length, 1);
+  assert.equal(tierMasses([{ ...far[0], x: 3400 }], FAR_TIERS.HIGH).length, 0, 'HIGH keeps trees to 3 km (a crown is a few pixels past it)');
 });

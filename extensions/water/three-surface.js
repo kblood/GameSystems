@@ -41,20 +41,24 @@ ${WAVES_GLSL}
 void main() {
   vec2 p0 = position.xz;
   // Wave filter inputs. Tiles take their LOD from their nearest point, so the spacing a tile this far out can have is at
-  // most this ramp (continuous across tiles, so neighbours filter alike). The pixel footprint stretches along the view by
-  // 1 / sin(grazing angle).
+  // most this ramp (continuous across tiles, so neighbours filter alike). The ramp is done by the LOD distance: a coarse
+  // tile starting there must already filter for its own spacing, or the waves its mesh cannot carry alias into a bright
+  // band along the LOD line. The pixel footprint stretches along the view by 1 / sin(grazing angle).
   vec2 toV = p0 - cameraPosition.xz;
   float dh = length(toV);
   vec2 viewH = dh > 1e-3 ? toV / dh : vec2(1.0, 0.0);
-  float spacing = uFilter.x * mix(mix(uLodFactor.x, uLodFactor.y, smoothstep(uFilter.y, uFilter.y + 12.0, dh)),
-    uLodFactor.z, smoothstep(uFilter.z, uFilter.z + 12.0, dh));
+  float spacing = uFilter.x * mix(mix(uLodFactor.x, uLodFactor.y, smoothstep(uFilter.y - 12.0, uFilter.y, dh)),
+    uLodFactor.z, smoothstep(uFilter.z - 12.0, uFilter.z, dh));
   float dist = length(vec3(toV.x, position.y - cameraPosition.y, toV.y));
   float across = uFilter.w * dist;
   float along = across / max(abs(cameraPosition.y - position.y) / max(dist, 1e-3), 0.01);
   vec3 n;
   vec3 d = waterDisplaceFiltered(p0, aMod, spacing, viewH, along, across, n);
-  vec3 world = vec3(p0.x + d.x, position.y + d.y - aSkirt, p0.y + d.z);
+  vec3 world = vec3(p0.x + d.x, position.y + d.y, p0.y + d.z);
+  // The skirt drops a tile's rim (hiding cracks between LODs) but is shaded as the surface it hangs from, or its deeper
+  // point reads as a shallower water column and a different view angle, a seam along the tile edges.
   vWorld = world;
+  world.y -= aSkirt;
   vNormalW = n;
   vBed = aBed;
   vMod = aMod;
