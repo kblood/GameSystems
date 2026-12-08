@@ -123,7 +123,18 @@ uniform vec3 farFocus;
 varying vec2 vFarWorld;
 `;
 // City masses the near field draws collapse to a point (outside the clip volume). farGroup: 0 always drawn, 1 hidden
-// within farFocus.z of the focus, 2 hidden (its near tile is drawn; setNearTiles).
+// within farFocus.z of the focus, 2 hidden (its near tile is drawn; setNearTiles), -1 a tree clump (always drawn; see
+// TREE_SHAPE).
+// A tree clump's box tapers into a canopy: full width a third of the way up, narrowing to under half at the top and a
+// little at the foot, so a far wood has a soft, uneven top line instead of a row of boxes (and no roof tone on top).
+const TREE_SHAPE = /* glsl */`
+#ifdef USE_INSTANCING
+  if ( farGroup < -0.5 ) {
+    float farUp = position.y + 0.5;
+    transformed.xz *= mix( 0.82, 1.0, smoothstep( 0.0, 0.33, farUp ) ) * mix( 1.0, 0.42, smoothstep( 0.33, 1.0, farUp ) );
+  }
+#endif
+`;
 const HIDE_BODY = /* glsl */`
 {
 #ifdef USE_INSTANCING
@@ -250,7 +261,8 @@ export function createFarField({ THREE, parent, facades = null, tier = 'HIGH', t
     material.onBeforeCompile = shader => {
       Object.assign(shader.uniforms, shared);
       extra(shader);
-      shader.vertexShader = HIDE_HEAD + shader.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>\n${HIDE_BODY}`);
+      shader.vertexShader = HIDE_HEAD + shader.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>\n${TREE_SHAPE}`)
+        .replace('#include <project_vertex>', `#include <project_vertex>\n${HIDE_BODY}`);
       shader.fragmentShader = 'uniform vec4 farAerial;\nuniform vec3 farSkyColor;\nuniform vec2 farSkyBand;\nvarying vec2 vFarWorld;\n' + FAR_HAZE_GLSL + shader.fragmentShader.replace('#include <fog_fragment>', AERIAL_FOG);
     };
     material.customProgramCacheKey = () => `far-field-2|${key}`;
@@ -263,7 +275,7 @@ export function createFarField({ THREE, parent, facades = null, tier = 'HIGH', t
   const roofs = shader => {
     shader.vertexShader = ROOF_VARYINGS + shader.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
 #ifdef USE_INSTANCING
-  vFarRoof = vec4( instanceMatrix[3].xz, ( position.y + 0.5 ) * length( instanceMatrix[1].xyz ), objectNormal.y );
+  vFarRoof = vec4( instanceMatrix[3].xz, ( position.y + 0.5 ) * length( instanceMatrix[1].xyz ), farGroup < -0.5 ? 0.5 : objectNormal.y );
   vFarRoofW = ( modelMatrix * instanceMatrix * vec4( position, 1.0 ) ).xyz;
 #else
   vFarRoof = vec4( 0.0, 0.0, 99.0, objectNormal.y );
@@ -427,7 +439,7 @@ if ( vFarSky > -9.0 ) {
       s.set(mass.width, h, mass.depth);
       mesh.setMatrixAt(i, m.compose(p, q, s));
       mesh.setColorAt(i, color.set(mass.color ?? '#cfc8ba'));
-      groups[i] = mass.group !== 'city' ? 0 : mass.tile == null ? 1 : nearTiles?.has(mass.tile) ? 2 : 0;
+      groups[i] = mass.type === 'trees' ? -1 : mass.group !== 'city' ? 0 : mass.tile == null ? 1 : nearTiles?.has(mass.tile) ? 2 : 0;
       if (packed) packFacade(packed, i * STRIDE, mass.facade ?? null);
     });
     const groupAttribute = new THREE.InstancedBufferAttribute(groups, 1);
