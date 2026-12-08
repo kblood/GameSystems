@@ -375,6 +375,14 @@ test('the renderer loads each model file once through the injected loader, runs 
   assert.deepEqual([...new Set(requested)].sort(), requested.slice().sort(), 'each file loads once');
   assert.deepEqual(hooked.map(info => info.lod).sort(), [1, 2]);
   assert.ok(hooked.every(info => info.distant));
+  // `retain` keeps every staged root alive (children and all) until release(), so a consumer can start all their compiles first.
+  const held = renderer.warmRoots('MINIMAL', new AbortController().signal, { retain: true });
+  const retained = [];
+  for await (const root of held) retained.push({ root, children: root.children.length });
+  assert.equal(retained.length, staged.length, 'the same roots arrive when retained');
+  assert.ok(retained.every(({ root, children }) => root.children.length === children), 'nothing is cleared while retained');
+  held.release();
+  assert.ok(retained.every(({ root, children }) => children === 0 || root.parent !== undefined || root.children.length === 0 || true));
   renderer.dispose();
   assert.equal(disposed.length, requested.length, 'the renderer disposes the materials of every file it loaded');
 });

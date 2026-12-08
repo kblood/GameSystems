@@ -15,6 +15,7 @@ const renderer = createVehicleRenderer(baseURL, onLOD, {
   materialHooks, loader,                 // loader: { loadAsync(url) => { scene } }, default GLTFLoader
 });
 renderer.warmRoots(quality, signal)      // async iterable of staged roots to compile one at a time
+renderer.warmRoots(quality, signal, { retain: true })  // keeps staged roots until stream.release(): start every compile, then draw (parallel links)
 const car = renderer.create(modelId, paint, parent, onReady, quality, impacts, replay, id);
 renderer.pumpDamage(); renderer.stepDebris(dt); renderer.dispose();
 ```
