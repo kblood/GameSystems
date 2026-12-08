@@ -162,9 +162,10 @@ export function createSignalController(config, options = {}) {
     plan,
     step,
     get tick() { return tick; },
-    /** Run to `now`. A first call, or a long gap (nobody watched the junction), starts the junction at rest instead of replaying it. */
+    /** Run to `now`. A first call, a long gap (nobody watched the junction) or time running backwards (a load) starts the junction at rest. */
     advance(now, readings, pedestrian = false) {
-      if (!started || now - tick * step > maxCatchUp) begin(now);
+      // a first call, a long gap, or time that went back (a load): start at rest
+      if (!started || now - tick * step > maxCatchUp || now < tick * step - 2 * step) begin(now);
       const target = Math.floor(now / step + 1e-9);
       while (tick < target) { run(readings, pedestrian); record(); }
       return api;

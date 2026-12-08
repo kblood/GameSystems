@@ -131,13 +131,16 @@ test('save and load: a snapshot restored into a fresh controller continues exact
 
 test('history answers what was green, and how long since a group last had it', () => {
   const controller = createSignalController(plan());
-  drive(controller, 0, 40, time => time >= 3 ? { z: { call: time < 20 } } : {});
+  const feed = time => time >= 3 ? { z: { call: time < 20 } } : {};
+  drive(controller, 0, 7, feed);
+  assert.equal(controller.phase().green, 'z');
+  assert.equal(controller.sinceGreen('z'), 0);
+  assert.ok(controller.sinceGreen('x') > 1.5 && controller.sinceGreen('x') < 5, `x ended ${controller.sinceGreen('x')} s ago`);
+  assert.equal(controller.sinceGreen('x:1'), null, 'a group never green is unknown');
+  drive(controller, 7.1, 40, feed);
   assert.equal(controller.stateAt(1).green, 'x');
-  const side = controller.stateAt(7);
-  assert.equal(side.green, 'z');
-  assert.equal(controller.sinceGreen('z', 7), 0);
-  assert.ok(controller.sinceGreen('x', 7) > 2);
-  assert.equal(controller.sinceGreen('x:1', 12), null, 'a group never green is unknown');
+  assert.equal(controller.stateAt(7).green, 'z');
+  assert.equal(controller.stateAt(4).green, null);
 });
 
 test('a junction nobody watched for two minutes starts again at rest instead of replaying', () => {
@@ -146,6 +149,16 @@ test('a junction nobody watched for two minutes starts again at rest instead of 
   controller.advance(1000, {});
   assert.equal(controller.phase().green, 'x');
   assert.equal(controller.tick, 10000);
+});
+
+test('time that runs backwards (a load) restarts the junction at rest instead of freezing it', () => {
+  const controller = createSignalController(plan());
+  drive(controller, 0, 60, time => time >= 3 ? { z: { call: true } } : {});
+  controller.advance(10, {});
+  assert.equal(controller.phase().green, 'x');
+  assert.equal(controller.tick, 100);
+  const log = drive(controller, 10.1, 30, time => ({ z: { call: true } }));
+  assert.ok(log.some(([, shown]) => shown === 'z'), 'and it runs on from there');
 });
 
 test('coordination: side stages start only after the yield point and are forced off at the wrap; the main street rests green', () => {
