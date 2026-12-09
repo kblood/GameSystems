@@ -33,7 +33,7 @@ YF, YR = -WB / 2, WB / 2
 TRACK = 1.66
 # 255/45 R20 (rolling radius .369)
 # a formal wheel: fifteen fine straight spokes (carkit.wheels 'multi')
-TYRE = dict(rim_in=20, rim_width_in=9.0, tyre_w=.255, aspect=.45, style='multi', spokes=15)
+TYRE = dict(rim_in=20, rim_width_in=9.0, tyre_w=.255, aspect=.45, style='multi', spokes=15, finish='painted')
 R_TYRE = 20 * .0254 / 2 + .255 * .45
 ZW = R_TYRE
 DROP = 0.                                      # drawn at final ride height
@@ -424,6 +424,9 @@ def make_lamps(lines):
         # polished tier divider under the DRL blade
         'proj': [[sX(.505), hz - .004, .021, .027, 1.], [sX(.610), hz - .004, .021, .027, 3.]],
         'proj_pitch': .3, 'mask': .030,
+        # lit at night as whole discs (the emitter right behind each lens) and the bowl as a low-beam reflector
+        # (blind round 1: with only the projectors' barrel discs lit, the lamps read dark under the bright DRL)
+        'proj_emit': 'lens', 'bowl_lit': True,
         'tunnel': {'steps': [[.009, .004], [.009, .004]], 'lip': .003},
         'bowl': [[sX(.720), hz - .004, .028, .021, 7., .034]],
         'chrome': [[sX(.455), sB(.36), .806, .810, .016]],

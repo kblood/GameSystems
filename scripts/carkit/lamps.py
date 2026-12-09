@@ -289,10 +289,12 @@ def _revolve(name, prof, mat, m, ref, segs=36):
     return o
 
 
-def projector(tag, C, a, rl, rb, P, cup=.006, N=None):
+def projector(tag, C, a, rl, rb, P, cup=.006, N=None, emit_at_lens=False):
     """A projector module in a shallow chrome reflector cup; the rim of its chrome bezel is on the plane through C
     normal to the beam axis a (sheared parallel to the lens when N is given, see frame), the cup flares `cup` wider
-    and a little forward. Returns (static parts, emitter)."""
+    and a little forward. Returns (static parts, emitter). The emitter is a disc at the back of the barrel, or with
+    emit_at_lens a shell 1.5 mm behind the lens filling its whole aperture: lit, the lens reads as one bright disc
+    from wide angles (the barrel disc sits 9 mm further back and a recessing tunnel hides it off axis)."""
     m = frame(C, a, N)
     rim = rl + .0025
     fwd = lambda c: Vector((0, 0, 1))  # noqa: E731
@@ -304,7 +306,11 @@ def projector(tag, C, a, rl, rb, P, cup=.006, N=None):
                       P['housing'], m, out)
     lens = _revolve(tag + '_Lens', [(0., -.0080), (rl * .5, -.0092), (rl * .85, -.0118), (rl, -.0140)],
                     P['proj_lens'], m, fwd)
-    emit = _revolve(tag + '_Emit', [(0., -.0230), (rl * .92, -.0230)], P['head'], m, fwd)
+    if emit_at_lens:
+        emit = _revolve(tag + '_Emit', [(0., -.0095), (rl * .5, -.0107), (rl * .85, -.0133), (rl * .97, -.0152)],
+                        P['head'], m, fwd)
+    else:
+        emit = _revolve(tag + '_Emit', [(0., -.0230), (rl * .92, -.0230)], P['head'], m, fwd)
     parts = [bezel, barrel, lens]
     if cup > 0:
         parts.append(_revolve(tag + '_Cup', [(rb + cup, .0040), (rb + cup * .80, .0018), (rb + cup * .45, .0004),
@@ -933,16 +939,18 @@ def build_lamps(D, sh, M, body, objs, parts, lit=('drl', 'tail')):
                     rlip = rb + sum(.0005 + dr for _, dr in tn['steps'])
                     Cf = seat(bvh, Vector(C0[0]), a, rlip + tn['lip'], (mask_d or .012) - .001, N)
                     C = Cf - a * zf
-                    st, em = projector(tag, C, a, rl, rb, P, 0., N)
+                    st, em = projector(tag, C, a, rl, rb, P, 0., N, hl.get('proj_emit') == 'lens')
                     unit += st + tunnel(tag + '_Tunnel', C, a, rb, tn['steps'], tn['lip'], P, N)[0]
                     feats.append(hole(Cf, a, rlip + tn['lip'] * .5))
                 else:
                     C = seat(bvh, Vector(C0[0]), a, rb + cup + .002, hl.get('seat_clr', .005 + (.004 if cup else 0.)))
-                    st, em = projector(tag, C, a, rl, rb, P, cup)
+                    st, em = projector(tag, C, a, rl, rb, P, cup, emit_at_lens=hl.get('proj_emit') == 'lens')
                     unit += st
                 emit.append(em)
             # reflector bowls (a high beam): a chrome cavity whose rim sits just behind the inner bezel, the hole in
-            # the bezel 2 mm inside the rim (a flat black plate inboard of the projector read as a decal)
+            # the bezel 2 mm inside the rim (a flat black plate inboard of the projector read as a decal). With
+            # bowl_lit the bowl is a low-beam reflector instead: its chrome rides the head channel, so at night the
+            # whole cavity glows with the projectors (the runtime lights a channel's materials in their own colour)
             for i, (s, z, hw, hh, yaw, *dd) in enumerate(hl.get('bowl', [])):
                 C0, N0 = wm_h.at([s], [z], sd)
                 y = math.radians(yaw)
@@ -950,7 +958,11 @@ def build_lamps(D, sh, M, body, objs, parts, lit=('drl', 'tail')):
                 a = Vector((math.sin(y) * sd * math.cos(p), -math.cos(y) * math.cos(p), math.sin(p)))
                 N = Vector(N0[0])
                 C = seat(bvh, Vector(C0[0]), a, max(hw, hh), (mask_d or .012) + .0015, N)
-                unit += bowl('Lamp_Head_%s_B%d' % (lab, i), C, a, hw, hh, P, dd[0] if dd else .035, N)
+                bw = bowl('Lamp_Head_%s_B%d' % (lab, i), C, a, hw, hh, P, dd[0] if dd else .035, N)
+                if hl.get('bowl_lit'):
+                    emit += bw
+                else:
+                    unit += bw
                 if mask_d:
                     feats.append(rhole(C, a, hw - .002, hh - .002, .45 * min(hw, hh) - .002))
             for i, (s, z, hw, hh, yaw) in enumerate(hl.get('mod', [])):
