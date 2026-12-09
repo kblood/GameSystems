@@ -151,10 +151,19 @@ def trims(D, sh):
 
 
 # ---------------------------------------------------------------- the recipe
+# Stations that keep each end graphic on its own end of the car (a wrap graphic's outline also exists on the far end
+# and on the far side of the centre line): the lamps, openings and bumper splits are cut only ahead of / behind
+# these y values. The defaults fit a car about 4.6 m long; a design overrides any of them with the property
+# 'cut_masks' {name: y}, e.g. a shorter car whose corner vents start behind y = -1.9.
+CUT_MASKS = {'head': -1.6, 'tail': 1.6, 'rev': 1.6, 'grille': -2.0, 'intake': -2.0, 'vent': -1.9, 'lip': -2.0,
+             'diffuser': 2.0, 'refl': 1.7, 'trunk': 1.5, 'bumper_f': -1.2, 'bumper_r': 1.2, 'surround': -2.0}
+
+
 def cut_body(D, sh):
     g = D.graphics.get
     Lb = D['Belt']
     Ls = D['Shoulder']
+    cm = {**CUT_MASKS, **(D.props.get('cut_masks') or {})}
 
     arches = [g(n) for n in ('GS_ArchF', 'GS_ArchR') if g(n)]
     if arches:
@@ -173,8 +182,8 @@ def cut_body(D, sh):
                                               y0 - V['y'], V['y'] - y1]),
                  [], [(-1e5, 0., TMP)], allowed=(BODY,))
         sh.field(lambda V: V['z'] - z0, [0.], [(-1e5, 1e5, BODY)], allowed=(TMP,))
-    f_head = lambda V: isect(g('GW_HeadL').sdf(V), m_front(V, -1.6), m_out(V, .05))  # noqa: E731
-    f_tail = lambda V: isect(g('GW_TailL').sdf(V), m_rear(V, 1.6))  # noqa: E731
+    f_head = lambda V: isect(g('GW_HeadL').sdf(V), m_front(V, cm['head']), m_out(V, .05))  # noqa: E731
+    f_tail = lambda V: isect(g('GW_TailL').sdf(V), m_rear(V, cm['tail']))  # noqa: E731
     lg = D.props.get('lens_grid')
     if g('GW_HeadL'):
         cut(sh, f_head, (BODY,), HEAD)
@@ -183,22 +192,22 @@ def cut_body(D, sh):
     if g('GW_TailL'):
         cut(sh, f_tail, (BODY,), TAIL)
         if g('GW_RevL'):
-            sh.field(lambda V: isect(g('GW_RevL').sdf(V), m_rear(V, 1.6)), [0.],
+            sh.field(lambda V: isect(g('GW_RevL').sdf(V), m_rear(V, cm['rev'])), [0.],
                      [(-1e5, 0., REV), (0., 1e5, 'keep')], allowed=(TAIL,))
         if lg:
             lens_grid(sh, (TAIL, REV), lg)
     if g('GF_Grille'):
-        cut(sh, lambda V: isect(g('GF_Grille').sdf(V), m_front(V, -2.0)), (BODY,), GRILLE)
+        cut(sh, lambda V: isect(g('GF_Grille').sdf(V), m_front(V, cm['grille'])), (BODY,), GRILLE)
     if g('GF_Intake'):
-        cut(sh, lambda V: isect(g('GF_Intake').sdf(V), m_front(V, -2.0)), (BODY,), INTAKE)
+        cut(sh, lambda V: isect(g('GF_Intake').sdf(V), m_front(V, cm['intake'])), (BODY,), INTAKE)
     if g('GW_VentF'):
-        cut(sh, lambda V: isect(g('GW_VentF').sdf(V), m_front(V, -1.9), m_out(V, .05)), (BODY,), INTAKE)
+        cut(sh, lambda V: isect(g('GW_VentF').sdf(V), m_front(V, cm['vent']), m_out(V, .05)), (BODY,), INTAKE)
     if g('GF_Lip'):
-        cut(sh, lambda V: isect(g('GF_Lip').sdf(V), m_front(V, -2.0)), (BODY,), LIP)
+        cut(sh, lambda V: isect(g('GF_Lip').sdf(V), m_front(V, cm['lip'])), (BODY,), LIP)
     if g('GR_Diffuser'):
-        cut(sh, lambda V: isect(g('GR_Diffuser').sdf(V), m_rear(V, 2.0)), (BODY,), DIFFUSER)
+        cut(sh, lambda V: isect(g('GR_Diffuser').sdf(V), m_rear(V, cm['diffuser'])), (BODY,), DIFFUSER)
     if g('GW_ReflR'):
-        cut(sh, lambda V: isect(g('GW_ReflR').sdf(V), m_rear(V, 1.7), m_out(V, .05)), (BODY,), REFL, gap=.0015)
+        cut(sh, lambda V: isect(g('GW_ReflR').sdf(V), m_rear(V, cm['refl']), m_out(V, .05)), (BODY,), REFL, gap=.0015)
     if g('GS_SillTrim'):
         cut(sh, lambda V: isect(g('GS_SillTrim').sdf(V), m_out(V, .55)), (BODY,), SILL)
     if g('GT_Hood'):
@@ -218,12 +227,12 @@ def cut_body(D, sh):
     if g('GT_Cowl'):
         cut(sh, lambda V: isect(g('GT_Cowl').sdf(V), m_above(V, Lb, -.03)), (BODY,), COWL, gap=.0015)
     if g('GT_Trunk') and g('GR_Trunk'):
-        cut(sh, lambda V: isect(g('GT_Trunk').sdf(V), g('GR_Trunk').sdf(V), m_rear(V, 1.5)),
+        cut(sh, lambda V: isect(g('GT_Trunk').sdf(V), g('GR_Trunk').sdf(V), m_rear(V, cm['trunk'])),
             (BODY, TAIL), {BODY: TRUNK, TAIL: TAIL_IN})
     if g('GW_BumperF'):
-        cut(sh, lambda V: isect(g('GW_BumperF').sdf(V), m_front(V, -1.2)), (BODY,), BUMPER_F)
+        cut(sh, lambda V: isect(g('GW_BumperF').sdf(V), m_front(V, cm['bumper_f'])), (BODY,), BUMPER_F)
     if g('GW_BumperR'):
-        cut(sh, lambda V: isect(g('GW_BumperR').sdf(V), m_rear(V, 1.2)), (BODY,), BUMPER_R)
+        cut(sh, lambda V: isect(g('GW_BumperR').sdf(V), m_rear(V, cm['bumper_r'])), (BODY,), BUMPER_R)
     # doors: the side mask is looser than the default (|nx| above .2, not .35): a body-side feature ledge turns its
     # faces almost level for a few millimetres, and at .35 they dropped out of the door, leaving slits along it with
     # deep painted returns inside the door (a dark line in the paint, folded charts in uv1)
@@ -266,8 +275,8 @@ def cut_body(D, sh):
                       ('GW_VentF', 'vent_surround')):
         gs = D.props.get(key)
         if gs and g(name):
-            sh.field(lambda V, G=g(name), w=gs.get('width', .012): isect(G.sdf(V) - w, m_front(V, -2.0)), [0.],
-                     [(-1e5, 0., TRIM_BF if gs.get('finish') == 'chrome' else SURR), (0., 1e5, 'keep')],
+            sh.field(lambda V, G=g(name), w=gs.get('width', .012): isect(G.sdf(V) - w, m_front(V, cm['surround'])),
+                     [0.], [(-1e5, 0., TRIM_BF if gs.get('finish') == 'chrome' else SURR), (0., 1e5, 'keep')],
                      allowed=(BUMPER_F,))
     trims(D, sh)
 

@@ -1,11 +1,12 @@
 """carkit runner: build one vehicle from its design .blend and render the fixed view sheet.
 
-  blender --factory-startup -b --python scripts/carkit_build.py -- --vehicle p1_sedan [--reseed]
+  blender --factory-startup -b --python scripts/carkit_build.py -- --vehicle p1_sedan [--reseed] [--variant NAME]
           [--stage clay|cut|full] [--views front34,side,rear34] [--zebra] [--quick] [--out DIR]
-          [--samples N] [--res 1600x1000] [--save path.blend] [--export [--lods 0,1,2]] [--variant A]
+          [--samples N] [--res 1600x1000] [--save path.blend] [--export [--lods 0,1,2]]
 
 --reseed rewrites vehicles/<id>/design.blend from vehicles/<id>/seed.py first (overwrites viewport edits).
---variant sets CARKIT_VARIANT for the seed (one seed.py may hold several design directions; with --reseed).
+--variant picks one design direction of a seed that holds several (the seed reads CARKIT_VARIANT); use it with
+--reseed while design directions are compared, and --tag to keep their renders apart.
 The design property 'look' sets the review renders: {'view_scale': the fixed cameras pulled back for a longer car,
 'paint': [r, g, b] render paint, 'paint_rough', 'paint_metal'} (render only; the runtime finishes come from the game).
 """
@@ -33,6 +34,7 @@ def args():
     ap = argparse.ArgumentParser()
     ap.add_argument('--vehicle', default='p1_sedan')
     ap.add_argument('--reseed', action='store_true')
+    ap.add_argument('--variant', default='', help='design direction for seeds that hold several (CARKIT_VARIANT)')
     ap.add_argument('--stage', default='clay')
     ap.add_argument('--views', default='front34,side,rear34')
     ap.add_argument('--zebra', action='store_true')
@@ -48,7 +50,6 @@ def args():
     ap.add_argument('--open-views', default='', help='views rendered again with every closure open (stage full)')
     ap.add_argument('--export', action='store_true', help='write the runtime GLBs (LOD0-2) and sidecars to export/')
     ap.add_argument('--lods', default='0,1,2')
-    ap.add_argument('--variant', default='')
     return ap.parse_args(argv)
 
 
