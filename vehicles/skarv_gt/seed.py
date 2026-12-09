@@ -5,7 +5,8 @@ turns it into vehicles/skarv_gt/design.blend, and every build reads the .blend. 
 -Y forward, the +x (left) half is drawn and mirrored. Lines and graphics are drawn in base coordinates: the deform
 stage (plan bows, arch flares, ledges) moves them with the surface.
 
-Two design directions are kept side by side for the look gate (CARKIT_VARIANT):
+Two design directions were drawn side by side for the look gate (CARKIT_VARIANT); the owner chose B, the default
+(A stays for reference):
   A  front-mid-engine GT: a long, low bonnet, the cabin set back over the rear axle, a fastback roof that runs into a
      short tail with an integral ducktail lip, a crisp shoulder that kicks up into wide rear haunches, slim wrapped
      headlamps over a wide framed lower grille, and a full-width tail light bar under the lip.
@@ -21,7 +22,7 @@ import numpy as np
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'scripts'))
 from carkit.design import Line, PlanPath, outline  # noqa: E402
 
-VARIANT = os.environ.get('CARKIT_VARIANT', 'A').upper()
+VARIANT = os.environ.get('CARKIT_VARIANT', 'B').upper()
 
 
 def circle(cy, cz, r, n=20, squash=1.0):
@@ -355,23 +356,23 @@ def design_B():
                   (.830, Y0 + .190, .490), (.890, Y0 + .310, .515), (.930, Y0 + .480, .535), (.950, -1.40, .550),
                   (.955, -1.28, .556), (.945, -1.05, .545), (.922, -.70, .525), (.912, -.30, .515),
                   (.918, .05, .525), (.945, .40, .555), (.975, .75, .595), (.995, 1.05, .625),
-                  (1.000, 1.34, .645), (.992, 1.60, .660), (.968, 1.82, .672), (.925, 1.98, .680),
-                  (.862, 2.08, .684), (.785, 2.140, .683), (.705, 2.175, .676), (.630, 2.192, .664),
-                  (.570, 2.198, .650)],
+                  (1.000, 1.34, .645), (.992, 1.60, .660), (.970, 1.82, .672), (.952, 1.96, .680),
+                  (.920, 2.06, .684), (.868, 2.128, .683), (.790, 2.170, .676), (.700, 2.190, .664),
+                  (.600, 2.200, .650)],
         'Sill': [(.420, Y0 + .001, .325), (.480, Y0 + .004, .285), (.560, Y0 + .020, .245), (.660, Y0 + .065, .210),
                  (.760, Y0 + .160, .190), (.840, -1.62, .178), (.875, -1.20, .170), (.886, -.70, .165),
                  (.886, .00, .162), (.894, .70, .168), (.912, 1.20, .182), (.915, 1.55, .200),
-                 (.880, 1.85, .238), (.800, 2.02, .290), (.710, 2.12, .350), (.635, 2.180, .430),
-                 (.575, 2.196, .530)],
+                 (.895, 1.85, .238), (.835, 2.02, .290), (.745, 2.12, .350), (.650, 2.180, .430),
+                 (.580, 2.197, .530)],
         # shoulder: the front wing's crown peaks 2.5 cm over the arch (75.5 cm), sweeps down along the door to 69.5
         # cm and climbs over the intake into the rear haunch (87.8 cm), then round the tail
         'Shoulder': [(.520, Y0 + .020, .420), (.590, Y0 + .032, .455), (.670, Y0 + .056, .490),
                      (.750, Y0 + .098, .525), (.830, Y0 + .170, .565), (.890, Y0 + .290, .612), (.932, -1.55, .676),
                      (.948, -1.28, .745), (.938, -1.05, .736), (.915, -.80, .715), (.905, -.50, .700),
                      (.900, -.20, .695), (.905, .10, .705), (.925, .40, .735), (.955, .70, .785),
-                     (.978, 1.00, .830), (.985, 1.34, .855), (.975, 1.62, .866), (.945, 1.84, .872),
-                     (.895, 1.98, .876), (.830, 2.07, .878), (.760, 2.125, .876), (.705, 2.160, .862),
-                     (.665, 2.180, .820), (.640, 2.192, .740), (.625, 2.199, .660), (.615, 2.203, .580)],
+                     (.978, 1.00, .830), (.985, 1.34, .855), (.977, 1.62, .866), (.952, 1.84, .872),
+                     (.918, 1.98, .876), (.866, 2.07, .878), (.800, 2.125, .876), (.735, 2.160, .862),
+                     (.680, 2.182, .820), (.648, 2.194, .740), (.628, 2.200, .660), (.615, 2.203, .580)],
         # beltline: the front lid's edge (2 cm over the wing crown's shoulder, the lid's centre 5 cm lower: the
         # wings stand up as pods; the lid crowned along the car, as a dish between them it showed a bullseye),
         # narrowing to the screen's foot; the side glass's lower edge; the engine cover's edge
@@ -395,6 +396,18 @@ def design_B():
         'wheel_centres': {'FL': [-TRACK / 2, YF, ZW], 'FR': [TRACK / 2, YF, ZW],
                           'RL': [-TRACK / 2, YR, ZW], 'RR': [TRACK / 2, YR, ZW]},
         'tyre': TYRE, 'arch': ARCH, 'driver_side': -1, 'body_drop': 0.,
+        # the insides, in final stations (the remap leaves them alone): a two-seat cabin low between the axles
+        # (cushions 26 cm up, a 4 cm floor on the 10 cm floor pan), the dash under the 19-degree screen 3 cm clear
+        # of the glass, a bulkhead behind the headrests; the engine bay under the glazed cover (a V8 ahead of the
+        # rear axle, the gearbox behind it); a small boot behind the bay under the rear deck lid, its back wall
+        # stopping at a load sill under the lid's lower edge on the tail face; a front tub under the front lid
+        'cabin': {'seat': (.36, -.03, .26, .50), 'rear': None, 'dash': (-.70, .72, 1.36), 'wheel': (.36, -.42, .68),
+                  'pedals': -.94, 'floor': (-.96, .52, .175, .74), 'tunnel': (-.85, .50),
+                  'sill': (.78, -.84, .40, .19), 'pillar': (.75, .48, .22, .84), 'bulkhead': (.55, .18, 1.06, .60)},
+        'engine_bay': (.58, 1.72, .60, .94, .38),
+        'engine': {'layout': 'mid', 'y': .96, 'len': .60},
+        'trunk_tub': (1.74, 2.08, .56, .95, .56, .835, 2.11),
+        'front_tub': (-1.76, -1.16, .30, .52, .44),
     }
     section = {'roof_fillet': .050, 'a_fillet': .030, 'floor_in': .040, 'rocker_r': .012, 'sill_face': .060,
                'gh_grow': .24, 'smooth_u': .04, 'door_crown': .020, 'tuck': .012, 'gh_front': [-1.26, -.96],
@@ -422,21 +435,51 @@ def design_B():
              'mask': [.80, .86], 'scoop': [.46, .80]},
         ],
     }
+    # runtime sidecars (scripts/carkit/export.py): hip points on the cushions; door_y: the door's centre station;
+    # chassis: the collider box's height and centre height (a low car: .16 to 1.00 m)
     runtime = {
         'name': 'Skarv GT',
-        'seats': {'driver': [-.36, .05, .25], 'front-passenger': [.36, .05, .25]},
-        'door_y': [-.25],
+        'desc': 'Original mid-engine two-seat sports car (carkit): a cab-forward canopy flowing into a glazed engine '
+                'cover over a V8, a small boot behind the engine, panels cut with real gaps, closures on hinge pivots, '
+                'real lamp units.',
+        'seats': {'driver': [-.36, .05, .30], 'front-passenger': [.36, .05, .30]},
+        'door_y': [-.22],
+        'cargo': {'sizeM': [1.06, .36, .30], 'maxItemM': [.98, .34, .28]},
+        'fuel': {'capacityL': 64, 'kind': 'petrol'},
+        'battery': {'capacityWh': 600, 'voltage': 12.6},
+        'chassis': (.84, .58),
+        # rear drive, 58 % of the mass on the rear axle (the centre 27 cm behind the origin, 21 cm behind the
+        # wheelbase's middle), 540 Nm from 5500 rpm to an 8400 rpm cut, seven gears, stiffer and shorter springs,
+        # more grip and some downforce than the P1 sedan
+        'dynamics': {
+            'massKg': 1390, 'centerM': [0, .42, -.27], 'restM': .20, 'compressionM': .11, 'droopM': .12,
+            'springNPerM': 52000, 'damperNsPerM': 5200, 'antiRollNPerM': 14000, 'grip': 1.30,
+            'longitudinalStiffnessN': 72000, 'corneringStiffnessN': 52000, 'wheelInertia': 1.3,
+            'brakeN': 8800, 'handbrakeN': 6000, 'rollingN': 22, 'handbrakeGrip': .45, 'maxSteerRad': .46,
+            'drag': .24, 'downforce': .08, 'rearDrive': 1, 'finalDrive': 3.70, 'reverseRatio': 3.0,
+            'efficiency': .90, 'reverseLimitMps': 10, 'ratios': [3.30, 2.25, 1.65, 1.28, 1.03, .85, .70],
+            'torqueCurve': [[950, 260], [2000, 420], [3500, 520], [5500, 540], [7000, 500], [8000, 430],
+                            [8400, 0]],
+            'idleRpm': 950, 'launchRpm': 3200, 'shiftUpRpm': 7800, 'shiftDownRpm': 3800,
+        },
     }
     kits = {'mirror': [-.780, .782],
             'mirror_opts': {'stalk': .030, 'w': .170, 'h': .105, 'sweep': .050, 'lift': .020, 'arm': 'flat'},
             'plate_front': .260, 'plate_front_mount': .035, 'plate_rear': .620,
-            'wipers': [[-.30, -1.000, -.36, .20, -.955]]}
+            'wipers': [[-.30, -1.000, -.36, .20, -.955]],
+            # twin oval tail pipes (10 x 8.4 cm) in the raised middle of the diffuser, under the plate
+            'exhaust': {'tips': [[.220, .398]], 'r': .056, 'squash': .80, 'e': .9, 'len': .16, 'proud': .012,
+                        'wall': .005, 'seg': 36}}
     mesh_rows = [{'z': .935, 'x': [0., .62], 'y': [1.9, 3.0]}]
     cut_masks = {'head': -1.45, 'grille': -1.85, 'intake': -1.85, 'vent': -1.65, 'lip': -1.85, 'surround': -1.85,
                  'tail': 1.60, 'rev': 1.60, 'diffuser': 1.85, 'refl': 1.60, 'trunk': 1.45, 'bumper_f': -1.10,
                  'bumper_r': 1.10}
+    # drafted with a 2.62 m wheelbase and a 0.95 m rear overhang; the remap pushes the rear wheels 6 cm back (the
+    # rear arch, haunch and engine cover move as one block) and pulls the tail 6 cm in (the quarter between the
+    # arch and the tail block takes it up): 2.68 m wheelbase, 0.83 m rear overhang
+    remap = [(-2.10, -2.10), (0.30, 0.30), (0.92, 0.98), (1.74, 1.80), (2.06, 2.00), (2.30, 2.24)]
     return dict(lines=lines, hp=hp, section=section, deform=deform, runtime=runtime, kits=kits,
-                YF=YF, YR=YR, ARCH=ARCH, Y0=Y0, Y1=Y1, mesh_rows=mesh_rows, cut_masks=cut_masks)
+                YF=YF, YR=YR, ARCH=ARCH, Y0=Y0, Y1=Y1, mesh_rows=mesh_rows, cut_masks=cut_masks, remap=remap)
 
 
 def graphics_B(d):
@@ -472,18 +515,19 @@ def graphics_B(d):
                              (.560, .630, .05), (.535, .455, .04)])
     g['GS_FuelFlap'] = outline([(1.560, .800, .03), (1.680, .800, .03), (1.680, .860, .03), (1.560, .860, .03)])
 
-    # headlamps: a slim blade on each wing's leading edge, from 40 cm out round onto the wing, sweeping up
-    g['GW_HeadL'] = outline([(sX(.400), .560, .006), (sX(.55), .568, .03), (sX(.70), .580, .04), (sB(.20), .598, .03),
-                             (sB(.30), .620, .02), (sB(.38), .642, .006), (sB(.355), .622, .02),
-                             (sB(.24), .585, .03), (sX(.76), .552, .03), (sX(.58), .536, .03),
+    # headlamps: a slim blade on each wing's leading edge, from 40 cm out round onto the wing's side, ending square
+    # (swept up to a point on the wing's top, the far lamp read as a dark tear in the 3/4 views)
+    g['GW_HeadL'] = outline([(sX(.400), .560, .006), (sX(.55), .568, .03), (sX(.70), .580, .04), (sB(.16), .596, .03),
+                             (sB(.26), .608, .02), (sB(.31), .610, .012), (sB(.31), .588, .012),
+                             (sB(.22), .576, .03), (sX(.76), .552, .03), (sX(.58), .536, .03),
                              (sX(.440), .532, .008)])
     # front lid: plan outline inside the wing pods, its front edge 8 mm inside the lamps' top edge
     g['GT_Hood'] = outline([(-.25, -2.60, 0), (.660, -2.30, .02), (.700, -1.92, .06), (.740, -1.60, .10),
                             (.770, -1.30, .06), (.758, -1.14, .04), (.720, -1.060, .02), (.50, -1.075, .10),
                             (-.25, -1.085, 0)])
     g['GW_HoodF'] = outline([(-.10, .560, 0), (sX(.37), .560, .01), (sX(.42), .552, .006), (sX(.55), .560, .03),
-                             (sX(.70), .572, .04), (sB(.20), .590, .03), (sB(.30), .612, .02), (sB(.35), .626, .006),
-                             (sB(.37), .540, .004), (3.0, .540, 0), (3.0, 3.0, 0), (-.10, 3.0, 0)])
+                             (sX(.70), .572, .04), (sB(.16), .588, .03), (sB(.26), .600, .02), (sB(.31), .602, .006),
+                             (sB(.33), .540, .004), (3.0, .540, 0), (3.0, 3.0, 0), (-.10, 3.0, 0)])
     g['GT_Cowl'] = outline([(-.25, -1.090, 0), (.50, -1.082, .10), (.725, -1.050, .03), (.730, -.985, .02),
                             (.50, -1.010, .10), (-.25, -1.016, 0)])
     ws = [(float(RR.x(y) - .052), y, .06) for y in (-.86, -.66, -.46, -.26)]
@@ -524,16 +568,19 @@ def graphics_B(d):
 def lamps_B(d, w):
     sX, sB, sR, rs, Lp = w.sX, w.sB, w.sR, w.rs, w.L
     head = {
-        'depth': .080, 'crown': [.005, .040],
+        # (8 cm deep, the far lamp read as a dark slit in the 3/4 views: the housing filled the view)
+        'depth': .062, 'crown': [.005, .040],
         'proj': [[sX(.520), .550, .013, .018, 2.], [sX(.610), .556, .013, .018, 5.]],
         'proj_pitch': .5, 'mask': .022,
         'tunnel': {'steps': [[.007, .004], [.007, .004]], 'lip': .003},
         'bowl': [[sX(.700), .565, .017, .013, 8., .026]],
-        'chrome': [[sX(.44), sB(.30), .566, .570, .012]],
-        'drl': {'pts': [[sX(.42), .555], [sX(.52), .561], [sX(.62), .568], [sX(.72), .578], [sB(.20), .592],
-                        [sB(.28), .610], [sB(.35), .628]],
-                'r': .004, 'depth': .012},
-        'ind': {'pts': [[sB(.22), .572], [sB(.27), .585], [sB(.32), .600]], 'h': .006,
+        # a bright reflector band under the light guide where the blade wraps onto the wing (the part of the far
+        # lamp a 3/4 view sees)
+        'chrome': [[sX(.44), sB(.28), .566, .570, .012], [sX(.74), sB(.29), .580, .596, .014]],
+        'drl': {'pts': [[sX(.42), .555], [sX(.52), .561], [sX(.62), .568], [sX(.72), .578], [sB(.16), .590],
+                        [sB(.24), .600], [sB(.295), .603]],
+                'r': .005, 'depth': .012},
+        'ind': {'pts': [[sB(.19), .582], [sB(.235), .588], [sB(.28), .593]], 'h': .006,
                 'depth': .020, 'th': .002, 'slot': .003},
     }
     tail = {
