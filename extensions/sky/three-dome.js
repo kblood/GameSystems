@@ -77,7 +77,7 @@ void main() {
     vec2 uv = d.xz / ( d.y + 0.12 ) * 3.0 + skyWind * skyState.z;
     float n = skyFbm( uv );
     // cloudCover 0: a few wisps; 1: a closed deck. The density ramps over a band so the edges stay soft.
-    float threshold = mix( 0.78, 0.22, cover );
+    float threshold = mix( 0.70, 0.22, cover );
     float density = smoothstep( threshold, threshold + 0.22, n ) * above;
     density *= 1.0 - smoothstep( 0.0, 0.06, -e );
     // Lit from the sun's side, a silver edge towards it, darker cores where it is thick; haze takes it at the horizon.
