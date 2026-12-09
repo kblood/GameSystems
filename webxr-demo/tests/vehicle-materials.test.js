@@ -286,6 +286,8 @@ test('the paint and glass patches find every hook in three r170 and chain with a
   const glass = shader();
   patchGlassShader(glass, {});
   assert.match(glass.fragmentShader, /ocGlass\(\)/);
+  // The crazing (a tempered pane's plates and cubes, a struck cover's whitening) is one loop body: one call site of the dice.
+  assert.equal(glass.fragmentShader.split(/\bocGDice\(/).length - 1 - 1, 1);
   // The compile budget on D3D11: FXC inlines every call, so each costly function has one call site and its repeats are loop bodies
   // (ocLoops). Written out per call, the patch took 3-5 s per paint program to compile (stock physical paint: 0.1 s) and held
   // OpenCity's cold-start warm-up past a minute. A new call site of these is a compile-time regression; loop it instead.
@@ -443,7 +445,9 @@ test('a crack keeps the face normal it hit; a tempered pane crazes evenly (no st
   const lens = installGlass(cover, { THREE, kind: GLASS_KINDS.acrylic });
   crackGlass(cover, { point: [0, 0, 0], normal: [0, 0, 1], severity: 0.85, seed: 2, kind: GLASS_KINDS.acrylic });
   assert.ok(lens.uOcCrackInfo.value[0].w > 0, "a lens cover's hole is cut out");
-  assert.equal(lens.uOcCrackN.value[0].w, 0, "a cover's crazing scatters white");
+  // A cover's cracks scatter white, and the plastic round the hit is stress-whitened (crazed) too: spokes and a hole over a chrome
+  // reflector read as a whole headlamp from the street (blind review M1-E 2).
+  assert.equal(lens.uOcCrackN.value[0].w, -1, "a cover's crazing scatters white and whitens round the hit");
   assert.equal(lens.uOcCrackInfo.value[0].y, 1);
 });
 

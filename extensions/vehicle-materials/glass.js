@@ -5,9 +5,9 @@
 //   tempered   side, rear and roof glass: no partial cracks. A hard enough hit crazes the whole pane evenly (a network of ~5 cm
 //              plates and the ~12 mm cubes inside them, no star); it hangs in the frame a moment, then drops out in a burst of
 //              instanced cubes (createGlassBursts), leaving a few cubes on the sill
-//   acrylic    lamp covers: short crazing round the hit, then a broken lens with a jagged hole. An opaque lamp (an emissive
-//              surface with no cover) breaks the same way with a sparser web, its cracks dark fractures (no cover to scatter white)
-//              and its hole showing the dark housing
+//   acrylic    lamp covers: cracks and stress-whitened crazing round the hit, then a broken lens with a jagged hole. An opaque
+//              lamp (an emissive surface with no cover) breaks the same way with a sparser web, its cracks dark fractures (no
+//              cover to scatter white) and its hole showing the dark housing
 // Cracks are placed in the pane's own frame (the mesh's local position and normal), so they ride on a door that opens. A crack keeps
 // the normal of the pane where it hit, and draws only where the glass faces the same way: a windscreen and the quarter light next
 // to it can share one mesh, and a star must not wrap round onto the side glass.
@@ -45,7 +45,8 @@ const VERTEX_BODY = `
   vOcGlassN = objectNormal;`;
 const FRAGMENT_DECLARE = `
   uniform vec4 uOcCrack[${MAX_CRACKS}];     // xyz centre (mesh frame), w radius (m)
-  uniform vec4 uOcCrackN[${MAX_CRACKS}];    // xyz the pane's normal at the hit (mesh frame; 0 = any), w 1: dark fractures (opaque lamp)
+  uniform vec4 uOcCrackN[${MAX_CRACKS}];    // xyz the pane's normal at the hit (mesh frame; 0 = any), w 1: dark fractures (opaque lamp),
+                                            // -1: a lamp cover, white cracks and stress-whitened crazing round the hit
   uniform vec4 uOcCrackInfo[${MAX_CRACKS}]; // x seed, y web (0 star .. 1 dense spider web), z rings, w hole (share of the radius;
                                             // negative on an opaque lamp: the hole is the dark housing, not cut out)
   uniform vec4 uOcGlass;                    // x kind (GLASS_KINDS), y crack count, z crazed (tempered, 0..1), w detail
@@ -147,7 +148,8 @@ const FRAGMENT_DECLARE = `
     vec3 n = normalize(vOcGlassN);
     vec3 t1, t2;
     ocGFrame(n, t1, t2);
-    float hole = 0.0;
+    float hole = 0.0, frost = 0.0;
+    vec2 frostQ = vec2(0.0);
     for (int i = 0; i < ${MAX_CRACKS}; i++) {
       if (i >= count) break;
       // Only glass facing the way the pane faced at the hit (both windings: a double-sided pane's normal can point in). A lamp
@@ -167,20 +169,34 @@ const FRAGMENT_DECLARE = `
       // A lamp with no cover has nothing to scatter light white: its fractures are dark lines (a white web over a whole pod read as
       // a paper lamp in blind review 9).
       if (uOcCrackN[i].w > 0.5) ocGlassDark = max(ocGlassDark, star); else ocGlassCrack = max(ocGlassCrack, star);
+      // A struck lamp cover (uOcCrackN w -1) is stress-whitened round the hole: fine crazing, ~2 cm cells, that frosts the plastic
+      // out to most of the crack. Spokes and a hole alone read as a whole lamp from the street: the hole shows the chrome reflector,
+      // which is what an intact headlamp shows too (blind review M1-E 2). Its edge wanders with the angle. The strongest cover crack
+      // at this pixel is drawn by the crazing loop below (one call site: see ocLoops in the paint patch).
+      if (uOcCrackN[i].w < -0.5) {
+        vec2 qc = vec2(dot(r, c1), dot(r, c2));
+        float a = atan(qc.y, qc.x), salt = uOcCrackInfo[i].x;
+        float reach = uOcCrack[i].w * (0.8 + 0.12 * sin(a * 3.0 + salt) + 0.08 * sin(a * 5.0 + salt * 1.7));
+        float zone = (1.0 - smoothstep(reach * 0.55, reach, length(qc))) * facing;
+        if (zone > frost) { frost = zone; frostQ = qc + fract(salt * 0.137) * 7.0; }
+      }
       hole = max(hole, h * facing);
       ocGlassHole = max(ocGlassHole, -h * facing);
     }
-    if (uOcGlass.z > 0.0) {
-      // The plates and the cubes inside them, as one loop body (the trip count goes through a uniform, so it is not unrolled).
+    if (uOcGlass.z > 0.0 || frost > 0.0) {
+      // The plates and the cubes inside them (a crazed tempered pane), then a struck cover's whitening, as one loop body (the trip
+      // count goes through a uniform, so it is not unrolled).
       vec2 q = vec2(dot(vOcGlassP, t1), dot(vOcGlassP, t2));
-      float crazed = 0.0;
-      int layers = 2 + int(min(uOcGlass.w, 0.0));
+      float crazed = 0.0, frosted = 0.0;
+      int layers = 3 + int(min(uOcGlass.w, 0.0));
       for (int k = 0; k < layers; k++) {
-        bool plates = k == 0;
-        crazed = max(crazed, ocGDice(plates ? q : q + 3.7, plates ? 0.05 : 0.012, plates ? 0.0016 : 0.001, plates ? 0.16 : 0.12)
-          * (plates ? 0.95 : 0.55));
+        bool plates = k == 0, cubes = k == 1;
+        if (k < 2 ? uOcGlass.z <= 0.0 : frost <= 0.0) continue;
+        float edges = ocGDice(plates ? q : cubes ? q + 3.7 : frostQ, plates ? 0.05 : cubes ? 0.012 : 0.02,
+          plates ? 0.0016 : cubes ? 0.001 : 0.0011, plates ? 0.16 : cubes ? 0.12 : 0.4);
+        if (k < 2) crazed = max(crazed, edges * (plates ? 0.95 : 0.55)); else frosted = edges * frost;
       }
-      ocGlassCrack = max(ocGlassCrack, crazed * uOcGlass.z);
+      ocGlassCrack = max(ocGlassCrack, max(crazed * uOcGlass.z, frosted));
     }
     if (hole > 0.5) discard;
     ocGlassHole = step(0.5, ocGlassHole);
@@ -286,7 +302,9 @@ export function crackGlass(material, { point, normal = null, severity = 0.5, see
   const pod = opaque && glassKindValue === GLASS_KINDS.acrylic;
   // (Any facing for a pod: a crumpled strip curls past the hit's normal, and the curled part kept glowing.)
   const facing = pod ? [0, 0, 0] : [normal?.[0] ?? 0, normal?.[1] ?? 0, normal?.[2] ?? 0];
-  uniforms.uOcCrackN.value[slot].set(facing[0], facing[1], facing[2], pod ? 1 : 0);
+  // A cover (acrylic, not a pod) is marked -1: the shader whitens the plastic round the hit as well as cracking it.
+  const cover = glassKindValue === GLASS_KINDS.acrylic && !opaque;
+  uniforms.uOcCrackN.value[slot].set(facing[0], facing[1], facing[2], pod ? 1 : cover ? -1 : 0);
   const rings = Math.min(tier?.crackRings ?? 5, Math.round(1 + severity * 5), pod ? 3 : 6);
   const hole = (glassKindValue === GLASS_KINDS.acrylic && severity > 0.6 ? (pod ? 0.7 : 0.35) : 0) * (opaque ? -1 : 1);
   uniforms.uOcCrackInfo.value[slot].set((seed % 997) + 1, Math.min(pod ? 0.6 : 1, 0.15 + severity), rings, hole);
