@@ -45,10 +45,16 @@ TRIM_OF = {BODY: TRIM_B, DOOR_F: TRIM_F, FRAME_F: TRIM_F, DOOR_R: TRIM_R, FRAME_
 G = .002          # half shut-line gap: 4 mm
 
 
-def wheel_mats():
+# rim finishes: a bare machined alloy is a full metal, which reads near black where nothing bright is mirrored
+# in it (a runtime with no environment map); a silver-painted alloy is a pale lacquer over metal flake
+ALLOY = {'machined': ((.55, .56, .58), .28, 1.), 'painted': ((.58, .59, .61), .30, .45)}
+
+
+def wheel_mats(finish='machined'):
+    col, rough, metal = ALLOY[finish]
     return dict(
         rubber=K.material('Rubber_Tire', (.018, .018, .019), .78, 0., specular=.35),
-        alloy=K.material('Metal_WheelAlloy', (.55, .56, .58), .28, 1.),
+        alloy=K.material('Metal_WheelAlloy', col, rough, metal),
         gloss=K.material('Trim_GlossBlack', (.008, .008, .009), .08, 0., coat=1., coat_rough=.02),
         chrome=chrome_mat(),
         rotor=K.material('Metal_BrakeRotor', (.30, .30, .31), .42, 1.),
@@ -447,7 +453,7 @@ def build(D, stage='clay', quality='lod0', paint=None):
     centres = {k: tuple(v) for k, v in hp['wheel_centres'].items()}
     # (the runtime tiers build the wheels lower: LOD0's budget gives them 17k triangles for the four corners)
     res = dict(lod0=1., quick=1., game0=.45, lod1=.35, lod2=.3)[quality]
-    wheels, protos = build_wheelset(root, spec, centres, wheel_mats(), res=res)
+    wheels, protos = build_wheelset(root, spec, centres, wheel_mats(spec.finish), res=res)
     paint_mat = M['paint']
     painted = [o for o in objs.values() if o.type == 'MESH' and any(s.material == paint_mat for s in o.material_slots)]
     return dict(root=root, body=body, shell=shell, surface=surf, shell_mesh=sh, wheels=wheels, protos=protos,

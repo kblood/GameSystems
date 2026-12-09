@@ -16,8 +16,9 @@ import bpy
 
 class WheelSpec:
     def __init__(self, rim_in=18, rim_width_in=8.0, tyre_w=.225, aspect=.40, disc_f=.170, disc_r=.150,
-                 style='split7', spokes=None):
+                 style='split7', spokes=None, finish='machined'):
         self.style, self.spokes = style, spokes
+        self.finish = finish                        # 'machined' (bare alloy) or 'painted' (silver-painted alloy)
         self.rim_r = rim_in * .0254 / 2
         self.rim_w = rim_width_in * .0254
         self.tyre_w = tyre_w

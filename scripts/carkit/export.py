@@ -6,8 +6,9 @@ then does a per-object decimate bring a tier down to its budget. The scene then 
 
 - nodes: Door_FL/FR/RL/RR, Hood, Trunk, FuelFlap (pivots with the v2 keys), Bumper_Front / Bumper_Rear (at their
   mount centre, for damage-rigs.js), Glass_Windshield / Glass_Rear / Glass_Quarter_* / Glass_Door_*, Wheel_* under
-  Steer_*, Cargo, and the Lamp_* channel nodes of visuals.js (only emitters under them); at LOD0 also Seat_<id> under
-  Body and the hidden CargoVolume under Cargo (runtime_markers);
+  Steer_*, Cargo, and the Lamp_* channel nodes of visuals.js (emitters under them, and the chrome of a reflector
+  bowl a seed lights with the low beam: the runtime lights a channel's non-emissive materials in their own colour);
+  at LOD0 also Seat_<id> under Body and the hidden CargoVolume under Cargo (runtime_markers);
 - every other mesh of a rigid group joins into one '<group>_Mesh'; lamp objects stay one mesh per island and side;
 - lamp covers (Lamp_Lens_Clear / _Red, Lamp_Projector_Lens) leave transmission for an alpha-blended cover (opacity
   .1-.3, roughness .05, metal 0; no KHR_materials_transmission); emitters carry their emission colour at strength 1
@@ -95,10 +96,15 @@ def runtime_materials():
         p = K.principled(m)
         if p is None:
             continue
+        # render-only shader mixes (thin_cover's lens, backface_interior's dark shell inside) -> the Principled again:
+        # glTF follows a Mix Shader into whichever BSDF it finds first, which for a body shell is the matte
+        # inside shader, so Paint left as a rough black dielectric with no clearcoat
+        out = next((n for n in m.node_tree.nodes if n.type == 'OUTPUT_MATERIAL' and n.is_active_output),
+                   None) or next((n for n in m.node_tree.nodes if n.type == 'OUTPUT_MATERIAL'), None)
+        if out is not None and not any(l.from_node == p for l in out.inputs['Surface'].links):
+            m.node_tree.links.new(p.outputs[0], out.inputs['Surface'])
+            print('carkit export: %s -> its Principled (render-only shader mix dropped)' % m.name)
         if m.name in COVERS:
-            out = next((n for n in m.node_tree.nodes if n.type == 'OUTPUT_MATERIAL'), None)
-            if out is not None:                     # (thin_cover's render mix -> the Principled again)
-                m.node_tree.links.new(p.outputs[0], out.inputs['Surface'])
             p.inputs['Transmission Weight'].default_value = 0.
             p.inputs['Roughness'].default_value = .05
             p.inputs['Metallic'].default_value = 0.
