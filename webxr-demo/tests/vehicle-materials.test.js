@@ -307,6 +307,30 @@ test('the paint and glass patches find every hook in three r170 and chain with a
   shared.dispose();
 });
 
+test('the sky shares are one shared uniform: the base and coat shares follow setSky and setSkyFromHemisphere without a recompile', () => {
+  const shared = createPaintShared(THREE);
+  const material = new THREE.MeshPhysicalMaterial({ name: 'Paint', metalness: 0.8, clearcoat: 1 });
+  installPaint(material, { THREE, shared });
+  const key = material.customProgramCacheKey();
+  assert.deepEqual(shared.uOcSkyShare.value.toArray(), [1, 0.45], 'the default keeps the full base layer and 0.45 of the coat');
+  assert.equal(paintUniformsOf(material).uOcSkyShare, shared.uOcSkyShare);
+  assert.equal(paintUniformsOf(material.clone()).uOcSkyShare, shared.uOcSkyShare, 'a car copy reads the same uniform');
+  const shader = { uniforms: {}, vertexShader: THREE.ShaderLib.physical.vertexShader, fragmentShader: THREE.ShaderLib.physical.fragmentShader };
+  material.onBeforeCompile(shader, null);
+  assert.equal(shader.uniforms.uOcSkyShare, shared.uOcSkyShare);
+  assert.match(shader.fragmentShader, /uniform vec2 uOcSkyShare;/);
+  assert.match(shader.fragmentShader, /uOcSkyShare\.x, material\.clearcoat\)/, 'the base share scales the base layer only under a coat');
+  assert.match(shader.fragmentShader, /uOcSkyZenith\.w \* uOcSkyShare\.y \* ocUnder/);
+  const light = new THREE.HemisphereLight('#e0eef0', '#8f7e68', 2.15);
+  shared.setSkyFromHemisphere(light, { base: 0.3 });
+  assert.deepEqual(shared.uOcSkyShare.value.toArray(), [0.3, 0.45]);
+  assert.ok(shared.uOcSkyZenith.value.w === 1 && shared.uOcSkyZenith.value.x > 0.5, 'the sky itself still follows the light');
+  shared.setSky({ coat: 0.3 });
+  assert.deepEqual(shared.uOcSkyShare.value.toArray(), [1, 0.3], 'setSky resets what it is not given');
+  assert.equal(material.customProgramCacheKey(), key, 'no share changes the program');
+  shared.dispose();
+});
+
 test('the renderer batch, pivot and lamp clones keep the paint patch and follow the model until a car claims them', async () => {
   const { createVehiclePivots } = await import('../src/vendor/extensions/vehicle-render/pivots.js');
   const { instancedLampMaterial } = await import('../src/vendor/extensions/vehicle-render/lamp-batches.js');

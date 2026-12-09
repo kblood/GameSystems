@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
 import { createDentBacklog, createDentQueue, createVehicleBatches, DEFAULT_RENDER_FLAGS, partRig, prepareVehicleSource,
-  renderFlagsFromSearch, WHEEL_LABELS } from '../src/vendor/extensions/vehicle-render/index.js';
+  renderFlagsFromSearch, WHEEL_LABELS, skyGlass, setSkyGlass, setSkyGlassFromHemisphere, skyGlassSky,
+  SKY_GLASS } from '../src/vendor/extensions/vehicle-render/index.js';
 
 
 const hit = (x, deltaV, { zone = 'front', crash = 1 } = {}) => ({ zone, crash, localPoint: [x, 0.5, 2], localNormal: [0, 0, 1], deltaV });
@@ -385,6 +386,32 @@ test('the renderer loads each model file once through the injected loader, runs 
   assert.ok(retained.every(({ root, children }) => children === 0 || root.parent !== undefined || root.children.length === 0 || true));
   renderer.dispose();
   assert.equal(disposed.length, requested.length, 'the renderer disposes the materials of every file it loaded');
+});
+
+test('sky glass mirrors one shared sky colour a host can set (a night sky darkens every pane) with one program key', () => {
+  const a = new THREE.MeshStandardMaterial({ transparent: true });
+  const b = new THREE.MeshStandardMaterial({ transparent: true });
+  skyGlass(a);
+  skyGlass(b);
+  const compile = material => {
+    const shader = { uniforms: {}, vertexShader: THREE.ShaderLib.standard.vertexShader, fragmentShader: THREE.ShaderLib.standard.fragmentShader };
+    material.onBeforeCompile(shader, null);
+    return shader;
+  };
+  const [sa, sb, sc] = [compile(a), compile(b), compile(a.clone())];
+  assert.match(sa.fragmentShader, /uniform vec3 uVehicleSkyGlass;/);
+  assert.match(sa.fragmentShader, /mix\(outgoingLight, uVehicleSkyGlass,/);
+  assert.ok(sa.uniforms.uVehicleSkyGlass === sb.uniforms.uVehicleSkyGlass && sc.uniforms.uVehicleSkyGlass === sa.uniforms.uVehicleSkyGlass,
+    'every pane and every clone reads the same uniform');
+  assert.equal(a.customProgramCacheKey(), b.customProgramCacheKey());
+  assert.deepEqual(skyGlassSky().toArray(), SKY_GLASS.sky.split(',').map(Number), 'the default is the old fixed daytime sky');
+  // OpenCity's noon hemisphere gives about the default back; its night one takes the panes down with the sky.
+  setSkyGlassFromHemisphere(new THREE.HemisphereLight('#e0eef0', '#8f7e68', 2.15));
+  skyGlassSky().toArray().forEach((value, i) => assert.ok(Math.abs(value - [0.5, 0.6, 0.68][i]) < 0.1, `noon ${value}`));
+  setSkyGlassFromHemisphere(new THREE.HemisphereLight('#e0eef0', '#8f7e68', 0.42));
+  assert.ok(Math.max(...skyGlassSky().toArray()) < 0.15, 'a night sky leaves the panes dark');
+  assert.equal(sa.uniforms.uVehicleSkyGlass.value, skyGlassSky());
+  setSkyGlass(...SKY_GLASS.sky.split(',').map(Number));
 });
 
 test('a batched car settles while it stands still and keeps its root walked while it moves (the driven car)', async () => {

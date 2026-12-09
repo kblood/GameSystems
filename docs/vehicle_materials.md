@@ -18,6 +18,13 @@ its damage changes. `update` ticks any car the host skipped for a whole frame wh
 a field not uploaded, a pane still to burst), so a car parked after a crash finishes its marks and `busy` falls back to false.
 `stats.catchUpTicks` counts those ticks.
 
+Without an env map the paint mirrors an analytic sky: `materials.setSky({ zenith, horizon, ground, fill, base, coat })`, or
+`materials.setSkyFromHemisphere(hemisphereLight, { base, coat })` each time the host's sky light changes. `coat` (default 0.45) is
+the clear coat's share of that sky, `base` (default 1) scales the metallic flakes' own sky under a coat. A flat fill sky has nothing
+in it to mirror, so a host whose sky is one hemisphere colour turns `base` down (OpenCity uses 0.3): at 1 a pristine metallic body
+read 5-15 % lighter and milky in its first blind review. Both are shared uniforms, so they cost nothing to change. An env map
+(`scene.environment` or the material's own) replaces all of it.
+
 `prewarm` is optional: before the first bake `update` compiles the bake programs with `compileAsync` itself and bakes a few frames
 later. The compile binds a render target, because three keys a program on the output colour space and tone mapping: compiled for
 the canvas, every bake pass linked again inside the first bake's frame. MINIMAL bakes only the dirt and mud affinities (no AO directions: six full-target passes at 256²), so its grime follows

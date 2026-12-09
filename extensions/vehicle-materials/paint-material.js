@@ -43,6 +43,7 @@ const FRAGMENT_DECLARE = `
   uniform vec4 uOcSkyZenith; // rgb zenith radiance, w sky fill on
   uniform vec3 uOcSkyHorizon;
   uniform vec3 uOcSkyGround;
+  uniform vec2 uOcSkyShare;  // x the base layer's share of the sky under a clear coat, y the clear coat's
   varying vec2 vOcUv1;
   varying vec2 vOcCrumple;
   varying vec3 vOcCrashP;
@@ -615,7 +616,7 @@ const SKY = `
         #ifdef USE_IRIDESCENCE
           ocPigment = max(ocPigment, material.iridescence * 0.8);
         #endif
-        ocBaseSky *= mix(1.0, ocPigment * (0.35 + 0.65 * saturate(dot(geometryNormal, geometryViewDir))), material.clearcoat);
+        ocBaseSky *= mix(1.0, ocPigment * (0.35 + 0.65 * saturate(dot(geometryNormal, geometryViewDir))) * uOcSkyShare.x, material.clearcoat);
       #endif
       vec3 ocBaseTint = vec3(1.0);
       #ifdef USE_CLEARCOAT
@@ -627,7 +628,7 @@ const SKY = `
       radiance += ocSky(ocRb, material.roughness, 0.16, 0.0) * uOcSkyZenith.w * ocBaseSky * ocBaseTint;
       #ifdef USE_CLEARCOAT
         vec3 ocRc = normalize((vec4(reflect(-geometryViewDir, geometryClearcoatNormal), 0.0) * viewMatrix).xyz);
-        clearcoatRadiance += ocSky(ocRc, material.clearcoatRoughness, 0.42, 1.0) * (uOcSkyZenith.w * 0.45 * ocUnder);
+        clearcoatRadiance += ocSky(ocRc, material.clearcoatRoughness, 0.42, 1.0) * (uOcSkyZenith.w * uOcSkyShare.y * ocUnder);
       #endif
     }
   #endif`;
@@ -691,22 +692,27 @@ export function createPaintShared(THREE) {
     uOcSkyZenith: { value: new THREE.Vector4(0, 0, 0, 0) },
     uOcSkyHorizon: { value: new THREE.Vector3() },
     uOcSkyGround: { value: new THREE.Vector3() },
+    uOcSkyShare: { value: new THREE.Vector2(1, 0.45) },
     // Sky radiance (linear). `fill` 0 turns the fallback off; it is ignored where a scene has an environment map.
-    setSky({ zenith = [0.35, 0.45, 0.62], horizon = [0.75, 0.78, 0.8], ground = [0.12, 0.11, 0.1], fill = 1 } = {}) {
+    // `base` scales the metallic base layer's mirrored sky under a clear coat, `coat` is the clear coat's share of the sky. A sky
+    // with no detail in it (a flat hemisphere fill) mirrored at full strength by the flakes reads as a milky veil on pristine
+    // metallic paint (OpenCity M1-E blind review 1); such a host turns `base` down. Both are uniforms: nothing recompiles.
+    setSky({ zenith = [0.35, 0.45, 0.62], horizon = [0.75, 0.78, 0.8], ground = [0.12, 0.11, 0.1], fill = 1, base = 1, coat = 0.45 } = {}) {
       shared.uOcSkyZenith.value.set(zenith[0], zenith[1], zenith[2], fill);
+      shared.uOcSkyShare.value.set(base, coat);
       shared.uOcSkyHorizon.value.fromArray(horizon);
       shared.uOcSkyGround.value.fromArray(ground);
     },
     // The sky from a HemisphereLight: three's hemisphere irradiance is colour x intensity, so the radiance is that over pi.
     // A hemisphere's ground colour is bounce light, tinted to warm the shading. What a mirror sees down there is mostly grey road,
     // so the reflected ground keeps only `groundTint` of that hue (chrome read as tan paint with the full tint).
-    setSkyFromHemisphere(light, { fill = 1, horizonLift = 1.25, groundTint = 0.3 } = {}) {
+    setSkyFromHemisphere(light, { fill = 1, horizonLift = 1.25, groundTint = 0.3, base = 1, coat = 0.45 } = {}) {
       const k = light.intensity / Math.PI;
       const sky = [light.color.r * k, light.color.g * k, light.color.b * k];
       const { r, g, b } = light.groundColor;
       const grey = 0.2126 * r + 0.7152 * g + 0.0722 * b;
       const ground = [r, g, b].map(value => (grey + (value - grey) * groundTint) * k);
-      shared.setSky({ zenith: sky, ground, horizon: sky.map((value, i) => (value * 0.7 + ground[i] * 0.3) * horizonLift), fill });
+      shared.setSky({ zenith: sky, ground, horizon: sky.map((value, i) => (value * 0.7 + ground[i] * 0.3) * horizonLift), fill, base, coat });
     },
     dispose() { shared.blankField.dispose(); shared.blankGrime.dispose(); shared.blankLivery.dispose(); },
   };
@@ -729,6 +735,7 @@ function paintUniforms(THREE, shared, kind, from) {
     uOcSkyZenith: shared.uOcSkyZenith,
     uOcSkyHorizon: shared.uOcSkyHorizon,
     uOcSkyGround: shared.uOcSkyGround,
+    uOcSkyShare: shared.uOcSkyShare,
   };
 }
 
