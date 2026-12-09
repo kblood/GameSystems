@@ -2184,6 +2184,20 @@
       "count": 17,
       "license": "MIT",
       "catalog": "extensions/weapons/catalog.json"
+    },
+    {
+      "id": "p1_sedan",
+      "family": "vehicle",
+      "kind": "car",
+      "file": "export/vehicles/p1_sedan.glb",
+      "lod1": "export/vehicles/p1_sedan_lod1.glb",
+      "lod2": "export/vehicles/p1_sedan_lod2.glb",
+      "vehicle": "export/vehicles/p1_sedan.vehicle.json",
+      "seats": "export/vehicles/p1_sedan.seats.json",
+      "source": "vehicles/p1_sedan/design.blend",
+      "script": "scripts/carkit_build.py",
+      "desc": "Original compact four-door sedan (carkit M0 example): one surface family for body and glasshouse, panels cut with real gaps and flanges, closures on hinge pivots, real lamp units.",
+      "license": "MIT"
     }
   ]
 }
