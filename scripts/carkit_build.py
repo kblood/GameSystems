@@ -2,7 +2,7 @@
 
   blender --factory-startup -b --python scripts/carkit_build.py -- --vehicle p1_sedan [--reseed] [--variant NAME]
           [--stage clay|cut|full] [--views front34,side,rear34] [--zebra] [--quick] [--out DIR]
-          [--samples N] [--res 1600x1000] [--save path.blend] [--export [--lods 0,1,2]]
+          [--samples N] [--res 1600x1000] [--paint r,g,b] [--save path.blend] [--export [--lods 0,1,2]]
 
 --reseed rewrites vehicles/<id>/design.blend from vehicles/<id>/seed.py first (overwrites viewport edits).
 --variant picks one design direction of a seed that holds several (the seed reads CARKIT_VARIANT); use it with
@@ -40,6 +40,7 @@ def args():
     ap.add_argument('--zebra', action='store_true')
     ap.add_argument('--zebra-views', default='')
     ap.add_argument('--clay', action='store_true', help='render the body in clay instead of paint')
+    ap.add_argument('--paint', default='', help='studio paint colour "r,g,b" (linear) for the render sheet only')
     ap.add_argument('--quick', action='store_true')
     ap.add_argument('--out', default=os.path.join(ROOT, 'renders', 'carkit'))
     ap.add_argument('--samples', type=int, default=0)
@@ -85,9 +86,12 @@ def main():
         D, _ = load_design_blend(dpath)
     lk = D.props.get('look') or {}
     paint = look.clay_material() if a.clay else None
-    if paint is None and lk.get('paint'):
-        paint = K.material('Paint', tuple(lk['paint']), rough=lk.get('paint_rough', .40),
-                           metal=lk.get('paint_metal', .48), coat=1., coat_rough=.04)
+    pc = [float(v) for v in a.paint.split(',')] if a.paint else lk.get('paint')
+    if pc and not a.clay:
+        # the render sheet's paint colour (--paint, else the design's look.paint; a look review in the class's
+        # colours); the exported Paint slot keeps its name and the runtime recolours it
+        paint = K.material('Paint', tuple(pc), rough=lk.get('paint_rough', .40), metal=lk.get('paint_metal', .48),
+                           coat=1., coat_rough=.04)
     scale = float(lk.get('view_scale', 1.))
     out = car.build(D, a.stage, 'quick' if a.quick else 'lod0', paint=paint)
     shell = out['shell']
