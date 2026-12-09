@@ -530,9 +530,9 @@ def graphics_B(d):
     # front lid: plan outline inside the wing pods, its front edge 8 mm inside the lamps' top edge; over the front
     # wheels its sides keep to the valley inboard of the wheelhouses (a lid edge over the tyre left no room
     # between the tyre and the lid's returns and inner panel), so the pods are fixed wing over the wheels
-    g['GT_Hood'] = outline([(-.25, -2.60, 0), (.660, -2.30, .02), (.700, -1.92, .06), (.668, -1.60, .10),
-                            (.618, -1.30, .06), (.606, -1.14, .04), (.590, -1.060, .02), (.45, -1.075, .10),
-                            (-.25, -1.085, 0)])
+    g['GT_Hood'] = outline([(-.25, -2.60, 0), (.660, -2.30, .02), (.700, -1.92, .06), (.636, -1.66, .10),
+                            (.586, -1.50, .08), (.586, -1.30, .06), (.588, -1.14, .04), (.582, -1.060, .02),
+                            (.45, -1.075, .10), (-.25, -1.085, 0)])
     g['GW_HoodF'] = outline([(-.10, .560, 0), (sX(.37), .560, .01), (sX(.42), .552, .006), (sX(.55), .560, .03),
                              (sX(.70), .572, .04), (sB(.16), .588, .03), (sB(.26), .600, .02), (sB(.31), .602, .006),
                              (sB(.33), .540, .004), (3.0, .540, 0), (3.0, 3.0, 0), (-.10, 3.0, 0)])
