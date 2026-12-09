@@ -163,17 +163,33 @@ def ledge_offset(L, x, y, z, plan=None):
 
 
 def pocket_eval(K, x, y, z):
-    """A pocket: a rounded rectangle drawn in the front or rear view (centre [x, z], half size [hx, hz], corner
-    radius r) on the end face `face` (-1 front, +1 rear), faded in over mask (m0, m1) on y * face. Returns (signed
-    distance to its outline, negative inside; fade)."""
+    """A pocket: a rounded rectangle (centre, half size [h0, hz], corner radius r) sunk `depth` into the body.
+      axis 'y' (default): drawn in the front or rear view (centre [x, z]) on the end face `face` (-1 front, +1 rear),
+                sunk along y and faded in over mask (m0, m1) on y * face (a plate pocket)
+      axis 'x': drawn in the side view (centre [y, z]) on the body side, sunk inward along x and faded in over mask
+                (m0, m1) on |x|; scoop (y0, y1): the depth grows from nothing at y0 to full at y1, a cove open at
+                one end with its wall and lip at the other (a side intake)
+    Returns (signed distance to its outline, negative inside; fade)."""
+    side = K.get('axis', 'y') == 'x'
     cx, cz = K['centre']
     hx, hz = K['half']
     r = K['r']
-    qx = np.abs(np.asarray(x, float) - cx) - (hx - r)
+    a = np.asarray(y if side else x, float)
+    qx = np.abs(a - cx) - (hx - r)
     qz = np.abs(np.asarray(z, float) - cz) - (hz - r)
     d = np.hypot(np.maximum(qx, 0), np.maximum(qz, 0)) + np.minimum(np.maximum(qx, qz), 0) - r
-    m0, m1 = K['mask']
-    return d, sstep(m0, m1, np.asarray(y, float) * K['face'])
+    fade = sstep(K['mask'][0], K['mask'][1], pocket_side(K, x, y))
+    sc = K.get('scoop')
+    if side and sc:
+        fade = fade * sstep(sc[0], sc[1], a)
+    return d, fade
+
+
+def pocket_side(K, x, y):
+    """The coordinate a pocket's mask runs over: |x| for a side pocket, y * face for an end-face one."""
+    if K.get('axis', 'y') == 'x':
+        return np.abs(np.asarray(x, float))
+    return np.asarray(y, float) * K['face']
 
 
 def hsat(H, k):
@@ -503,9 +519,14 @@ class Surface:
             else:
                 Y = Y + off * L.get('dir', 1.)
         for K in cfg.get('pockets', []):
-            # a shallow recess in an end face (a plate pocket), sunk `depth` into the body along y
+            # a recess in an end face (a plate pocket, sunk `depth` along y) or in the body side (axis 'x', sunk
+            # inward: a side intake's cove)
             k, fade = pocket_eval(K, x, y, z)
-            Y = Y - K['face'] * K['depth'] * (1 - sstep(-K['edge'], K['edge'], k)) * fade
+            dep = K['depth'] * (1 - sstep(-K['edge'], K['edge'], k)) * fade
+            if K.get('axis', 'y') == 'x':
+                X = X - dep
+            else:
+                Y = Y - K['face'] * dep
         for (y0, y1, z0, z1, x0, x1, amt) in cfg.get('tucks', []):
             # pull a lower corner in (an end corner that bulges reads like a balloon): full below z0 and between
             # y0 / y1 (y0 towards the end), fading out above z1, inboard of x0 and past y1
