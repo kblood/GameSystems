@@ -181,6 +181,8 @@ def design_A():
     }
     runtime = {
         'name': 'Skarv GT',
+        # new lane assets are public domain (the sidecar's and the catalog's licence)
+        'license': 'CC0-1.0',
         'seats': {'driver': [-.37, .36, .30], 'front-passenger': [.37, .36, .30]},
         'door_y': [-.06],
     }
@@ -408,6 +410,8 @@ def design_B():
         'engine': {'layout': 'mid', 'y': .96, 'len': .60},
         'trunk_tub': (1.74, 2.08, .56, .95, .56, .835, 2.11),
         'front_tub': (-1.76, -1.16, .30, .52, .44),
+        # wheel-arch liners: the front ones clear the tyre at the runtime's full lock (maxSteerRad .46)
+        'liners': {'steer': .46},
     }
     section = {'roof_fillet': .050, 'a_fillet': .030, 'floor_in': .040, 'rocker_r': .012, 'sill_face': .060,
                'gh_grow': .24, 'smooth_u': .04, 'door_crown': .020, 'tuck': .012, 'gh_front': [-1.26, -.96],
@@ -439,6 +443,8 @@ def design_B():
     # chassis: the collider box's height and centre height (a low car: .16 to 1.00 m)
     runtime = {
         'name': 'Skarv GT',
+        # new lane assets are public domain (the sidecar's and the catalog's licence)
+        'license': 'CC0-1.0',
         'desc': 'Original mid-engine two-seat sports car (carkit): a cab-forward canopy flowing into a glazed engine '
                 'cover over a V8, a small boot behind the engine, panels cut with real gaps, closures on hinge pivots, '
                 'real lamp units.',
@@ -521,9 +527,11 @@ def graphics_B(d):
                              (sB(.26), .608, .02), (sB(.31), .610, .012), (sB(.31), .588, .012),
                              (sB(.22), .576, .03), (sX(.76), .552, .03), (sX(.58), .536, .03),
                              (sX(.440), .532, .008)])
-    # front lid: plan outline inside the wing pods, its front edge 8 mm inside the lamps' top edge
-    g['GT_Hood'] = outline([(-.25, -2.60, 0), (.660, -2.30, .02), (.700, -1.92, .06), (.740, -1.60, .10),
-                            (.770, -1.30, .06), (.758, -1.14, .04), (.720, -1.060, .02), (.50, -1.075, .10),
+    # front lid: plan outline inside the wing pods, its front edge 8 mm inside the lamps' top edge; over the front
+    # wheels its sides keep to the valley inboard of the wheelhouses (a lid edge over the tyre left no room
+    # between the tyre and the lid's returns and inner panel), so the pods are fixed wing over the wheels
+    g['GT_Hood'] = outline([(-.25, -2.60, 0), (.660, -2.30, .02), (.700, -1.92, .06), (.668, -1.60, .10),
+                            (.618, -1.30, .06), (.606, -1.14, .04), (.590, -1.060, .02), (.45, -1.075, .10),
                             (-.25, -1.085, 0)])
     g['GW_HoodF'] = outline([(-.10, .560, 0), (sX(.37), .560, .01), (sX(.42), .552, .006), (sX(.55), .560, .03),
                              (sX(.70), .572, .04), (sB(.16), .588, .03), (sB(.26), .600, .02), (sB(.31), .602, .006),
