@@ -50,6 +50,8 @@ const AERIAL_FOG = /* glsl */`
 // and below the horizon up to the sky colour at SKY_TOP. The sky is a flat clear colour; without the band the haze the
 // far field fades into would meet it at a hard edge (or, when they are the same colour, read as a flat wall).
 export const SKY_TOP = 0.42;
+/** The elevation (radians) where the horizon band has become the sky: SKY_TOP by day, half of it at full dark (0..1). */
+export const skyBandTop = (dark = 0) => SKY_TOP * (1 - 0.5 * Math.min(1, Math.max(0, dark)));
 export const SKY_ROWS = Object.freeze([-0.35, -0.03, 0, 0.02, 0.05, 0.1, 0.17, 0.27, SKY_TOP]);
 const SKY_SEGMENTS = 64;
 
@@ -79,10 +81,9 @@ vec3 farSeaOut( vec3 linear ) {
 // The open sea's colour seen from the camera at world point w (the water kit's model, in the output colour space).
 // A far sea is not a mirror: its waves tilt the facets that face the camera up to it (about 0.1 of slope), so at grazing
 // angles it reflects less, and higher (bluer, darker) sky than the horizon. It reads darker than the sky at the horizon
-// line, as a real one does, instead of a pale band that melts into the haze. Where the far sea is painted flush with the
-// near water (MINIMAL's land mesh), the slope comes in over farSlopeBand metres past the near water's rectangle
-// (farSeaRect), so where they meet it has the near water's flat look; the sea mesh fades in over the near water instead
-// and takes the full slope (farSlopeBand 0).
+// line, as a real one does, instead of a pale band that melts into the haze. The water kit's near water takes the same
+// tilt a few hundred metres out, so the painted sea (MINIMAL's land mesh) and the sea mesh both take the full slope where
+// they meet it (farSlopeBand 0; a band > 0 brings it in over that many metres past the near water's rectangle).
 float farSeaHash( vec2 p ) { p = fract( p * vec2( 0.1031, 0.1030 ) ); p += dot( p, p.yx + 33.33 ); return fract( ( p.x + p.y ) * p.x ); }
 float farSeaNoise( vec2 p ) {
   vec2 i = floor( p ), f = fract( p );
@@ -92,10 +93,12 @@ float farSeaNoise( vec2 p ) {
 vec3 farSeaColour( vec3 w ) {
   vec2 farOut2 = max( farSeaRect.xy - w.xz, w.xz - farSeaRect.zw );
   float farPast = max( farOut2.x, farOut2.y );
-  float farSlope = 0.1 * ( farSlopeBand > 0.0 ? smoothstep( 0.0, farSlopeBand, farPast ) : 1.0 );
+  // The near water's own ramp (the water kit's farTilt: 80 to 400 m from the camera), so the two agree wherever the
+  // painted sea shows through between the near water's tiles.
+  float farD = length( cameraPosition.xz - w.xz );
+  float farSlope = 0.1 * ( farSlopeBand > 0.0 ? smoothstep( 0.0, farSlopeBand, farPast ) : 1.0 ) * smoothstep( 80.0, 400.0, farD );
   // Wave texture: swells and calm patches vary the slope, in cells that grow with the distance (two octaves, blended by
   // log2 of it) so they stay a few pixels deep and read as the long horizontal streaks of a real far sea.
-  float farD = length( cameraPosition.xz - w.xz );
   float farLod = log2( max( farD, 50.0 ) / 50.0 );
   vec2 farP = w.xz / ( 6.0 * exp2( floor( farLod ) ) );
   farSlope *= 0.55 + 0.9 * mix( farSeaNoise( farP ), farSeaNoise( farP * 0.5 ), fract( farLod ) );
@@ -313,7 +316,7 @@ vFarSky = farSky > -9.0 ? farE : farSky;
 if ( farSky > -9.0 ) transformed = cameraPosition + vec3( position.x * cos( farE ), sin( farE ), position.z * cos( farE ) ) * farSkyBand.x;
 vFarW = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;`);
     // The painted sea (tiers without the sea mesh) takes the sea mesh's colour model: farSky -20 marks its vertices.
-    Object.assign(shader.uniforms, seaLook, { farSeaRect: seaRect, farSeaBand: seaBand, farSlopeBand: seaBand });
+    Object.assign(shader.uniforms, seaLook, { farSeaRect: seaRect, farSeaBand: seaBand, farSlopeBand: { value: 0 } });
     shader.fragmentShader = SEA_LOOK + `varying vec3 vFarW;
 varying float vFarSky;
 float farHash( vec2 p ) { p = fract( p * vec2( 0.1031, 0.1030 ) ); p += dot( p, p.yx + 33.33 ); return fract( ( p.x + p.y ) * p.x ); }
@@ -644,7 +647,11 @@ if ( vFarSky > -9.0 ) {
       shared.farAerial.value.set(settings.aerial * weather, dark, settings.thin ?? 0, time % 3600);
       if (sky?.isColor) {
         shared.farSkyColor.value.copy(sky);
-        shared.farSkyBand.value.set(0.94 * Math.min(camera?.far ?? Infinity, settings.far), skyDome ? 0 : SKY_TOP);
+        shared.farSkyBand.value.x = 0.94 * Math.min(camera?.far ?? Infinity, settings.far);
+        // At night the city's glow hugs the horizon (the low air it lights is thin), over a dark sky: the band reaches the
+        // sky colour at half the height, or the glow fills the lower sky as a murky brown. With a sky dome the band stops at
+        // the horizon (the dome draws the gradient: skyBandTop(dark) gives it the same height).
+        shared.farSkyBand.value.y = skyDome ? 0 : skyBandTop(dark);
       } else shared.farSkyBand.value.x = 0;
       if (lights) lights.visible = dark > 0.02 && settings.lights;
       if (camera) lightMaterial.uniforms.farPixels.value = height / (2 * Math.tan((camera.fov * Math.PI) / 360));

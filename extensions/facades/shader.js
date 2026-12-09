@@ -190,7 +190,7 @@ void fcGlass( vec2 p, vec3 room, float kind, vec3 cell, vec2 glassUV, vec3 Vt, v
   tv = mix( tv, office || shop ? 0.0 : 0.08, fa );
   float lvDay = mix( fract( h1 * 7.3 ), 0.5, fa ), lvNight = mix( fract( h1 * 13.1 ), mix( fract( rh * 13.1 ), 0.5, rFar ), fa );
   float level = mix( fcLight.y * ( 0.7 + 0.6 * lvDay ),
-                     mix( 0.045, fcLight.z * ( 0.3 + 0.95 * lvNight ) * ( 1.0 - 0.6 * tv ), lit ), night );
+                     mix( 0.045, fcLight.z * ( 0.3 + 0.95 * lvNight ) * ( 1.0 - 0.6 * tv ) * ( 1.0 + 0.6 * fa ), lit ), night );
   vec3 tone = mix( vec3( 1.0 ), lamp, night );
   // After dark a room is brightest round its lamp and falls off to the far side, so a lit window is never a flat square.
   float lampAt = fract( h1 * 29.3 );

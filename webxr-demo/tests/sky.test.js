@@ -105,3 +105,15 @@ test('the dome: one far-plane draw after the opaque scene, uniforms only per fra
   assert.deepEqual(dome.material.defines, { SKY_CLOUDS: 0 });
   dome.dispose();
 });
+
+test('sky dome: bandTop moves the haze-to-sky height and stays above zero', async () => {
+  const THREE = await import('three');
+  const { createSkyDome } = await import('../../extensions/sky/index.js');
+  const dome = createSkyDome({ THREE, tier: 'LOW' });
+  assert.equal(dome.uniforms.skyBandTop.value, 0.42);
+  dome.update({ bandTop: 0.21 });
+  assert.equal(dome.uniforms.skyBandTop.value, 0.21);
+  dome.update({ bandTop: 0 });
+  assert.ok(dome.uniforms.skyBandTop.value > 0);
+  dome.dispose();
+});

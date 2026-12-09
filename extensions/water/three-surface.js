@@ -32,6 +32,7 @@ varying float vMod;
 varying float vLevel;
 varying float vCrest;
 varying float vLost;
+varying float vSkirt;
 uniform float uAmpSum;
 uniform vec4 uFilter;      // x near vertex spacing (m), y z LOD distances (m), w pixel angle (rad)
 uniform vec3 uLodFactor;
@@ -63,6 +64,7 @@ void main() {
   // point reads as a shallower water column and a different view angle, a seam along the tile edges.
   vWorld = world;
   world.y -= aSkirt;
+  vSkirt = aSkirt;
   vNormalW = n;
   vBed = aBed;
   vMod = aMod;
@@ -114,6 +116,7 @@ varying float vMod;
 varying float vLevel;
 varying float vCrest;
 varying float vLost;
+varying float vSkirt;
 varying float vMurk;
 #include <common>
 #include <fog_pars_fragment>
@@ -139,6 +142,9 @@ void main() {
   vec2 p = vWorld.xz;
   // Screen-space footprint of the surface: every pattern finer than a few pixels fades to its mean (no moire far out).
   vec2 dpx = dFdx(p), dpy = dFdy(p);
+  // A skirt hangs straight down, so p does not change down it and its footprint reads as tiny: the detail waves and
+  // sparkle then alias on it into a dashed dark or bright seam along the LOD lines. A skirt takes no detail at all.
+  if (vSkirt > 0.0) { dpx = vec2(1e3); dpy = vec2(1e3); }
   float fw = max(length(dpx), length(dpy));
   vec3 N = normalize(vNormalW);
   float calm = clamp(vMod * 4.0, 0.15, 1.0);
@@ -208,7 +214,9 @@ void main() {
   }
   N = normalize(N);
   vec3 V = normalize(cameraPosition - vWorld);
-  bool fromBelow = !gl_FrontFacing || uTier2.y > 0.5;
+  // A skirt seen from behind (where a neighbouring LOD's surface dips under this tile's rim) is still the surface seen
+  // from above; shaded as the underside it drew a dashed dark or white seam along the tile edges.
+  bool fromBelow = (!gl_FrontFacing && vSkirt < 1e-4) || uTier2.y > 0.5;
   if (fromBelow) {
     // Looking up from under the surface: Snell's window to the sky, total internal reflection outside it.
     vec3 Nb = -N;
@@ -235,12 +243,16 @@ void main() {
   // body would otherwise read as a hole in the lawn from above, and a uniform sheen as a pale slab.
   // The slopes a coarse mesh drops (vLost, their variance) still turn the facets towards the eye and the reflection up
   // the sky, as the waves a finer mesh carries do: without them a coarse tier's sea mirrored the pale horizon.
-  float cosV = sqrt(pow2(clamp(dot(N, V), 0.0, 1.0)) + vLost);
-  float F = 0.02 + 0.98 * pow(1.0 - cosV, 5.0);
+  // Far out (a few hundred metres on) every wave is finer than a pixel and the normal is flat; open water there still
+  // tilts its facets about 0.1 towards the eye (the far field's sea model, which it meets), so it reads darker than the
+  // horizon sky instead of a pale band that melts into the haze. Sheltered and still water keep their mirror.
+  float farTilt = 0.1 * smoothstep(80.0, 400.0, length(cameraPosition.xz - vWorld.xz)) * smoothstep(0.1, 0.5, vMod);
+  float cosV = sqrt(pow2(clamp(dot(N, V), 0.0, 1.0)) + vLost) + farTilt;
+  float F = 0.02 + 0.98 * pow(1.0 - min(cosV, 1.0), 5.0);
   F += uLook.z * (1.0 - F) * (1.0 - cosV) * (1.0 - cosV);
   vec3 R = reflect(-V, N);
   R.y = abs(R.y);
-  vec3 sky = mix(uHorizon, uSky, smoothstep(0.0, 0.55, sqrt(R.y * R.y + 4.0 * vLost)));
+  vec3 sky = mix(uHorizon, uSky, smoothstep(0.0, 0.55, sqrt(R.y * R.y + 4.0 * vLost) + 2.0 * farTilt));
   float sun = pow(max(dot(R, uSunDir), 0.0), 900.0) * 9.0 + pow(max(dot(R, uSunDir), 0.0), 90.0) * 0.18;
   if (uTier2.x > 0.5) sun += step(0.9965, max(dot(R, uSunDir), 0.0)) * mix(vnoise(p * 9.0 + uTime * 3.0), 0.5, smoothstep(0.03, 0.08, fw)) * 4.0;
   vec3 reflection = sky + uSunColor * sun;
@@ -251,6 +263,10 @@ void main() {
   float path = column / max(0.14, V.y) * (1.0 + murk * 2.5);
   vec3 T = exp(-uAbsorb * path * uClarity);
   float transmit = clamp(dot(T, vec3(0.299, 0.587, 0.114)), 0.0, 1.0);
+  // Silt dims every colour alike: murky shallows over pale sand read grey-green, not the clear lagoon's cyan. Only in the
+  // shallows (the swash over a beach): over deep water the greyed transmittance let the bed's and the frame's seams show
+  // through as dashed dark lines a few tens of metres out.
+  T = mix(T, vec3(transmit), vMurk * 0.85 * (1.0 - smoothstep(0.5, 2.5, depthStill)));
   // Shallow turns to deep over several metres of clear sea, but within a metre or two of a murky pond or canal (water
   // clearer than the sea never stretches it: a pool's colour comes from its bed).
   float deepRate = 0.28 * max(uClarity, 1.0) * (1.0 + 2.5 * uTier2.z);

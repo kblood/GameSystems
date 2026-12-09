@@ -65,3 +65,6 @@ The far-field kit draws an opaque band round the horizon from the haze up to the
 `farField.update()` and the band stops at the horizon: the dome starts from the same haze colour (pass the fog colour as
 `horizon`, after the far field has hazed it), so the far city melts into it without a seam and the low sun, the moon and
 the clouds show right down to the skyline.
+
+The band reaches the sky colour lower at night (the city's glow hugs the horizon). Pass the same height to the dome as
+`bandTop`, from far-field's `skyBandTop(dark)`, so its gradient keeps that shape.

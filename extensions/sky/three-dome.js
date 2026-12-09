@@ -38,6 +38,7 @@ uniform vec4 skyState;
 // x sun disc radiance, y glow, z sun disc angular radius (cos), w moon angular radius (cos)
 uniform vec4 skyDisc;
 uniform vec2 skyWind;
+uniform float skyBandTop;
 varying vec3 vSkyDir;
 
 float skyHash( vec3 p ) { p = fract( p * 0.3183099 + 0.1 ); p *= 17.0; return fract( p.x * p.y * p.z * ( p.x + p.y + p.z ) ); }
@@ -58,9 +59,9 @@ void main() {
   vec3 d = normalize( vSkyDir );
   float e = asin( clamp( d.y, -1.0, 1.0 ) );
   // Gradient: haze at the horizon, the sky colour at the band top, the zenith overhead; the ground below the horizon.
-  float band = clamp( ( 1.0 - exp( - max( e, 0.0 ) * ${SKY_BAND_SHARPNESS.toFixed(1)} ) ) / ( 1.0 - exp( - ${(SKY_BAND_TOP * SKY_BAND_SHARPNESS).toFixed(3)} ) ), 0.0, 1.0 );
+  float band = clamp( ( 1.0 - exp( - max( e, 0.0 ) * ${SKY_BAND_SHARPNESS.toFixed(1)} ) ) / ( 1.0 - exp( - skyBandTop * ${SKY_BAND_SHARPNESS.toFixed(1)} ) ), 0.0, 1.0 );
   vec3 colour = mix( skyHorizon, skyColour, band );
-  colour = mix( colour, skyZenith, smoothstep( ${SKY_BAND_TOP.toFixed(2)}, 1.45, e ) );
+  colour = mix( colour, skyZenith, smoothstep( skyBandTop, 1.45, e ) );
   colour = mix( colour, skyGround, smoothstep( 0.0, -0.12, e ) );
   float cover = skyState.x, night = skyState.y, sunVisible = skyState.w;
   float above = smoothstep( -0.02, 0.06, e );
@@ -162,6 +163,7 @@ export function createSkyDome({ THREE, tier = 'HIGH', features = null, radius = 
     // Sun: 0.55 degrees across (drawn a little larger than the real 0.53 so it survives at 1080p), moon 0.6.
     skyDisc: { value: new THREE.Vector4(40, 1, Math.cos(0.0048), Math.cos(0.0052)) },
     skyWind: { value: new THREE.Vector2(0.0021, 0.0009) },
+    skyBandTop: { value: SKY_BAND_TOP },
   };
   let current = features ?? skyFeatures(tier);
   const material = new THREE.ShaderMaterial({
@@ -193,10 +195,11 @@ export function createSkyDome({ THREE, tier = 'HIGH', features = null, radius = 
     /**
      * Per frame (cheap: uniforms only). Colours are linear THREE.Color-likes; directions point TOWARDS the sun / moon.
      * sunVisible: 0..1 strength of the direct sun after the weather (dims the disc and its glow). cloudLit/cloudShade
-     * default from the sky colours. time drifts the clouds (s).
+     * default from the sky colours. time drifts the clouds (s). bandTop: the elevation (radians) where the horizon haze has
+     * become the sky colour (default SKY_BAND_TOP; match the far-field band, e.g. far-field skyBandTop(dark)).
      */
     update({ sunDirection, moonDirection, sunColor, zenith, sky, horizon, ground, cloudCover, night, time, sunVisible,
-      cloudLit, cloudShade, sunRadiance, glow } = {}) {
+      cloudLit, cloudShade, sunRadiance, glow, bandTop } = {}) {
       if (sunDirection) uniforms.skySunDir.value.copy(sunDirection).normalize();
       if (moonDirection) uniforms.skyMoonDir.value.copy(moonDirection).normalize();
       else if (sunDirection) uniforms.skyMoonDir.value.copy(uniforms.skySunDir.value).negate();
@@ -212,6 +215,7 @@ export function createSkyDome({ THREE, tier = 'HIGH', features = null, radius = 
       if (sunVisible !== undefined) s.w = sunVisible;
       if (sunRadiance !== undefined) uniforms.skyDisc.value.x = sunRadiance;
       if (glow !== undefined) uniforms.skyDisc.value.y = glow;
+      if (bandTop !== undefined) uniforms.skyBandTop.value = Math.max(0.02, bandTop);
       if (cloudLit) uniforms.skyCloudLit.value.copy(cloudLit);
       else if (sky && horizon) {
         // Clouds by day: near white lit by the sun and the sky; by night: the horizon's glow on their base.

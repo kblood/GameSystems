@@ -275,9 +275,11 @@ export function bumpStroke({ point, normal, speed, serial, slide = null }) {
 }
 
 // A hard hit: gashes, short deep scratches with chipped edges, at the struck spot (a corner hit marks where the bodies met, not the
-// whole panel). `stage` 0 is the first sign (delta-v 3 m/s), 1 a heavier hit (7 m/s): each adds its own, larger set.
+// whole panel). `stage` 0 is the first sign (delta-v 3 m/s), 1 a heavier hit (7 m/s): each adds its own, larger set. They spread
+// with the crush (a 40 km/h wall hit's ~1 m crumple carries ~0.5 m of marks): at 0.36 m most of a crumpled fender stayed clean
+// (blind review 7).
 export function gashStrokes({ point, normal, deltaV, serial, stage = 0, slide = null }) {
-  const radius = clamp(0.08 + deltaV * 0.02, 0.12, 0.3) * (stage ? 1.2 : 1);
+  const radius = clamp(0.08 + deltaV * 0.035, 0.12, 0.45) * (stage ? 1.2 : 1);
   const count = stage ? 2 : 1;
   const strokes = [];
   for (let i = 0; i < count; i++) {
