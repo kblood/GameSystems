@@ -1,0 +1,4 @@
+# dotnet build output of the hand-written test projects
+dotnet/**/bin/
+dotnet/**/obj/
+dotnet/**/TestResults/
