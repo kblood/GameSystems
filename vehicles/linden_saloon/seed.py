@@ -161,7 +161,10 @@ SEED = {
                     # A: the six-light's thick C pillar ends on the deck within 12 cm (grown over 30 cm it left a
                     # small bump at its foot: a closed ring in the zebra)
                     'gh_rear': [.12, .35] if VARIANT == 'A' else [.30, .5],
-                    'crease_fade': [-2.46, -2.24, 2.36, 2.58], 'sill_fade': [-2.30, -2.05, 2.05, 2.32],
+                    'crease_fade': [-2.46, -2.24, 2.36, 2.58],
+                    # the rocker edge relaxes over 58-60 cm, mostly hidden in the arch openings (over 25 cm ahead of
+                    # the front arch it left a wave in the bumper corners), onto a corner 5 cm inside the widest point
+                    'sill_fade': [-2.38, -1.80, 1.80, 2.40],
                     'end_shrink': .25,
                     'end_seam_p': [2., 2.5],
                     'top_edge': ([[-2.9, .004], [-1.05, .004], [-0.80, .020], [1.70, .020], [1.98, .004],
@@ -169,7 +172,7 @@ SEED = {
                                  [[-2.9, .004], [-1.05, .004], [-0.80, .020], [1.90, .020], [2.18, .004],
                                   [2.9, .004]]),
                     'sill_out': .025,
-                    'sill_corner': [.035, .06],
+                    'sill_corner': [.05, .06],
                     'shoulder_ctrl': [[.0100, -.045], [.0010, -.005], [0., 0.], [-.0030, .008]]},
         'kits': {'mirror': [-0.880, .975],
                  'mirror_opts': {'stalk': .035, 'w': .200, 'h': .135, 'sweep': .050, 'lift': .024, 'arm': 'flat'},
