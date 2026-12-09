@@ -552,6 +552,10 @@ def graphics_B(d):
     g['GW_TailL'] = outline([(sR(2.02), .934, .010), (rs(.50), .954, .03), (Lp + .10, .956, 0), (Lp + .10, .918, 0),
                              (rs(.46), .916, .02), (rs(.62), .904, .03), (rs(.74), .862, .03), (sR(2.11), .858, .01),
                              (sR(2.06), .890, .02)])
+    # the clear section: the lamp's foot under one level line at .888, from the side end round the corner to 0.72 m
+    # off the centre line (one two-colour lens, no gap; the band runs past the lamp, which clips it to a 2-3 cm strip
+    # that tapers out at both ends). It carries the amber indicator and the reverse lamp
+    g['GW_RevL'] = outline([(sR(2.00), .800, 0), (rs(.72), .800, 0), (rs(.72), .888, 0), (sR(2.00), .888, 0)])
     g['GW_BumperF'] = outline([(-.10, -1.0, 0), (sB(.70), -1.0, 0), (sB(.70), .500, .02), (sB(.52), .530, .12),
                                (sB(.38), .560, .01), (sB(.36), .620, .01), (-.10, .620, 0)])
     g['GW_BumperR'] = outline([(sR(1.62), -1.0, 0), (Lp + .10, -1.0, 0), (Lp + .10, .845, 0),
@@ -598,7 +602,12 @@ def lamps_B(d, w):
         'lid_guide': {'pts': [[rs(.58), .936], [Lp, .936]], 'r': .004, 'depth': .010, 'channel': .018},
         'trough': .004,
         'brake': [[rs(.66), rs(.86), .925, .007, .016]],
+        # amber indicator and reverse side by side in the clear foot (an amber lamp cannot shine through red): the
+        # amber outboard round the corner, the reverse inboard, over a dished chrome reflector
+        'ind': [[rs(.91), rs(.82), .873, .008, .014]],
+        'rev': [[rs(.80), rs(.745), .873, .008, .014]],
         'dark': [[rs(.62), rs(.90), .918, .950, .030]],
+        'chrome': [[rs(.905), rs(.745), .864, .886, .024, .004]],
     }
     return {'head': head, 'tail': tail, 'lens_edge': .006}
 
@@ -667,7 +676,7 @@ class Remap:
         for key in ('guide', 'lid_guide'):
             if t.get(key):
                 t[key]['pts'] = [[S(a), b] for a, b in t[key]['pts']]
-        for key in ('brake', 'dark'):
+        for key in ('brake', 'ind', 'rev', 'dark', 'chrome'):
             for e in t.get(key, []):
                 e[0], e[1] = S(e[0]), S(e[1])
         return lm
