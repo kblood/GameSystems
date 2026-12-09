@@ -686,8 +686,10 @@ def grille_slats(D, sh, part, mat, body, objs):
 def grille_mesh(D, sh, part, M, body, objs, key='intake_mesh', tag='Intake'):
     """A deep mesh insert in an opening on the nose face: horizontal gloss bars in front of vertical satin fins,
     filling the part's faces. Layout from the design property `key`: pitch_z, pitch_s, bar [h, th, depth], fin
-    [w, th, depth], margin, s_max (faces beyond s_max, round the corner, are left out). The bars sit on a smooth
-    sheet through the opening (SheetMap), set straight back: the opening may span the nose seam."""
+    [w, th, depth], margin, s_max (faces beyond s_max, round the corner, are left out); bar_mat / fin_mat name the
+    finish ('gloss', 'satin', 'chrome'; default gloss bars, satin fins), and a missing bar or fin leaves that family
+    out (vertical vanes only, or horizontal blades only). The bars sit on a smooth sheet through the opening
+    (SheetMap), set straight back: the opening may span the nose seam."""
     lay = D.props.get(key)
     if not lay or not sh.faces((part,)):
         return None
@@ -708,11 +710,12 @@ def grille_mesh(D, sh, part, M, body, objs, key='intake_mesh', tag='Intake'):
         o.parent = body
         objs[o.name] = o
         return o
-    bh, bth, bd = lay['bar']
-    fw, fth, fd = lay['fin']
+    bar_m, fin_m = M[lay.get('bar_mat', 'gloss')], M[lay.get('fin_mat', 'satin')]
     out = []
     z0, z1 = Z.min() + mg, Z.max() - mg
-    nb = max(1, int((z1 - z0) / lay['pitch_z']))
+    nb = max(1, int((z1 - z0) / lay['pitch_z'])) if lay.get('bar') else -1
+    bh, bth, bd = lay.get('bar') or (0., 0., 0.)
+    fw, fth, fd = lay.get('fin') or (0., 0., 0.)
     for lab, sd in LAB.items():
         for i in range(nb + 1):
             z = z0 + (z1 - z0) * i / nb
@@ -722,15 +725,15 @@ def grille_mesh(D, sh, part, M, body, objs, key='intake_mesh', tag='Intake'):
             s1 = S[near].max() - mg
             if s1 > .02:
                 out.append(strip(wm, '%s_Bar_%s%d' % (tag, lab, i), [(0., z), (s1, z)],
-                                 [(bh / 2, 0.), (-bh / 2, 0.), (-bh / 2, bth), (bh / 2, bth)], bd, M['gloss'], sd,
+                                 [(bh / 2, 0.), (-bh / 2, 0.), (-bh / 2, bth), (bh / 2, bth)], bd, bar_m, sd,
                                  step=.05, closed=True, ndir=fwd))
         sf, j = lay['pitch_s'] / 2, 0
-        while sf < S.max() - mg:
+        while lay.get('fin') and sf < S.max() - mg:
             near = np.abs(S - sf) < .006
             if near.any() and Z[near].max() - Z[near].min() > 2 * mg + .01:
                 za, zb = Z[near].min() + mg, Z[near].max() - mg
                 out.append(strip(wm, '%s_Fin_%s%d' % (tag, lab, j), [(sf, za), (sf, zb)],
-                                 [(fw / 2, 0.), (-fw / 2, 0.), (-fw / 2, fth), (fw / 2, fth)], fd, M['satin'], sd,
+                                 [(fw / 2, 0.), (-fw / 2, 0.), (-fw / 2, fth), (fw / 2, fth)], fd, fin_m, sd,
                                  step=.05, closed=True, ndir=fwd))
                 j += 1
             sf += lay['pitch_s']
@@ -795,7 +798,7 @@ def _diamond(wm, S, Z, lay, mg, M, tag, fwd, G=None):
                     if len(r) > 3:
                         a, b = r[0], r[-1]
                         out.append(strip(wm, '%s_Bar_%s%d' % (tag, lab, n), [(ss[a], zz[a]), (ss[b], zz[b])], prof,
-                                         bd, M['gloss'], sd, step=.08, closed=True, ndir=fwd))
+                                         bd, M[lay.get('bar_mat', 'gloss')], sd, step=.08, closed=True, ndir=fwd))
                         n += 1
                 z0 += p
     return out

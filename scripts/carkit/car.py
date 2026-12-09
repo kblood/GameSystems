@@ -12,7 +12,10 @@ Graphic names the recipe reads (any may be missing; that cut is skipped):
   GS_FuelFlap       fuel flap (+x side only)
   GS_SillTrim, GF_Lip, GR_Diffuser, GW_VentF            black lower garnishes and corner air inlets
   GW_ReflR          rear reflectors                     GW_RevL   clear reverse section of the tail lens
-Lamp internals come from the design property 'lamps' (see lamps.py).
+  G?_Trim*          trim inlays (any view; carkit trims): the panel under them takes its trim part, no gap
+Lamp internals come from the design property 'lamps' (see lamps.py). Trim from the design property 'trim':
+{'dlo_band': width of a band round every side window, 'handles': finish of the door handles} (finish 'chrome'); the
+grille, intake and vent surrounds take {'finish': 'chrome'} in their own properties.
 """
 import numpy as np
 
@@ -33,6 +36,10 @@ FRAME_F, FRAME_R, HANDLE_F, HANDLE_R = 30, 31, 32, 33
 REV = 37          # the clear reverse-lamp section inside the tail lens (no gap: one two-colour lens)
 SURR = 38         # the front bumper's band round the grille opening (no gap: it is the bumper, with a deep return)
 TMP = 99          # scratch part: faces taken out of the body for a moment (mesh_rows)
+# bright trim, one part per host panel (a material split, no gap: the strip stays in its panel's object)
+TRIM_B, TRIM_F, TRIM_R, TRIM_BF, TRIM_BR, TRIM_T, TRIM_H, TRIM_W = 40, 41, 42, 43, 44, 45, 46, 47
+TRIM_OF = {BODY: TRIM_B, DOOR_F: TRIM_F, FRAME_F: TRIM_F, DOOR_R: TRIM_R, FRAME_R: TRIM_R, BUMPER_F: TRIM_BF,
+           SURR: TRIM_BF, BUMPER_R: TRIM_BR, TRUNK: TRIM_T, HOOD: TRIM_H, WING: TRIM_W}
 
 G = .002          # half shut-line gap: 4 mm
 
@@ -42,14 +49,19 @@ def wheel_mats():
         rubber=K.material('Rubber_Tire', (.018, .018, .019), .78, 0., specular=.35),
         alloy=K.material('Metal_WheelAlloy', (.55, .56, .58), .28, 1.),
         gloss=K.material('Trim_GlossBlack', (.008, .008, .009), .08, 0., coat=1., coat_rough=.02),
-        chrome=K.material('Chrome_Bright', (.92, .93, .95), .06, 1.),
+        chrome=chrome_mat(),
         rotor=K.material('Metal_BrakeRotor', (.30, .30, .31), .42, 1.),
         caliper=K.material('BrakeCaliper_Graphite', (.10, .105, .11), .45, .3),
     )
 
 
+def chrome_mat():
+    return K.material('Chrome_Bright', (.92, .93, .95), .06, 1.)
+
+
 def body_mats(paint=None):
     return dict(
+        chrome=chrome_mat(),
         paint=paint or K.material('Paint', (.035, .085, .13), rough=.40, metal=.48, coat=1., coat_rough=.04),
         cavity=K.material('Cavity_Black', (.012, .012, .013), .65, 0.),
         glass=K.material('Glass_Laminated_Smoke', (.06, .07, .075), .02, 0., transmission=.0, coat=1.,
@@ -111,6 +123,27 @@ def lens_grid(sh, parts, step):
         lo, hi = float(V[key].min()), float(V[key].max())
         levels = [float(v) for v in np.arange(np.ceil(lo / d) * d, hi, d)]
         sh.field(lambda W, k=key: W[k], levels, [(-1e5, 1e5, 'keep')], allowed=parts)
+
+
+def trims(D, sh):
+    """Bright trim as a material split (no gap) on whatever panel lies under it: the inlay graphics G?_Trim* (a
+    strip along the doors, a bar across the boot lid) and a band `dlo_band` wide round every side window (the frames
+    and the door skin under the glass), each face taking its host's trim part (TRIM_OF), so a strip across a shut line
+    is cut by it and moves with its panel."""
+    g = D.graphics
+    T = D.props.get('trim') or {}
+    rules = [(-1e5, 0., dict(TRIM_OF)), (0., 1e5, 'keep')]
+    hosts = tuple(TRIM_OF)
+    w = T.get('dlo_band')
+    dlo = [g[n] for n in ('GS_DLO_F', 'GS_DLO_R', 'GS_DLO_Q') if n in g]
+    if w and dlo:
+        sh.field(lambda V: isect(np.minimum.reduce([G.sdf(V) for G in dlo]) - w, m_side(V, .3), m_out(V, .5)), [0.],
+                 rules, allowed=hosts)
+    mask = {'GS': lambda V: (m_side(V, .3), m_out(V, .5)), 'GF': lambda V: (V['ny'] + .3, V['y']),
+            'GR': lambda V: (.3 - V['ny'], -V['y']), 'GT': lambda V: (.3 - V['nz'],), 'GW': lambda V: ()}
+    for name in sorted(n for n in g if n[2:].startswith('_Trim')):
+        G = g[name]
+        sh.field(lambda V, G=G: isect(G.sdf(V), *mask[G.kind](V)), [0.], rules, allowed=hosts)
 
 
 # ---------------------------------------------------------------- the recipe
@@ -230,48 +263,66 @@ def cut_body(D, sh):
         gs = D.props.get(key)
         if gs and g(name):
             sh.field(lambda V, G=g(name), w=gs.get('width', .012): isect(G.sdf(V) - w, m_front(V, -2.0)), [0.],
-                     [(-1e5, 0., SURR), (0., 1e5, 'keep')], allowed=(BUMPER_F,))
+                     [(-1e5, 0., TRIM_BF if gs.get('finish') == 'chrome' else SURR), (0., 1e5, 'keep')],
+                     allowed=(BUMPER_F,))
+    trims(D, sh)
 
 
-PAINTED = {'Body_Shell': (BODY,), 'Bumper_F': (BUMPER_F, SURR), 'Bumper_R': (BUMPER_R,), 'FuelFlap_Skin': (FUEL,)}
+PAINTED = {'Body_Shell': (BODY, TRIM_B), 'Bumper_F': (BUMPER_F, SURR, TRIM_BF), 'Bumper_R': (BUMPER_R, TRIM_BR),
+           'FuelFlap_Skin': (FUEL,)}
 SIDED = {'Door_%s_Skin': {'F': DOOR_F, 'R': DOOR_R}, 'Wing_%s': {'F': WING}}
 GLASS = {'Glass_Windshield': (WINDSHIELD,), 'Glass_Backlight': (BACKLIGHT,)}
 SIDE_GLASS = {'Glass_Door_%sL': DLO_F, 'Glass_Door_%sR': DLO_R}
 
 
-def make_parts(sh, M, body, flange=((.0015, .6), (.006, 0.), (.010, 0.)), grille=None, intake=None):
+def make_parts(sh, M, body, flange=((.0015, .6), (.006, 0.), (.010, 0.)), grille=None, intake=None, trim=None):
     """One object per part. Every cut edge turns in as a painted return (the rolled hem and 6 mm of pressed flange)
     that then goes dark, so shut lines read alike on every panel instead of as black strokes on some and hairlines on
     others. Closures get a deep painted return (their shut faces) and an inner panel offset to the return's depth, so
     an opened door, bonnet or boot lid reads as a pressed panel with thickness. grille: the design's grille_surround
     ({'depth': painted return round the grille opening, 'backing': depth of the backing behind the opening}); intake:
-    the design's intake_surround ({'backing': ...}, default 5 cm)."""
+    the design's intake_surround ({'backing': ...}, default 5 cm). trim: the design's trim property (handles).
+    Trim parts (TRIM_OF) take M['chrome'] in their host panel's object."""
     grille = grille or {}
-    deep = {SURR: (flange[0], (grille['depth'], 0.)) + tuple(flange[2:])} if grille.get('depth') else None
+    trim = trim or {}
+    deep = ({p: (flange[0], (grille['depth'], 0.)) + tuple(flange[2:]) for p in (SURR, TRIM_BF)}
+            if grille.get('depth') else None)
     objs = {}
     IM = interior.mats()
+    bright = M['chrome']
+    used = {p for p in set(TRIM_OF.values()) if sh.faces((p,))}
+
+    def pm(parts):
+        # (a trim part with no faces adds no material slot: a car without trim exports as before)
+        return {p: (bright if p in TRIM_OF.values() else M['paint']) for p in parts
+                if p not in TRIM_OF.values() or p in used}
 
     def mk(name, parts, mat, side=None, fl=flange, fmat=M['cavity'], inset=0., own=None, inset_dir=None):
         own = (2 if fl is flange else 1) if own is None else own
-        fp = deep if fl is flange and deep and SURR in parts else None
+        fp = deep if fl is flange and deep and (SURR in parts or TRIM_BF in parts) else None
         o = sh.to_object(name, parts, mat, body, side=side, inset=inset, flange=fl, flange_mat=fmat if fl else None,
                          flange_own=own, inset_dir=inset_dir, flange_parts=fp)
         if o is not None:
             objs[name] = o
         return o
     for name, parts in PAINTED.items():
-        mk(name, parts, M['paint'])
+        mk(name, parts, pm(parts))
     for name, part, depth in (('Hood', HOOD, .03), ('Trunk', TRUNK, .03)):
-        mk(name + '_Skin', (part,), M['paint'], fl=((.0015, .6), (depth, 0.)), fmat=M['paint'])
-        mk(name + '_Inner', (part,), M['cavity'], fl=None, inset=depth + .0015)
+        mk(name + '_Skin', (part, TRIM_OF[part]), pm((part, TRIM_OF[part])), fl=((.0015, .6), (depth, 0.)),
+           fmat=M['paint'])
+        mk(name + '_Inner', (part, TRIM_OF[part]), M['cavity'], fl=None, inset=depth + .0015)
+    hmat = bright if trim.get('handles') == 'chrome' else M['paint']
     for lab, sd in SIDES:
         for fr, door, frame in (('F', DOOR_F, FRAME_F), ('R', DOOR_R, FRAME_R)):
-            mk('Door_%s%s_Skin' % (fr, lab), (door, frame), {door: M['paint'], frame: M['gloss']}, sd,
-               fl=((.0015, .6), (.06, 0.)), fmat=M['paint'])
-            mk('Door_%s%s_Inner' % (fr, lab), (door, frame), IM['trim'], sd, fl=None, inset=.0615)
-        mk('Door_F%s_Handle' % lab, (HANDLE_F,), M['paint'], sd, fl=((.0012, .6), (.016, 0.)))
-        mk('Door_R%s_Handle' % lab, (HANDLE_R,), M['paint'], sd, fl=((.0012, .6), (.016, 0.)))
-        mk('Wing_F%s' % lab, (WING,), M['paint'], sd)
+            tr = TRIM_OF[door]
+            dm = {door: M['paint'], frame: M['gloss']}
+            if tr in used:
+                dm[tr] = bright
+            mk('Door_%s%s_Skin' % (fr, lab), (door, frame, tr), dm, sd, fl=((.0015, .6), (.06, 0.)), fmat=M['paint'])
+            mk('Door_%s%s_Inner' % (fr, lab), (door, frame, tr), IM['trim'], sd, fl=None, inset=.0615)
+        mk('Door_F%s_Handle' % lab, (HANDLE_F,), hmat, sd, fl=((.0012, .6), (.016, 0.)))
+        mk('Door_R%s_Handle' % lab, (HANDLE_R,), hmat, sd, fl=((.0012, .6), (.016, 0.)))
+        mk('Wing_F%s' % lab, (WING, TRIM_W), pm((WING, TRIM_W)), sd)
         mk('Glass_Door_F%s' % lab, (DLO_F,), M['glass'], sd, fl=None, inset=.003)
         mk('Glass_Door_R%s' % lab, (DLO_R,), M['glass'], sd, fl=None, inset=.003)
         mk('Glass_Quarter_%s' % lab, (DLO_Q,), M['glass'], sd, fl=None, inset=.003)
@@ -353,7 +404,8 @@ def build(D, stage='clay', quality='lod0', paint=None):
         ref.hide_set(True)
         bvh = kits.ref_bvh(ref)
         cut_body(D, sh)
-        objs = make_parts(sh, M, body, grille=P.get('grille_surround'), intake=P.get('intake_surround'))
+        objs = make_parts(sh, M, body, grille=P.get('grille_surround'), intake=P.get('intake_surround'),
+                          trim=P.get('trim'))
         shell = objs['Body_Shell']
         add_kits(D, bvh, M, body, objs)
         lamp_nodes = lamps.build_lamps(D, sh, M, body, objs,
