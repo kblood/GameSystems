@@ -263,8 +263,9 @@ def graphics_A(d):
     g['GR_Trunk'] = outline([(-.25, .760, 0), (.640, .760, .06), (.652, 1.60, 0), (-.25, 1.60, 0)])
     # tail lamp: one full-width bar under the ducktail lip (it crosses the centre line, so there is no seam), turning
     # down the corner into a short return onto the haunch
-    g['GW_TailL'] = outline([(sR(2.10), .846, .010), (rs(.50), .862, .03), (Lp + .10, .864, 0), (Lp + .10, .822, 0),
-                             (rs(.48), .820, .02), (rs(.70), .808, .02), (sR(2.13), .790, .01)])
+    g['GW_TailL'] = outline([(sR(2.06), .848, .010), (rs(.50), .864, .03), (Lp + .10, .866, 0), (Lp + .10, .824, 0),
+                             (rs(.46), .822, .02), (rs(.62), .812, .03), (rs(.74), .774, .03), (sR(2.14), .772, .01),
+                             (sR(2.10), .800, .02)])
     # bumpers
     g['GW_BumperF'] = outline([(-.10, -1.0, 0), (sB(.72), -1.0, 0), (sB(.72), .560, .02), (sB(.52), .590, .12),
                                (sB(.33), .640, .01), (sB(.31), .700, .01), (-.10, .700, 0)])
@@ -274,8 +275,12 @@ def graphics_A(d):
     g['GS_SillTrim'] = outline([(-.90, -1.0, 0), (.95, -1.0, 0), (.95, .228, 0), (.40, .214, .30),
                                 (-.50, .214, .30), (-.90, .228, 0)])
     g['GF_Lip'] = outline([(-.25, -1.0, 0), (.74, -1.0, 0), (.74, .172, .03), (.44, .160, .12), (-.25, .158, 0)])
-    g['GR_Diffuser'] = outline([(-.25, -1.0, 0), (.70, -1.0, 0), (.70, .345, .04), (.46, .350, .10),
-                                (-.25, .350, 0)])
+    # diffuser: low at the corners, stepping up in the middle where the tail pipes sit
+    g['GR_Diffuser'] = outline([(-.25, -1.0, 0), (.70, -1.0, 0), (.70, .300, .03), (.540, .304, .04),
+                                (.490, .405, .04), (-.25, .410, 0)])
+    # thin red reflectors wrapping the lower bumper corners
+    g['GW_ReflR'] = outline([(rs(.62), .470, .008), (sR(2.15), .476, .008), (sR(2.15), .500, .008),
+                             (rs(.62), .496, .008)])
     # face: a wide framed lower grille (98 x 22 cm) with chamfered lower corners, the plate on a bracket in it;
     # big corner intakes stand apart under the lamps
     g['GF_Grille'] = outline([(-.25, .470, 0), (.430, .470, .035), (.500, .400, .04), (.420, .215, .035),
@@ -413,8 +418,8 @@ def design_B():
              'mask': [2.02, 2.10]},
             # side intake: a cove sunk 6 cm into the body side ahead of the rear wheel, open towards the front
             # (it deepens from y .46 to .78) and closed by a lip at its back
-            {'axis': 'x', 'centre': [.725, .535], 'half': [.255, .135], 'r': .060, 'depth': .070, 'edge': .008,
-             'mask': [.80, .86], 'scoop': [.47, .80]},
+            {'axis': 'x', 'centre': [.730, .550], 'half': [.270, .160], 'r': .070, 'depth': .075, 'edge': .008,
+             'mask': [.80, .86], 'scoop': [.46, .80]},
         ],
     }
     runtime = {
@@ -463,8 +468,8 @@ def graphics_B(d):
                             + [rr(-.72, .032) + (.015,), (-.815, float(RR.z(-.815)) - .036, .010)])
     g['GS_HandleF'] = outline([(.180, .772, .008), (.310, .772, .008), (.310, .790, .008), (.180, .790, .008)])
     # side intake opening: the back two thirds of the cove, its edges 2 cm inside the cove's rim
-    g['GS_VentS'] = outline([(.620, .435, .04), (.950, .435, .05), (.955, .640, .05), (.700, .650, .06),
-                             (.560, .600, .05), (.540, .470, .04)])
+    g['GS_VentS'] = outline([(.600, .418, .04), (.958, .418, .05), (.962, .672, .05), (.720, .688, .07),
+                             (.560, .630, .05), (.535, .455, .04)])
     g['GS_FuelFlap'] = outline([(1.560, .800, .03), (1.680, .800, .03), (1.680, .860, .03), (1.560, .860, .03)])
 
     # headlamps: a slim blade on each wing's leading edge, from 40 cm out round onto the wing, sweeping up
@@ -492,8 +497,9 @@ def graphics_B(d):
                              (-.25, 2.60, 0)])
     g['GR_Trunk'] = outline([(-.25, .850, 0), (.640, .850, .06), (.652, 1.60, 0), (-.25, 1.60, 0)])
     # tail lamps: a full-width bar under the lip, thickening into the corners
-    g['GW_TailL'] = outline([(sR(2.06), .930, .010), (rs(.50), .952, .03), (Lp + .10, .954, 0), (Lp + .10, .918, 0),
-                             (rs(.48), .916, .02), (rs(.70), .900, .02), (sR(2.10), .872, .01)])
+    g['GW_TailL'] = outline([(sR(2.02), .934, .010), (rs(.50), .954, .03), (Lp + .10, .956, 0), (Lp + .10, .918, 0),
+                             (rs(.46), .916, .02), (rs(.62), .904, .03), (rs(.74), .862, .03), (sR(2.11), .858, .01),
+                             (sR(2.06), .890, .02)])
     g['GW_BumperF'] = outline([(-.10, -1.0, 0), (sB(.70), -1.0, 0), (sB(.70), .500, .02), (sB(.52), .530, .12),
                                (sB(.38), .560, .01), (sB(.36), .620, .01), (-.10, .620, 0)])
     g['GW_BumperR'] = outline([(sR(1.62), -1.0, 0), (Lp + .10, -1.0, 0), (Lp + .10, .845, 0),
@@ -503,8 +509,10 @@ def graphics_B(d):
                                 (-.50, .200, .30), (-.86, .214, 0)])
     g['GF_Lip'] = outline([(-.25, -1.0, 0), (.74, -1.0, 0), (.74, .160, .03), (.44, .148, .12), (-.25, .146, 0)])
     # a tall diffuser: the lower third of the tail is black
-    g['GR_Diffuser'] = outline([(-.25, -1.0, 0), (.74, -1.0, 0), (.74, .420, .04), (.50, .430, .10),
-                                (-.25, .432, 0)])
+    g['GR_Diffuser'] = outline([(-.25, -1.0, 0), (.74, -1.0, 0), (.74, .400, .03), (.560, .404, .04),
+                                (.500, .490, .04), (-.25, .496, 0)])
+    g['GW_ReflR'] = outline([(rs(.62), .520, .008), (sR(2.13), .526, .008), (sR(2.13), .548, .008),
+                             (rs(.62), .544, .008)])
     # a wide lower intake across the nose, the corner ducts outboard of it
     g['GF_Intake'] = outline([(-.25, .345, 0), (.420, .345, .03), (.500, .290, .04), (.470, .195, .03),
                               (-.25, .190, 0)])
