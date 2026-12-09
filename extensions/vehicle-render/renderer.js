@@ -100,8 +100,12 @@ export function createVehicleRenderer(baseURL, onLOD, { emit, compile, resolveMo
      * `{ retain: true }` keeps those roots alive until the iterable's `release()` is called, so a consumer can start the compile
      * of every root as it arrives (three queues a program's link synchronously in compileAsync) and draw them afterwards:
      * the links then run in parallel instead of one after another. Always call `release()` when done, also on abort.
+     * `{ phase }` splits the stream: 'base' stages what any car on screen needs (each LOD's source and batched variants), 'damage' only the
+     * scratch and cracked-glass variants the first crash needs; 'all' (default) is both, in one pass. A game can hold its loading screen
+     * for 'base' and run 'damage' gently once play has started.
      */
-    warmRoots(quality, signal, { retain = false } = {}) {
+    warmRoots(quality, signal, { retain = false, phase = 'all' } = {}) {
+      const wantBase = phase !== 'damage', wantDamage = phase !== 'base';
       const held = [];
       const files = new Map();
       for (const id of warmModelIds()) {
@@ -126,13 +130,13 @@ export function createVehicleRenderer(baseURL, onLOD, { emit, compile, resolveMo
           signal.throwIfAborted();
           const asset = await next;
           if (!asset) continue;
-          yield asset.root;
-          if (batches) for (const [simplified, merged] of asset.variants.values()) {
+          if (wantBase) yield asset.root;
+          if (wantBase && batches) for (const [simplified, merged] of asset.variants.values()) {
             const staged = batches.warm(asset.root, simplified, asset.fullDetail && !simplified && !merged, merged);
             try { yield staged; }
             finally { if (retain) held.push(staged); else staged.clear(); }
           }
-          if (flags.warmDamage && scratches) {
+          if (wantDamage && flags.warmDamage && scratches) {
             // A staged copy of the car with the scratch shader patched in: compiles the shared variant before the first scratch.
             const staged = scratchStage(asset.root, scratches, quality);
             if (staged) {
@@ -146,7 +150,7 @@ export function createVehicleRenderer(baseURL, onLOD, { emit, compile, resolveMo
               }
             }
           }
-          if (flags.warmDamage && quality !== 'MINIMAL') {
+          if (wantDamage && flags.warmDamage && quality !== 'MINIMAL') {
             const cracked = crackedGlassStage(asset.root, RIGS[asset.id], quality, scratches);
             if (cracked) {
               // Keep a material reference so Three retains the compiled programs.
@@ -158,7 +162,7 @@ export function createVehicleRenderer(baseURL, onLOD, { emit, compile, resolveMo
             }
           }
           // Extra staged roots a material extension wants compiled for this asset (finish, wear and glass variants).
-          if (materialHooks.warm) yield* materialHooks.warm(asset.root, { quality, id: asset.id }) ?? [];
+          if (wantBase && materialHooks.warm) yield* materialHooks.warm(asset.root, { quality, id: asset.id }) ?? [];
         }
       })();
       stream.release = () => { for (const staged of held.splice(0)) staged.clear(); };

@@ -111,6 +111,10 @@ export function createVehicleImpostors({ renderer, scene, loadSource, resolveMod
 
   function clear() {
     generation++;
+    // Every turn still queued is an old generation's bake: hand them all out now (each ends at its generation check) instead
+    // of one per `bakeGap`. A run of tier switches queued one per model per switch, and the new tier's bakes waited seconds
+    // behind them (24 switches: about 11 s with no far cars).
+    for (const resolve of turns.splice(0)) resolve();
     for (const entry of models.values()) {
       if (entry instanceof Promise) continue;
       entry.batch.dispose();
