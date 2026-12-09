@@ -1,0 +1,714 @@
+{
+ "schema": "gamesystems.asset-licences.v1",
+ "note": "Facade atlas: every layer is CC0-1.0. ambientCG materials are downloaded and repacked by tools/facades/build_atlas.py; the trim sheet is drawn by the same script (original, CC0-1.0).",
+ "files": [
+  {
+   "file": "materials-512-albedo.webp",
+   "size": 512,
+   "kind": "albedo",
+   "layers": 9,
+   "bytes": 456316,
+   "sha256": "3a934ee2e0b35b8fc6fb8da88c217c7d39d6413d9d312a4c3022bfea6491da10",
+   "licence": "CC0-1.0",
+   "author": "ambientCG (Lennart Demes); trim sheet: GameSystems contributors",
+   "sources": [
+    "https://ambientcg.com/view?id=Plaster003",
+    "https://ambientcg.com/view?id=Concrete034",
+    "https://ambientcg.com/view?id=Bricks085",
+    "https://ambientcg.com/view?id=Bricks066",
+    "https://ambientcg.com/view?id=CorrugatedSteel007A",
+    "https://ambientcg.com/view?id=WoodSiding009",
+    "https://ambientcg.com/view?id=Concrete036",
+    "https://ambientcg.com/view?id=RoofingTiles006"
+   ]
+  },
+  {
+   "file": "materials-512-normal.webp",
+   "size": 512,
+   "kind": "normal",
+   "layers": 9,
+   "bytes": 535678,
+   "sha256": "c3db4ade418eeec8052abc2880b67197e3fa652040b50f4d87706f74951989d7",
+   "licence": "CC0-1.0",
+   "author": "ambientCG (Lennart Demes); trim sheet: GameSystems contributors",
+   "sources": [
+    "https://ambientcg.com/view?id=Plaster003",
+    "https://ambientcg.com/view?id=Concrete034",
+    "https://ambientcg.com/view?id=Bricks085",
+    "https://ambientcg.com/view?id=Bricks066",
+    "https://ambientcg.com/view?id=CorrugatedSteel007A",
+    "https://ambientcg.com/view?id=WoodSiding009",
+    "https://ambientcg.com/view?id=Concrete036",
+    "https://ambientcg.com/view?id=RoofingTiles006"
+   ]
+  },
+  {
+   "file": "materials-256-albedo.webp",
+   "size": 256,
+   "kind": "albedo",
+   "layers": 9,
+   "bytes": 98224,
+   "sha256": "f7bd293eeb136f05e8992201cd409660ab0262d09edd3e8eba4df00c63cd0a87",
+   "licence": "CC0-1.0",
+   "author": "ambientCG (Lennart Demes); trim sheet: GameSystems contributors",
+   "sources": [
+    "https://ambientcg.com/view?id=Plaster003",
+    "https://ambientcg.com/view?id=Concrete034",
+    "https://ambientcg.com/view?id=Bricks085",
+    "https://ambientcg.com/view?id=Bricks066",
+    "https://ambientcg.com/view?id=CorrugatedSteel007A",
+    "https://ambientcg.com/view?id=WoodSiding009",
+    "https://ambientcg.com/view?id=Concrete036",
+    "https://ambientcg.com/view?id=RoofingTiles006"
+   ]
+  },
+  {
+   "file": "materials-256-normal.webp",
+   "size": 256,
+   "kind": "normal",
+   "layers": 9,
+   "bytes": 112304,
+   "sha256": "6cdc8f4b81d0bccb5a579184477f796d7447e2210f5b690e1197ccaece586682",
+   "licence": "CC0-1.0",
+   "author": "ambientCG (Lennart Demes); trim sheet: GameSystems contributors",
+   "sources": [
+    "https://ambientcg.com/view?id=Plaster003",
+    "https://ambientcg.com/view?id=Concrete034",
+    "https://ambientcg.com/view?id=Bricks085",
+    "https://ambientcg.com/view?id=Bricks066",
+    "https://ambientcg.com/view?id=CorrugatedSteel007A",
+    "https://ambientcg.com/view?id=WoodSiding009",
+    "https://ambientcg.com/view?id=Concrete036",
+    "https://ambientcg.com/view?id=RoofingTiles006"
+   ]
+  },
+  {
+   "file": "materials-128-albedo.webp",
+   "size": 128,
+   "kind": "albedo",
+   "layers": 9,
+   "bytes": 25184,
+   "sha256": "a3e2adf3740d69a416bb254a1759f3a6622ca5e19fe7adfd054d2d996dcb6be4",
+   "licence": "CC0-1.0",
+   "author": "ambientCG (Lennart Demes); trim sheet: GameSystems contributors",
+   "sources": [
+    "https://ambientcg.com/view?id=Plaster003",
+    "https://ambientcg.com/view?id=Concrete034",
+    "https://ambientcg.com/view?id=Bricks085",
+    "https://ambientcg.com/view?id=Bricks066",
+    "https://ambientcg.com/view?id=CorrugatedSteel007A",
+    "https://ambientcg.com/view?id=WoodSiding009",
+    "https://ambientcg.com/view?id=Concrete036",
+    "https://ambientcg.com/view?id=RoofingTiles006"
+   ]
+  },
+  {
+   "file": "materials-128-normal.webp",
+   "size": 128,
+   "kind": "normal",
+   "layers": 9,
+   "bytes": 27464,
+   "sha256": "b7e2e47723079a093a406e417340eef88bedb4f6eb36e86d6e69569cf21af8ff",
+   "licence": "CC0-1.0",
+   "author": "ambientCG (Lennart Demes); trim sheet: GameSystems contributors",
+   "sources": [
+    "https://ambientcg.com/view?id=Plaster003",
+    "https://ambientcg.com/view?id=Concrete034",
+    "https://ambientcg.com/view?id=Bricks085",
+    "https://ambientcg.com/view?id=Bricks066",
+    "https://ambientcg.com/view?id=CorrugatedSteel007A",
+    "https://ambientcg.com/view?id=WoodSiding009",
+    "https://ambientcg.com/view?id=Concrete036",
+    "https://ambientcg.com/view?id=RoofingTiles006"
+   ]
+  }
+ ],
+ "sources": [
+  {
+   "file": null,
+   "layer": "stucco",
+   "source": "https://ambientcg.com/view?id=Plaster003",
+   "download": "https://ambientcg.com/get?file=Plaster003_1K-JPG.zip",
+   "downloadSha256": "3a47249643273c82c53d8d31c9caef43aec940a4c926cf0c74858a8e96631bf1",
+   "author": "ambientCG (Lennart Demes)",
+   "licence": "CC0-1.0",
+   "licenceUrl": "https://docs.ambientcg.com/license/",
+   "processing": "Color x AO (strength 0.5) to albedo; NormalGL x,y and Roughness packed into one RGB map; Lanczos resize"
+  },
+  {
+   "file": null,
+   "layer": "concrete",
+   "source": "https://ambientcg.com/view?id=Concrete034",
+   "download": "https://ambientcg.com/get?file=Concrete034_1K-JPG.zip",
+   "downloadSha256": "5839d284d94ffb8d2a56df742ec522b13dd311c52dbd42b8fd33f0409ceedb81",
+   "author": "ambientCG (Lennart Demes)",
+   "licence": "CC0-1.0",
+   "licenceUrl": "https://docs.ambientcg.com/license/",
+   "processing": "Color x AO (strength 0.5) to albedo; NormalGL x,y and Roughness packed into one RGB map; Lanczos resize"
+  },
+  {
+   "file": null,
+   "layer": "brick",
+   "source": "https://ambientcg.com/view?id=Bricks085",
+   "download": "https://ambientcg.com/get?file=Bricks085_1K-JPG.zip",
+   "downloadSha256": "93202c41a65e6932e77c7c42519ee5433b90150427ae726042c616c188e570a0",
+   "author": "ambientCG (Lennart Demes)",
+   "licence": "CC0-1.0",
+   "licenceUrl": "https://docs.ambientcg.com/license/",
+   "processing": "Color x AO (strength 0.8) to albedo; NormalGL x,y and Roughness packed into one RGB map; Lanczos resize"
+  },
+  {
+   "file": null,
+   "layer": "block",
+   "source": "https://ambientcg.com/view?id=Bricks066",
+   "download": "https://ambientcg.com/get?file=Bricks066_1K-JPG.zip",
+   "downloadSha256": "88d35b7a9cd0e2085918e68a31e79a0a71420749bf1bde07a7ede001f6572cdb",
+   "author": "ambientCG (Lennart Demes)",
+   "licence": "CC0-1.0",
+   "licenceUrl": "https://docs.ambientcg.com/license/",
+   "processing": "Color x AO (strength 0.8) to albedo; NormalGL x,y and Roughness packed into one RGB map; Lanczos resize"
+  },
+  {
+   "file": null,
+   "layer": "metal-rib",
+   "source": "https://ambientcg.com/view?id=CorrugatedSteel007A",
+   "download": "https://ambientcg.com/get?file=CorrugatedSteel007A_1K-JPG.zip",
+   "downloadSha256": "c70ff5a3a182ab14a010105bcfbdf26617877ca6985f95ef5c6677d0c3175899",
+   "author": "ambientCG (Lennart Demes)",
+   "licence": "CC0-1.0",
+   "licenceUrl": "https://docs.ambientcg.com/license/",
+   "processing": "Color x AO (strength 0.6) to albedo; NormalGL x,y and Roughness packed into one RGB map; Lanczos resize"
+  },
+  {
+   "file": null,
+   "layer": "siding",
+   "source": "https://ambientcg.com/view?id=WoodSiding009",
+   "download": "https://ambientcg.com/get?file=WoodSiding009_1K-JPG.zip",
+   "downloadSha256": "58512fc4df9b7ff0d9adb49bb562e8e7f65b510de6231afadf124505b6274de4",
+   "author": "ambientCG (Lennart Demes)",
+   "licence": "CC0-1.0",
+   "licenceUrl": "https://docs.ambientcg.com/license/",
+   "processing": "Color x AO (strength 0.7) to albedo; NormalGL x,y and Roughness packed into one RGB map; Lanczos resize"
+  },
+  {
+   "file": null,
+   "layer": "membrane",
+   "source": "https://ambientcg.com/view?id=Concrete036",
+   "download": "https://ambientcg.com/get?file=Concrete036_1K-JPG.zip",
+   "downloadSha256": "fc46d520135bb9c8aec364ea2694a4794facd58bee1c124b3f64f119a9b74603",
+   "author": "ambientCG (Lennart Demes)",
+   "licence": "CC0-1.0",
+   "licenceUrl": "https://docs.ambientcg.com/license/",
+   "processing": "Color x AO (strength 0.4) to albedo; NormalGL x,y and Roughness packed into one RGB map; Lanczos resize"
+  },
+  {
+   "file": null,
+   "layer": "roof-tile",
+   "source": "https://ambientcg.com/view?id=RoofingTiles006",
+   "download": "https://ambientcg.com/get?file=RoofingTiles006_1K-JPG.zip",
+   "downloadSha256": "949e0dad9218f2c765c3578ca2b9810fecabed6be1b4d3607f3e9a6afe8884a9",
+   "author": "ambientCG (Lennart Demes)",
+   "licence": "CC0-1.0",
+   "licenceUrl": "https://docs.ambientcg.com/license/",
+   "processing": "Color x AO (strength 0.9) to albedo; NormalGL x,y and Roughness packed into one RGB map; Lanczos resize"
+  },
+  {
+   "layer": "trim",
+   "source": "original (tools/facades/build_atlas.py trim_sheet)",
+   "author": "GameSystems contributors (OpenCity lane R7-4)",
+   "licence": "CC0-1.0"
+  }
+ ],
+ "rooms": [
+  {
+   "kind": "model",
+   "id": "ArmChair_01",
+   "source": "https://polyhaven.com/a/ArmChair_01",
+   "author": "Kirill Sannikov",
+   "licence": "CC0-1.0",
+   "licenceUrl": "https://polyhaven.com/license"
+  },
+  {
+   "kind": "model",
+   "id": "CashRegister_01",
+   "source": "https://polyhaven.com/a/CashRegister_01",
+   "author": "Joe Seabuhr",
+   "licence": "CC0-1.0",
+   "licenceUrl": "https://polyhaven.com/license"
+  },
+  {
+   "kind": "model",
+   "id": "CoffeeCart_01",
+   "source": "https://polyhaven.com/a/CoffeeCart_01",
+   "author": "Joe Seabuhr",
+   "licence": "CC0-1.0",
+   "licenceUrl": "https://polyhaven.com/license"
+  },
+  {
+   "kind": "model",
+   "id": "bananas",
+   "source": "https://polyhaven.com/a/bananas",
+   "author": "Alexander Shulha",
+   "licence": "CC0-1.0",
+   "licenceUrl": "https://polyhaven.com/license"
+  },
+  {
+   "kind": "model",
+   "id": "bar_chair_round_01",
+   "source": "https://polyhaven.com/a/bar_chair_round_01",
+   "author": "Dairon Sanchez",
+   "licence": "CC0-1.0",
+   "licenceUrl": "https://polyhaven.com/license"
+  },
+  {
+   "kind": "model",
+   "id": "caged_hanging_light",
+   "source": "https://polyhaven.com/a/caged_hanging_light",
+   "author": "Ulan Cabanilla",
+   "licence": "CC0-1.0",
+   "licenceUrl": "https://polyhaven.com/license"
+  },
+  {
+   "kind": "model",
+   "id": "cardboard_box_01",
+   "source": "https://polyhaven.com/a/cardboard_box_01",
+   "author": "Rahul Chaudhary",
+   "licence": "CC0-1.0",
+   "licenceUrl": "https://polyhaven.com/license"
+  },
+  {
+   "kind": "model",
+   "id": "classic_laptop",
+   "source": "https://polyhaven.com/a/classic_laptop",
+   "author": "Arrangemonk",
+   "licence": "CC0-1.0",
+   "licenceUrl": "https://polyhaven.com/license"
+  },
+  {
+   "kind": "model",
+   "id": "coffee_table_round_01",
+   "source": "https://polyhaven.com/a/coffee_table_round_01",
+   "author": "Ulan Cabanilla",
+   "licence": "CC0-1.0",
+   "licenceUrl": "https://polyhaven.com/license"
+  },
+  {
+   "kind": "model",
+   "id": "dining_chair_02",
+   "source": "https://polyhaven.com/a/dining_chair_02",
+   "author": "James Ray Cock",
+   "licence": "CC0-1.0",
+   "licenceUrl": "https://polyhaven.com/license"
+  },
+  {
+   "kind": "model",
+   "id": "dining_table",
+   "source": "https://polyhaven.com/a/dining_table",
+   "author": "Aron \u0141yczek",
+   "licence": "CC0-1.0",
+   "licenceUrl": "https://polyhaven.com/license"
+  },
+  {
+   "kind": "model",
+   "id": "drawer_cabinet",
+   "source": "https://polyhaven.com/a/drawer_cabinet",
+   "author": "Ulan Cabanilla",
+   "licence": "CC0-1.0",
+   "licenceUrl": "https://polyhaven.com/license"
+  },
+  {
+   "kind": "model",
+   "id": "drill_press_01",
+   "source": "https://polyhaven.com/a/drill_press_01",
+   "author": "Viktor",
+   "licence": "CC0-1.0",
+   "licenceUrl": "https://polyhaven.com/license"
+  },
+  {
+   "kind": "model",
+   "id": "hand_truck",
+   "source": "https://polyhaven.com/a/hand_truck",
+   "author": "Mutanzom3D",
+   "licence": "CC0-1.0",
+   "licenceUrl": "https://polyhaven.com/license"
+  },
+  {
+   "kind": "model",
+   "id": "hanging_industrial_lamp",
+   "source": "https://polyhaven.com/a/hanging_industrial_lamp",
+   "author": "Kuutti Siitonen",
+   "licence": "CC0-1.0",
+   "licenceUrl": "https://polyhaven.com/license"
+  },
+  {
+   "kind": "model",
+   "id": "industrial_storage_cart",
+   "source": "https://polyhaven.com/a/industrial_storage_cart",
+   "author": "Jule Bielitz",
+   "licence": "CC0-1.0",
+   "licenceUrl": "https://polyhaven.com/license"
+  },
+  {
+   "kind": "model",
+   "id": "metal_office_desk",
+   "source": "https://polyhaven.com/a/metal_office_desk",
+   "author": "Ulan Cabanilla",
+   "licence": "CC0-1.0",
+   "licenceUrl": "https://polyhaven.com/license"
+  },
+  {
+   "kind": "model",
+   "id": "metal_tool_chest",
+   "source": "https://polyhaven.com/a/metal_tool_chest",
+   "author": "Yann Kervran, John Hutcheson",
+   "licence": "CC0-1.0",
+   "licenceUrl": "https://polyhaven.com/license"
+  },
+  {
+   "kind": "model",
+   "id": "mid_century_lounge_chair",
+   "source": "https://polyhaven.com/a/mid_century_lounge_chair",
+   "author": "Kuutti Siitonen",
+   "licence": "CC0-1.0",
+   "licenceUrl": "https://polyhaven.com/license"
+  },
+  {
+   "kind": "model",
+   "id": "modern_arm_chair_01",
+   "source": "https://polyhaven.com/a/modern_arm_chair_01",
+   "author": "Vibrant Nordic",
+   "licence": "CC0-1.0",
+   "licenceUrl": "https://polyhaven.com/license"
+  },
+  {
+   "kind": "model",
+   "id": "modern_ceiling_lamp_01",
+   "source": "https://polyhaven.com/a/modern_ceiling_lamp_01",
+   "author": "James Ray Cock",
+   "licence": "CC0-1.0",
+   "licenceUrl": "https://polyhaven.com/license"
+  },
+  {
+   "kind": "model",
+   "id": "modern_coffee_table_01",
+   "source": "https://polyhaven.com/a/modern_coffee_table_01",
+   "author": "Amin",
+   "licence": "CC0-1.0",
+   "licenceUrl": "https://polyhaven.com/license"
+  },
+  {
+   "kind": "model",
+   "id": "modern_coffee_table_02",
+   "source": "https://polyhaven.com/a/modern_coffee_table_02",
+   "author": "Amin",
+   "licence": "CC0-1.0",
+   "licenceUrl": "https://polyhaven.com/license"
+  },
+  {
+   "kind": "model",
+   "id": "modern_wooden_cabinet",
+   "source": "https://polyhaven.com/a/modern_wooden_cabinet",
+   "author": "Patrik Pangerl",
+   "licence": "CC0-1.0",
+   "licenceUrl": "https://polyhaven.com/license"
+  },
+  {
+   "kind": "model",
+   "id": "painted_wooden_nightstand",
+   "source": "https://polyhaven.com/a/painted_wooden_nightstand",
+   "author": "Kirill Sannikov",
+   "licence": "CC0-1.0",
+   "licenceUrl": "https://polyhaven.com/license"
+  },
+  {
+   "kind": "model",
+   "id": "plastic_crate_01",
+   "source": "https://polyhaven.com/a/plastic_crate_01",
+   "author": "PierreB3D",
+   "licence": "CC0-1.0",
+   "licenceUrl": "https://polyhaven.com/license"
+  },
+  {
+   "kind": "model",
+   "id": "portable_generator",
+   "source": "https://polyhaven.com/a/portable_generator",
+   "author": "James Ray Cock",
+   "licence": "CC0-1.0",
+   "licenceUrl": "https://polyhaven.com/license"
+  },
+  {
+   "kind": "model",
+   "id": "potted_plant_01",
+   "source": "https://polyhaven.com/a/potted_plant_01",
+   "author": "Rico Cilliers",
+   "licence": "CC0-1.0",
+   "licenceUrl": "https://polyhaven.com/license"
+  },
+  {
+   "kind": "model",
+   "id": "potted_plant_02",
+   "source": "https://polyhaven.com/a/potted_plant_02",
+   "author": "Rico Cilliers",
+   "licence": "CC0-1.0",
+   "licenceUrl": "https://polyhaven.com/license"
+  },
+  {
+   "kind": "model",
+   "id": "potted_plant_04",
+   "source": "https://polyhaven.com/a/potted_plant_04",
+   "author": "James Ray Cock",
+   "licence": "CC0-1.0",
+   "licenceUrl": "https://polyhaven.com/license"
+  },
+  {
+   "kind": "model",
+   "id": "projector_screen",
+   "source": "https://polyhaven.com/a/projector_screen",
+   "author": "PeterM",
+   "licence": "CC0-1.0",
+   "licenceUrl": "https://polyhaven.com/license"
+  },
+  {
+   "kind": "model",
+   "id": "sofa_02",
+   "source": "https://polyhaven.com/a/sofa_02",
+   "author": "Kirill Sannikov",
+   "licence": "CC0-1.0",
+   "licenceUrl": "https://polyhaven.com/license"
+  },
+  {
+   "kind": "model",
+   "id": "steel_frame_shelves_01",
+   "source": "https://polyhaven.com/a/steel_frame_shelves_01",
+   "author": "James Ray Cock",
+   "licence": "CC0-1.0",
+   "licenceUrl": "https://polyhaven.com/license"
+  },
+  {
+   "kind": "model",
+   "id": "steel_frame_shelves_02",
+   "source": "https://polyhaven.com/a/steel_frame_shelves_02",
+   "author": "James Ray Cock",
+   "licence": "CC0-1.0",
+   "licenceUrl": "https://polyhaven.com/license"
+  },
+  {
+   "kind": "model",
+   "id": "television_02",
+   "source": "https://polyhaven.com/a/television_02",
+   "author": "Benny Weimer",
+   "licence": "CC0-1.0",
+   "licenceUrl": "https://polyhaven.com/license"
+  },
+  {
+   "kind": "model",
+   "id": "tool_cart",
+   "source": "https://polyhaven.com/a/tool_cart",
+   "author": "Savva Zakharov",
+   "licence": "CC0-1.0",
+   "licenceUrl": "https://polyhaven.com/license"
+  },
+  {
+   "kind": "model",
+   "id": "wooden_crate_01",
+   "source": "https://polyhaven.com/a/wooden_crate_01",
+   "author": "James Ray Cock",
+   "licence": "CC0-1.0",
+   "licenceUrl": "https://polyhaven.com/license"
+  },
+  {
+   "kind": "model",
+   "id": "wooden_display_shelves_01",
+   "source": "https://polyhaven.com/a/wooden_display_shelves_01",
+   "author": "James Ray Cock",
+   "licence": "CC0-1.0",
+   "licenceUrl": "https://polyhaven.com/license"
+  },
+  {
+   "kind": "material",
+   "id": "Carpet001",
+   "source": "https://ambientcg.com/view?id=Carpet001",
+   "author": "ambientCG (Lennart Demes)",
+   "licence": "CC0-1.0",
+   "licenceUrl": "https://docs.ambientcg.com/license/"
+  },
+  {
+   "kind": "material",
+   "id": "Carpet016",
+   "source": "https://ambientcg.com/view?id=Carpet016",
+   "author": "ambientCG (Lennart Demes)",
+   "licence": "CC0-1.0",
+   "licenceUrl": "https://docs.ambientcg.com/license/"
+  },
+  {
+   "kind": "material",
+   "id": "Concrete034",
+   "source": "https://ambientcg.com/view?id=Concrete034",
+   "author": "ambientCG (Lennart Demes)",
+   "licence": "CC0-1.0",
+   "licenceUrl": "https://docs.ambientcg.com/license/"
+  },
+  {
+   "kind": "material",
+   "id": "Concrete036",
+   "source": "https://ambientcg.com/view?id=Concrete036",
+   "author": "ambientCG (Lennart Demes)",
+   "licence": "CC0-1.0",
+   "licenceUrl": "https://docs.ambientcg.com/license/"
+  },
+  {
+   "kind": "material",
+   "id": "Terrazzo005",
+   "source": "https://ambientcg.com/view?id=Terrazzo005",
+   "author": "ambientCG (Lennart Demes)",
+   "licence": "CC0-1.0",
+   "licenceUrl": "https://docs.ambientcg.com/license/"
+  },
+  {
+   "kind": "material",
+   "id": "Tiles052",
+   "source": "https://ambientcg.com/view?id=Tiles052",
+   "author": "ambientCG (Lennart Demes)",
+   "licence": "CC0-1.0",
+   "licenceUrl": "https://docs.ambientcg.com/license/"
+  },
+  {
+   "kind": "material",
+   "id": "Tiles107",
+   "source": "https://ambientcg.com/view?id=Tiles107",
+   "author": "ambientCG (Lennart Demes)",
+   "licence": "CC0-1.0",
+   "licenceUrl": "https://docs.ambientcg.com/license/"
+  },
+  {
+   "kind": "material",
+   "id": "WoodFloor040",
+   "source": "https://ambientcg.com/view?id=WoodFloor040",
+   "author": "ambientCG (Lennart Demes)",
+   "licence": "CC0-1.0",
+   "licenceUrl": "https://docs.ambientcg.com/license/"
+  },
+  {
+   "kind": "material",
+   "id": "WoodFloor041",
+   "source": "https://ambientcg.com/view?id=WoodFloor041",
+   "author": "ambientCG (Lennart Demes)",
+   "licence": "CC0-1.0",
+   "licenceUrl": "https://docs.ambientcg.com/license/"
+  },
+  {
+   "kind": "material",
+   "id": "WoodFloor043",
+   "source": "https://ambientcg.com/view?id=WoodFloor043",
+   "author": "ambientCG (Lennart Demes)",
+   "licence": "CC0-1.0",
+   "licenceUrl": "https://docs.ambientcg.com/license/"
+  },
+  {
+   "kind": "material",
+   "id": "WoodFloor062",
+   "source": "https://ambientcg.com/view?id=WoodFloor062",
+   "author": "ambientCG (Lennart Demes)",
+   "licence": "CC0-1.0",
+   "licenceUrl": "https://docs.ambientcg.com/license/"
+  },
+  {
+   "kind": "scene",
+   "id": "room shells, lights, boxes",
+   "source": "tools/blender/facade_rooms.py (original)",
+   "author": "GameSystems contributors (OpenCity lane R7-4)",
+   "licence": "CC0-1.0"
+  }
+ ],
+ "roomFiles": [
+  {
+   "file": "rooms-512.webp",
+   "size": 512,
+   "kind": "rooms",
+   "layers": 13,
+   "bytes": 144734,
+   "sha256": "79e14aa8e679c19c3955577e4bc554e69bca11887077f7a273cd55582c38365a",
+   "licence": "CC0-1.0"
+  },
+  {
+   "file": "rooms-256.webp",
+   "size": 256,
+   "kind": "rooms",
+   "layers": 13,
+   "bytes": 54598,
+   "sha256": "3f5b42af703a01ef6781caf458a6e7a25452b7e4ee21f64735bea9e97c310ac2",
+   "licence": "CC0-1.0"
+  },
+  {
+   "file": "rooms-128.webp",
+   "size": 128,
+   "kind": "rooms",
+   "layers": 13,
+   "bytes": 21458,
+   "sha256": "f6f69f4dbf8d6cd51eadeaf9854aa106cd837537f07bc30f4563580b8f34bd28",
+   "licence": "CC0-1.0"
+  }
+ ],
+ "fonts": [
+  {
+   "id": "sans",
+   "font": "Barlow Condensed SemiBold",
+   "source": "https://raw.githubusercontent.com/google/fonts/main/ofl/barlowcondensed/BarlowCondensed-SemiBold.ttf",
+   "sha256": "7b619d14bc2327509a9ef32b0890f709626f7ecc9ff61191c2a4314c5499d2d9",
+   "licenceText": "https://raw.githubusercontent.com/google/fonts/main/ofl/barlowcondensed/OFL.txt",
+   "licenceSha256": "186d750eb496a4c17a76385f82be6aea2ac1cf2de074a811d63786cf374ea73f",
+   "author": "The Barlow Project Authors (Jeremy Tribby)",
+   "licence": "OFL-1.1",
+   "licenceUrl": "https://openfontlicense.org",
+   "use": "rendered into the sign lettering atlas at build time; the font files are not distributed"
+  },
+  {
+   "id": "slab",
+   "font": "Arvo Bold",
+   "source": "https://raw.githubusercontent.com/google/fonts/main/ofl/arvo/Arvo-Bold.ttf",
+   "sha256": "6239b2edee762db0ab99343137c9ba15ae81fc843da2e76a0a395781748cc21f",
+   "licenceText": "https://raw.githubusercontent.com/google/fonts/main/ofl/arvo/OFL.txt",
+   "licenceSha256": "359671bf16c00cae69cb66d041296b2adc7a4becd73a463cb8c5e101d97c7986",
+   "author": "Anton Koovit",
+   "licence": "OFL-1.1",
+   "licenceUrl": "https://openfontlicense.org",
+   "use": "rendered into the sign lettering atlas at build time; the font files are not distributed"
+  },
+  {
+   "id": "script",
+   "font": "Lobster",
+   "source": "https://raw.githubusercontent.com/google/fonts/main/ofl/lobster/Lobster-Regular.ttf",
+   "sha256": "d6568e697fd50cedc0be04d8aae4127fe95add607e7bff954ca88604be80c205",
+   "licenceText": "https://raw.githubusercontent.com/google/fonts/main/ofl/lobster/OFL.txt",
+   "licenceSha256": "88aece7d90f2bb7049719f11619a560af22af3451af141f12aa4f46bb157a99b",
+   "author": "The Lobster Project Authors (Pablo Impallari)",
+   "licence": "OFL-1.1",
+   "licenceUrl": "https://openfontlicense.org",
+   "use": "rendered into the sign lettering atlas at build time; the font files are not distributed"
+  }
+ ],
+ "signFiles": [
+  {
+   "file": "signs-512.webp",
+   "size": 512,
+   "kind": "signs",
+   "layers": 64,
+   "bytes": 199404,
+   "sha256": "ac73ddda92ff599a985d7ceb4938e9656f59d25ddccae9645b4788c541f467de",
+   "licence": "CC0-1.0",
+   "author": "GameSystems contributors",
+   "note": "lettering rendered from the OFL fonts above (rendered text is not Font Software); names are original (extensions/buildings/names.js, with its real-brand deny-list)"
+  },
+  {
+   "file": "signs-256.webp",
+   "size": 256,
+   "kind": "signs",
+   "layers": 64,
+   "bytes": 96652,
+   "sha256": "b6e09931bca1b3c5b69610c653e5f2625c2b0b47dc14b2aecb9c9e021f94eaae",
+   "licence": "CC0-1.0",
+   "author": "GameSystems contributors",
+   "note": "lettering rendered from the OFL fonts above (rendered text is not Font Software); names are original (extensions/buildings/names.js, with its real-brand deny-list)"
+  }
+ ]
+}

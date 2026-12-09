@@ -32,6 +32,9 @@ const out = wp.update(basePose, { mode: 'ads', aim: targetInCharacterFrame, runn
 // out.muzzle.position / .direction: shoot from here, along this
 // out.magazine: where the magazine is during a reload (state 'weapon' | 'hand' | 'none')
 // out.events: 'magOut', 'magGrab', 'magIn', 'rack', 'reloaded' this frame
+// out.ready: in the hand and free; out.busy: the pose still changes without new input (a draw, holster, reload or
+// swing, or the stance weights and the support hand still blending in). select(), reload() and swing() set busy at once,
+// so a host that animates an idle body only while the layer is busy starts the motion and lets it finish.
 wp.fire();                      // recoil impulse (returns false for melee)
 wp.reload({ empty: true });     // empty reload adds the slide or charging-handle rack
 wp.setStance('weaver');         // pistol: isosceles (default) or weaver

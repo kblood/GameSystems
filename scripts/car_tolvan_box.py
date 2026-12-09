@@ -779,8 +779,9 @@ for sx in (-1, 1):
         rbox('Tape', (sx * 1.232, BOX_Y0 + 0.9 + k * 0.5, 1.09), (0.004, 0.25, 0.04), 'Lens_Red' if k % 2 else 'Box_Skin')
 grid('BoxFront', (0, BOX_Y0 - 0.005, 2.23), (1, 0, 0), (0, 0, 1), 2.26, 2.34, 'Box_Skin')
 grid('BoxRoof', (0, BOX_MID, BOX_Z1 - 0.005), (1, 0, 0), (0, 1, 0), 2.30, BOX_LEN, 'Box_Skin')
-rbox('TopRailF', (0, BOX_Y0 + 0.03, 3.35), (2.30, 0.07, 0.10), 'Metal_Alu', bevel=0.012)
-rbox('BottomRailF', (0, BOX_Y0 + 0.03, 1.115), (2.30, 0.07, 0.11), 'Metal_Alu', bevel=0.012)
+# The front rails stand 4 mm proud of the front skin: flush (BOX_Y0 + 0.03), their faces shared its plane and z-fought.
+rbox('TopRailF', (0, BOX_Y0 + 0.026, 3.35), (2.30, 0.07, 0.10), 'Metal_Alu', bevel=0.012)
+rbox('BottomRailF', (0, BOX_Y0 + 0.026, 1.115), (2.30, 0.07, 0.11), 'Metal_Alu', bevel=0.012)
 # Rear frame: header, sill, dock bumpers; door guide tracks curve into the ceiling.
 rbox('Header', (0, BOX_Y1 - 0.06, (DOOR_Z1 + BOX_Z1) / 2), (2.16, 0.12, BOX_Z1 - DOOR_Z1), 'Metal_Alu', bevel=0.012)
 rbox('Sill', (0, BOX_Y1 - 0.055, (BOX_Z0 + FLOOR_Z) / 2), (2.16, 0.13, FLOOR_Z - BOX_Z0), 'Metal_Alu', bevel=0.012)

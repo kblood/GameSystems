@@ -21,7 +21,12 @@ test('every archetype generates deterministically with finite geometry and origi
     assert.deepEqual(a, b, `${archetype} is deterministic`);
     assert.ok(a.boxes.length > 5, `${archetype} has a shell`);
     for (const p of allPoints(a)) assert.ok(p.every(Number.isFinite), `${archetype} finite`);
-    for (const box of [...a.boxes, ...a.details, ...a.glass, ...a.lit]) assert.ok(box.size.every(v => v > 0), `${archetype} positive sizes`);
+    for (const box of [...a.boxes, ...a.details, ...a.glass, ...a.lit, ...a.pools]) assert.ok(box.size.every(v => v > 0), `${archetype} positive sizes`);
+    // Every glowing part belongs to a declared light group, and every downlit room has its floor pool.
+    const groups = new Set(a.lights.map(light => light.id));
+    for (const part of [...a.lit, ...a.glass, ...a.pools]) if (part.light) assert.ok(groups.has(part.light), `${archetype}: ${part.light} declared`);
+    assert.ok(a.pools.length > 0, `${archetype} has light pools`);
+    for (const pool of a.pools) assert.ok(pool.light && pool.level > 0 && pool.level <= 1, `${archetype} pool light and level`);
     assert.ok(isAllowed(a.name), `${a.name} passes the deny-list`);
     for (const sign of a.signs) assert.ok(isAllowed(sign.text), `sign ${sign.text}`);
     const c = buildSite({ archetype, id: `t-${archetype}`, lot: LOT, seed: 8 });
@@ -186,6 +191,19 @@ test('owner doors open only for the owner; hours doors lock when the business sh
   assert.equal(runtime.doors.state('mo:office-door').locked, true);
   runtime.setOpen(office, true);
   assert.equal(runtime.doors.state('mo:office-door').locked, false);
+  // Closing time with a customer inside: the door still lets them out, and keeps the street out.
+  runtime.setOpen(office, false);
+  const officeCell = motel.cells.find(cell => cell.id === office), officeDoor = motel.doors.find(d => d.id === 'mo:office-door');
+  runtime.frame({ hour: 23, viewer: [officeCell.center[0], 0.9, officeCell.center[2]] });
+  for (let i = 0; i < 3; i++) runtime.step(0.1);
+  runtime.frame({ hour: 23, viewer: [officeDoor.at[0], 0.9, officeDoor.at[2] - 0.8] });
+  for (let i = 0; i < 20; i++) runtime.step(0.1);
+  assert.equal(runtime.doors.state('mo:office-door').openness, 1, 'opens from inside after hours');
+  runtime.frame({ hour: 23, viewer: [officeDoor.at[0], 0.9, officeDoor.at[2] + 6] });
+  for (let i = 0; i < 20; i++) runtime.step(0.1);
+  runtime.frame({ hour: 23, viewer: [officeDoor.at[0], 0.9, officeDoor.at[2] + 1.5] });
+  for (let i = 0; i < 20; i++) runtime.step(0.1);
+  assert.equal(runtime.doors.state('mo:office-door').openness, 0, 'stays shut from the street');
 });
 
 test('cells raise enter/leave with hysteresis; spawns follow the tier', () => {
@@ -235,7 +253,7 @@ test('lights report only on change', () => {
   counting.add(buildSite({ archetype: 'parking-garage', id: 'pg', lot: { x: 0, y: 0, z: 0, yaw: 0 } }));
   const base = calls;
   for (let i = 0; i < 20; i++) { counting.frame({ dark: 1 }); counting.step(0.016); }
-  assert.equal(calls - base, 2, 'two groups changed once each');
+  assert.equal(calls - base, 3, 'three groups (decks, sign, stair) changed once each');
   runtime.frame({ dark: 1 }); runtime.step(0.016);
   assert.equal(lights.get('pg:sign'), 1);
 });
@@ -287,6 +305,19 @@ test('sign atlas packs unique faces and paints through an injected context', () 
   assert.equal(calls.filter(([k]) => k === 'fillText').length, atlas.entries.size);
 });
 
+test('a full sign atlas lowers its density instead of dropping signs', () => {
+  const signs = Array.from({ length: 60 }, (_, i) => ({ style: 'box', text: `SIGN ${i}`, size: [8, 0.9, 0.04], background: '#1d2a36', color: '#f3ead6' }));
+  const roomy = layoutAtlas(signs, { width: 2048, maxHeight: 4096 });
+  assert.equal(roomy.pixelsPerMetre, 96, 'room enough: full density');
+  const tight = layoutAtlas(signs, { width: 1024, maxHeight: 1024 });
+  assert.equal(tight.overflow.length, 0, 'every face placed');
+  assert.equal(tight.entries.size, 60);
+  assert.ok(tight.pixelsPerMetre < 96 && tight.pixelsPerMetre >= 32, `density stepped down to ${tight.pixelsPerMetre}`);
+  const hopeless = layoutAtlas(signs, { width: 256, maxHeight: 256 });
+  assert.equal(hopeless.pixelsPerMetre, 32, 'stops at the floor');
+  assert.ok(hopeless.overflow.length > 0, 'and reports what still does not fit');
+});
+
 test('the business extension binds every kit business slot', async () => {
   const { createBusinessSystem } = await import('../../extensions/business/system.js');
   const system = createBusinessSystem({ random: () => 0.5 });
@@ -297,4 +328,67 @@ test('the business extension binds every kit business slot', async () => {
   assert.ok(fuel);
   assert.ok(system.nearestService(fuel.slot.service[0].position, 'pump'), 'pumps are service points');
   for (let i = 0; i < 20; i++) system.update(0.5);
+});
+
+test('storefront row: walk-in units keep their doors, counter zones and mirror spots clear', () => {
+  const units = [
+    { id: 'guns', type: 'gun-store', from: -14.2, to: -7.0, door: -10.85, anchor: -1.78, hours: { open: 9, close: 21 }, slot: { kiosk: 'armory' } },
+    { id: 'cuts', type: 'barber', from: -7.0, to: -0.6, door: -4.6, anchor: -0.55, mirror: -2.37, hours: { always: true } },
+    { id: 'mart', type: 'convenience', from: -0.6, to: 7.4, door: 3.4, anchor: -0.75 },
+    { id: 'threads', type: 'clothing', from: 7.4, to: 14.2, door: 10.9, anchor: -0.4, mirror: -2.37, hours: { always: true } },
+  ];
+  const d = generate('storefront-row', 'row', { random: seeded(3), name: 'Test Block', units });
+  const solids = [...d.boxes.filter(b => b.solid), ...d.details.filter(b => b.solid)];
+  const blocked = (x0, x1, z0, z1, y0 = 0.05, y1 = 2) => solids.filter(b => {
+    const [x, y, z] = b.at, [w, h, dd] = b.size;
+    return !b.pitch && x + w / 2 > x0 && x - w / 2 < x1 && z + dd / 2 > z0 && z - dd / 2 < z1 && y + h / 2 > y0 && y - h / 2 < y1;
+  });
+  const lights = new Set(d.lights.map(l => l.id));
+  for (const u of units) {
+    const door = d.doors.find(item => item.id === `row:${u.id}-door`);
+    assert.ok(door && door.kind === 'hinge' && door.lock === 'hours' && door.business === `row:${u.id}`, `${u.id} door`);
+    assert.equal(door.at[0], u.door, `${u.id} door on its x`);
+    // The way in: from the canopy through the door to the room's middle.
+    assert.deepEqual(blocked(u.door - 0.5, u.door + 0.5, -0.2, 4.2).filter(b => b.at[2] > 2.4 || b.at[2] < 2.0 || Math.abs(b.at[0] - u.door) < 0.55), [], `${u.id} door path`);
+    const cell = d.cells.find(c => c.id === `row:${u.id}`);
+    assert.ok(cell && lights.has(cell.light), `${u.id} cell names its light`);
+    const slot = d.businesses.find(b => b.id === `row:${u.id}`);
+    assert.equal(slot.type, u.type);
+    if (u.hours) assert.deepEqual(slot.hours, u.hours);
+  }
+  assert.equal(d.businesses.find(b => b.id === 'row:guns').kiosk, 'armory', 'slot extras pass through');
+  // Each shop is its own room: a solid party wall closes every unit line from the back wall to the front wall.
+  for (const x of [-7.0, -0.6, 7.4]) {
+    const wall = solids.filter(b => Math.abs(b.at[0] - x) < 0.01 && b.size[0] >= 0.15 && b.at[1] - b.size[1] / 2 <= 0.01 && b.at[1] + b.size[1] / 2 >= 3);
+    const span = wall.reduce((sum, b) => sum + b.size[2], 0);
+    assert.ok(span > 6.4, `party wall at x ${x}: ${span.toFixed(2)} m`);
+  }
+  // Counter trades: the customer side of the counter is free (the host's hit zones live there).
+  assert.deepEqual(blocked(-13.8, -7.9, -1.38 + 0.02, 1.6), [], 'armory customer zone');
+  assert.deepEqual(blocked(1.22, 5.58, -0.42 + 0.02, 1.2), [], 'market customer zone');
+  const mart = d.businesses.find(b => b.id === 'row:mart');
+  assert.deepEqual(mart.staff[0].position, [3.4, 0, -1.6], 'clerk behind the counter');
+  // Mirror spots: the walk-in area is free and nothing at all stands between the mirror plane and the customer.
+  for (const [id, x, half, spot] of [['cuts', -4.6, 1.45, -0.55], ['threads', 10.9, 1.75, -0.4]]) {
+    assert.deepEqual(blocked(x - half, x + half, -1.95, 1.85), [], `${id} walk-in area`);
+    const between = [...d.boxes, ...d.details].filter(b => !b.cover && b.at[1] > 0.05 && b.at[1] < 3.5
+      && Math.abs(b.at[0] - x) < half && b.at[2] + b.size[2] / 2 > -2.37 && b.at[2] - b.size[2] / 2 < spot);
+    assert.deepEqual(between, [], `${id}: nothing between the mirror plane and the spot`);
+    const fitting = d.businesses.find(b => b.id === `row:${id}`).service.find(s => s.kind === 'mirror');
+    assert.deepEqual(fitting.position, [x, 0, spot]);
+  }
+});
+
+test('facade parts dress walls facing any way', async () => {
+  const { faceFrame, hollowWindow } = await import('../../extensions/buildings/index.js');
+  const plain = emptyDescriptor('w', 'test'), framed = emptyDescriptor('w', 'test');
+  hollowWindow(createShell(plain), 2, 1.5, 4, 1.4, 1.3);
+  hollowWindow(createShell(framed), 2, 1.5, null, 1.4, 1.3, { face: faceFrame('z', 4, 1) });
+  assert.deepEqual(framed.boxes, plain.boxes, 'a +z frame matches the default');
+  const west = emptyDescriptor('w', 'test');
+  hollowWindow(createShell(west), 3, 1.5, null, 1.4, 1.3, { face: faceFrame('x', 10, -1) });
+  const [frame] = west.boxes, curtain = west.boxes.at(-1);
+  assert.ok(frame.at[0] < 10 && curtain.at[0] > 10, 'frame outside (-x), dark room inside');
+  assert.equal(frame.at[2], 3);
+  assert.ok(frame.size[2] > frame.size[0], 'sizes turn with the wall');
 });

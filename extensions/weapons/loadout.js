@@ -101,8 +101,11 @@ export function createLoadout(index, saved = null) {
     serialize() {
       const out = {};
       for (const [id, own] of weapons) {
-        out[id] = { attachments: { ...own.attachments }, parts: [...own.parts].sort(), finish: own.finish,
-          finishes: [...own.finishes].sort() };
+        const attachments = { ...own.attachments };
+        // A factory part the player took off is written as null: restoring starts from the catalog defaults, and null
+        // clears the slot again, so the part stays off.
+        for (const slot of Object.keys(defaultAttachments(index, id))) if (!(slot in attachments)) attachments[slot] = null;
+        out[id] = { attachments, parts: [...own.parts].sort(), finish: own.finish, finishes: [...own.finishes].sort() };
       }
       return { version: LOADOUT_VERSION, weapons: out };
     },

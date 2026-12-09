@@ -2,7 +2,7 @@ import { vehicleDefinition } from './definition.js';
 
 const WHEELS = ['FL', 'FR', 'RL', 'RR'];
 const COMPRESSIONS = ['frontLeft', 'frontRight', 'rearLeft', 'rearRight'];
-const LAMPS = {
+export const VEHICLE_LAMPS = {
   head: ['Lamp_Head_L', 'Lamp_Head_R'],
   tail: ['Lamp_Tail_L', 'Lamp_Tail_R'],
   brake: ['Lamp_Brake_L', 'Lamp_Brake_R'],
@@ -10,9 +10,10 @@ const LAMPS = {
   left: ['Lamp_Indicator_FL', 'Lamp_Indicator_RL'],
   right: ['Lamp_Indicator_FR', 'Lamp_Indicator_RR'],
 };
+const LAMPS = VEHICLE_LAMPS;
 // Lamp nodes a model may carry but need not: switched with their channel when present, never required.
 // Lamp_TailLid_* is the boot-lid part of a split tail lamp; it hangs on the trunk pivot.
-const LAMPS_OPTIONAL = {
+export const VEHICLE_LAMPS_OPTIONAL = {
   tail: ['Lamp_TailLid_L', 'Lamp_TailLid_R'],
 };
 const materials = object => Array.isArray(object.material) ? object.material : object.material ? [object.material] : [];
@@ -125,7 +126,7 @@ export function bindVehicleVisual(root, { THREE, definition: value, lod = 0, str
   if (!legacy) {
     for (const [channel, names] of Object.entries(LAMPS)) {
       const byMaterial = new Map();
-      for (const name of [...names, ...(LAMPS_OPTIONAL[channel] ?? [])]) {
+      for (const name of [...names, ...(VEHICLE_LAMPS_OPTIONAL[channel] ?? [])]) {
         find(name)?.traverse(object => {
           const originals = materials(object);
           if (!originals.some(material => material.emissive)) return;

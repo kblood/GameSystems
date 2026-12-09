@@ -62,6 +62,7 @@ export function resolveWeapon(index, weaponId, mounted = {}) {
   const base = weapon.firearm;
   if (!base) return { id: weapon.id, class: weapon.class, melee: weapon.melee ?? null, throwable: weapon.throwable ?? null, mounted: {}, value: 0 };
   const stats = clone(base);
+  const baseKind = stats.sound.kind;
   let optic = null, light = null, suppressed = false, magazineStretch = 1, value = 0;
   const applied = {};
   for (const slot of SLOTS) {
@@ -87,12 +88,24 @@ export function resolveWeapon(index, weaponId, mounted = {}) {
       magazineStretch = Math.min(1.8, 1 + 0.75 * (base.extendedCapacity / base.capacity - 1));
     }
   }
+  const profile = soundProfile(index, stats.sound.kind);
+  if (profile) {
+    // A suppressor changes the blast, not the action: the weapon keeps its own mechanics sound.
+    const own = soundProfile(index, baseKind);
+    stats.sound.profile = { ...profile, mechanism: own?.mechanism ?? profile.mechanism };
+  }
   stats.handling.moveSpeed = Math.max(0.5, stats.handling.moveSpeed);
   stats.spread.aim = Math.min(stats.spread.aim, stats.spread.hip);
   return {
     id: weapon.id, class: weapon.class, ...stats, mounted: applied, optic, light, suppressed,
     magazineStretch, reserveMax: base.capacity * 5, value,
   };
+}
+
+/** The gunshot mix for a sound kind (catalog `soundProfiles`, read by GameSystems gunshot-audio), or null. */
+export function soundProfile(index, kind) {
+  const profile = index.catalog.soundProfiles?.[kind];
+  return profile ? { ...profile } : null;
 }
 
 /**

@@ -13,6 +13,11 @@ import { createHumanoid, applyPose, resetPose, restHeads, MPFB_GAME_ENGINE, LAYE
 import { upgradeSkin, upgradeHair, upgradeCornea, setSkinParams, createHairCollider } from './materials.js';
 import { createClothing } from './clothing.js';
 import { createLifetime, createResourceOwner, frameDelta } from './lifecycle.js';
+import { loadTemplate, prepareParts, instanceScene, instanceMesh, influencesFor, isBaked, rebake, templateMesh } from './share.js';
+
+const gltfLoader = new GLTFLoader();
+/** Parses one GLB (templates only: share.js caches the result per URL). */
+const parseGLB = href => gltfLoader.loadAsync(href);
 
 export { LAYERS };
 const FACE_PART = /^(Eyebrows|Eyelashes|Eyes|Teeth|Tongue)(_\d+)?$/;
@@ -46,15 +51,28 @@ export async function createAvatar({ scene, physicsScene = scene, assetsURL, set
   });
   if (signal?.aborted) dispose(); else signal?.addEventListener('abort', dispose, { once: true });
   const base = assetBaseURL(assetsURL);
-  const loader = new GLTFLoader().setPath(base.href);
-  const load = loader.loadAsync.bind(loader);
-  loader.loadAsync = async (...args) => {
-    lifetime.assertAlive();
-    const g = await lifetime.accept(load(...args), g => {
-      owner.track(g.scene); owner.dispose();
-    });
-    owner.track(g.scene);
-    return g;
+  // 'baked' (NPCs): the slider morphs are baked into this character's geometry; 'live' (default): morph targets.
+  const baked = quality.morphs === 'baked';
+  // Slider values first: a baked character (NPC) bakes them into its geometry as it is instanced.
+  const values = { ...CC.defaultValues(), skin: S.skin ?? '#c99a80', hairColor: S.hairColor ?? '#3b2a1e', eyeColor: S.eyeColor ?? '#4a2f19', lashes: '#1c1510' };
+  for (const slider of CC.SLIDERS) if (Number.isFinite(Number(S.body?.[slider.id]))) values[slider.id] = Math.max(-1, Math.min(1, Number(S.body[slider.id])));
+  values.gender = CC.genderOfSex(S.sex ?? 'male') ?? 1;
+  /** Bake influences of a template mesh at the current sliders (baked characters), or null (live morphs). */
+  const bakeFor = template => (baked ? influencesFor(template, CC.sliderInfluences(values)) : null);
+  function applyMorphs(meshes) {
+    for (const mesh of meshes) {
+      if (isBaked(mesh.geometry)) rebake(mesh.geometry, bakeFor(templateMesh(mesh)));
+      else if (mesh.morphTargetInfluences?.length && mesh.morphTargetDictionary) CC.applySliders(mesh, values);
+    }
+  }
+  // Every GLB is parsed once per URL (share.js); this character gets instances of the cached templates.
+  const loader = {
+    async template(name) {
+      lifetime.assertAlive();
+      const template = await lifetime.accept(loadTemplate(new URL(name, base).href, parseGLB), () => {});
+      lifetime.assertAlive();
+      return template;
+    },
   };
   async function json(name, required = false) {
     try {
@@ -71,20 +89,21 @@ export async function createAvatar({ scene, physicsScene = scene, assetsURL, set
   manifests.catch(() => {});
   try {
     lifetime.assertAlive();
-    const g = await loader.loadAsync('base_body.glb');
-    root = g.scene; root.name = 'CharacterModel'; scene.add(root);
-    const meshes = CC.characterMeshes(root);
-    const body = meshes.find(m => m.name === 'Body') ?? meshes.find(m => [].concat(m.material).some(mat => CC.materialRole(mat?.name) === 'skin'));
-    if (!body) throw new Error('base_body.glb: no skinned body mesh');
+    const g = await loader.template('base_body.glb');
+    const templateMeshes = CC.characterMeshes(g.gltf.scene);
+    const templateBody = templateMeshes.find(m => m.name === 'Body') ?? templateMeshes.find(m => [].concat(m.material).some(mat => CC.materialRole(mat?.name) === 'skin'));
+    if (!templateBody) throw new Error('base_body.glb: no skinned body mesh');
+    // Once per template: every part of the body GLB on the body's skeleton (glTF defaults can have every morph at 1;
+    // never snapshot/rebase a non-neutral rest).
+    prepareParts(templateBody, templateMeshes, templateBody.skeleton, templateBody.bindMatrix, CC.bindToSkeleton);
+    const instance = instanceScene(g.gltf.scene, templateBody, bakeFor);
+    root = instance.root; root.name = 'CharacterModel'; owner.track(root); scene.add(root);
+    const meshes = instance.meshes, body = instance.body;
     const parts = [...meshes];
     // The full body index, before clothing hides covered zones: skinned shells (wardrobe.js) are built from it.
-    body.userData.ccBaseIndex = body.geometry.index?.array.slice() ?? null;
-    // glTF defaults can have every morph at 1. Never snapshot/rebase a non-neutral rest.
-    for (const mesh of meshes) {
-      mesh.morphTargetInfluences?.fill(0);
-      if (mesh !== body) CC.bindToSkeleton(mesh, body.skeleton, body.bindMatrix);
-      mesh.frustumCulled = false;
-    }
+    // (The template's index: never changed, each character's geometry sets its own.)
+    body.userData.ccBaseIndex = templateBody.geometry.index?.array ?? null;
+    for (const mesh of meshes) mesh.frustumCulled = false;
     root.updateMatrixWorld(true);
     const headBone = body.skeleton.bones.find(b => b.name === MPFB_GAME_ENGINE.head) ?? null;
     const headRest = headBone?.getWorldPosition(new THREE.Vector3()) ?? new THREE.Vector3(0, 1.515, 0.04);
@@ -97,9 +116,7 @@ export async function createAvatar({ scene, physicsScene = scene, assetsURL, set
     const [joints, hairManifest, clothingManifest, colliderManifest] = await manifests;
     lifetime.assertAlive();
     if (!joints?.morphs) throw new Error('base_body.joints.json: invalid joint sidecar');
-    const values = { ...CC.defaultValues(), skin: S.skin ?? '#c99a80', hairColor: S.hairColor ?? hairManifest?.defaultColor ?? '#3b2a1e', eyeColor: S.eyeColor ?? '#4a2f19', lashes: '#1c1510' };
-    for (const slider of CC.SLIDERS) if (Number.isFinite(Number(S.body?.[slider.id]))) values[slider.id] = Math.max(-1, Math.min(1, Number(S.body[slider.id])));
-    values.gender = CC.genderOfSex(S.sex ?? 'male') ?? 1;
+    if (S.hairColor == null && hairManifest?.defaultColor) values.hairColor = hairManifest.defaultColor;
     let hair = null, hairHidden = false, hairToken = 0;
     const hairCache = new Map(), hairPending = new Map();
     function markHeads() {
@@ -113,7 +130,7 @@ export async function createAvatar({ scene, physicsScene = scene, assetsURL, set
       // Rebase and calibrate colliders at REST, not in the last animated/hide-head pose.
       if (humanoid) resetPose(humanoid);
       if (headBone) headBone.scale.setScalar(1);
-      for (const mesh of parts) CC.applySliders(mesh, values);
+      applyMorphs(parts);
       CC.applySkeleton(body, joints, values);
       CC.applyTints(root, { skin: values.skin, hair: values.hairColor, brows: values.hairColor, eyes: values.eyeColor, lashes: values.lashes });
       setSkinParams(parts, values.gender);
@@ -128,10 +145,10 @@ export async function createAvatar({ scene, physicsScene = scene, assetsURL, set
     // First applySkeleton must snapshot unmodified rest rotations. Only then create humanoid.
     update();
     humanoid = createHumanoid(body, { root, map: MPFB_GAME_ENGINE });
-    await upgradeMaterials(root, g.parser, quality, lifetime, owner);
+    await upgradeMaterials(root, g, quality, lifetime, owner);
     setupMaterials(root, quality); update();
     const eyeLife = createEyeLife({ blink: true });
-    clothing = createClothing({ loader, body, parts, lifetime, owner, getSex: () => CC.sexOf(values), onChange: () => {
+    clothing = createClothing({ loader, body, templateBody, bake: bakeFor, parts, lifetime, owner, getSex: () => CC.sexOf(values), onChange: () => {
       setupMaterials(root, quality); update(); cloth?.reset();
     } });
     if (quality.cloth) {
@@ -147,16 +164,21 @@ export async function createAvatar({ scene, physicsScene = scene, assetsURL, set
       const promise = (async () => {
         const style = hairManifest?.styles?.find(style => style.id === id);
         if (!style) throw new Error(`Unknown hair style: ${id}`);
-        const hg = await loader.loadAsync(style.file), hairMeshes = CC.characterMeshes(hg.scene);
-        if (!hairMeshes.length) throw new Error(`${style.file}: no skinned hair mesh`);
-        await upgradeMaterials(hg.scene, hg.parser, quality, lifetime, owner);
+        const hg = await loader.template(style.file), templates = CC.characterMeshes(hg.gltf.scene);
+        if (!templates.length) throw new Error(`${style.file}: no skinned hair mesh`);
+        if (prepareParts(hg, templates, templateBody.skeleton, templateBody.bindMatrix, CC.bindToSkeleton).length) throw new Error(`${style.file}: missing body bones`);
+        const hairMeshes = templates.map(template => instanceMesh(template, body.skeleton, body.bindMatrix, bakeFor(template)));
+        const group = new THREE.Group();
+        for (const mesh of hairMeshes) group.add(mesh);
+        owner.track(group);
+        await upgradeMaterials(group, hg, quality, lifetime, owner);
         lifetime.assertAlive();
-        setupMaterials(hg.scene, quality);
-        CC.applyTints(hg.scene, { hair: values.hairColor });
+        setupMaterials(group, quality);
+        CC.applyTints(group, { hair: values.hairColor });
         for (const mesh of hairMeshes) {
-          mesh.morphTargetInfluences?.fill(0); mesh.removeFromParent();
+          mesh.removeFromParent();
           mesh.position.copy(body.position); mesh.quaternion.copy(body.quaternion); mesh.scale.copy(body.scale);
-          if (CC.bindToSkeleton(mesh, body.skeleton, body.bindMatrix).missing.length) throw new Error(`${style.file}: missing body bones`);
+          mesh.bind(body.skeleton, body.bindMatrix);
           body.parent.add(mesh); mesh.frustumCulled = false; mesh.visible = false;
           Object.assign(mesh.userData, { pluginHair: true, ccHair: id });
           parts.push(mesh);
@@ -193,7 +215,9 @@ export async function createAvatar({ scene, physicsScene = scene, assetsURL, set
     ready.catch(() => {});
     const character = {
       id: 'cc', root, body, parts, meshes: parts, values, clothing, eyeLife, ready, headBone,
-      capabilities: Object.freeze({ fingers: true, eyes: true, cloth: !!quality.cloth, morphs: true }),
+      capabilities: Object.freeze({ fingers: true, eyes: true, cloth: !!quality.cloth, morphs: !baked }),
+      /** 'live' (morph targets, the slider UI) or 'baked' (sliders baked into the geometry; setSlider re-bakes). */
+      morphs: baked ? 'baked' : 'live',
       quality: CHARACTER_QUALITY,
       get humanoid() { return humanoid; }, get cloth() { return cloth; }, get hair() { return hair; },
       /** Hair styles of hair.json ([{ id, label, file }]). */
@@ -250,7 +274,7 @@ export async function createAvatar({ scene, physicsScene = scene, assetsURL, set
   } catch (error) { dispose(); throw error; }
 }
 
-async function upgradeMaterials(root, parser, quality, lifetime, owner) {
+async function upgradeMaterials(root, template, quality, lifetime, owner) {
   const jobs = [];
   root.traverse(mesh => {
     if (!mesh.isMesh) return;
@@ -262,7 +286,7 @@ async function upgradeMaterials(root, parser, quality, lifetime, owner) {
       };
       if (role === 'skin' && quality.skinUpgrade !== false) jobs.push((async () => {
         const index = material.userData?.ccRegions?.index;
-        const texture = index !== undefined ? await lifetime.accept(parser.getDependency('texture', index), texture => owner.own(texture)) : null;
+        const texture = index !== undefined ? await lifetime.accept(template.texture(index), () => {}) : null;
         if (texture) owner.own(texture);
         lifetime.assertAlive(); swap(upgradeSkin(material, texture));
       })());
@@ -282,7 +306,11 @@ function setupMaterials(root, quality) {
         material.alphaToCoverage = true; material.transparent = false; material.depthWrite = true; material.side = THREE.DoubleSide;
         if (role !== 'hair') mesh.castShadow = false;
       }
-      if (material?.name === 'Cornea') { material.envMapIntensity = 0.7; mesh.castShadow = mesh.receiveShadow = false; mesh.renderOrder = 2; }
+      if (material?.name === 'Cornea') {
+        material.envMapIntensity = 0.7; mesh.castShadow = mesh.receiveShadow = false; mesh.renderOrder = 2;
+        // A thin clear shell: three's two-pass draw for double-sided transparents re-picks the shader program on every draw.
+        material.forceSinglePass = true;
+      }
       if (['Eye', 'Iris'].includes(material?.name)) mesh.castShadow = false;
     }
   });

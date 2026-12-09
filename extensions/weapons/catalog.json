@@ -105,6 +105,118 @@
       "handling": "one-hand"
     }
   },
+  "soundProfiles": {
+    "pistol": {
+      "bank": "pistol",
+      "mechanism": "slide",
+      "crack": 1,
+      "body": 0.75,
+      "mech": 0.32,
+      "tail": 0.55,
+      "pitch": 0.04,
+      "gain": 0.08,
+      "farPop": 1400
+    },
+    "magnum": {
+      "bank": "magnum",
+      "mechanism": "slide",
+      "crack": 1,
+      "body": 1,
+      "mech": 0.3,
+      "tail": 0.65,
+      "pitch": 0.035,
+      "gain": 0.07,
+      "farPop": 1100
+    },
+    "revolver": {
+      "bank": "revolver",
+      "mechanism": "cylinder",
+      "crack": 1,
+      "body": 1,
+      "mech": 0.35,
+      "tail": 0.65,
+      "pitch": 0.035,
+      "gain": 0.07,
+      "farPop": 1100
+    },
+    "smg": {
+      "bank": "smg",
+      "mechanism": "carrier",
+      "crack": 0.95,
+      "body": 0.75,
+      "mech": 0.22,
+      "tail": 0.45,
+      "pitch": 0.05,
+      "gain": 0.1,
+      "farPop": 1500
+    },
+    "shotgun": {
+      "bank": "shotgun",
+      "mechanism": "pump",
+      "crack": 0.9,
+      "body": 1,
+      "mech": 0.45,
+      "tail": 0.75,
+      "pitch": 0.03,
+      "gain": 0.06,
+      "farPop": 900
+    },
+    "rifle": {
+      "bank": "rifle",
+      "mechanism": "carrier",
+      "crack": 1,
+      "body": 0.85,
+      "mech": 0.25,
+      "tail": 0.65,
+      "pitch": 0.04,
+      "gain": 0.08,
+      "farPop": 1600
+    },
+    "rifle-heavy": {
+      "bank": "rifle-heavy",
+      "mechanism": "carrier",
+      "crack": 1,
+      "body": 1,
+      "mech": 0.25,
+      "tail": 0.75,
+      "pitch": 0.035,
+      "gain": 0.07,
+      "farPop": 1300
+    },
+    "sniper": {
+      "bank": "sniper",
+      "mechanism": "bolt",
+      "crack": 1,
+      "body": 1,
+      "mech": 0.4,
+      "tail": 0.9,
+      "pitch": 0.03,
+      "gain": 0.06,
+      "farPop": 1200
+    },
+    "suppressed-pistol": {
+      "bank": "suppressed-pistol",
+      "mechanism": "slide",
+      "crack": 0.3,
+      "body": 0.3,
+      "mech": 0.5,
+      "tail": 0.12,
+      "pitch": 0.05,
+      "gain": 0.1,
+      "farPop": 1800
+    },
+    "suppressed-rifle": {
+      "bank": "suppressed-rifle",
+      "mechanism": "carrier",
+      "crack": 0.35,
+      "body": 0.3,
+      "mech": 0.45,
+      "tail": 0.15,
+      "pitch": 0.05,
+      "gain": 0.1,
+      "farPop": 2000
+    }
+  },
   "weapons": [
     {
       "id": "kestrel",
@@ -468,7 +580,7 @@
           "moveSpeed": 0.99
         },
         "sound": {
-          "kind": "magnum",
+          "kind": "revolver",
           "loudness": 45
         },
         "flash": {
@@ -1197,7 +1309,7 @@
           "moveSpeed": 0.92
         },
         "sound": {
-          "kind": "rifle-heavy",
+          "kind": "sniper",
           "loudness": 70
         },
         "flash": {

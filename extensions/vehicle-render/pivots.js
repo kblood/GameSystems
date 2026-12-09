@@ -41,8 +41,12 @@ export function createVehiclePivots(anchors) {
 
   function material(source) {
     const result = source.clone();
-    result.customProgramCacheKey = () => 'vehicle-pivots';
-    result.onBeforeCompile = shader => {
+    // Chain a patch the source already carries (a host's material extension, e.g. vehicle-materials paint) instead of dropping it.
+    const before = Object.hasOwn(result, 'onBeforeCompile') ? result.onBeforeCompile : null;
+    const keyBefore = Object.hasOwn(result, 'customProgramCacheKey') ? result.customProgramCacheKey : null;
+    result.customProgramCacheKey = () => `${keyBefore ? keyBefore.call(result) : ''}|vehicle-pivots`;
+    result.onBeforeCompile = (shader, renderer) => {
+      before?.call(result, shader, renderer);
       shader.uniforms.vehiclePivots = uniform;
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', `#include <common>

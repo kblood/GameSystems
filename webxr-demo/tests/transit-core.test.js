@@ -306,3 +306,66 @@ test('system: an external run that changes leg finds itself on the new leg', () 
   assert.ok(legs >= 1);
   assert.ok(run.s < 30, `s on the return leg is near its start (${run.s})`);
 });
+
+test('system: a run that is dwelling always knows which stop event it is at, however it got there', () => {
+  const transit = createTransit(compile(demo()), { seed: 9 });
+  for (let t = 0; t < 600; t += 0.5) {
+    // the observer comes and goes, so runs are promoted (synced from the timetable) while mid-dwell
+    transit.update(0.5, { hour: 13, observers: Math.floor(t / 40) % 2 ? [{ x: 400, z: 0 }] : [] });
+    for (const run of transit.runs) if (run.phase === 'dwell' && run.level !== 'schedule') assert.ok(run.cur && run.cur.id, `${run.id} dwelling at t=${t} without cur (level ${run.level})`);
+  }
+  const run = transit.runs.find(r => r.phase !== 'dwell') ?? transit.runs[0];
+  transit.ensureNear?.(run);
+  transit.skipTo(run, transit.line('M1').profile.stops.find(ev => ev.id === 'e' && ev.leg === 0).global);
+  transit.update(0.1, { hour: 13 });
+  if (run.phase === 'dwell') assert.ok(run.cur);
+});
+
+test('system: near slots go to the runs closest to the observer, and a nearer run takes the slot of a farther one', () => {
+  const data = { schema: 'gamesystems.transit.v1', stops: [{ id: 'a', at: [0, 0] }, { id: 'b', at: [2000, 0] }], lines: [{ id: 'B', mode: 'bus', service: { day: 40 }, stops: ['a', 'b'], path: [[0, 0], [2000, 0]] }] };
+  const transit = createTransit(compile(data), { seed: 3, near: 600, maxNear: 2, hooks: { attach: () => true, detach: () => {} } });
+  const nearest = (x, count) => transit.runs.filter(r => !r.retired).sort((p, q) => Math.abs(p.pose.x - x) - Math.abs(q.pose.x - x)).slice(0, count);
+  const held = () => transit.runs.filter(r => r.level !== 'schedule');
+  transit.update(0.25, { hour: 13, observers: [{ x: 100, z: 0 }] });
+  assert.equal(held().length, 2);
+  // the two held are among the three nearest (the first frame hands the slots out nearest first)
+  const closest = nearest(100, 3);
+  for (const run of held()) assert.ok(closest.includes(run), `${run.id} at ${run.pose.x} is not among the nearest`);
+  // the observer jumps to the far end: the slots follow within a moment, even though the old holders are still inside the radius
+  for (let t = 0; t < 4; t += 0.25) transit.update(0.25, { hour: 13, observers: [{ x: 1900, z: 0 }] });
+  const far = nearest(1900, 3);
+  assert.equal(held().length, 2);
+  for (const run of held()) assert.ok(far.includes(run), `${run.id} at ${run.pose.x} kept a slot while ${far.map(r => r.pose.x | 0)} were nearer`);
+});
+
+test('system: arrivals lists the lap-closing arrival at a loop\'s first stop only when asked for ends', () => {
+  const data = { schema: 'gamesystems.transit.v1', stops: [{ id: 'a', at: [0, 0] }, { id: 'b', at: [100, 0] }, { id: 'c', at: [100, 100] }], lines: [{ id: 'L', mode: 'bus', loop: true, service: { day: 60 }, stops: ['a', 'b', 'c'], path: [[0, 0], [100, 0], [100, 100], [0, 100]] }] };
+  const transit = createTransit(compile(data), { seed: 2 });
+  for (let t = 0; t < 120; t += 0.5) transit.update(0.5, { hour: 13, observers: [] });
+  const plain = transit.arrivals('a', 8).filter(item => item.run);
+  const withEnds = transit.arrivals('a', 8, { ends: true }).filter(item => item.run);
+  assert.ok(withEnds.length > plain.length, `a bus about to close its lap at a is only listed with ends (${plain.length} vs ${withEnds.length})`);
+});
+
+test('system: a kept external run on a loop carries on into the next lap and still arrives at its stops', () => {
+  const data = { schema: 'gamesystems.transit.v1', stops: [{ id: 'a', at: [0, 0] }, { id: 'b', at: [100, 0] }, { id: 'c', at: [100, 100] }], lines: [{ id: 'L', mode: 'bus', loop: true, service: { day: 60 }, stops: ['a', 'b', 'c'], path: [[0, 0], [100, 0], [100, 100], [0, 100]] }] };
+  const attached = [];
+  const transit = createTransit(compile(data), { seed: 2, hooks: { attach: run => { attached.push(run); return true; }, detach: () => {} } });
+  const arrives = [];
+  transit.on('arrive', e => arrives.push(`${e.run.cycle}:${e.stop.id}`));
+  transit.update(0.1, { hour: 13, observers: [{ x: 0, z: 0 }] });
+  const run = attached[0];
+  transit.setDriver(run, 'player'); // pinned: it is carried into the next lap instead of retiring
+  const path = transit.line('L').legs[0].path;
+  let s = run.s; const pos = {};
+  for (let time = 0; time < 400; time += 0.25) {
+    transit.update(0.25, { hour: 13, observers: [{ x: 0, z: 0 }] });
+    let v = 0;
+    if (run.phase === 'dwell') v = 4; // the driver pulls away once the doors are shut
+    else { const ev = transit.line('L').profile.stops[run.next]; if (ev) { s += 8 * 0.25; v = 0; if (s >= ev.s - 1 && run.next >= 0) { s = ev.s; } else v = 8; } }
+    path.at(((s % path.length) + path.length) % path.length, pos);
+    transit.report(run, { x: pos.x, z: pos.z, v: run.phase === 'dwell' ? 4 : v, atStop: v === 0 });
+  }
+  assert.ok(run.cycle >= 1, `the run rolled into a second lap (cycle ${run.cycle})`);
+  assert.ok(arrives.some(item => item.startsWith('1:')), `it served stops in the second lap: ${arrives}`);
+});

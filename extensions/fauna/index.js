@@ -6,6 +6,7 @@
 //   population.js   planPopulation(): deterministic spawn list within the tier budget, stable keys for memory
 //   core.js         createFaunaSystem(): the simulation (perception, states, locomotion, pet / feed, leash, hits)
 //   rng.js          seeded streams
+//   flock.js        createBirdFlocks(): cheap pigeon and gull flocks (forage, flush, circle, land, perch)
 // Engine-free: a renderer (OpenCity's animals layer over creature-kit GLBs) reads positions, gaits and cues.
 import { SYSTEM_TIERS } from '../host/system.js';
 import { createFaunaSystem } from './core.js';
@@ -16,6 +17,7 @@ export { FEAR, INTERACT_FEAR, FAUNA_CUE_CLIPS, comfortRadius, personThreat, vehi
 export { rectZone, circleZone, stripZone, polygonZone, toZone } from './zones.js';
 export { planPopulation } from './population.js';
 export { createRng, subSeed } from './rng.js';
+export { createBirdFlocks, BIRD_SPECIES, BIRD_BUDGETS } from './flock.js';
 
 /** Host extension. Options go to createFaunaSystem; `system` adopts one the game already created (its emitter is pointed
  * at the host and its tier follows the host). */

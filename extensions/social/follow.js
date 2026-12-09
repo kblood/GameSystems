@@ -56,7 +56,7 @@ export function updateFollow(tracker, person, follower, dt, temperament = null, 
   if (t.boldness > 0.6 && t.boldness >= t.nerves) action = r < 0.75 ? 'confront' : 'call_police';
   else if (t.nerves > 0.6) action = r < 0.6 ? 'flee' : 'call_police';
   else action = r < 0.4 ? 'call_police' : r < 0.7 ? 'confront' : 'flee';
-  const bark = action === 'confront' ? (t.temper > 0.6 ? 'threaten' : 'following_suspicion') : action === 'flee' ? 'flee' : 'call_police';
+  const bark = action === 'confront' ? (t.temper > 0.6 ? 'threaten' : 'mind_your_business') : action === 'flee' ? 'flee' : 'call_police';
   return { phase: 'react', action, bark };
 }
 

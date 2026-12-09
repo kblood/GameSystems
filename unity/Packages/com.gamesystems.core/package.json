@@ -1,0 +1,9 @@
+{
+  "name": "com.gamesystems.core",
+  "version": "0.1.0",
+  "displayName": "GameSystems Core",
+  "description": "Engine-free core helpers shared by the GameSystems Unity kits (deterministic RNG matching the JS generator, double-precision origin maths). Runtime/Core has no UnityEngine reference and is tested with dotnet test.",
+  "unity": "6000.3",
+  "license": "MIT",
+  "author": { "name": "GameSystems" }
+}

@@ -89,11 +89,11 @@ export function createDamageVisual({ THREE, root, rig = {}, quality = 'HIGH', de
   // Scratch strokes live in an object-space mask that the paint samples (scratch-gpu.js); nothing is allocated until the first one.
   const skin = scratches?.attach(root, { quality, wheels: [...(rig.wheels ?? []), ...(wheels ?? [])] });
   const crumple = createCrumple({ THREE, root, quality, wheels: [...(rig.wheels ?? []), ...(wheels ?? [])], curve: { ...rig.dent, ...dentOptions },
-    onBreak(node, kind) {
+    onBreak(node, kind, hit) {
       if (painted.has(node)) return;
       painted.add(node);
-      if (kind === 'glass') paint(node, '#b7c8cb', true);
-      else paint(node, '#262626');
+      if (kind === 'glass') paint(node, '#b7c8cb', true, { kind, ...hit });
+      else paint(node, '#262626', false, { kind, ...hit });
       emit(kind === 'glass' ? 'damage:glass' : 'damage:lamp', { part: node.name, state: kind === 'glass' ? 'cracked' : 'broken', auto: true });
     } });
   // Part centres in the model frame, for the crush each part went through.
@@ -120,10 +120,14 @@ export function createDamageVisual({ THREE, root, rig = {}, quality = 'HIGH', de
     return crumple.hitJobs(detail);
   }
 
-  function paint(node, color, crack = false) {
+  // `hit` ({ kind: 'glass' | 'lamp' | 'wreck', point (model frame), depth }) lets a material layer draw the change itself: a skin
+  // whose `paintPart(mesh, { color, crack, ...hit })` returns true (vehicle-materials glass: a crack as uniforms, no new program)
+  // takes that mesh, and the default tint below handles the rest.
+  function paint(node, color, crack = false, hit = {}) {
     node.traverse(mesh => {
       if (!mesh.isMesh) return;
       if (!originals.has(mesh)) originals.set(mesh, mesh.material);
+      if (skin?.paintPart?.(mesh, { color, crack, ...hit })) return;
       if (crack && !mesh.geometry.attributes.uv) {
         projectedGlass.set(mesh, mesh.geometry);
         mesh.geometry = mesh.geometry.clone();
@@ -169,7 +173,7 @@ export function createDamageVisual({ THREE, root, rig = {}, quality = 'HIGH', de
         node.quaternion.copy(base).multiply(new THREE.Quaternion().setFromAxisAngle(
           direction.fromArray(part.axis).normalize(), part.angle ?? 0.65));
       } else if (mode === 'cracked' && previous?.mode !== mode) {
-        if (!painted.has(node)) paint(node, part.crackedColor ?? '#b7c8cb', true);
+        if (!painted.has(node)) paint(node, part.crackedColor ?? '#b7c8cb', true, { kind: 'glass', point: detail?.localPoint, depth: amount * 0.12 });
         painted.add(node);
       } else if (mode === 'detached') {
         if (effects && debris && part.kind !== 'light') {
@@ -216,7 +220,7 @@ export function createDamageVisual({ THREE, root, rig = {}, quality = 'HIGH', de
     }
     if (detail.health === 0 && !wrecked) {
       wrecked = true;
-      paint(root, '#282726');
+      paint(root, '#282726', false, { kind: 'wreck' });
     }
   }
 

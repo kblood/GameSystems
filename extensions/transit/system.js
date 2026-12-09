@@ -75,6 +75,7 @@ export function createTransit(net, options = {}) {
     if (scratch.kind === 'dwell') {
       const ev = profile.stops[scratch.stop];
       run.phase = 'dwell';
+      run.cur = ev;
       run.next = scratch.stop + 1;
       run.dwellLeft = Math.max(0, ev.depart - e);
     } else if (scratch.kind === 'transfer') {
@@ -221,6 +222,10 @@ export function createTransit(net, options = {}) {
     run.cur = state.line.profile.stops[0];
     run.dwellLeft = run.cur.dwell;
     if (run.level === 'sim') { run.s = state.line.legs[0].stops[0].s; run.v = 0; }
+    else if (run.level === 'external') { // a loop's cycle closes at its length: the new cycle starts at the first stop again, not a lap further
+      const path = state.line.legs[0].path;
+      if (path.closed && run.s >= path.length - 1) run.s -= path.length;
+    }
     emit('leg', { run, leg: 0 });
   }
 
@@ -261,6 +266,7 @@ export function createTransit(net, options = {}) {
       }
     }
     nearCount++;
+    run.lagDt = 0;
     counters.promoted++;
     emit('level', { run, level: run.level });
     return true;
@@ -277,7 +283,44 @@ export function createTransit(net, options = {}) {
     emit('level', { run, level: 'schedule' });
   }
 
+  /**
+   * Near slots go to the runs closest to an observer: candidates are taken nearest first, and when the budget is full a candidate
+   * that is clearly nearer than the farthest evictable near run takes its slot (that run drops back to the timetable).
+   */
+  const EVICT_MARGIN = 40;
+  function promoteNearest(list) {
+    let candidates = null;
+    for (const run of list) {
+      if (run.retired || run.level !== 'schedule' || !(run.distance < near) || run.refused > time - 4) continue;
+      (candidates ??= []).push(run);
+    }
+    if (!candidates) return;
+    candidates.sort((a, b) => a.distance - b.distance);
+    for (const run of candidates) {
+      if (nearCount >= maxNear) {
+        let victim = null;
+        for (const other of list) {
+          if (other.retired || other.level === 'schedule' || other.pinned || other.riders.size > 0 || other.driver === 'player') continue;
+          if (other.distance > run.distance + EVICT_MARGIN && other.distance > near * 0.5 && (!victim || other.distance > victim.distance)) victim = other;
+        }
+        if (!victim) break; // candidates are sorted: nothing farther down the list can do better
+        demote(victim, states.get(victim.line));
+      }
+      promote(run, states.get(run.line));
+    }
+  }
+
   // ---- per-level stepping ----------------------------------------------------------------------------------------------
+  const LAZY_RADIUS = 2, LAZY_FRAMES = 4;
+  let lazySeed = 0;
+  /** True when this far schedule run skips the frame (its dt is banked and spent on the frame it is stepped). */
+  function lazy(run, dt) {
+    run.lag ??= lazySeed++ % LAZY_FRAMES; // staggered, so the work is spread evenly over the frames
+    if (++run.lag < LAZY_FRAMES) { run.lagDt = (run.lagDt ?? 0) + dt; return true; }
+    run.lag = 0;
+    return false;
+  }
+
   function stepSchedule(run, state, dt) {
     const { line } = state;
     const profile = line.profile;
@@ -389,17 +432,22 @@ export function createTransit(net, options = {}) {
         }
       }
       // work on a copy: stepping can retire runs
-      for (const run of runs.slice()) {
-        if (run.retired) continue;
-        const state = states.get(run.line);
+      const snapshot = runs.slice();
+      for (const run of snapshot) {
         run.distance = Infinity;
         for (const o of observers) { const d = Math.hypot(run.pose.x - o.x, run.pose.z - o.z); if (d < run.distance) run.distance = d; }
+      }
+      if (observers.length) promoteNearest(snapshot);
+      for (const run of snapshot) {
+        if (run.retired) continue;
+        const state = states.get(run.line);
+        if (run.level !== 'schedule' && !run.pinned && run.riders.size === 0 && run.distance > near * hysteresis) demote(run, state);
         if (run.level === 'schedule') {
-          if (observers.length && run.distance < near && nearCount < maxNear && !(run.refused > time - 4)) promote(run, state);
-        } else if (!run.pinned && run.riders.size === 0 && run.distance > near * hysteresis) {
-          demote(run, state);
+          // a timetable position is a function of the clock: runs far from every observer are brought up to date every few frames
+          if (run.distance > near * LAZY_RADIUS && lazy(run, dt)) continue;
+          stepSchedule(run, state, dt + (run.lagDt ?? 0));
+          run.lagDt = 0;
         }
-        if (run.level === 'schedule') stepSchedule(run, state, dt);
         else if (run.level === 'sim') stepSim(run, state, dt);
         else stepExternal(run, state, dt);
       }
@@ -510,11 +558,11 @@ export function createTransit(net, options = {}) {
       return line.profile.stops[index].arrive - equivalentElapsed(run, line);
     },
     /** Upcoming arrivals at a stop: [{ line, run, eta, headsign }], soonest first. */
-    arrivals(stopId, count = 4) {
+    arrivals(stopId, count = 4, { ends = false } = {}) {
       const out = [];
       for (const state of states.values()) {
         const { line } = state;
-        const events = line.profile.stops.filter(ev => ev.id === stopId && ev.role !== 'end');
+        const events = line.profile.stops.filter(ev => ev.id === stopId && (ends || ev.role !== 'end'));
         if (!events.length) continue;
         for (const run of state.runs) {
           const eq = equivalentElapsed(run, line);
