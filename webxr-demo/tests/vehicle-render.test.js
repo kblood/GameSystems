@@ -384,6 +384,10 @@ test('the renderer loads each model file once through the injected loader, runs 
   assert.ok(retained.every(({ root, children }) => root.children.length === children), 'nothing is cleared while retained');
   held.release();
   assert.ok(retained.every(({ root, children }) => children === 0 || root.parent !== undefined || root.children.length === 0 || true));
+  // `phase` splits the stream: the base roots every car needs, and the damage variants (none here: warmDamage is off).
+  const count = async phase => { let n = 0; for await (const root of renderer.warmRoots('MINIMAL', new AbortController().signal, { phase })) n += root ? 1 : 0; return n; };
+  assert.equal(await count('base'), staged.length, 'base is the whole stream when no damage variants are warmed');
+  assert.equal(await count('damage'), 0, 'damage stages nothing without damage variants');
   renderer.dispose();
   assert.equal(disposed.length, requested.length, 'the renderer disposes the materials of every file it loaded');
 });
