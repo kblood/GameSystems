@@ -224,11 +224,13 @@ SEED = {
                  'step': .003, 'ramp': .10, 'up': True, 'dir': 1., 'span': [-1.0, -.9, .80, .92],
                  'mask': [2.55, 2.64]},
                 # bonnet creases: two straight lines 70 cm apart, the centre panel 4 mm proud, blended back over
-                # 12 cm (a power bulge down the long bonnet). They run full depth to the bonnet's rear edge (y -1.07
-                # there) and die out in the cowl panel under the screen (faded out on the bonnet's last 10 cm, the
-                # centre panel sank 4 mm just ahead of the cowl: an uneven highlight there)
+                # 30 cm, nearly to the centre line (a power bulge down the long bonnet). They run full depth to the
+                # bonnet's rear edge (y -1.07 there) and die out in the cowl panel under the screen (faded out on the
+                # bonnet's last 10 cm, the centre panel sank 4 mm just ahead of the cowl: an uneven highlight there).
+                # Blended back over 12 cm, the ramps rose outboard faster than the bonnet's crown fell: a shallow
+                # trough down the middle, and a zig-zag highlight across it in front of the cowl
                 {'axis': 'z', 'line': [(-2.30, .340), (-1.70, .345), (-1.04, .351)], 'depth': .004,
-                 'step': .003, 'ramp': .12, 'up': False, 'span': [-2.30, -2.15, -1.085, -1.035], 'mask': [.82, .86]},
+                 'step': .003, 'ramp': .30, 'up': False, 'span': [-2.30, -2.15, -1.085, -1.035], 'mask': [.82, .86]},
             ],
             'tucks': [],
             'pockets': [
@@ -452,10 +454,11 @@ def make_lamps(lines):
 SEED['props']['lamps'] = make_lamps(SEED['lines'])
 SEED['props']['grille'] = {'slats': []}
 SEED['props']['lens_grid'] = [.008, .006]
-# horizontal polished blades (1.1 cm faces at 4.4 cm pitch) ahead of fine dark vertical fins
-SEED['props']['grille_mesh'] = {'pattern': 'bars', 'graphic': 'GF_Grille', 'pitch_z': .044, 'pitch_s': .030,
-                                'bar': [.011, .012, .028], 'bar_mat': 'chrome',
-                                'fin': [.003, .020, .045], 'fin_mat': 'satin', 'margin': .012, 's_max': .60}
+# horizontal polished blades only (9 mm faces at 3.5 cm pitch) over the dark backing: no vertical fins and nothing on
+# the centre line. Upright vanes in a polished frame, or a crest at the top centre, are the trade dress of real
+# luxury makes; full-width level blades in a plain frame are not
+SEED['props']['grille_mesh'] = {'pattern': 'bars', 'graphic': 'GF_Grille', 'pitch_z': .035, 'pitch_s': .030,
+                                'bar': [.009, .012, .028], 'bar_mat': 'chrome', 'margin': .014, 's_max': .60}
 SEED['props']['grille_surround'] = {'width': .020, 'depth': .035, 'backing': .085, 'finish': 'chrome'}
 SEED['props']['intake_mesh'] = {'pitch_z': .030, 'pitch_s': .040, 'bar': [.007, .010, .040],
                                 'fin': [.004, .020, .048], 'margin': .010, 's_max': .45}

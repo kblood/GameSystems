@@ -767,24 +767,30 @@ def grille_mesh(D, sh, part, M, body, objs, key='intake_mesh', tag='Intake'):
         """The longest stretch of the line (s or z from a to b at `fixed`) inside the graphic less the margin."""
         t = np.arange(a, b + .001, .002)
         q = {'x': t if along_s else np.full_like(t, fixed), 'z': np.full_like(t, fixed) if along_s else t}
-        k = np.nonzero(G.sdf(q) < -mg)[0]
+        k = np.nonzero(G.sdf(q) < -mg + .001)[0]        # (1 mm slack: the end bars sit on the margin itself)
         if len(k) < 3:
             return None
         r = max(np.split(k, np.nonzero(np.diff(k) > 1)[0] + 1), key=len)
         return t[r[0]], t[r[-1]]
+    ends = []
+    for i in range(nb + 1):
+        z = z0 + (z1 - z0) * i / nb
+        if G is not None:
+            # (the opening's own outline: its cut vertices, 2 cm apart, gave every bar and vane its own length)
+            rr = run(0., gs1, z, True)
+            ends.append(rr[1] if rr else 0.)
+        else:
+            near = np.abs(Z - z) < .006
+            ends.append(S[near].max() - mg if near.any() else 0.)
+    # a bar at the margin's own height (the end bars in a square graphic) passes the margin test only in scraps: the
+    # Linden's top bar came out a 7 cm stub on the centre line, read as a badge. There a bar under half the longest
+    # is left out (the cells path keeps every bar: a tapered intake's short end bars are real)
+    longest = max(ends) if ends and G is not None else 0.
     for lab, sd in LAB.items():
         for i in range(nb + 1):
             z = z0 + (z1 - z0) * i / nb
-            if G is not None:
-                # (the opening's own outline: its cut vertices, 2 cm apart, gave every bar and vane its own length)
-                rr = run(0., gs1, z, True)
-                s1 = rr[1] if rr else 0.
-            else:
-                near = np.abs(Z - z) < .006
-                if not near.any():
-                    continue
-                s1 = S[near].max() - mg
-            if s1 > .02:
+            s1 = ends[i]
+            if s1 > .02 and s1 >= .5 * longest:
                 out.append(strip(wm, '%s_Bar_%s%d' % (tag, lab, i), [(0., z), (s1, z)],
                                  [(bh / 2, 0.), (-bh / 2, 0.), (-bh / 2, bth), (bh / 2, bth)], bd, bar_m, sd,
                                  step=.05, closed=True, ndir=fwd))
