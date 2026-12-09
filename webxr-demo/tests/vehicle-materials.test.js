@@ -647,6 +647,37 @@ test('createVehicleMaterials: a source is prepared once, cars share its programs
   materials.dispose();
 });
 
+test('a car the host stops ticking (parked after a crash) is caught up by update(): its mark uploads and a pane still bursts', () => {
+  let clock = 0;
+  const scene = new THREE.Scene();
+  const materials = createVehicleMaterials({ THREE, scene, quality: 'HIGH', now: () => clock, bake: false });
+  const source = toyCar();
+  materials.prepare(source, { file: 'toy.glb' });
+  const car = source.clone(true);
+  scene.add(car);
+  car.updateMatrixWorld(true);
+  const damage = createDamageVisual({ THREE, root: car, rig: {}, quality: 'HIGH', scratches: materials.hooks.scratches() });
+  const skin = damage.scratch;
+  skin.add([makeStroke(STROKE_KINDS.scrape, [0.9, 0.7, -1.2], [0.9, 0.72, 1.0], [1, 0, 0], 0.05, 0.7, 5)]);
+  const side = car.getObjectByName('Glass_Door_FR');
+  assert.equal(skin.paintPart(side, { crack: true, kind: 'glass', point: [0.91, 1.4, 0.2], depth: 0.1 }), true);
+  assert.equal(materials.stats.glassPanes, 1);
+  assert.equal(materials.busy, true);
+  // The host never ticks this car again: only the system's own update runs.
+  for (let i = 0; i < 400 && materials.busy; i++) { clock += 20; materials.update(null, 0.02); }
+  assert.equal(side.visible, false, 'the pane burst without a host tick');
+  assert.equal(materials.busy, false, 'the field uploaded and the cubes settled: the city can idle');
+  assert.ok(materials.stats.catchUpTicks > 0);
+  // A car the host ticks every frame is never ticked twice.
+  const before = materials.stats.catchUpTicks;
+  skin.add([makeStroke(STROKE_KINDS.scrape, [-0.9, 0.7, -1.2], [-0.9, 0.72, 1.0], [-1, 0, 0], 0.05, 0.7, 6)]);
+  for (let i = 0; i < 20; i++) { clock += 16; damage.enforce(); materials.update(null, 0.016); }
+  assert.equal(materials.stats.catchUpTicks, before);
+  assert.equal(materials.busy, false);
+  damage.dispose();
+  materials.dispose();
+});
+
 test('warm stages the other finish programs and keeps them alive until dispose (three frees a program with its last material)', () => {
   const scene = new THREE.Scene();
   const materials = createVehicleMaterials({ THREE, scene, quality: 'HIGH', bake: false, finishVariants: true });

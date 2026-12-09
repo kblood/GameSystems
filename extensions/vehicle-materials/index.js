@@ -55,10 +55,11 @@ export function createVehicleMaterials({ THREE, scene, quality = 'MEDIUM', now =
   let baking = null, bakingRecord = null;
   const baked = new Map();     // model record -> its finished bake job (the job owns the grime map's render target)
   const glassSkins = new Set();
+  const carSkins = new Set();  // { skin, run, hostFrame }: every attached car, for the catch-up tick in update()
   const warmedPrograms = new Set();
   const warmedMaterials = [];
   let warmedBursts = false, bakerWarming = null, bakerWarm = false;
-  const stats = { bakes: 0, bakeMs: 0, glassPanes: 0 };
+  const stats = { bakes: 0, bakeMs: 0, glassPanes: 0, catchUpTicks: 0 };
   const sourceMaterials = new WeakSet();
 
   // ---- sources ------------------------------------------------------------------------------------------------------------------
@@ -109,9 +110,16 @@ export function createVehicleMaterials({ THREE, scene, quality = 'MEDIUM', now =
     const glass = createGlassSkin({ THREE, root, tier: carTier, bursts, now, groundY });
     glassSkins.add(glass);
     const { tick, dispose } = skin;
-    skin.paintPart = (mesh, detail) => glass.paint(mesh, detail);
-    skin.tick = () => { tick(); glass.tick(); };
+    const entry = { skin, run: () => { tick(); glass.tick(); }, hostFrame: frame };
+    carSkins.add(entry);
+    skin.paintPart = (mesh, detail) => {
+      const painted = glass.paint(mesh, detail);
+      if (painted) stats.glassPanes++;
+      return painted;
+    };
+    skin.tick = () => { entry.hostFrame = frame; entry.run(); };
     skin.dispose = () => {
+      carSkins.delete(entry);
       glass.dispose();
       glassSkins.delete(glass);
       dispose();
@@ -253,6 +261,15 @@ export function createVehicleMaterials({ THREE, scene, quality = 'MEDIUM', now =
       if (!budget.allows(1)) break;
       budget.run(() => entry.job.step(() => budget.allows(1)));
       if (entry.job.done) liveryJobs.delete(entry);
+    }
+    // A host may tick a car's skin only while the car moves or its damage changes (OpenCity updates a car's visual only when it is
+    // dirty). A car that came to rest with a stroke half painted, a field not uploaded or a pane still to burst would then hold
+    // `busy` for good, and the mark would never show. Such a car is ticked here once the host has skipped it for a whole frame. Its
+    // own ticks are not counted as the host's, so it keeps being caught up until it is idle; an idle car costs one check.
+    for (const car of carSkins) {
+      if (car.hostFrame >= frame - 1 || !(car.skin.busy || car.skin.glass.pending)) continue;
+      car.run();
+      stats.catchUpTicks++;
     }
     bursts.update(dt);
   }

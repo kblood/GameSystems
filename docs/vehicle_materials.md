@@ -13,6 +13,11 @@ await materials.prewarm(renderer);                     // the AO-bake programs, 
 materials.update(renderer, dt);                        // bakes, livery paints and glass bursts, all inside the frame budget
 if (materials.busy) requestAnotherFrame();             // on-demand hosts: true only while work still needs frames
 ```
+The host ticks a car's skin through the damage visual (`enforce()`, or `skin.tick()`), and may do that only while the car moves or
+its damage changes. `update` ticks any car the host skipped for a whole frame while that car still has work (a stroke half painted,
+a field not uploaded, a pane still to burst), so a car parked after a crash finishes its marks and `busy` falls back to false.
+`stats.catchUpTicks` counts those ticks.
+
 `prewarm` is optional: before the first bake `update` compiles the bake programs with `compileAsync` itself and bakes a few frames
 later. The compile binds a render target, because three keys a program on the output colour space and tone mapping: compiled for
 the canvas, every bake pass linked again inside the first bake's frame. MINIMAL bakes only the dirt and mud affinities (no AO directions: six full-target passes at 256²), so its grime follows
