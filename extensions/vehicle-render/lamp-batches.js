@@ -12,8 +12,12 @@ export function lampChannel(name) {
 
 export function instancedLampMaterial(source) {
   const material = source.clone();
-  material.customProgramCacheKey = () => 'vehicle-lamp-instances';
-  material.onBeforeCompile = shader => {
+  // Chain a patch the source already carries (a host's material extension) instead of dropping it.
+  const before = Object.hasOwn(material, 'onBeforeCompile') ? material.onBeforeCompile : null;
+  const keyBefore = Object.hasOwn(material, 'customProgramCacheKey') ? material.customProgramCacheKey : null;
+  material.customProgramCacheKey = () => `${keyBefore ? keyBefore.call(material) : ''}|vehicle-lamp-instances`;
+  material.onBeforeCompile = (shader, renderer) => {
+    before?.call(material, shader, renderer);
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>
         varying vec3 vVehicleEmission;

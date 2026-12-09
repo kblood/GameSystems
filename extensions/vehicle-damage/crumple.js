@@ -22,12 +22,29 @@
 // share dents; normals are recomputed for the touched vertices only (seams that share a position and a similar original normal stay
 // smooth, hard edges stay hard). All of the work happens inside `hit`, or in the jobs `hitJobs` returns for a host that spreads a
 // crash over several frames (one job per struck mesh); an idle car costs nothing.
-const WHEEL = /wheel|tire|tyre|(^|[^t])rim($|[^a-z])|hub|brake|caliper|^steer_/i;
+// Glass and lamps break once, through `onBreak`, when their own vertices are crushed a few centimetres, or (glass) when the metal
+// round the pane is: any vertex the hit moves over FRAME_BREAK_M within FRAME_REACH_M of the pane's box breaks it.
+// Crash marks: a mesh that carries a `crumple` vertex attribute (vec2, normalised, the host adds it: vehicle-materials does) gets x
+// the crush each vertex took on a face turned into the hit (over CRUMPLE_MARK_DEPTH_M; a face more than 60 degrees off the push
+// gets none) and y how sharply the surface there is bent now, beyond its
+// shape at rest (over CRUMPLE_MARK_BEND_RAD): the spread of its triangles' normals round their mean, less that spread when whole, so a
+// panel pushed in flat or turned as one piece is not bent and a fold is. A material layer draws scuffs and cracked paint from them,
+// so the marks are in the dent. (Edge strain was tried first: a crush squeezes most edges of a dent by half or more, so it marked
+// the whole dent as a fold: gate 19q.)
+// `(?<!lamp_?)brake`: a brake disc or drum is a wheel part, a brake lamp (A8 carkit Lamp_Brake_L/R) is not.
+const WHEEL = /wheel|tire|tyre|(^|[^t])rim($|[^a-z])|hub|(?<!lamp_?)brake|caliper|^steer_/i;
 const INTERIOR = /interior|seat|dash|steering|pedal|gauge|cabin_in/i;
 const PANEL = /door|quarter|fender|wing|hood|bonnet|trunk|boot|tailgate/i;
 const GLASS = /glass|window|windshield|windscreen/i;
 const LAMP = /lamp|light|led|indicator|beacon/i;
 const MAX_FIT_PASSES = 3;
+// A pane breaks when metal this close to its box (m) is crushed this far (m): blind review 10 had the wing and A-pillar folded back
+// ~20 cm next to a whole windscreen, whose own vertices the dent never reached.
+export const FRAME_BREAK_M = 0.06, FRAME_REACH_M = 0.05;
+// The crush (m) the `crumple` attribute's x reaches 1 at.
+export const CRUMPLE_MARK_DEPTH_M = 0.25;
+// The bend (rad) beyond the rest shape the attribute's y reaches 1 at (~57 degrees: a fold doubled over).
+export const CRUMPLE_MARK_BEND_RAD = 1;
 
 // Per-tier limits. `vertices` caps the vertices one hit may move (the dent shrinks to fit rather than thinning out), `wrinkle` is
 // the amplitude of the folds on the crushed surface, `buckle` how far crushed metal on surfaces along the push folds sideways (as a
@@ -144,6 +161,25 @@ function adjacencyOf(geometry) {
   return table;
 }
 
+// The vertices at each rest position (UV and normal seams split one point into several): position key -> vertices, per source
+// geometry, built once on its first crash mark.
+const twinTables = new WeakMap();
+const restKey = (attribute, vertex) =>
+  `${Math.round(attribute.getX(vertex) * 1e4)},${Math.round(attribute.getY(vertex) * 1e4)},${Math.round(attribute.getZ(vertex) * 1e4)}`;
+function twinsOf(geometry) {
+  const rest = geometry.attributes.position;
+  let table = twinTables.get(rest);
+  if (table) return table;
+  table = new Map();
+  for (let vertex = 0; vertex < rest.count; vertex++) {
+    const key = restKey(rest, vertex), list = table.get(key);
+    if (list) list.push(vertex);
+    else table.set(key, [vertex]);
+  }
+  twinTables.set(rest, table);
+  return table;
+}
+
 export function createCrumple({ THREE, root, quality = 'HIGH', wheels, skip, curve: curveOptions, onBreak = () => {} }) {
   const tier = CRUMPLE_TIERS[quality] ?? CRUMPLE_TIERS.MEDIUM;
   const curve = crumpleCurve(curveOptions);
@@ -152,6 +188,7 @@ export function createCrumple({ THREE, root, quality = 'HIGH', wheels, skip, cur
   const v = new THREE.Vector3(), w = new THREE.Vector3(), u = new THREE.Vector3(), center = new THREE.Vector3();
   const bounds = new THREE.Box3(), meshBox = new THREE.Box3();
   const spots = new Map(), dents = [], broken = new Set();
+  let hitting = null;
   let stats = { hits: 0, vertices: 0, meshes: 0 };
 
   root.updateWorldMatrix(true, true);
@@ -242,6 +279,10 @@ export function createCrumple({ THREE, root, quality = 'HIGH', wheels, skip, cur
   function writable(record) {
     if (!record.owned) {
       record.owned = record.source.clone();
+      // The crushed copy names its rest shape (same triangles, same order): the crush tears apart vertices welded at a seam, so a
+      // host that needs the mesh's connected pieces (a lamp cover in a merged lens mesh) reads them there (a fresh object: clone
+      // shares the source's userData).
+      record.owned.userData = { ...record.source.userData, restGeometry: record.source };
       record.node.geometry = record.owned;
       const normal = record.owned.attributes.normal;
       record.pristine = !normal ? null : normal.isInterleavedBufferAttribute
@@ -320,7 +361,9 @@ export function createCrumple({ THREE, root, quality = 'HIGH', wheels, skip, cur
     normalToModel.getNormalMatrix(toModel);
     const position = geometry.attributes.position;
     const normals = tier.buckle > 0 && !lining ? geometry.attributes.normal : null;
-    const push = [];
+    // The crush facing the hit, for the crash marks (only on a mesh that carries them).
+    const facings = !lining && geometry.attributes.crumple ? geometry.attributes.normal : null;
+    const push = [], marks = facings ? [] : null;
     let linerShift = 0;
     for (let i = 0; i < position.count; i++) {
       v.fromBufferAttribute(position, i).applyMatrix4(toModel);
@@ -348,6 +391,13 @@ export function createCrumple({ THREE, root, quality = 'HIGH', wheels, skip, cur
       // Displacement in model space: back onto the plane, plus the buckle of a surface that runs along n. Then into node space (the
       // inverse of the node's linear part).
       w.set(-n[0] * amount, -n[1] * amount, -n[2] * amount);
+      if (marks) {
+        // Only a face turned into the hit rubbed on what it hit: weighted by its facing from 0.5 (60 degrees off the push) to 0.9.
+        // Linear in the facing, a wing shoved back with the nose took full marks all over (blind review 11).
+        u.fromBufferAttribute(facings, i).applyMatrix3(normalToModel).normalize();
+        const into = Math.min(1, Math.max(0, ((u.x * n[0] + u.y * n[1] + u.z * n[2]) - 0.5) / 0.4));
+        marks.push(into * into * (3 - 2 * into) * amount);
+      }
       if (normals) {
         u.fromBufferAttribute(normals, i).applyMatrix3(normalToModel);
         const along = u.x * n[0] + u.y * n[1] + u.z * n[2];
@@ -361,7 +411,7 @@ export function createCrumple({ THREE, root, quality = 'HIGH', wheels, skip, cur
       push.push(i, w.x, w.y, w.z, lateral, amount);
     }
     if (linerShift > 0) return moveRigid(record, n, linerShift);
-    return push.length ? { record, push } : null;
+    return push.length ? { record, push, marks } : null;
   }
 
   function count(found) { return found.reduce((sum, { push }) => sum + (push ? push.length / 6 : 0), 0); }
@@ -420,14 +470,122 @@ export function createCrumple({ THREE, root, quality = 'HIGH', wheels, skip, cur
     normal.needsUpdate = true;
   }
 
-  function breakSurface(record, amount) {
+  function breakSurface(record, amount, point = hitting) {
     if (record.kind !== 'glass' && record.kind !== 'lamp') return;
     if (broken.has(record.node) || amount < (record.kind === 'glass' ? 0.03 : 0.015)) return;
     broken.add(record.node);
-    onBreak(record.node, record.kind);
+    // Where it broke (the hit being written, or the crushed frame metal nearest the pane) and how far this pane or lamp was crushed:
+    // a material layer centres the crack there.
+    onBreak(record.node, record.kind, { point: point?.slice(), depth: amount });
   }
 
-  function write({ record, push, rigid, amount }) {
+  // The crash marks of the vertices a write moved: x the most crush facing a hit, y the bend now (see the module notes), the same for
+  // every vertex at one position (a UV seam must not step): its triangles are those of every vertex there, so a fold along a hard
+  // edge or a seam counts both sides.
+  function markCrumple(geometry, record, moved, marks) {
+    const attribute = geometry.attributes.crumple;
+    const position = geometry.attributes.position, rest = record.source.attributes.position;
+    for (let k = 0; k < moved.length; k++) {
+      attribute.setX(moved[k], Math.min(1, Math.max(attribute.getX(moved[k]), marks[k] / CRUMPLE_MARK_DEPTH_M)));
+    }
+    const { start, triangles, vertexAt } = adjacencyOf(record.source);
+    const touched = new Set();
+    for (const vertex of moved) {
+      for (let k = start[vertex]; k < start[vertex + 1]; k++) {
+        const corner = triangles[k] * 3;
+        touched.add(vertexAt(corner)).add(vertexAt(corner + 1)).add(vertexAt(corner + 2));
+      }
+    }
+    const twins = twinsOf(record.source), groups = new Map();
+    for (const vertex of touched) {
+      const key = restKey(rest, vertex);
+      if (!groups.has(key)) groups.set(key, twins.get(key));
+    }
+    // A triangle's unit normal (0 for a degenerate one) into out[at..at + 2].
+    const face = (attribute, triangle, out, at) => {
+      const a = vertexAt(triangle * 3), b = vertexAt(triangle * 3 + 1), c = vertexAt(triangle * 3 + 2);
+      const ux = attribute.getX(b) - attribute.getX(a), uy = attribute.getY(b) - attribute.getY(a), uz = attribute.getZ(b) - attribute.getZ(a);
+      const vx = attribute.getX(c) - attribute.getX(a), vy = attribute.getY(c) - attribute.getY(a), vz = attribute.getZ(c) - attribute.getZ(a);
+      const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, length = Math.hypot(nx, ny, nz);
+      out[at] = length > 1e-12 ? nx / length : 0; out[at + 1] = length > 1e-12 ? ny / length : 0; out[at + 2] = length > 1e-12 ? nz / length : 0;
+    };
+    // The largest angle between one of the normals and their mean (0 when they all agree or cancel).
+    const spread = (normals, count) => {
+      let mx = 0, my = 0, mz = 0;
+      for (let k = 0; k < count * 3; k += 3) { mx += normals[k]; my += normals[k + 1]; mz += normals[k + 2]; }
+      const length = Math.hypot(mx, my, mz);
+      if (length < 1e-9) return 0;
+      let least = 1;
+      for (let k = 0; k < count * 3; k += 3) {
+        if (normals[k] || normals[k + 1] || normals[k + 2]) least = Math.min(least, (normals[k] * mx + normals[k + 1] * my + normals[k + 2] * mz) / length);
+      }
+      return Math.acos(Math.max(-1, Math.min(1, least)));
+    };
+    let now = new Float32Array(48), before = new Float32Array(48);
+    for (const members of groups.values()) {
+      let count = 0;
+      for (const vertex of members) count += start[vertex + 1] - start[vertex];
+      if (now.length < count * 3) { now = new Float32Array(count * 3); before = new Float32Array(count * 3); }
+      let at = 0;
+      for (const vertex of members) {
+        for (let k = start[vertex]; k < start[vertex + 1]; k++, at += 3) { face(position, triangles[k], now, at); face(rest, triangles[k], before, at); }
+      }
+      const bend = Math.max(0, spread(now, count) - spread(before, count)) / CRUMPLE_MARK_BEND_RAD;
+      for (const vertex of members) attribute.setY(vertex, Math.min(1, bend));
+    }
+    attribute.needsUpdate = true;
+  }
+
+  // Panes whose frame this hit crushed (see FRAME_BREAK_M): the vertices it moved over the limit, where they were, inside a pane's
+  // box (model frame) grown by FRAME_REACH_M. The panes' own crush already broke those it reached. The crack starts at the deepest
+  // of them, by the pane's edge: from the hit itself, snapped onto the pane, it sat in a corner the folded wing hid (gate 19q).
+  function breakFramed(found) {
+    const panes = records.filter(record => record.kind === 'glass' && !broken.has(record.node));
+    if (!panes.length) return;
+    const boxes = panes.map(({ node }) => {
+      if (!node.geometry.boundingBox) node.geometry.computeBoundingBox();
+      return node.geometry.boundingBox.clone().applyMatrix4(frame(node)).expandByScalar(FRAME_REACH_M);
+    });
+    const deepest = new Float32Array(panes.length), at = panes.map(() => [0, 0, 0]);
+    for (const { record, push } of found) {
+      if (!push) continue;
+      const position = record.node.geometry.attributes.position;
+      frame(record.node);
+      for (let k = 0; k < push.length; k += 6) {
+        const moved = Math.hypot(push[k + 1], push[k + 2], push[k + 3]);
+        if (moved < FRAME_BREAK_M) continue;
+        const i = push[k];
+        v.set(position.getX(i) - push[k + 1], position.getY(i) - push[k + 2], position.getZ(i) - push[k + 3]).applyMatrix4(toModel);
+        for (let j = 0; j < panes.length; j++) {
+          if (moved > deepest[j] && boxes[j].containsPoint(v)) { deepest[j] = moved; v.toArray(at[j]); }
+        }
+      }
+    }
+    panes.forEach((record, j) => { if (deepest[j] > 0) breakSurface(record, deepest[j], at[j]); });
+  }
+
+  // How far the full planned crush (no tier cap, no wrinkle) would push a pane or lamp, and where (model frame): the same test as
+  // `gather` per vertex, nothing written.
+  function reachOf(record, P, n, D, R) {
+    const position = record.node.geometry.attributes.position;
+    const band = Math.max(0.3, 1.5 * D);
+    frame(record.node);
+    let amount = 0;
+    const point = [0, 0, 0];
+    for (let i = 0; i < position.count; i++) {
+      v.fromBufferAttribute(position, i).applyMatrix4(toModel);
+      const dx = v.x - P[0], dy = v.y - P[1], dz = v.z - P[2];
+      const h = dx * n[0] + dy * n[1] + dz * n[2];
+      if (h < -D || h > band) continue;
+      const lateral = footprint(dx - h * n[0], dy - h * n[1], dz - h * n[2], n, curve.widthRatio);
+      if (lateral >= R) continue;
+      const crush = h + D * falloff(lateral / R);
+      if (crush > amount) { amount = crush; v.toArray(point); }
+    }
+    return amount > 0 ? { record, amount, point } : null;
+  }
+
+  function write({ record, push, rigid, amount, marks }) {
     if (rigid) {
       record.rest ??= record.node.position.clone();
       record.node.position.x += rigid[0];
@@ -440,19 +598,22 @@ export function createCrumple({ THREE, root, quality = 'HIGH', wheels, skip, cur
     const geometry = writable(record);
     const position = geometry.attributes.position;
     const moved = [];
-    let deepest = 0;
+    let deepest = 0, origin = null;
     for (let k = 0; k < push.length; k += 6) {
       const i = push[k];
+      // A pane cracks from its most crushed spot (where it was before this write, model frame), not from the hit snapped onto it.
+      if (record.kind === 'glass' && push[k + 5] > deepest) origin = [position.getX(i), position.getY(i), position.getZ(i)];
       position.setXYZ(i, position.getX(i) + push[k + 1], position.getY(i) + push[k + 2], position.getZ(i) + push[k + 3]);
       moved.push(i);
       deepest = Math.max(deepest, push[k + 5]);
     }
     position.needsUpdate = true;
     relight(geometry, record, moved);
+    if (marks && geometry.attributes.crumple) markCrumple(geometry, record, moved, marks);
     geometry.computeBoundingSphere();
     geometry.computeBoundingBox();
     // Glass and lamps crushed past a few centimetres break once (the host cracks or darkens them).
-    breakSurface(record, deepest);
+    breakSurface(record, deepest, origin ? v.fromArray(origin).applyMatrix4(frame(record.node)).toArray() : hitting);
     return push.length / 6;
   }
 
@@ -529,11 +690,28 @@ export function createCrumple({ THREE, root, quality = 'HIGH', wheels, skip, cur
       depth = Math.min(D, radius);
     }
     if (fit) ({ found, radius, depth } = fit);
+    // The tier's vertex cap trims the dent, not the crash: glass and lamps the planned crush reaches break on every tier. MINIMAL's
+    // cap shrank a front crash's dent to ~14 cm, short of the headlamp HIGH's ~45 cm one crazed (blind review 13). Measured before
+    // the writes move anything, broken after them as the dent's own breaks are.
+    const reached = [];
+    if (radius < R - 1e-6) {
+      for (const record of candidates(P, D, R)) {
+        if ((record.kind !== 'glass' && record.kind !== 'lamp') || broken.has(record.node)) continue;
+        yield;
+        const reach = reachOf(record, P, n, D, R);
+        if (reach) reached.push(reach);
+      }
+    }
     let vertices = 0;
     for (const entry of found) {
       yield;
-      vertices += write(entry);
+      hitting = P;
+      try { vertices += write(entry); } finally { hitting = null; }
     }
+    yield;
+    hitting = P;
+    try { breakFramed(found); } finally { hitting = null; }
+    for (const { record, amount, point } of reached) breakSurface(record, amount, point);
     dents.push({ point: [...P], normal: n, depth: D, radius });
     stats = { hits: stats.hits + 1, vertices: stats.vertices + vertices, meshes: Math.max(stats.meshes, found.length) };
     return { depth: D, vertices, radius, meshes: found.length };
@@ -564,7 +742,7 @@ export function createCrumple({ THREE, root, quality = 'HIGH', wheels, skip, cur
       const task = crush(planned);
       // Fitting the tier budget can gather the same mesh again. Reserve a step for every possible gather and write so the last
       // job cannot fall back to processing all the remaining meshes on one frame. Unused jobs return immediately.
-      const slots = 2 + (MAX_FIT_PASSES + 1) * records.length;
+      const slots = 3 + (MAX_FIT_PASSES + 2) * records.length;   // + the reach and frame-break passes
       let done = false;
       const step = () => {
         if (done) return;
