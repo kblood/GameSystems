@@ -183,7 +183,7 @@ def design_A():
         'seats': {'driver': [-.37, .36, .30], 'front-passenger': [.37, .36, .30]},
         'door_y': [-.06],
     }
-    kits = {'mirror': [-.585, .862],
+    kits = {'mirror': [-.500, .800],
             'mirror_opts': {'stalk': .030, 'w': .175, 'h': .112, 'sweep': .050, 'lift': .020, 'arm': 'flat'},
             'plate_front': .300, 'plate_front_mount': .035, 'plate_rear': .600,
             'wipers': [[-.40, -.745, -.38, .16, -.700], [.14, -.748, .18, .58, -.690]]}
@@ -313,6 +313,233 @@ def lamps_A(d, w):
     return {'head': head, 'tail': tail, 'lens_edge': .006}
 
 
+# ======================================================================================== direction B: mid-engine
+def design_B():
+    YF, YR = -1.28, 1.34                            # 2.62 m wheelbase
+    TRACK = 1.65
+    # 265/35 R20 on all four corners
+    TYRE = dict(rim_in=20, rim_width_in=9.5, tyre_w=.265, aspect=.35)
+    ZW = 20 * .0254 / 2 + .265 * .35                # .3468
+    ARCH = dict(r=.376, zc=.352)
+    Y0, Y1 = -2.02, 2.205                           # drawn nose face and tail face stations
+
+    lines = {
+        # side silhouette top (x = 0): a low, sharp nose (seam at 34 cm, the lid's leading edge at 56 cm), a short
+        # front lid rising to the screen's foot just behind the front wheels, a 19-degree windscreen, the roof's
+        # peak over the occupants' heads (1.19 m), then the canopy flows on as one glazed engine cover down to a
+        # tall tail with a lip at 1.016 m
+        'Top': [(0, Y0, .340), (0, Y0 + .008, .380), (0, Y0 + .022, .420), (0, Y0 + .044, .458),
+                (0, Y0 + .072, .492), (0, Y0 + .108, .522), (0, Y0 + .150, .545), (0, Y0 + .200, .562),
+                (0, Y0 + .270, .580), (0, -1.60, .615), (0, -1.45, .650), (0, -1.30, .684), (0, -1.16, .716),
+                (0, -1.06, .748), (0, -.98, .785), (0, -.85, .835), (0, -.65, .908), (0, -.45, .978),
+                (0, -.25, 1.045), (0, -.05, 1.105), (0, .10, 1.150), (0, .25, 1.178), (0, .40, 1.190),
+                (0, .55, 1.186), (0, .70, 1.170), (0, .85, 1.146), (0, 1.00, 1.118), (0, 1.20, 1.084),
+                (0, 1.40, 1.056), (0, 1.60, 1.034), (0, 1.78, 1.020), (0, 1.92, 1.013), (0, 2.02, 1.012),
+                (0, 2.085, 1.016), (0, 2.120, 1.014), (0, 2.142, 1.000), (0, 2.158, .965), (0, 2.170, .915),
+                (0, 2.180, .850), (0, 2.188, .775), (0, 2.194, .700), (0, 2.199, .625), (0, 2.203, .570),
+                (0, Y1, .520)],
+        # side silhouette bottom: a splitter 13 cm off the ground, a flat floor 10.5 cm up, a long diffuser ramp
+        'Bottom': [(0, Y0, .340), (0, Y0 + .001, .310), (0, Y0 + .005, .280), (0, Y0 + .012, .250),
+                   (0, Y0 + .022, .222), (0, Y0 + .036, .195), (0, Y0 + .055, .170), (0, Y0 + .080, .150),
+                   (0, Y0 + .130, .132), (0, -1.75, .122), (0, -1.50, .114), (0, -1.00, .106), (0, .00, .104),
+                   (0, 1.00, .108), (0, 1.40, .120), (0, 1.70, .145), (0, 1.92, .185), (0, 2.06, .240),
+                   (0, 2.14, .300), (0, 2.175, .360), (0, 2.192, .420), (0, 2.200, .475), (0, Y1, .520)],
+        # plan: front fenders 95.5 cm out, a waist at the doors (91 cm, where the side sweeps into the intake),
+        # haunches a full metre out over the rear axle; the widest point climbs towards the tail
+        'Width': [(.460, Y0 + .020, .420), (.560, Y0 + .030, .430), (.660, Y0 + .060, .445), (.750, Y0 + .110, .465),
+                  (.830, Y0 + .190, .490), (.890, Y0 + .310, .515), (.930, Y0 + .480, .535), (.950, -1.40, .550),
+                  (.955, -1.28, .556), (.945, -1.05, .545), (.922, -.70, .525), (.912, -.30, .515),
+                  (.918, .05, .525), (.945, .40, .555), (.975, .75, .595), (.995, 1.05, .625),
+                  (1.000, 1.34, .645), (.992, 1.60, .660), (.968, 1.82, .672), (.925, 1.98, .680),
+                  (.862, 2.08, .684), (.785, 2.140, .683), (.705, 2.175, .676), (.630, 2.192, .664),
+                  (.570, 2.198, .650)],
+        'Sill': [(.420, Y0 + .001, .325), (.480, Y0 + .004, .285), (.560, Y0 + .020, .245), (.660, Y0 + .065, .210),
+                 (.760, Y0 + .160, .190), (.840, -1.62, .178), (.875, -1.20, .170), (.886, -.70, .165),
+                 (.886, .00, .162), (.894, .70, .168), (.912, 1.20, .182), (.915, 1.55, .200),
+                 (.880, 1.85, .238), (.800, 2.02, .290), (.710, 2.12, .350), (.635, 2.180, .430),
+                 (.575, 2.196, .530)],
+        # shoulder: the front wing's crown peaks 2.5 cm over the arch (75.5 cm), sweeps down along the door to 69.5
+        # cm and climbs over the intake into the rear haunch (87.8 cm), then round the tail
+        'Shoulder': [(.520, Y0 + .020, .420), (.590, Y0 + .032, .455), (.670, Y0 + .056, .490),
+                     (.750, Y0 + .098, .525), (.830, Y0 + .170, .565), (.890, Y0 + .290, .612), (.932, -1.55, .680),
+                     (.948, -1.28, .755), (.938, -1.05, .742), (.915, -.80, .715), (.905, -.50, .700),
+                     (.900, -.20, .695), (.905, .10, .705), (.925, .40, .735), (.955, .70, .785),
+                     (.978, 1.00, .830), (.985, 1.34, .855), (.975, 1.62, .866), (.945, 1.84, .872),
+                     (.895, 1.98, .876), (.830, 2.07, .878), (.760, 2.125, .876), (.705, 2.160, .862),
+                     (.665, 2.180, .820), (.640, 2.192, .740), (.625, 2.199, .660), (.615, 2.203, .580)],
+        # beltline: the front lid's edge (2 cm over the wing crown's shoulder, the lid's centre 7 cm lower: the
+        # wings stand up as pods), narrowing to the screen's foot; the side glass's lower edge; the engine cover's edge
+        'Belt': [(.560, Y0 + .022, .425), (.575, Y0 + .034, .462), (.600, Y0 + .054, .497), (.640, Y0 + .086, .528),
+                 (.690, Y0 + .140, .558), (.740, Y0 + .240, .596), (.780, -1.62, .660), (.808, -1.45, .725),
+                 (.820, -1.28, .776), (.812, -1.15, .788), (.790, -1.05, .794), (.770, -.98, .797),
+                 (.775, -.85, .800), (.795, -.60, .806), (.815, -.30, .813), (.830, .00, .825),
+                 (.835, .25, .842), (.828, .45, .862), (.810, .70, .893), (.790, .95, .923),
+                 (.772, 1.20, .948), (.758, 1.45, .966), (.745, 1.70, .980), (.732, 1.90, .990),
+                 (.718, 2.03, .997), (.700, 2.10, 1.002), (.685, 2.135, .994), (.670, 2.155, .960),
+                 (.655, 2.172, .880), (.640, 2.186, .780), (.628, 2.196, .680), (.620, 2.203, .600)],
+        # roof rail: a far-forward A pillar from the screen's foot, a narrow canopy (61 cm out at the roof), and
+        # the fastback's edge widening down onto the engine cover's edge
+        'RoofRail': [(.770, -.98, .796), (.756, -.88, .835), (.730, -.70, .905), (.700, -.50, .975),
+                     (.668, -.30, 1.040), (.640, -.10, 1.095), (.620, .10, 1.135), (.610, .30, 1.150),
+                     (.612, .45, 1.145), (.625, .60, 1.125), (.645, .78, 1.090), (.668, .98, 1.048),
+                     (.692, 1.20, 1.010), (.716, 1.42, .990), (.736, 1.58, .982), (.746, 1.66, .979)],
+    }
+    hp = {
+        'wheelbase': YR - YF, 'track_f': TRACK, 'track_r': TRACK,
+        'wheel_centres': {'FL': [-TRACK / 2, YF, ZW], 'FR': [TRACK / 2, YF, ZW],
+                          'RL': [-TRACK / 2, YR, ZW], 'RR': [TRACK / 2, YR, ZW]},
+        'tyre': TYRE, 'arch': ARCH, 'driver_side': -1, 'body_drop': 0.,
+    }
+    section = {'roof_fillet': .050, 'a_fillet': .030, 'floor_in': .040, 'rocker_r': .012, 'sill_face': .060,
+               'gh_grow': .24, 'smooth_u': .04, 'door_crown': .020, 'tuck': .012, 'gh_front': [-1.26, -.96],
+               'gh_rear': [.30, .5], 'crease_fade': [-1.95, -1.72, 1.85, 2.10],
+               'sill_fade': [-1.82, -1.56, 1.62, 1.88], 'end_shrink': .25, 'end_seam_p': [2., 2.5],
+               'top_edge': [[-2.5, .004], [-1.10, .004], [-.85, .020], [1.55, .020], [1.95, .004], [2.5, .004]],
+               'sill_out': .022, 'sill_corner': [.035, .06],
+               'shoulder_ctrl': [[.0100, -.045], [.0010, -.005], [0., 0.], [-.0040, .008]]}
+    deform = {
+        'bow_front': [.16, 1.0, Y0, -1.50, 1.],
+        'bow_rear': [.08, 1.0, Y1, 1.80, 1.],
+        'flares': [[YF, .352, .408, .022, .075], [YR, .352, .412, .032, .095]],
+        'flare_top': .92, 'flare_from': [.36, .52],
+        'swages': [],
+        # a lower character line from behind the front wheel, rising into the side intake's upper lip
+        'ledges': [{'axis': 'x', 'line': [(-0.88, .420), (0.42, .545)], 'depth': .016, 'step': .003, 'ramp': .13,
+                    'up': True, 'span': [-.96, -.80, .22, .40], 'mask': [.74, .82]}],
+        'tucks': [],
+        'pockets': [
+            {'centre': [0., .620], 'half': [.270, .072], 'r': .020, 'depth': .014, 'edge': .005, 'face': 1,
+             'mask': [2.02, 2.10]},
+            # side intake: a cove sunk 6 cm into the body side ahead of the rear wheel, open towards the front
+            # (it deepens from y .46 to .78) and closed by a lip at its back
+            {'axis': 'x', 'centre': [.725, .535], 'half': [.255, .135], 'r': .060, 'depth': .070, 'edge': .008,
+             'mask': [.80, .86], 'scoop': [.47, .80]},
+        ],
+    }
+    runtime = {
+        'name': 'Skarv GT',
+        'seats': {'driver': [-.36, .05, .25], 'front-passenger': [.36, .05, .25]},
+        'door_y': [-.25],
+    }
+    kits = {'mirror': [-.780, .782],
+            'mirror_opts': {'stalk': .030, 'w': .170, 'h': .105, 'sweep': .050, 'lift': .020, 'arm': 'flat'},
+            'plate_front': .260, 'plate_front_mount': .035, 'plate_rear': .620,
+            'wipers': [[-.30, -1.000, -.36, .20, -.955]]}
+    mesh_rows = [{'z': .935, 'x': [0., .62], 'y': [1.9, 3.0]}]
+    cut_masks = {'head': -1.45, 'grille': -1.85, 'intake': -1.85, 'vent': -1.65, 'lip': -1.85, 'surround': -1.85,
+                 'tail': 1.60, 'rev': 1.60, 'diffuser': 1.85, 'refl': 1.60, 'trunk': 1.45, 'bumper_f': -1.10,
+                 'bumper_r': 1.10}
+    return dict(lines=lines, hp=hp, section=section, deform=deform, runtime=runtime, kits=kits,
+                YF=YF, YR=YR, ARCH=ARCH, Y0=Y0, Y1=Y1, mesh_rows=mesh_rows, cut_masks=cut_masks)
+
+
+def graphics_B(d):
+    L = {k: Line(k, v) for k, v in d['lines'].items()}
+    w = Wrap(d['lines']['Width'])
+    sX, sB, sR, rs, Lp = w.sX, w.sB, w.sR, w.rs, w.L
+    RR, BL = L['RoofRail'], L['Belt']
+    YF, YR, ARCH = d['YF'], d['YR'], d['ARCH']
+
+    def rr(y, dz):
+        return (y, float(RR.z(y) - dz))
+
+    def bl(y, dz):
+        return (y, float(BL.z(y) + dz))
+
+    g = {}
+    g['GS_ArchF'] = circle(YF, ARCH['zc'], ARCH['r'], squash=.97)
+    g['GS_ArchR'] = circle(YR, ARCH['zc'], ARCH['r'], squash=.97)
+    # door: its front edge leans forward 4.5 cm from the sill to the A-pillar foot just behind the front arch, its
+    # top follows the roof rail 1.4 cm under it, its rear edge a near-vertical line ahead of the side intake
+    a_pil = [rr(y, .014) for y in (-.84, -.66, -.48, -.30, -.12, .06)]
+    g['GS_DoorF'] = outline([(-.865, .195, .02), (-.890, .560, .02), (-.905, .772, .015)]
+                            + [(y, z, .03) for y, z in a_pil]
+                            + [(.250, float(RR.z(.25) - .014), .04), (.385, float(RR.z(.385) - .014), .03),
+                               (.425, .840, .03), (.418, .195, .02)])
+    # side glass: one teardrop from the mirror sail to a point at the door's rear upper corner
+    g['GS_DLO_F'] = outline([bl(-.800, .010) + (.010,), bl(.370, .012) + (.04,), rr(.350, .034) + (.02,)]
+                            + [rr(y, .030) + (.06,) for y in (.15, -.10, -.35, -.58)]
+                            + [rr(-.72, .032) + (.015,), (-.815, float(RR.z(-.815)) - .036, .010)])
+    g['GS_HandleF'] = outline([(.180, .772, .008), (.310, .772, .008), (.310, .790, .008), (.180, .790, .008)])
+    # side intake opening: the back two thirds of the cove, its edges 2 cm inside the cove's rim
+    g['GS_VentS'] = outline([(.620, .435, .04), (.950, .435, .05), (.955, .640, .05), (.700, .650, .06),
+                             (.560, .600, .05), (.540, .470, .04)])
+    g['GS_FuelFlap'] = outline([(1.560, .800, .03), (1.680, .800, .03), (1.680, .860, .03), (1.560, .860, .03)])
+
+    # headlamps: a slim blade on each wing's leading edge, from 40 cm out round onto the wing, sweeping up
+    g['GW_HeadL'] = outline([(sX(.400), .560, .006), (sX(.55), .568, .03), (sX(.70), .580, .04), (sB(.20), .598, .03),
+                             (sB(.30), .620, .02), (sB(.38), .642, .006), (sB(.355), .622, .02),
+                             (sB(.24), .585, .03), (sX(.76), .552, .03), (sX(.58), .536, .03),
+                             (sX(.440), .532, .008)])
+    # front lid: plan outline inside the wing pods, its front edge 8 mm inside the lamps' top edge
+    g['GT_Hood'] = outline([(-.25, -2.60, 0), (.660, -2.30, .02), (.700, -1.92, .06), (.740, -1.60, .10),
+                            (.770, -1.30, .06), (.758, -1.14, .04), (.720, -1.060, .02), (.50, -1.075, .10),
+                            (-.25, -1.085, 0)])
+    g['GW_HoodF'] = outline([(-.10, .560, 0), (sX(.37), .560, .01), (sX(.42), .552, .006), (sX(.55), .560, .03),
+                             (sX(.70), .572, .04), (sB(.20), .590, .03), (sB(.30), .612, .02), (sB(.35), .626, .006),
+                             (sB(.37), .540, .004), (3.0, .540, 0), (3.0, 3.0, 0), (-.10, 3.0, 0)])
+    g['GT_Cowl'] = outline([(-.25, -1.090, 0), (.50, -1.082, .10), (.725, -1.050, .03), (.730, -.985, .02),
+                            (.50, -1.010, .10), (-.25, -1.016, 0)])
+    ws = [(float(RR.x(y) - .052), y, .06) for y in (-.86, -.66, -.46, -.26)]
+    g['GT_Windshield'] = outline([(-.25, -1.040, 0), (.50, -1.032, .06), (.735, -.980, .03)] + ws
+                                 + [(float(RR.x(-.08) - .056), -.080, .03), (.40, -.060, .1), (-.25, -.056, 0)])
+    # the engine cover glass: from the roof's crown down the fastback to 1.58
+    bk = [(float(RR.x(y) - .068), y, .08) for y in (.80, 1.00, 1.20, 1.40)]
+    g['GT_Backlight'] = outline([(-.25, .580, 0), (.45, .582, .1), (float(RR.x(.62) - .064), .620, .12)] + bk
+                                + [(float(RR.x(1.52) - .072), 1.540, .10), (.40, 1.566, .1), (-.25, 1.570, 0)])
+    g['GT_Trunk'] = outline([(-.25, 1.630, 0), (.560, 1.636, .06), (.640, 1.690, .03), (.660, 2.60, 0),
+                             (-.25, 2.60, 0)])
+    g['GR_Trunk'] = outline([(-.25, .850, 0), (.640, .850, .06), (.652, 1.60, 0), (-.25, 1.60, 0)])
+    # tail lamps: a full-width bar under the lip, thickening into the corners
+    g['GW_TailL'] = outline([(sR(2.06), .930, .010), (rs(.50), .952, .03), (Lp + .10, .954, 0), (Lp + .10, .918, 0),
+                             (rs(.48), .916, .02), (rs(.70), .900, .02), (sR(2.10), .872, .01)])
+    g['GW_BumperF'] = outline([(-.10, -1.0, 0), (sB(.70), -1.0, 0), (sB(.70), .500, .02), (sB(.52), .530, .12),
+                               (sB(.38), .560, .01), (sB(.36), .620, .01), (-.10, .620, 0)])
+    g['GW_BumperR'] = outline([(sR(1.62), -1.0, 0), (Lp + .10, -1.0, 0), (Lp + .10, .845, 0),
+                               (rs(.55), .845, .06), (sR(2.00), .840, .1), (sR(1.84), .780, .08),
+                               (sR(1.66), .640, .02)])
+    g['GS_SillTrim'] = outline([(-.86, -1.0, 0), (.92, -1.0, 0), (.92, .214, 0), (.40, .200, .30),
+                                (-.50, .200, .30), (-.86, .214, 0)])
+    g['GF_Lip'] = outline([(-.25, -1.0, 0), (.74, -1.0, 0), (.74, .160, .03), (.44, .148, .12), (-.25, .146, 0)])
+    # a tall diffuser: the lower third of the tail is black
+    g['GR_Diffuser'] = outline([(-.25, -1.0, 0), (.74, -1.0, 0), (.74, .420, .04), (.50, .430, .10),
+                                (-.25, .432, 0)])
+    # a wide lower intake across the nose, the corner ducts outboard of it
+    g['GF_Intake'] = outline([(-.25, .345, 0), (.420, .345, .03), (.500, .290, .04), (.470, .195, .03),
+                              (-.25, .190, 0)])
+    g['GW_VentF'] = outline([(sX(.600), .200, .02), (sB(.10), .210, .02), (sB(.22), .280, .025),
+                             (sB(.23), .440, .02), (sB(.15), .470, .02), (sX(.640), .440, .02)])
+    return g, w
+
+
+def lamps_B(d, w):
+    sX, sB, sR, rs, Lp = w.sX, w.sB, w.sR, w.rs, w.L
+    head = {
+        'depth': .080, 'crown': [.005, .040],
+        'proj': [[sX(.520), .550, .013, .018, 2.], [sX(.610), .556, .013, .018, 5.]],
+        'proj_pitch': .5, 'mask': .022,
+        'tunnel': {'steps': [[.007, .004], [.007, .004]], 'lip': .003},
+        'bowl': [[sX(.700), .565, .017, .013, 8., .026]],
+        'chrome': [[sX(.44), sB(.30), .566, .570, .012]],
+        'drl': {'pts': [[sX(.42), .555], [sX(.52), .561], [sX(.62), .568], [sX(.72), .578], [sB(.20), .592],
+                        [sB(.28), .610], [sB(.35), .628]],
+                'r': .004, 'depth': .012},
+        'ind': {'pts': [[sB(.22), .572], [sB(.27), .585], [sB(.32), .600]], 'h': .006,
+                'depth': .020, 'th': .002, 'slot': .003},
+    }
+    tail = {
+        'depth': .060, 'lid_depth': .030, 'blade_depth': .014, 'crown': [.006, .04], 'lid_crown': None,
+        'guide': {'pts': [[rs(.60), .934], [rs(.75), .930], [sR(2.14), .922], [sR(2.11), .905]],
+                  'r': .004, 'depth': .010},
+        'lid_guide': {'pts': [[rs(.58), .936], [Lp, .936]], 'r': .004, 'depth': .010, 'channel': .018},
+        'trough': .004,
+        'brake': [[rs(.66), rs(.86), .925, .007, .016]],
+        'dark': [[rs(.62), rs(.90), .918, .950, .030]],
+    }
+    return {'head': head, 'tail': tail, 'lens_edge': .006}
+
+
+
 # ======================================================================================== station remap
 class Remap:
     """A piecewise-linear remap of stations y (anchors [(draft y, final y)], slope 1 past both ends), applied to a
@@ -418,11 +645,12 @@ class Remap:
 
 # ======================================================================================== assemble
 def make_seed(v):
-    if v not in ('A',):
+    if v not in ('A', 'B'):
         raise SystemExit('skarv_gt seed: unknown variant %r' % v)
-    d = design_A()
-    g, w = graphics_A(d)
-    lamps = lamps_A(d, w)
+    design, graphics, lamp_spec = {'A': (design_A, graphics_A, lamps_A), 'B': (design_B, graphics_B, lamps_B)}[v]
+    d = design()
+    g, w = graphics(d)
+    lamps = lamp_spec(d, w)
     anchors = d.get('remap')
     if anchors:
         lines = {k: list(p) for k, p in d['lines'].items()}
@@ -452,6 +680,7 @@ def make_seed(v):
                         'fin': [.004, .020, .050], 'margin': .012, 's_max': 1.2},
         'intake_surround': {'width': .012, 'backing': .085},
         'vent_surround': {'width': .010},
+        'side_vent': {'backing': .060},
         'mesh_rows': d.get('mesh_rows', []),
         'cut_masks': d.get('cut_masks', {}),
     }
