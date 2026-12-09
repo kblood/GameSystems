@@ -263,8 +263,10 @@ void main() {
   float path = column / max(0.14, V.y) * (1.0 + murk * 2.5);
   vec3 T = exp(-uAbsorb * path * uClarity);
   float transmit = clamp(dot(T, vec3(0.299, 0.587, 0.114)), 0.0, 1.0);
-  // Silt dims every colour alike: murky shallows over pale sand read grey-green, not the clear lagoon's cyan.
-  T = mix(T, vec3(transmit), vMurk * 0.85);
+  // Silt dims every colour alike: murky shallows over pale sand read grey-green, not the clear lagoon's cyan. Only in the
+  // shallows (the swash over a beach): over deep water the greyed transmittance let the bed's and the frame's seams show
+  // through as dashed dark lines a few tens of metres out.
+  T = mix(T, vec3(transmit), vMurk * 0.85 * (1.0 - smoothstep(0.5, 2.5, depthStill)));
   // Shallow turns to deep over several metres of clear sea, but within a metre or two of a murky pond or canal (water
   // clearer than the sea never stretches it: a pool's colour comes from its bed).
   float deepRate = 0.28 * max(uClarity, 1.0) * (1.0 + 2.5 * uTier2.z);
