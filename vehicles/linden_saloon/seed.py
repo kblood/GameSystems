@@ -195,7 +195,7 @@ SEED = {
                 'brakeN': 8200, 'handbrakeN': 6200, 'rollingN': 30, 'handbrakeGrip': .5, 'maxSteerRad': .52,
                 'drag': .28, 'downforce': .02, 'finalDrive': 2.82, 'reverseRatio': 3.3, 'efficiency': .9,
                 'reverseLimitMps': 10, 'ratios': [4.70, 3.10, 2.10, 1.67, 1.29, 1.00, .84, .67],
-                'torqueCurve': [[700, 380], [1300, 640], [2000, 700], [4300, 700], [5600, 610], [6400, 0]],
+                'torqueCurve': [[650, 360], [1300, 640], [2000, 700], [4300, 700], [5600, 610], [6400, 0]],
                 'idleRpm': 650, 'launchRpm': 1500, 'shiftUpRpm': 5200, 'shiftDownRpm': 2000,
             },
         },

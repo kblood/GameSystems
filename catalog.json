@@ -2198,6 +2198,20 @@
       "script": "scripts/carkit_build.py",
       "desc": "Original compact four-door sedan (carkit M0 example): one surface family for body and glasshouse, panels cut with real gaps and flanges, closures on hinge pivots, real lamp units.",
       "license": "MIT"
+    },
+    {
+      "id": "linden_saloon",
+      "family": "vehicle",
+      "kind": "car",
+      "file": "export/vehicles/linden_saloon.glb",
+      "lod1": "export/vehicles/linden_saloon_lod1.glb",
+      "lod2": "export/vehicles/linden_saloon_lod2.glb",
+      "vehicle": "export/vehicles/linden_saloon.vehicle.json",
+      "seats": "export/vehicles/linden_saloon.seats.json",
+      "source": "vehicles/linden_saloon/design.blend",
+      "script": "scripts/carkit_build.py",
+      "desc": "Original long-wheelbase luxury saloon (carkit): long bonnet, low wide grille of polished blades, full-width tail lamps, polished trim, panels cut with real gaps and flanges, closures on hinge pivots, real lamp units.",
+      "license": "CC0-1.0"
     }
   ]
 }
