@@ -61,8 +61,8 @@
       "kind": "fuel_flap",
       "side": "right",
       "pivot": [
-        0.9788,
-        0.8268,
+        0.9789,
+        0.8266,
         -1.6236
       ],
       "axis": [
@@ -80,7 +80,7 @@
       "side": "front",
       "pivot": [
         0.0,
-        0.7337,
+        0.7336,
         1.0828
       ],
       "axis": [
@@ -98,7 +98,7 @@
       "side": "rear",
       "pivot": [
         0.0,
-        0.9943,
+        0.9944,
         -1.7109
       ],
       "axis": [
@@ -235,17 +235,17 @@
   ],
   "lodStats": {
     "0": {
-      "triangles": 91824,
+      "triangles": 91821,
       "materials": 33,
       "textures": 0
     },
     "1": {
-      "triangles": 44526,
+      "triangles": 44530,
       "materials": 32,
       "textures": 0
     },
     "2": {
-      "triangles": 7913,
+      "triangles": 7916,
       "materials": 21,
       "textures": 0
     }
