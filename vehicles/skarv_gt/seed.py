@@ -326,7 +326,8 @@ def design_B():
     YF, YR = -1.28, 1.34                            # 2.62 m wheelbase
     TRACK = 1.65
     # 265/35 R20 on all four corners
-    TYRE = dict(rim_in=20, rim_width_in=9.5, tyre_w=.265, aspect=.35)
+    # silver-painted alloys: a bare machined alloy reads near black in a runtime with nothing bright to mirror
+    TYRE = dict(rim_in=20, rim_width_in=9.5, tyre_w=.265, aspect=.35, finish='painted')
     ZW = 20 * .0254 / 2 + .265 * .35                # .3468
     ARCH = dict(r=.376, zc=.352)
     Y0, Y1 = -2.02, 2.205                           # drawn nose face and tail face stations
@@ -584,6 +585,8 @@ def lamps_B(d, w):
         'depth': .062, 'crown': [.005, .040],
         'proj': [[sX(.520), .550, .013, .018, 2.], [sX(.610), .556, .013, .018, 5.]],
         'proj_pitch': .5, 'mask': .022,
+        # lit with the low beam: the projectors emit over their lenses, the bowl is a low-beam reflector
+        'proj_emit': 'lens', 'bowl_lit': True,
         'tunnel': {'steps': [[.007, .004], [.007, .004]], 'lip': .003},
         'bowl': [[sX(.700), .565, .017, .013, 8., .026]],
         # a bright reflector band under the light guide where the blade wraps onto the wing (the part of the far

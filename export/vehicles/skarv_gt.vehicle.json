@@ -235,17 +235,17 @@
   ],
   "lodStats": {
     "0": {
-      "triangles": 91821,
+      "triangles": 91773,
       "materials": 33,
       "textures": 0
     },
     "1": {
-      "triangles": 44530,
+      "triangles": 44527,
       "materials": 32,
       "textures": 0
     },
     "2": {
-      "triangles": 7916,
+      "triangles": 7912,
       "materials": 21,
       "textures": 0
     }
