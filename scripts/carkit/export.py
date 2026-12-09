@@ -60,8 +60,9 @@ BARS = ('Grille_Mesh', 'Intake_Mesh')
 PROTECT = ('Lamp_', 'Glass_', 'Tire_', 'Bumper_')
 # only worth drawing up close: dropped from LOD2 (its glass is opaque dark, hiding the cabin)
 LOD2_DROP = ('Interior', 'Seat_', 'Wheel_Steering', 'Pedal', 'Dash', 'Console', 'Parcel_Shelf', 'Sill_Tread',
-             'BPillar_Trim', 'Engine', 'Trunk_Tub', 'Frunk_Tub', 'Wiper_', 'Grille_', 'Intake_Backing', 'Underbody',
-             'Hood_Inner', 'Trunk_Inner', 'Door_FL_Inner', 'Door_FR_Inner', 'Door_RL_Inner', 'Door_RR_Inner',
+             'BPillar_Trim', 'Engine', 'Trunk_Tub', 'Frunk_Tub', 'ArchLiner', 'Wiper_', 'Grille_', 'Intake_Backing',
+             'Underbody', 'Hood_Inner', 'Trunk_Inner', 'Door_FL_Inner', 'Door_FR_Inner', 'Door_RL_Inner',
+             'Door_RR_Inner',
              'Steer_FL_BrakeCaliper', 'Steer_FR_BrakeCaliper', 'Steer_RL_BrakeCaliper', 'Steer_RR_BrakeCaliper',
              'Wheel_FL_BrakeDisc', 'Wheel_FR_BrakeDisc', 'Wheel_RL_BrakeDisc', 'Wheel_RR_BrakeDisc')
 # lamp internals dropped from LOD2 (lens, emitters and the housing back stay)
@@ -150,7 +151,7 @@ def weight(name):
 # the report's triangle groups (the per-part LOD budget in the M0 notes); first match wins, the rest is 'trim'
 GROUPS = (('cabin', ('Interior', 'Seat', 'Wheel_Steering', 'Steering', 'Pedal', 'Dash', 'Console', 'Parcel_Shelf',
                      'Sill_Tread', 'BPillar_Trim', 'Engine', 'Trunk_Tub', 'Frunk_Tub', 'Hood_Inner', 'Trunk_Inner',
-                     'Underbody')),
+                     'Underbody', 'ArchLiner')),
           ('paint', ('Body', 'Door_', 'Hood', 'Trunk', 'Bumper_', 'FuelFlap')), ('glass', ('Glass_',)),
           ('lamps', ('Lamp_',)), ('wheels', ('Wheel_', 'Tire_', 'Steer_')))
 
