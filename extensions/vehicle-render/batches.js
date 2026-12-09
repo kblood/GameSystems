@@ -179,8 +179,12 @@ const POOLED = ['color', 'emissive', 'emissiveIntensity', 'roughness', 'metalnes
   'specularIntensity', 'specularColor', 'transmission', 'map', 'normalMap', 'normalScale', 'roughnessMap', 'metalnessMap', 'aoMap',
   'aoMapIntensity', 'emissiveMap', 'alphaMap', 'bumpMap', 'bumpScale', 'lightMap', 'polygonOffset', 'polygonOffsetFactor',
   'polygonOffsetUnits', 'blending', 'forceSinglePass'];
-const POOL_VERTICES = 1 << 16;
+// MEM-1: a pool starts at the size its first part needs (rounded up to a power of two, at least POOL_MIN_VERTICES) and doubles
+// as parts join. A fixed 64 K-vertex start cost every look ~2.5 MB of CPU arrays plus the same again on the GPU, mostly empty:
+// ~80 looks held ~230 MB of reserve on the JS heap alone.
+const POOL_MIN_VERTICES = 1 << 12;
 const POOL_INSTANCES = 64;
+const poolSize = count => 2 ** Math.ceil(Math.log2(Math.max(POOL_MIN_VERTICES, count)));
 
 function poolKey(material, tinted, geometry) {
   if (Object.hasOwn(material, 'onBeforeCompile') || Object.hasOwn(material, 'customProgramCacheKey')) return null;
@@ -192,17 +196,19 @@ function poolKey(material, tinted, geometry) {
   return JSON.stringify([material.type, tinted, values, layout(geometry)]);
 }
 
-function makePool(material, tinted) {
+function makePool(material, tinted, geometry) {
   // Its own copy of the material (same look, same program): a material shared with an InstancedMesh or a plain mesh would
   // flip its program between the batching and instancing variants on every draw (three re-derives the program each time).
-  const mesh = new THREE.BatchedMesh(POOL_INSTANCES, POOL_VERTICES, POOL_VERTICES * 2, material.clone());
+  const maxVertices = poolSize(geometry.attributes.position.count);
+  const maxIndices = poolSize(Math.max(maxVertices * 2, geometry.index?.count ?? 0));
+  const mesh = new THREE.BatchedMesh(POOL_INSTANCES, maxVertices, maxIndices, material.clone());
   mesh.name = 'Vehicle batches';
   mesh.frustumCulled = false;
   mesh.perObjectFrustumCulled = false; // the cars are culled before they reach the pool
   mesh.sortObjects = false;
   mesh.matrixAutoUpdate = false;
   mesh.matrixWorldAutoUpdate = false;
-  return { mesh, tinted, vertices: 0, indices: 0, maxVertices: POOL_VERTICES, maxIndices: POOL_VERTICES * 2, instances: 0,
+  return { mesh, tinted, vertices: 0, indices: 0, maxVertices, maxIndices, instances: 0,
     shown: 0, geometryAt: [], used: [] };
 }
 
@@ -455,7 +461,7 @@ export function createVehicleBatches(scene, { enabled = true, sharedPivots = tru
       // its emission from the instance colour: both stay instanced).
       const key = multiDraw && !lamp && !movesPivots ? poolKey(batch.material, tinted, geometry) : null;
       if (key) {
-        if (!pools.has(key)) pools.set(key, Object.assign(makePool(batch.material, tinted), { batches: new Set() }));
+        if (!pools.has(key)) pools.set(key, Object.assign(makePool(batch.material, tinted, geometry), { batches: new Set() }));
         batch.pool = pools.get(key);
         batch.pool.batches.add(batch);
         batch.geometryId = poolGeometry(batch.pool, geometry);
