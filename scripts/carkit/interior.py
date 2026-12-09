@@ -8,6 +8,9 @@ import math
 import bmesh
 import bpy
 
+from mathutils import Vector
+from mathutils.bvhtree import BVHTree
+
 from . import base as K
 
 
@@ -182,11 +185,194 @@ def build_interior(root, hp):
         tub = open_box('Trunk_Tub', (0, (ty0 + ty1) / 2, (tz0 + tz1) / 2), (2 * thw, ty1 - ty0, tz1 - tz0), M['carpet'],
                        root)
     cargo = K.empty('Cargo', (0, (ty0 + ty1) / 2, tz0 + .07), root)
+    liners = arch_liners(root, hp, M)
     # everything above is placed at design ride height; a body lowered against the wheels takes its insides along
-    for o in (cab, eng, tub, cargo, front):
+    for o in (cab, eng, tub, cargo, front, liners):
         if o is not None:
             o.location.z -= hp.get('body_drop', 0.)
-    return dict(interior=cab, engine=eng, tub=tub, cargo=cargo, front_tub=front)
+    return dict(interior=cab, engine=eng, tub=tub, cargo=cargo, front_tub=front, liners=liners)
+
+
+def arch_liners(root, hp, M):
+    """Wheel-arch liners, opted into with hp['liners']. The arch is only a hole in the body skin: through it, and
+    into the bay under an open lid, the wheel showed its inner face and the wing its inside (and a runtime that
+    culls back faces looks through the wing). Each wheel gets a dark shell concentric with the arch opening, from
+    just inside the tyre's outer face to a wall on its inboard side; on a steered wheel the wall follows the
+    tyre's sweep at full lock (far inboard at the ends of the arch, where the tyre swings in, close over the top).
+    Where the body comes closer than the arch (a lid flange, the sill or bumper under the shell's ends) each
+    station of the arc sits just under it, level across its width, eased with its neighbours (never above any of
+    them), so no point of the shell meets the body. Stations at the ends that would have to cross over the tyre
+    are left off: the shell ends there, under the body that closed in. The wall still closes the whole arch (its
+    top under the body where the shell is left off), so the wheel's inner face never shows in the bay.
+    hp['liners']: True or {'steer': the front wheels' lock in radians (.50), 'drop': how far below the arch centre
+    the shell's ends reach (.06), 'inset': the shell's outer edge inside the tyre's outer face (.025), 'gap': its
+    radius over the arch's (.004)}."""
+    spec = hp.get('liners')
+    if not spec:
+        return None
+    spec = spec if isinstance(spec, dict) else {}
+    ty = hp['tyre']
+    rt = ty['rim_in'] * .0254 / 2 + ty['tyre_w'] * ty['aspect']
+    hw = ty['tyre_w'] / 2
+    ra = hp['arch']['r']
+    R = ra + spec.get('gap', .004)
+    zc = hp['arch']['zc']
+    t = .006
+    margin = .007
+    floor = rt + .012
+    a = math.asin(min(.9, spec.get('drop', .06) / R))
+    n, m = 24, 1                                # stations round the arc; the shell is level across its width
+    phis = [math.pi + a - (math.pi + 2 * a) * i / n for i in range(n + 1)]   # the front end, over the top, the rear
+    mat = bpy.data.materials.get('Cavity_Black') or M['black']
+    bvh = _shell_bvh(root)
+    grp = K.empty('ArchLiners', (0, 0, 0), root)
+    for label, (x, y, _) in sorted(hp['wheel_centres'].items()):
+        sd = 1 if x > 0 else -1
+        st = spec.get('steer', .50) if label[0] == 'F' else 0.
+        C = Vector((x, y, zc))
+        x_out = abs(x) + hw - spec.get('inset', .025)
+        # the tyre's inboard face at lock: its half width, and its radius at this height turned through the lock
+        x_in = [abs(x) - (hw * math.cos(st) + rt * abs(math.cos(ph)) * math.sin(st)) - (.012 if st else .02)
+                for ph in phis]
+
+        def at(xa, r, i):
+            return Vector((sd * xa, y + r * math.cos(phis[i]), zc + r * math.sin(phis[i])))
+
+        def edge(i, r):
+            # the outer edge: inside the body side, from the arch's own edge out to the shell's back
+            v = x_out
+            for rr in (ra + .001, r, r + t):
+                hit = bvh.ray_cast(at(x_in[i], rr, i), Vector((sd, 0, 0)), 1.)
+                if hit[0] is not None:
+                    v = min(v, abs(hit[0].x) - margin)
+            return max(v, x_in[i] + .02)
+
+        def clear(i, r):
+            # nothing of the body between the wheel centre and any point of the station (both faces, the wall's)
+            xe = edge(i, r)
+            q = max(2, int((xe - x_in[i]) / .006))
+            for k in range(-1, q + 1):
+                xa = x_in[i] - t if k < 0 else x_in[i] + (xe - x_in[i]) * k / q
+                for rr in (r, r + t):
+                    d = at(xa, rr, i) - C
+                    if bvh.ray_cast(C, d.normalized(), d.length + margin)[0] is not None:
+                        return False
+            return True
+
+        lim = []
+        for i in range(n + 1):
+            r = R
+            while r >= floor and not clear(i, r):
+                r -= .002
+            lim.append(r)
+        # the run of stations over the top that keep the tyre's clearance
+        top = min(range(n + 1), key=lambda i: abs(phis[i] - math.pi / 2))
+        if lim[top] < floor:
+            print('arch liner %s: no room over the tyre, left off' % label)
+            continue
+        i0, i1 = top, top
+        while i0 > 0 and lim[i0 - 1] >= floor:
+            i0 -= 1
+        while i1 < n and lim[i1 + 1] >= floor:
+            i1 += 1
+        idx = list(range(i0, i1 + 1))
+        Rs = {i: min(lim[j] for j in range(max(i0, i - 1), min(i1, i + 1) + 1)) for i in idx}
+        for i in idx:
+            while Rs[i] > floor and not clear(i, Rs[i]):
+                Rs[i] -= .002
+        xo = {i: edge(i, Rs[i]) for i in idx}
+
+        def P(k, s, i):
+            # column k of m (m: the outer edge), s 0 the shell's inner face, 1 its back
+            r = Rs[i] + s * t
+            xa = xo[i] if k == m else x_in[i] + (xo[i] - x_in[i]) * k / m
+            return tuple(at(xa, r, i))
+
+        # the inboard wall: a full D under the whole arc (the shell's back over the run, elsewhere its own top just
+        # under the body), down to the level of the arc's ends, so the wheel's inner face never shows in the bay
+        def wall_clear(i, r):
+            for xa in (x_in[i] - t, x_in[i]):
+                d = at(xa, r, i) - C
+                if bvh.ray_cast(C, d.normalized(), d.length + margin)[0] is not None:
+                    return False
+            return True
+
+        wl = []
+        for i in range(n + 1):
+            r = Rs[i] + t if i in Rs else R + t
+            while i not in Rs and r > .10 and not wall_clear(i, r):
+                r -= .002
+            wl.append(r)
+        Wr = [wl[i] if i in Rs else min(wl[max(0, i - 1):i + 2]) for i in range(n + 1)]
+        zb = zc - spec.get('drop', .06)
+
+        def W(i, wall=False, foot=False):
+            p = at(x_in[i] - (t if wall else 0.), Wr[i], i)
+            return (p.x, p.y, min(zb, p.z) if foot else p.z)
+
+        V, F, smooth = [], [], []
+
+        def face(pts, want, sm=False):
+            # each surface keeps its own vertices (clean flat/smooth shading); wound to face `want`; a corner that
+            # meets its neighbour (where the wall's foot meets the arc) is dropped, leaving a triangle
+            pts = [p for q, p in enumerate(pts) if max(abs(p[c] - pts[q - 1][c]) for c in range(3)) > 1e-7]
+            if len(pts) < 3:
+                return
+            e1 = [pts[1][q] - pts[0][q] for q in range(3)]
+            e2 = [pts[-1][q] - pts[0][q] for q in range(3)]
+            nrm = (e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0])
+            if sum(nrm[q] * want[q] for q in range(3)) < 0:
+                pts = pts[::-1]
+            F.append([len(V) + q for q in range(len(pts))])
+            V.extend(pts)
+            smooth.append(sm)
+
+        for i, j in zip(idx, idx[1:]):
+            pm = (phis[i] + phis[j]) / 2
+            rad = (0, math.cos(pm), math.sin(pm))
+            for k in range(m):
+                face([P(k, 0, i), P(k + 1, 0, i), P(k + 1, 0, j), P(k, 0, j)], [-c for c in rad], True)
+                face([P(k, 1, i), P(k + 1, 1, i), P(k + 1, 1, j), P(k, 1, j)], rad, True)
+            face([P(m, 0, i), P(m, 1, i), P(m, 1, j), P(m, 0, j)], (sd, 0, 0))
+        for i, out in ((i0, 1), (i1, -1)):
+            tan = (0, -math.sin(phis[i]) * out, math.cos(phis[i]) * out)
+            for k in range(m):
+                face([P(k, 0, i), P(k + 1, 0, i), P(k + 1, 1, i), P(k, 1, i)], tan)
+        for i in range(n):
+            j = i + 1
+            pm = (phis[i] + phis[j]) / 2
+            face([W(i, True), W(i), W(j), W(j, True)], (0, math.cos(pm), math.sin(pm)))
+            face([W(i), W(j), W(j, foot=True), W(i, foot=True)], (sd, 0, 0))
+            face([W(i, True), W(j, True), W(j, True, True), W(i, True, True)], (-sd, 0, 0))
+            face([W(i, True, True), W(i, foot=True), W(j, foot=True), W(j, True, True)], (0, 0, -1))
+        for i, out in ((0, 1), (n, -1)):
+            face([W(i, True), W(i), W(i, foot=True), W(i, True, True)], (0, -out, 0))
+        o = K.mesh_obj('ArchLiner_' + label, V, F, mat, smooth=False)
+        for p, sm in zip(o.data.polygons, smooth):
+            p.use_smooth = sm
+        kid(o, grp)
+    return grp
+
+
+def _shell_bvh(root):
+    """A BVH of every visible mesh under root (the body, its closures and what is built inside it so far)."""
+    dg = bpy.context.evaluated_depsgraph_get()
+    V, T = [], []
+    todo = list(root.children)
+    while todo:
+        o = todo.pop()
+        todo += list(o.children)
+        if o.type != 'MESH' or o.hide_render or o.name.startswith('ArchLiner'):
+            continue
+        oe = o.evaluated_get(dg)
+        me = oe.to_mesh()
+        me.calc_loop_triangles()
+        mw = o.matrix_world
+        off = len(V)
+        V += [mw @ v.co for v in me.vertices]
+        T += [tuple(off + i for i in tr.vertices) for tr in me.loop_triangles]
+        oe.to_mesh_clear()
+    return BVHTree.FromPolygons(V, T)
 
 
 def engine_bay(root, hp, M):
