@@ -5,8 +5,22 @@ export const materialsOf = node => Array.isArray(node.material) ? node.material 
 // Glass that faces the sky (a raked windshield or rear window, a glass roof) mirrors it: real glass at that angle reads as a pale,
 // nearly opaque sheet from chase height, not as a hole onto the seats. Model-agnostic: it follows each pixel's surface normal, so a
 // car with a short roof and a long, flat backlight no longer reads open-topped, while side windows keep the occupants visible.
-// One shader variant shared by every pane.
+// One shader variant shared by every pane. `sky` is the daytime default of the mirrored sky (linear RGB).
 export const SKY_GLASS = Object.freeze({ opacity: 0.84, from: 0.3, to: 0.8, sky: '0.50, 0.60, 0.68', mix: 0.42 });
+
+// The sky the panes mirror, one uniform for every pane. A fixed daytime sky lit the windscreens as pale sheets at night (OpenCity
+// M1-E blind review 1: a windscreen at 135/255 above a body at 15/255 at 22:00). A host with a day/night sky sets it each time its
+// sky changes (`setSkyGlass`, or `setSkyGlassFromHemisphere`); a uniform write, nothing compiles.
+const skyGlassColor = { value: new THREE.Color(...SKY_GLASS.sky.split(',').map(Number)) };
+export function setSkyGlass(r, g, b) { skyGlassColor.value.setRGB(r, g, b); }
+// A HemisphereLight's sky radiance (its irradiance, colour x intensity, over pi), tinted to the default's blue: at the default's
+// noon (a pale cyan sky at intensity ~2.15) it gives the default back, at night it follows the dark sky down.
+export const SKY_GLASS_TINT = Object.freeze([0.98, 1.02, 1.14]);
+export function setSkyGlassFromHemisphere(light, tint = SKY_GLASS_TINT) {
+  const k = light.intensity / Math.PI;
+  setSkyGlass(light.color.r * k * tint[0], light.color.g * k * tint[1], light.color.b * k * tint[2]);
+}
+export const skyGlassSky = () => skyGlassColor.value;
 
 export function skyGlass(material) {
   if (Object.hasOwn(material, 'clone')) return;
@@ -18,10 +32,12 @@ export function skyGlass(material) {
   };
   material.customProgramCacheKey = () => 'vehicle-sky-glass';
   material.onBeforeCompile = shader => {
-    shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
+    shader.uniforms.uVehicleSkyGlass = skyGlassColor;
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>
+      uniform vec3 uVehicleSkyGlass;`).replace('#include <opaque_fragment>', `
       float skyFacing = smoothstep(${SKY_GLASS.from.toFixed(2)}, ${SKY_GLASS.to.toFixed(2)},
         dot(normalize(normal), normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz)));
-      outgoingLight = mix(outgoingLight, vec3(${SKY_GLASS.sky}), skyFacing * ${SKY_GLASS.mix.toFixed(2)});
+      outgoingLight = mix(outgoingLight, uVehicleSkyGlass, skyFacing * ${SKY_GLASS.mix.toFixed(2)});
       diffuseColor.a = mix(diffuseColor.a, ${SKY_GLASS.opacity.toFixed(2)}, skyFacing);
       #include <opaque_fragment>`);
   };

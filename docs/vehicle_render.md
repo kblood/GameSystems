@@ -15,6 +15,7 @@ const renderer = createVehicleRenderer(baseURL, onLOD, {
   materialHooks, loader,                 // loader: { loadAsync(url) => { scene } }, default GLTFLoader
 });
 renderer.warmRoots(quality, signal)      // async iterable of staged roots to compile one at a time
+renderer.warmRoots(quality, signal, { retain: true })  // keeps staged roots until stream.release(): start every compile, then draw (parallel links)
 const car = renderer.create(modelId, paint, parent, onReady, quality, impacts, replay, id);
 renderer.pumpDamage(); renderer.stepDebris(dt); renderer.dispose();
 ```
@@ -25,7 +26,8 @@ renderer.pumpDamage(); renderer.stepDebris(dt); renderer.dispose();
 `renderer.js` (loading, LOD, per-car visuals, warm-up) · `batches.js` (one `InstancedMesh` per material, paint through `instanceColor`,
 glass merged per material, `scene.onBeforeRender` refresh) · `pivots.js` (moving parts through one DataTexture) · `lamp-batches.js`
 (emission channels) · `dent-queue.js` (3 ms/frame dent backlog and pump) · `glass.js` (`prepareVehicleSource`: far pane, tinted sky glass,
-metalness cap) · `warm.js` (scratch and cracked-glass shader stages) · `dents.js` · `rig.js` (`partRig`) · `flags.js`.
+metalness cap; `setSkyGlass(r, g, b)` / `setSkyGlassFromHemisphere(light)` set the sky the raked panes mirror, one shared uniform, so a
+night sky darkens every windscreen instead of leaving it a pale daytime sheet) · `warm.js` (scratch and cracked-glass shader stages) · `dents.js` · `rig.js` (`partRig`) · `flags.js`.
 
 ## Flags (`DEFAULT_RENDER_FLAGS`)
 `batches`, `mergePivots`, `mergeLamps`, `damageRigs`, `carVisual` (`'raw'` | null), `farGlass`, `nearGlass`, `warmDamage`,
