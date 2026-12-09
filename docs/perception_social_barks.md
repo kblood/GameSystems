@@ -5,10 +5,10 @@ Three engine-free extensions that let ambient people notice things, treat each o
 | Extension | Depends on | Pure | Files |
 |---|---|---|---|
 | `perception` | `ai` (sight model), `host` (default host extension only) | yes | `core.js`, `spatial.js`, `stimuli.js`, `index.js` |
-| `social` | none | yes | `temperament.js`, `memory.js`, `interaction.js`, `conversation.js`, `follow.js`, `initiative.js`, `index.js` |
+| `social` | none | yes | `temperament.js`, `memory.js`, `interaction.js`, `conversation.js`, `follow.js`, `initiative.js`, `dialogue.js`, `index.js` |
 | `barks` | none | yes, except `web-audio.js` | `categories.js`, `manifest.js`, `voices.js`, `scheduler.js`, `web-audio.js`, `index.js` |
 
-Tests: `webxr-demo/tests/perception-social-barks.test.js` (20 cases, including a fake `AudioContext`).
+Tests: `webxr-demo/tests/perception-social-barks.test.js` (20 cases, including a fake `AudioContext`) and `webxr-demo/tests/social-dialogue.test.js` (10 cases for talks).
 
 ## perception: one stimulus channel for every NPC kind
 
@@ -105,6 +105,36 @@ Escalation follows from temperament, mood and short memory:
 
 After reacting there is a 30 s rest.
 
+**Talks the player starts** (`dialogue.js`). A short exchange with one person, answered by temperament, mood, short memory and the situation.
+
+```js
+const o = openTalk(person, { role: 'clerk', armed, aiming, wanted, night, rain, injured }, now, random);
+if (o.open) {
+  talkChoices(o.session);                               // ['directions', 'rumour', 'chat', 'flirt', 'threaten', 'help']
+  const r = answerTalk(person, o.session, 'flirt', ctx, now, random);
+  // r = { bark, stance, effect, report, outcome, end, endBark, reason }
+}
+stepTalk(o.session, dt, { distance });                  // ends it when the player walks off or keeps them waiting
+closeTalk(person, o.session);                           // { bark: 'talk_bye_warm' | 'talk_bye_curt' }
+```
+
+- **Roles.** `civilian`, `clerk`, `passenger` and `police` pick different openers and answers. A clerk is paid to be pleasant; an officer arrests a wanted player and never gossips.
+- **Opening.** A gun decides first (aimed at: cower or flee, report `menacing`). A nervous person who saw the player commit a crime (`saw:<kind>` in short memory, the last 180 s) flees; a bold one talks, wary. A grudge (a recent insult or threat) refuses or threatens; a fourth talk inside 30 s is brushed off. Otherwise a score from warmth, rapport, suspicion, annoyance, anger, chattiness, night, a drawn weapon and the wanted level gives the stance: `warm`, `neutral` or `wary`, or a refusal.
+- **Opening lines by situation.** `talk_open_armed`, `talk_open_wanted`, `talk_open_witnessed`, `talk_open_night`, `talk_open_warm`, `talk_open_wary`, `talk_open`, and the role openers `talk_clerk_open`, `talk_passenger_open`, `talk_police_open`, `talk_police_armed`.
+- **Choices.**
+
+| Choice | Answer | Effect for the host |
+|---|---|---|
+| directions | `talk_directions` (or `talk_no_info` when wary) | `{ kind: 'directions', to }` (`to`: null, `atm`, `police`, `medical`) |
+| rumour | `talk_rumour` when they know (chattiness, rapport), else `talk_no_info`; an officer warns instead | `{ kind: 'rumour' }` |
+| chat | `talk_chat`, `talk_chat_rain`, `talk_chat_night` or a role chat; builds rapport | none |
+| flirt | `talk_flirt_yes` / `maybe` / `no`; asking again costs; a timid person pestered three times calls the police | a clerk who likes it: `{ kind: 'discount', factor: 0.9, seconds: 600 }` once |
+| threaten | a bold hothead defies (`fight` or `threaten`); others comply and may report (`harassment`, or `menacing` when armed); an officer: `arrest` + `menacing` | clerk: discount 0.8; armed: `{ kind: 'gift', amount }`; else a rumour |
+| help | money from the kind (once), cover when wanted (`talk_help_hide`), a clinic when injured | `gift`, `cover`, `directions` |
+
+- **Ending.** Each person has a patience (2 to 7 turns by chattiness and stance). A stance that turns hostile or afraid ends it. `stepTalk` ends it after `leaveDistance` (6 m) or `idleTimeout` (14 s).
+- **No new memory.** Talks note `talk` and `talk:<choice>` in the same session memory; lasting results go through the host's own systems (wanted, prices, money, the map).
+
 **Initiative.** `pickInitiative(person, ctx, dt, random)` is a Poisson draw scaled by chattiness. It can produce:
 
 - a comment on a weapon, an injury or a car;
@@ -116,7 +146,7 @@ The host rate-limits city-wide.
 
 ## barks: voice packs, voice choice, scheduling, playback
 
-**Categories** (`BARK_CATEGORIES`). Each has a priority, a city-wide cooldown, a per-speaker cooldown, a range, an optional `fallback` category, and an accessibility `caption` used when a line has no text. `categoryChain` follows fallbacks without cycles.
+**Categories** (`BARK_CATEGORIES`, including the `talk_*` lines, each with a fallback to an older category so a small pack still answers). Each has a priority, a city-wide cooldown, a per-speaker cooldown, a range, an optional `fallback` category, and an accessibility `caption` used when a line has no text. `categoryChain` follows fallbacks without cycles.
 
 **Manifest** (`parseVoiceManifest`, `loadVoiceManifest(url, fetchJSON)`). A pack is `<voice>/<category>/<line>.<ext>` plus `manifest.json`. These shapes are accepted, so a generated pack drops in without code changes:
 

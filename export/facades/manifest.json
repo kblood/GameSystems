@@ -1,0 +1,739 @@
+{
+ "schema": "gamesystems.facade-atlas.v1",
+ "sizes": [
+  512,
+  256,
+  128
+ ],
+ "layers": [
+  {
+   "index": 0,
+   "id": "stucco",
+   "metres": [
+    2.4,
+    2.4
+   ],
+   "tint": 1.0,
+   "normal": 0.9,
+   "metal": 0.0,
+   "mean": [
+    0.68308,
+    0.659,
+    0.63684
+   ],
+   "source": "Plaster003"
+  },
+  {
+   "index": 1,
+   "id": "concrete",
+   "metres": [
+    3.0,
+    3.0
+   ],
+   "tint": 1.0,
+   "normal": 0.55,
+   "metal": 0.0,
+   "mean": [
+    0.4817,
+    0.4817,
+    0.4817
+   ],
+   "source": "Concrete034"
+  },
+  {
+   "index": 2,
+   "id": "brick",
+   "metres": [
+    1.1,
+    1.1
+   ],
+   "tint": 0.35,
+   "normal": 1.0,
+   "metal": 0.0,
+   "mean": [
+    0.25903,
+    0.16272,
+    0.11768
+   ],
+   "source": "Bricks085"
+  },
+  {
+   "index": 3,
+   "id": "block",
+   "metres": [
+    1.8,
+    1.8
+   ],
+   "tint": 1.0,
+   "normal": 1.0,
+   "metal": 0.0,
+   "mean": [
+    0.20236,
+    0.20233,
+    0.20137
+   ],
+   "source": "Bricks066"
+  },
+  {
+   "index": 4,
+   "id": "metal-rib",
+   "metres": [
+    1.8,
+    1.8
+   ],
+   "tint": 1.0,
+   "normal": 1.0,
+   "metal": 0.35,
+   "mean": [
+    0.19267,
+    0.36969,
+    0.43527
+   ],
+   "source": "CorrugatedSteel007A"
+  },
+  {
+   "index": 5,
+   "id": "siding",
+   "metres": [
+    1.2,
+    1.2
+   ],
+   "tint": 1.0,
+   "normal": 1.0,
+   "metal": 0.0,
+   "mean": [
+    0.57388,
+    0.52102,
+    0.34274
+   ],
+   "source": "WoodSiding009"
+  },
+  {
+   "index": 6,
+   "id": "membrane",
+   "metres": [
+    4.0,
+    4.0
+   ],
+   "tint": 0.85,
+   "normal": 0.6,
+   "metal": 0.0,
+   "mean": [
+    0.31712,
+    0.29742,
+    0.24914
+   ],
+   "source": "Concrete036"
+  },
+  {
+   "index": 7,
+   "id": "roof-tile",
+   "metres": [
+    2.0,
+    2.0
+   ],
+   "tint": 0.3,
+   "normal": 1.0,
+   "metal": 0.0,
+   "mean": [
+    0.11224,
+    0.03904,
+    0.01864
+   ],
+   "source": "RoofingTiles006"
+  },
+  {
+   "index": 8,
+   "id": "trim",
+   "metres": [
+    1.0,
+    1.0
+   ],
+   "tint": 1.0,
+   "normal": 1.0,
+   "metal": 0.0,
+   "mean": [
+    0.61052,
+    0.61052,
+    0.61052
+   ],
+   "source": "original"
+  }
+ ],
+ "trimRows": {
+  "cornice": [
+   0,
+   1
+  ],
+  "sill": [
+   1,
+   2
+  ],
+  "frame-metal": [
+   2,
+   3
+  ],
+  "frame-painted": [
+   3,
+   4
+  ],
+  "rollup": [
+   4,
+   6
+  ],
+  "awning": [
+   6,
+   7
+  ],
+  "brushed": [
+   7,
+   8
+  ]
+ },
+ "files": [
+  {
+   "file": "materials-512-albedo.webp",
+   "size": 512,
+   "kind": "albedo",
+   "layers": 9,
+   "bytes": 456316,
+   "sha256": "3a934ee2e0b35b8fc6fb8da88c217c7d39d6413d9d312a4c3022bfea6491da10"
+  },
+  {
+   "file": "materials-512-normal.webp",
+   "size": 512,
+   "kind": "normal",
+   "layers": 9,
+   "bytes": 535678,
+   "sha256": "c3db4ade418eeec8052abc2880b67197e3fa652040b50f4d87706f74951989d7"
+  },
+  {
+   "file": "materials-256-albedo.webp",
+   "size": 256,
+   "kind": "albedo",
+   "layers": 9,
+   "bytes": 98224,
+   "sha256": "f7bd293eeb136f05e8992201cd409660ab0262d09edd3e8eba4df00c63cd0a87"
+  },
+  {
+   "file": "materials-256-normal.webp",
+   "size": 256,
+   "kind": "normal",
+   "layers": 9,
+   "bytes": 112304,
+   "sha256": "6cdc8f4b81d0bccb5a579184477f796d7447e2210f5b690e1197ccaece586682"
+  },
+  {
+   "file": "materials-128-albedo.webp",
+   "size": 128,
+   "kind": "albedo",
+   "layers": 9,
+   "bytes": 25184,
+   "sha256": "a3e2adf3740d69a416bb254a1759f3a6622ca5e19fe7adfd054d2d996dcb6be4"
+  },
+  {
+   "file": "materials-128-normal.webp",
+   "size": 128,
+   "kind": "normal",
+   "layers": 9,
+   "bytes": 27464,
+   "sha256": "b7e2e47723079a093a406e417340eef88bedb4f6eb36e86d6e69569cf21af8ff"
+  }
+ ],
+ "generator": "tools/facades/build_atlas.py",
+ "rooms": [
+  {
+   "index": 0,
+   "id": "apartment-living",
+   "kind": "apartment",
+   "width": 4.0,
+   "height": 2.8,
+   "depth": 4.5,
+   "exposure": 0.524
+  },
+  {
+   "index": 1,
+   "id": "apartment-bedroom",
+   "kind": "apartment",
+   "width": 4.0,
+   "height": 2.8,
+   "depth": 4.5,
+   "exposure": 0.649
+  },
+  {
+   "index": 2,
+   "id": "apartment-dining",
+   "kind": "apartment",
+   "width": 4.0,
+   "height": 2.8,
+   "depth": 4.5,
+   "exposure": 0.536
+  },
+  {
+   "index": 3,
+   "id": "office-open",
+   "kind": "office",
+   "width": 4.5,
+   "height": 3.2,
+   "depth": 5.5,
+   "exposure": 0.409
+  },
+  {
+   "index": 4,
+   "id": "office-meeting",
+   "kind": "office",
+   "width": 4.5,
+   "height": 3.2,
+   "depth": 5.5,
+   "exposure": 0.614
+  },
+  {
+   "index": 5,
+   "id": "hotel",
+   "kind": "hotel",
+   "width": 4.0,
+   "height": 2.8,
+   "depth": 5.0,
+   "exposure": 0.804
+  },
+  {
+   "index": 6,
+   "id": "shop-grocery",
+   "kind": "shop",
+   "width": 6.0,
+   "height": 4.0,
+   "depth": 8.0,
+   "exposure": 0.4
+  },
+  {
+   "index": 7,
+   "id": "shop-clothing",
+   "kind": "shop",
+   "width": 6.0,
+   "height": 4.0,
+   "depth": 8.0,
+   "exposure": 0.572
+  },
+  {
+   "index": 8,
+   "id": "shop-cafe",
+   "kind": "shop",
+   "width": 6.0,
+   "height": 4.0,
+   "depth": 7.0,
+   "exposure": 1.568
+  },
+  {
+   "index": 9,
+   "id": "storage",
+   "kind": "storage",
+   "width": 6.0,
+   "height": 4.5,
+   "depth": 8.0,
+   "exposure": 1.587
+  },
+  {
+   "index": 10,
+   "id": "lobby",
+   "kind": "lobby",
+   "width": 6.0,
+   "height": 4.5,
+   "depth": 7.0,
+   "exposure": 0.675
+  },
+  {
+   "index": 11,
+   "id": "garage",
+   "kind": "garage",
+   "width": 6.0,
+   "height": 4.0,
+   "depth": 7.0,
+   "exposure": 1.322
+  },
+  {
+   "index": 12,
+   "id": "dark",
+   "kind": "dark",
+   "width": 4.0,
+   "height": 2.8,
+   "depth": 4.5,
+   "exposure": 1.158
+  }
+ ],
+ "roomSizes": [
+  512,
+  256,
+  128
+ ],
+ "roomFiles": [
+  {
+   "file": "rooms-512.webp",
+   "size": 512,
+   "kind": "rooms",
+   "layers": 13,
+   "bytes": 144734,
+   "sha256": "79e14aa8e679c19c3955577e4bc554e69bca11887077f7a273cd55582c38365a"
+  },
+  {
+   "file": "rooms-256.webp",
+   "size": 256,
+   "kind": "rooms",
+   "layers": 13,
+   "bytes": 54598,
+   "sha256": "3f5b42af703a01ef6781caf458a6e7a25452b7e4ee21f64735bea9e97c310ac2"
+  },
+  {
+   "file": "rooms-128.webp",
+   "size": 128,
+   "kind": "rooms",
+   "layers": 13,
+   "bytes": 21458,
+   "sha256": "f6f69f4dbf8d6cd51eadeaf9854aa106cd837537f07bc30f4563580b8f34bd28"
+  }
+ ],
+ "signs": [
+  {
+   "name": "Saltmarsh Coffee",
+   "type": "cafe",
+   "font": "script"
+  },
+  {
+   "name": "Driftwood Bakery",
+   "type": "bakery",
+   "font": "script"
+  },
+  {
+   "name": "Tidewater Diner",
+   "type": "diner",
+   "font": "script"
+  },
+  {
+   "name": "Coral Gate Pizza",
+   "type": "pizza",
+   "font": "script"
+  },
+  {
+   "name": "Key Lime Nails",
+   "type": "nail-salon",
+   "font": "script"
+  },
+  {
+   "name": "Lantern Tavern",
+   "type": "bar",
+   "font": "script"
+  },
+  {
+   "name": "Heron Supply",
+   "type": "hardware",
+   "font": "slab"
+  },
+  {
+   "name": "Palm Hollow Loan & Pawn",
+   "type": "pawn",
+   "font": "slab"
+  },
+  {
+   "name": "Egret Savings",
+   "type": "bank",
+   "font": "slab"
+  },
+  {
+   "name": "Ledger Barbers",
+   "type": "barber",
+   "font": "slab"
+  },
+  {
+   "name": "Breakwater Ink",
+   "type": "tattoo",
+   "font": "slab"
+  },
+  {
+   "name": "Low Tide Bottle Shop",
+   "type": "liquor",
+   "font": "slab"
+  },
+  {
+   "name": "Wren Pets",
+   "type": "pet-store",
+   "font": "slab"
+  },
+  {
+   "name": "Mallow Fry Shack",
+   "type": "fast-food",
+   "font": "sans"
+  },
+  {
+   "name": "Osprey Pharmacy",
+   "type": "pharmacy",
+   "font": "sans"
+  },
+  {
+   "name": "Mangrove Electronics",
+   "type": "electronics",
+   "font": "sans"
+  },
+  {
+   "name": "Alder Phones",
+   "type": "phone",
+   "font": "sans"
+  },
+  {
+   "name": "Coquina Wash & Fold",
+   "type": "laundromat",
+   "font": "sans"
+  },
+  {
+   "name": "Sunray Press",
+   "type": "dry-cleaner",
+   "font": "sans"
+  },
+  {
+   "name": "Cypress Threads",
+   "type": "clothing",
+   "font": "sans"
+  },
+  {
+   "name": "Sawgrass Quick Stop",
+   "type": "convenience",
+   "font": "sans"
+  },
+  {
+   "name": "Sandpiper Bike Works",
+   "type": "bike-shop",
+   "font": "sans"
+  },
+  {
+   "name": "Seagrape Market",
+   "type": "supermarket",
+   "font": "sans"
+  },
+  {
+   "name": "Brindle Fitness",
+   "type": "gym",
+   "font": "sans"
+  },
+  {
+   "name": "Cinder Caf\u00e9",
+   "type": "cafe",
+   "font": "script"
+  },
+  {
+   "name": "Pelican Bakery",
+   "type": "bakery",
+   "font": "script"
+  },
+  {
+   "name": "Bayline Diner",
+   "type": "diner",
+   "font": "script"
+  },
+  {
+   "name": "Gulfstar Pizza",
+   "type": "pizza",
+   "font": "script"
+  },
+  {
+   "name": "Ibis Nails",
+   "type": "nail-salon",
+   "font": "script"
+  },
+  {
+   "name": "Tarpon Lounge",
+   "type": "bar",
+   "font": "script"
+  },
+  {
+   "name": "Coral Gate Hardware",
+   "type": "hardware",
+   "font": "slab"
+  },
+  {
+   "name": "Sunfish Pawn",
+   "type": "pawn",
+   "font": "slab"
+  },
+  {
+   "name": "Marsh Hen Savings",
+   "type": "bank",
+   "font": "slab"
+  },
+  {
+   "name": "Seagrape Cuts",
+   "type": "barber",
+   "font": "slab"
+  },
+  {
+   "name": "Sunray Tattoo",
+   "type": "tattoo",
+   "font": "slab"
+  },
+  {
+   "name": "Cypress Bottle Shop",
+   "type": "liquor",
+   "font": "slab"
+  },
+  {
+   "name": "Saltmarsh Pets",
+   "type": "pet-store",
+   "font": "slab"
+  },
+  {
+   "name": "Osprey Burger Stand",
+   "type": "fast-food",
+   "font": "sans"
+  },
+  {
+   "name": "Brindle Pharmacy",
+   "type": "pharmacy",
+   "font": "sans"
+  },
+  {
+   "name": "Saltmarsh Electronics",
+   "type": "electronics",
+   "font": "sans"
+  },
+  {
+   "name": "Palm Hollow Phones",
+   "type": "phone",
+   "font": "sans"
+  },
+  {
+   "name": "Sunfish Wash & Fold",
+   "type": "laundromat",
+   "font": "sans"
+  },
+  {
+   "name": "Driftwood Cleaners",
+   "type": "dry-cleaner",
+   "font": "sans"
+  },
+  {
+   "name": "Tidewater Threads",
+   "type": "clothing",
+   "font": "sans"
+  },
+  {
+   "name": "Sandpiper Quick Stop",
+   "type": "convenience",
+   "font": "sans"
+  },
+  {
+   "name": "Saltmarsh Bike Works",
+   "type": "bike-shop",
+   "font": "sans"
+  },
+  {
+   "name": "Sunfish Food Hall",
+   "type": "supermarket",
+   "font": "sans"
+  },
+  {
+   "name": "Tarpon Gym",
+   "type": "gym",
+   "font": "sans"
+  },
+  {
+   "name": "Cypress Caf\u00e9",
+   "type": "cafe",
+   "font": "script"
+  },
+  {
+   "name": "Palm Hollow Bakehouse",
+   "type": "bakery",
+   "font": "script"
+  },
+  {
+   "name": "Mangrove Diner",
+   "type": "diner",
+   "font": "script"
+  },
+  {
+   "name": "Seagrape Slice House",
+   "type": "pizza",
+   "font": "script"
+  },
+  {
+   "name": "Cinder Beauty Bar",
+   "type": "nail-salon",
+   "font": "script"
+  },
+  {
+   "name": "Mallow Lounge",
+   "type": "bar",
+   "font": "script"
+  },
+  {
+   "name": "Lantern Supply",
+   "type": "hardware",
+   "font": "slab"
+  },
+  {
+   "name": "Breakwater Pawn",
+   "type": "pawn",
+   "font": "slab"
+  },
+  {
+   "name": "Tidewater Savings",
+   "type": "bank",
+   "font": "slab"
+  },
+  {
+   "name": "Palm Hollow Barbers",
+   "type": "barber",
+   "font": "slab"
+  },
+  {
+   "name": "Seagrape Tattoo",
+   "type": "tattoo",
+   "font": "slab"
+  },
+  {
+   "name": "Tidewater Bottle Shop",
+   "type": "liquor",
+   "font": "slab"
+  },
+  {
+   "name": "Heron Pets",
+   "type": "pet-store",
+   "font": "slab"
+  },
+  {
+   "name": "Key Lime Grill",
+   "type": "fast-food",
+   "font": "sans"
+  },
+  {
+   "name": "Brindle Drugs",
+   "type": "pharmacy",
+   "font": "sans"
+  },
+  {
+   "name": "Pelican Electronics",
+   "type": "electronics",
+   "font": "sans"
+  }
+ ],
+ "signAspect": 8,
+ "signSizes": [
+  512,
+  256
+ ],
+ "signFiles": [
+  {
+   "file": "signs-512.webp",
+   "size": 512,
+   "kind": "signs",
+   "layers": 64,
+   "bytes": 199404,
+   "sha256": "ac73ddda92ff599a985d7ceb4938e9656f59d25ddccae9645b4788c541f467de"
+  },
+  {
+   "file": "signs-256.webp",
+   "size": 256,
+   "kind": "signs",
+   "layers": 64,
+   "bytes": 96652,
+   "sha256": "b6e09931bca1b3c5b69610c653e5f2625c2b0b47dc14b2aecb9c9e021f94eaae"
+  }
+ ]
+}

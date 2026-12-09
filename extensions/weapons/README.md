@@ -12,7 +12,7 @@ loadout and three.js models with mounted parts. Design notes and per-project mig
 | `schema.js` | `validateCatalog`, `assertCatalog`, vocabularies (`SLOTS`, `FIRE_MODES`, …), the trademark denylist |
 | `stats.js` | `indexCatalog`, `canMount`, `resolveWeapon` (weapon + mounted parts → effective stats), `statBars`, `compareBars` |
 | `state.js` | `createWeaponState`: magazine, cylinder, tube or belt feeds; semi, burst, auto; per-round reloads that a shot can interrupt |
-| `loadout.js` | `createLoadout`: owned weapons, bought parts, mounted parts and finishes; `serialize()` is the save format |
+| `loadout.js` | `createLoadout`: owned weapons, bought parts, mounted parts and finishes; `serialize()` is the save format (a factory part the player removed is saved as `slot: null`, so it stays off after a load) |
 | `three-models.js` | `createWeaponModels({ THREE, index, load })`: GLB instances, socket mounting, finishes as shared material variants |
 | `tools/godot-catalog.mjs` | Writes the Godot `nightfall.weapon-catalog.v1` catalog from `catalog.json` (never edit that output by hand) |
 | `tools/validate.mjs` | `node extensions/weapons/tools/validate.mjs` checks the catalog and the exported GLB report |
@@ -40,6 +40,13 @@ const gun = await models.instance('kestrel');
 gun.configure(loadout.attachments('kestrel'), loadout.finish('kestrel'));
 gun.setMagazineStretch(stats.magazineStretch);
 ```
+
+## Sound
+
+Every firearm names a `sound.kind` and a `loudness` radius (metres); a suppressor names its own `sound` and scales the
+loudness. The top-level `soundProfiles` map each kind to a gunshot bank, a mechanism (slide, carrier, cylinder, pump,
+bolt) and layer gains for `extensions/gunshot-audio`. `resolveWeapon(...).sound.profile` is the resolved profile: a
+suppressor swaps the blast but keeps the weapon's own mechanism. `validateCatalog` fails when a kind has no profile.
 
 ## Asset contract
 

@@ -2,7 +2,7 @@
 // fields private. Contacts and exit obstacles can be injected by a test.
 import { add, cross, mul, multiplyQuaternion, spinQuaternion, sub } from '../../../extensions/vehicle-dynamics/math.js';
 
-export function fakeVehiclePhysics() {
+export function fakeVehiclePhysics({ sleeping = false } = {}) {
   const bodies = new Map(), listeners = new Set(), pending = [];
   let next = 1;
   const physics = {
@@ -59,6 +59,7 @@ export function fakeVehiclePhysics() {
     stepFixed(dt) {
       physics.ticks++;
       for (const b of bodies.values()) {
+        if (b.asleep) { b.force.fill(0); b.torque.fill(0); continue; }
         b.linear = add(b.linear, add([0, -9.81 * dt, 0], mul(b.force, dt / b.mass)));
         b.angular = add(b.angular, mul(b.torque, dt / b.mass));
         b.position = add(b.position, mul(b.linear, dt));
@@ -69,5 +70,15 @@ export function fakeVehiclePhysics() {
       for (const contact of pending.splice(0)) for (const callback of listeners) callback(contact);
     },
   };
+  if (sleeping) {
+    // Opt-in sleep capability (like the Cannon and Jolt adapters): a sleeping body does not integrate; a force or wake() wakes it.
+    physics.sleeps = 0;
+    physics.wakes = 0;
+    physics.isSleeping = handle => Boolean(bodies.get(handle)?.asleep);
+    physics.sleep = handle => { const b = bodies.get(handle); if (b && !b.asleep) { b.asleep = true; b.linear = [0, 0, 0]; b.angular = [0, 0, 0]; physics.sleeps++; } };
+    physics.wake = handle => { const b = bodies.get(handle); if (b?.asleep) { b.asleep = false; physics.wakes++; } };
+    const applyForce = physics.applyForce;
+    physics.applyForce = (handle, force, point) => { physics.wake(handle); applyForce(handle, force, point); };
+  }
   return physics;
 }

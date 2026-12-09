@@ -10,6 +10,8 @@ export const LICENCES = Object.freeze(['MIT', 'CC0-1.0', 'CC-BY-4.0']);
 export const ANIM_CLASSES = Object.freeze(['pistol', 'rifle', 'smg', 'shotgun', 'knife', 'bat', 'sword', 'throwable']);
 export const HOLSTERS = Object.freeze(['hip-right', 'back', 'belt-left', 'thigh-right']);
 export const MODIFIER_OPS = Object.freeze(['mul', 'add', 'set']);
+// Gunshot mechanics a sound profile may name (GameSystems gunshot-audio banks: audio/gunshots/mech_<name>_NN.ogg).
+export const SOUND_MECHANISMS = Object.freeze(['slide', 'carrier', 'cylinder', 'pump', 'bolt', 'none']);
 // Stats an attachment may change. Paths are relative to a weapon's firearm block.
 export const MODIFIABLE = Object.freeze(['range', 'reload', 'damage', 'interval',
   'spread.hip', 'spread.aim', 'spread.perShot', 'spread.max',
@@ -90,6 +92,20 @@ function checkFirearm(weapon, catalog, label, errors) {
   if (!inRange(f.flash?.duration, 0, 0.5) || !inRange(f.flash?.energy, 0, 10)) errors.push(`${label}: flash needs duration and energy`);
 }
 
+function checkSoundProfiles(catalog, errors) {
+  const profiles = catalog.soundProfiles;
+  if (profiles === undefined) return;
+  if (!profiles || typeof profiles !== 'object') { errors.push('soundProfiles must be an object'); return; }
+  for (const [kind, p] of Object.entries(profiles)) {
+    const label = `sound profile ${kind}`;
+    if (!/^[a-z0-9-]+$/.test(p?.bank ?? '')) errors.push(`${label}: bank must be a lower-case kebab name`);
+    if (!SOUND_MECHANISMS.includes(p?.mechanism)) errors.push(`${label}: mechanism must be one of ${SOUND_MECHANISMS.join(', ')}`);
+    for (const key of ['crack', 'body', 'mech', 'tail']) if (!inRange(p?.[key], 0, 2)) errors.push(`${label}: ${key} gain must be 0 to 2`);
+    for (const key of ['pitch', 'gain']) if (!inRange(p?.[key], 0, 0.3)) errors.push(`${label}: ${key} jitter must be 0 to 0.3`);
+    if (!inRange(p?.farPop, 200, 8000)) errors.push(`${label}: farPop must be 200 to 8000 Hz`);
+  }
+}
+
 function checkMelee(weapon, label, errors) {
   const m = weapon.melee;
   if (!['blade', 'blunt'].includes(m.kind)) errors.push(`${label}: melee.kind must be blade or blunt`);
@@ -121,7 +137,11 @@ export function validateCatalog(catalog) {
     if (attachment.slot === 'side' && !['flashlight', 'laser', 'combo'].includes(attachment.light?.kind)) errors.push(`${label}: side attachments need a light kind`);
     if (!Number.isSafeInteger(attachment.value) || attachment.value < 0) errors.push(`${label}: value must be a whole number`);
     checkProvenance({ ...attachment, provenance: { origin: 'original', ...attachment.provenance } }, label, errors);
+    if (attachment.suppressor && catalog.soundProfiles && !catalog.soundProfiles[attachment.suppressor.sound]) {
+      errors.push(`${label}: no sound profile for ${attachment.suppressor.sound}`);
+    }
   }
+  checkSoundProfiles(catalog, errors);
   const finishSets = catalog.finishes ?? {};
   for (const [set, list] of Object.entries(finishSets)) {
     if (!Array.isArray(list) || !list.some(finish => finish.id === 'factory')) errors.push(`finish set ${set} needs a factory finish`);
@@ -158,6 +178,9 @@ export function validateCatalog(catalog) {
     if (weapon.class === 'throwable' && !weapon.throwable) errors.push(`${label}: throwables need a throwable block`);
     if (!melee && weapon.class !== 'throwable' && !weapon.firearm) errors.push(`${label}: firearm classes need a firearm block`);
     if (weapon.firearm) checkFirearm(weapon, catalog, label, errors);
+    if (weapon.firearm?.sound?.kind && catalog.soundProfiles && !catalog.soundProfiles[weapon.firearm.sound.kind]) {
+      errors.push(`${label}: no sound profile for ${weapon.firearm.sound.kind}`);
+    }
     if (weapon.melee) checkMelee(weapon, label, errors);
     if (weapon.throwable && !catalog.ammo?.[weapon.throwable.ammo]) errors.push(`${label}: unknown throwable ammo`);
     for (const [slot, list] of Object.entries(weapon.slots ?? {})) {

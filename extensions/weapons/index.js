@@ -10,9 +10,9 @@
 //
 // Engine-free: nothing here imports three.js, the DOM or Node. Consumers read catalog.json themselves (a Vite JSON import,
 // fetch, or readFileSync in Node), validate it once with assertCatalog and index it with indexCatalog.
-export { SCHEMA, FIRE_MODES, ACTIONS, FEEDS, SLOTS, LICENCES, ANIM_CLASSES, HOLSTERS, MODIFIER_OPS, MODIFIABLE, TRADEMARK_WORDS,
+export { SCHEMA, FIRE_MODES, ACTIONS, FEEDS, SLOTS, LICENCES, ANIM_CLASSES, HOLSTERS, MODIFIER_OPS, MODIFIABLE, TRADEMARK_WORDS, SOUND_MECHANISMS,
   trademarkHits, validateCatalog, assertCatalog } from './schema.js';
-export { indexCatalog, canMount, defaultAttachments, resolveWeapon, statBars, compareBars, animProfile } from './stats.js';
+export { indexCatalog, canMount, defaultAttachments, resolveWeapon, statBars, compareBars, animProfile, soundProfile } from './stats.js';
 export { createWeaponState } from './state.js';
 export { createLoadout, LOADOUT_VERSION } from './loadout.js';
 export { createWeaponModels, SLOT_SOCKETS } from './three-models.js';

@@ -6,7 +6,8 @@ then does a per-object decimate bring a tier down to its budget. The scene then 
 
 - nodes: Door_FL/FR/RL/RR, Hood, Trunk, FuelFlap (pivots with the v2 keys), Bumper_Front / Bumper_Rear (at their
   mount centre, for damage-rigs.js), Glass_Windshield / Glass_Rear / Glass_Quarter_* / Glass_Door_*, Wheel_* under
-  Steer_*, Cargo, and the Lamp_* channel nodes of visuals.js (only emitters under them);
+  Steer_*, Cargo, and the Lamp_* channel nodes of visuals.js (only emitters under them); at LOD0 also Seat_<id> under
+  Body and the hidden CargoVolume under Cargo (runtime_markers);
 - every other mesh of a rigid group joins into one '<group>_Mesh'; lamp objects stay one mesh per island and side;
 - lamp covers (Lamp_Lens_Clear / _Red, Lamp_Projector_Lens) leave transmission for an alpha-blended cover (opacity
   .1-.3, roughness .05, metal 0; no KHR_materials_transmission); emitters carry their emission colour at strength 1
@@ -199,8 +200,9 @@ def fit(objs, budget, floor):
                 decimate(o, ratio)
 
 
-def prepare(out, lod):
-    """Bring a freshly built car into the runtime contract. Returns the root."""
+def prepare(out, lod, spec=None):
+    """Bring a freshly built car into the runtime contract. Returns the root. spec: the seed's props['runtime'] (seats,
+    cargo), for the LOD0 seat and cargo markers."""
     root, body = out['root'], out['body']
     bpy.context.scene.frame_set(1)
     root['vehicle_schema'] = 2
@@ -302,7 +304,32 @@ def prepare(out, lod):
                 bpy.ops.object.material_slot_remove_unused()
     root['uv1'] = uv1_report(author_uv1(root))
     print('UV1 LOD%d' % lod, dict(root['uv1']))
+    if lod == 0 and spec is not None:
+        runtime_markers(root, out['body'], spec)
     return root
+
+
+def runtime_markers(root, body, spec):
+    """The LOD0 nodes the runtime looks up by name (visuals.js vehicleVisualNodes): a Seat_<id> empty per seat under
+    Body, at the seat point of seats.json, and the hidden CargoVolume box under Cargo (material __cargo_volume, the
+    sidecar's cargo sizeM, its floor on the Cargo node). Added after the decimation, the joins and the UV1 pass, so
+    they stay their own nodes and take no budget."""
+    for sid, p in spec['seats'].items():
+        K.empty('Seat_' + sid, tuple(p), body)
+    cargo = next((o for o in hierarchy(root) if o.name == 'Cargo'), None)
+    if cargo is None:
+        raise RuntimeError('carkit export: no Cargo node for the CargoVolume')
+    sx, sy, sz = spec['cargo']['sizeM']                    # glTF (width, height, length)
+    hx, hy, hz = sx / 2, sz / 2, sy / 2                    # -> Blender half extents (x, y, z)
+    vs = [(a * hx, b * hy, c * hz) for a in (-1, 1) for b in (-1, 1) for c in (-1, 1)]
+    me = bpy.data.meshes.new('CargoVolume')
+    me.from_pydata(vs, [], [(0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3)])
+    me.materials.append(K.material('__cargo_volume', (1, 0, 1), rough=1.))
+    vol = bpy.data.objects.new('CargoVolume', me)
+    K.link(vol, cargo)
+    vol.location = (0, 0, hz)
+    vol.hide_render = True
+    vol.display_type = 'WIRE'
 
 
 # what the runtime's wear pass treats as wear surfaces (vehicle-materials wear.js WEAR_MATERIAL / NOT_WEAR_MATERIAL) and
@@ -552,7 +579,7 @@ def export_vehicle(D, root_dir, lods=(0, 1, 2), build_args=None):
         bpy.ops.wm.read_factory_settings(use_empty=True)
         K.reset_caches()
         out = car.build(D, 'full', LOD_QUALITY[lod], **(build_args or {}))
-        root = prepare(out, lod)
+        root = prepare(out, lod, spec)
         if lod == 0:
             sidecar = sidecars(D, root, spec)
         fn = asset + ('_lod%d' % lod if lod else '') + '.glb'

@@ -197,3 +197,55 @@ test('three layer: the ragdoll needs an adapter with the capability (enabled + f
   assert.equal(reactor.ragdollEnabled, false);
   assert.throws(() => createHitReactor(THREE, { character: {} }), /humanoid contract/);
 });
+
+test('three layer: a knockdown carries the body velocity into the ragdoll (thrown from a moving car), then it settles and gets up', () => {
+  const ch = character(), physics = world();
+  const reactor = Object.assign(createHitReactor(THREE, { character: ch, physics, config: { ragdoll: { enabled: true, knockdownImpulse: 0 } } }), { physics });
+  assert.equal(reactor.knockdown({ velocity: [0, 0, 6] }), 'downed');
+  reactor.update(DT, REST);
+  assert.ok(reactor.ragdollActive, 'the ragdoll took the body at once');
+  assert.ok(Math.abs(reactor.driver.maxSpeed() - 6) < 0.3, `segments start at the car's speed (${reactor.driver.maxSpeed().toFixed(2)} m/s)`);
+  const start = reactor.driver.read().hips.center[2];
+  const events = [];
+  drive(reactor, ch, 0.5, r => events.push(...r.events.map(e => `${e.from}->${e.to}`)));
+  assert.ok(reactor.driver.active && reactor.driver.read().hips.center[2] - start > 1, 'the body slid on along the road');
+  drive(reactor, ch, 8, r => events.push(...r.events.map(e => `${e.from}->${e.to}`)));
+  assert.deepEqual(events, ['downed->recovering', 'recovering->standing']);
+  // a hit with a velocity does the same through the normal knockdown path
+  reactor.reset();
+  reactor.hit({ region: 'chest', direction: [0, 0, 1], impulse: 40, velocity: [3, 0, 0] });
+  drive(reactor, ch, 0.05);
+  assert.ok(reactor.ragdollActive);
+  reactor.dispose();
+});
+
+test('three layer: setRagdollMask adds a layer the body started inside (a car it was thrown from) once it is clear', () => {
+  const slide = ({ solid, liveMasks = true }) => {
+    const ch = character(), physics = world();
+    // hosts whose bodies take a new mask while live (Jolt's setCollisionMask; OpenCity patches cannon the same way)
+    if (liveMasks) physics.setCollisionMask = (h, mask) => { h.body.collisionFilterMask = mask; };
+    const reactor = Object.assign(createHitReactor(THREE, { character: ch, physics,
+      config: { ragdoll: { enabled: true, knockdownImpulse: 0, group: 4, mask: 1 } } }), { physics });
+    reactor.knockdown({ velocity: [0, 0, 9] });
+    reactor.update(DT, REST);
+    const start = reactor.driver.read().hips.center;
+    // a parked car (layer 8) across the slide, 2.5 m ahead of the hips
+    physics.addBody({ type: 'box', size: [6, 1.6, 0.8] }, 0, { position: [start[0], 0.8, start[2] + 2.5] }, { group: 8, mask: 0xffff, contacts: false });
+    const applied = solid ? reactor.setRagdollMask(1 | 8) : null;
+    let furthest = 0;
+    drive(reactor, ch, 2, () => { if (reactor.driver.active) furthest = Math.max(furthest, reactor.driver.read().hips.center[2] - start[2]); });
+    const mask = reactor.config.ragdoll.mask;
+    reactor.dispose();
+    return { furthest, applied, mask };
+  };
+  const through = slide({ solid: false }), stopped = slide({ solid: true });
+  assert.ok(through.furthest > 2.9, `with the city-only mask the body slides through the car (${through.furthest.toFixed(2)} m)`);
+  assert.equal(stopped.applied, true);
+  assert.ok(stopped.furthest < 2.2, `with the car's layer added the body stops against it (${stopped.furthest.toFixed(2)} m)`);
+  // an adapter that cannot change a live body's mask says so; the next activation builds with the new mask
+  const fixed = slide({ solid: true, liveMasks: false });
+  assert.equal(fixed.applied, false);
+  assert.equal(fixed.mask, 9);
+  const none = createHitReactor(THREE, { character: character(), physics: createFakePhysics() });
+  assert.equal(none.setRagdollMask(9), false, 'no ragdoll, nothing to change');
+});

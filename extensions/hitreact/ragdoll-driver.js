@@ -79,6 +79,17 @@ export function createRagdollDriver(physics, cfg) {
       return api;
     },
     setTargets(world) { for (const [k, q] of Object.entries(world)) targets.set(k, q); },
+    /**
+     * What the segments collide with from now on (bit mask), for the live bodies and later activations. A body that
+     * starts inside something (thrown from a car's door) can leave it out until the segments are clear, then add it.
+     * False when the adapter cannot change a live body's mask (no setCollisionMask); later activations still use it.
+     */
+    setMask(mask) {
+      cfg.mask = mask;
+      if (typeof physics.setCollisionMask !== 'function') return !bodies.size;
+      for (const h of bodies.values()) physics.setCollisionMask(h, mask);
+      return true;
+    },
     setMuscles(scale) {
       muscles = Math.max(0, scale);
       if (typeof physics.setDamping === 'function') for (const h of bodies.values()) physics.setDamping(h, cfg.linearDamping, muscles > 0 ? cfg.angularDamping : cfg.corpseAngularDamping);

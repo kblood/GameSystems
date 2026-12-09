@@ -19,7 +19,7 @@ biz.update(dt);           // hours, flow, robbery, fuses; returns pump explosion
 ```
 
 ## Types
-Every B9 type has a definition (`TYPE_DEFS`): convenience, grocery, liquor, fast-food (drive-thru), restaurant, diner, cafe, pizza,
+Every B9 type has a definition (`TYPE_DEFS`): convenience, supermarket (grocery), liquor, fast-food (drive-thru), diner, cafe, bakery, pizza,
 gas station (`fuel`), bank, ATM, pharmacy, pawn, electronics, hardware. `registerType({ id, hours, menu, robbery, flow })` plugs a
 new one in for other lanes (barber, clothing, gun store, mod shop keep their own UI and reuse hours, prices and transactions).
 

@@ -9,7 +9,7 @@ import { createDentBacklog, createDentQueue } from './dent-queue.js';
 import { prepareVehicleSource } from './glass.js';
 import { crackGlass, crackedGlassStage, scratchStage } from './warm.js';
 import { measureDents } from './dents.js';
-import { primitiveCar } from './primitive-car.js';
+import { simplifierReady } from '../lod/index.js';
 import { WHEEL_NAMES, WHEEL_NODES } from './wheel-nodes.js';
 
 // Legacy (schema 1, the Aster) lamps are written in place by the binding, so each car needs its own copy of those materials.
@@ -48,7 +48,8 @@ export function createVehicleRenderer(baseURL, onLOD, { emit, compile, resolveMo
   const debrisRoot = new THREE.Group();
   options.scene.add(debrisRoot);
   const debris = createDamageDebris({ ...options, scene: debrisRoot });
-  const batches = flags.batches && !CAR_VISUAL ? createVehicleBatches(options.scene, { enabled: flags.batches, sharedPivots: flags.mergePivots, sharedLamps: flags.mergeLamps }) : null;
+  const batches = flags.batches && !CAR_VISUAL ? createVehicleBatches(options.scene, { enabled: flags.batches, sharedPivots: flags.mergePivots, sharedLamps: flags.mergeLamps,
+    multiDraw: flags.multiDraw }) : null;
   const sources = new Map(), resources = new Set(), instanceMaterials = new WeakMap(), compiled = new Set();
   const sourceRoots = new WeakMap();
   const warmedDamage = [];
@@ -57,12 +58,14 @@ export function createVehicleRenderer(baseURL, onLOD, { emit, compile, resolveMo
   // until its first scratch. `?scratches=off` skips the system for before/after comparisons.
   const scratches = flags.scratches ? (materialHooks.scratches?.(THREE) ?? createScratchSystem({ THREE })) : undefined;
   let disposed = false;
+  // Mesh levels from `flags.mergeFar` on draw each car's opaque parts as one merged, re-simplified geometry (batches.js).
+  const mergedLevel = lod => Boolean(batches) && flags.mergeFar != null && lod > 0 && lod >= flags.mergeFar;
 
   function source(file) {
     if (!sources.has(file)) {
       sources.set(file, loader.loadAsync(new URL(file, baseURL).href).then(({ scene }) => {
         const distant = /_(?:low|lod[12])\.glb$/.test(file);
-        const owned = prepareVehicleSource(scene, { distant, flags, batched: Boolean(batches) });
+        const owned = prepareVehicleSource(scene, { distant, flags, batched: Boolean(batches), cabin: !/_lod2\.glb$/.test(file) });
         // A hook that replaces materials returns the GPU resources it created so the renderer disposes them with the rest.
         for (const resource of materialHooks.onSourceLoaded?.(scene, { file, distant, lod: /_lod2\.glb$/.test(file) ? 2 : distant ? 1 : 0 }) ?? []) owned.add(resource);
         for (const resource of owned) {
@@ -70,12 +73,20 @@ export function createVehicleRenderer(baseURL, onLOD, { emit, compile, resolveMo
           else resources.add(resource);
         }
         return scene;
+      }).then(async scene => {
+        // A merged far level is simplified as it is batched: the simplifier's WebAssembly is ready before its source is.
+        if (flags.mergeFar != null && /_(?:low|lod[12])\.glb$/.test(file)) await simplifierReady().catch(() => {});
+        return scene;
       }));
     }
     return sources.get(file);
   }
 
   return {
+    /** The prepared (shared, never modified) source scene of a model's LOD file; clone it before changing anything. */
+    loadSource(modelId, lod = 1) {
+      return source(vehicleModelFile(resolveModel(modelId).definition, lod));
+    },
     pumpDamage: dentQueue.pump,
     get dentsPending() { return dentQueue.owners; },
     stepDebris: debris.step,
@@ -83,16 +94,29 @@ export function createVehicleRenderer(baseURL, onLOD, { emit, compile, resolveMo
     debrisRoot,
     get debrisCount() { return debris.active; },
     get scratchPool() { return scratches?.stats; },
-    warmRoots(quality, signal) {
+    /**
+     * Async iterable of staged roots, one per program variant to compile. By default each batch-warm root is cleared as soon as
+     * the consumer asks for the next one, so the consumer compiles (and draws) one root at a time.
+     * `{ retain: true }` keeps those roots alive until the iterable's `release()` is called, so a consumer can start the compile
+     * of every root as it arrives (three queues a program's link synchronously in compileAsync) and draw them afterwards:
+     * the links then run in parallel instead of one after another. Always call `release()` when done, also on abort.
+     * `{ phase }` splits the stream: 'base' stages what any car on screen needs (each LOD's source and batched variants), 'damage' only the
+     * scratch and cracked-glass variants the first crash needs; 'all' (default) is both, in one pass. A game can hold its loading screen
+     * for 'base' and run 'damage' gently once play has started.
+     */
+    warmRoots(quality, signal, { retain = false, phase = 'all' } = {}) {
+      const wantBase = phase !== 'damage', wantDamage = phase !== 'base';
+      const held = [];
       const files = new Map();
       for (const id of warmModelIds()) {
         const { definition } = resolveModel(id);
         const lods = quality === 'MINIMAL' ? [2, 1] : [2, 1, 0];
         for (const lod of lods) {
           const file = vehicleModelFile(definition, lod);
-          if (!files.has(file)) files.set(file, { id, variants: new Set() });
-          if (lod > 0) files.get(file).variants.add(simplifyFarWheels(id, lod));
-          else { files.get(file).variants.add(false); files.get(file).fullDetail = true; }
+          if (!files.has(file)) files.set(file, { id, variants: new Map() });
+          const simplified = lod > 0 && simplifyFarWheels(id, lod), merged = mergedLevel(lod);
+          files.get(file).variants.set(`${simplified}|${merged}`, [simplified, merged]);
+          if (lod === 0) files.get(file).fullDetail = true;
         }
       }
       // Start fetching while actor buffers are warmed. The caller uploads one source at a time.
@@ -101,18 +125,18 @@ export function createVehicleRenderer(baseURL, onLOD, { emit, compile, resolveMo
         if (!disposed) sources.delete(file);
         return null;
       }));
-      return (async function* () {
+      const stream = (async function* () {
         for (const next of pending) {
           signal.throwIfAborted();
           const asset = await next;
           if (!asset) continue;
-          yield asset.root;
-          if (batches) for (const simplified of asset.variants) {
-            const staged = batches.warm(asset.root, simplified, asset.fullDetail);
+          if (wantBase) yield asset.root;
+          if (wantBase && batches) for (const [simplified, merged] of asset.variants.values()) {
+            const staged = batches.warm(asset.root, simplified, asset.fullDetail && !simplified && !merged, merged);
             try { yield staged; }
-            finally { staged.clear(); }
+            finally { if (retain) held.push(staged); else staged.clear(); }
           }
-          if (flags.warmDamage && scratches) {
+          if (wantDamage && flags.warmDamage && scratches) {
             // A staged copy of the car with the scratch shader patched in: compiles the shared variant before the first scratch.
             const staged = scratchStage(asset.root, scratches, quality);
             if (staged) {
@@ -126,7 +150,7 @@ export function createVehicleRenderer(baseURL, onLOD, { emit, compile, resolveMo
               }
             }
           }
-          if (flags.warmDamage && quality !== 'MINIMAL') {
+          if (wantDamage && flags.warmDamage && quality !== 'MINIMAL') {
             const cracked = crackedGlassStage(asset.root, RIGS[asset.id], quality, scratches);
             if (cracked) {
               // Keep a material reference so Three retains the compiled programs.
@@ -138,9 +162,11 @@ export function createVehicleRenderer(baseURL, onLOD, { emit, compile, resolveMo
             }
           }
           // Extra staged roots a material extension wants compiled for this asset (finish, wear and glass variants).
-          if (materialHooks.warm) yield* materialHooks.warm(asset.root, { quality, id: asset.id }) ?? [];
+          if (wantBase && materialHooks.warm) yield* materialHooks.warm(asset.root, { quality, id: asset.id }) ?? [];
         }
       })();
+      stream.release = () => { for (const staged of held.splice(0)) staged.clear(); };
+      return stream;
     },
     create(modelId, paint, parent, onReady, quality = 'MEDIUM', impacts, replay = false, id) {
       const { definition } = resolveModel(modelId);
@@ -178,12 +204,6 @@ export function createVehicleRenderer(baseURL, onLOD, { emit, compile, resolveMo
       const visual = createVehicleVisualLOD({
         definition, THREE, parent,
         async load(file, lod) {
-          if (CAR_VISUAL === 'box') {
-            const pristine = primitiveCar(definition, lod);
-            const root = pristine.clone(true);
-            sourceRoots.set(root, pristine);
-            return root;
-          }
           const pristine = await source(CAR_VISUAL === 'raw' ? `../raw-vehicles/${definition.id}.glb` : file);
           const root = pristine.clone(true);
           sourceRoots.set(root, pristine);
@@ -200,10 +220,10 @@ export function createVehicleRenderer(baseURL, onLOD, { emit, compile, resolveMo
           // The first car shown from a model file and wheel variant waits until its programs (the batched instances
           // included) have linked off the main thread and its buffers are uploaded in slices. A car the activation
           // warm-up had not reached yet otherwise did both inside a frame (0.1-0.6 s at 4 stars in A7g).
-          const simplified = simplifyFarWheels(modelId, lod);
-          const variant = `${file}|${simplified}`;
+          const simplified = simplifyFarWheels(modelId, lod), merged = mergedLevel(lod);
+          const variant = `${file}|${simplified}|${merged}`;
           if (compile && !compiled.has(variant)) {
-            const staged = !replay && batches ? batches.warm(pristine, simplified, lod === 0) : null;
+            const staged = !replay && batches ? batches.warm(pristine, simplified, lod === 0, merged) : null;
             try { await compile(staged ? new THREE.Group().add(root, staged) : root); }
             finally {
               staged?.clear();
@@ -216,7 +236,7 @@ export function createVehicleRenderer(baseURL, onLOD, { emit, compile, resolveMo
         },
         release(root) {
           if (root === batchedRoot) {
-            setBatched?.(false);
+            batch(false);
             setBatched = batchedRoot = undefined;
           }
           if (kit?.root.parent === root) kit.root.removeFromParent();
@@ -226,6 +246,34 @@ export function createVehicleRenderer(baseURL, onLOD, { emit, compile, resolveMo
         },
       });
       let requested, state, coreState, destroyed, wheelPivots = [], batchedRoot, setBatched, replayDamage;
+      // A batched car is only updated when it changes (a parked car once): each update lets its root be walked by the next scene
+      // update, after which the batches stop the walk again (a parked city has ~150 such roots, each walked every frame).
+      let batchedOn = false;
+      function batch(on) {
+        setBatched?.(on);
+        batchedOn = Boolean(setBatched) && on;
+      }
+      // A car settles only while its pose stays what its last update set: a moving car (the player's own, a pushed or towed one)
+      // keeps its root walked, or its batched parts would stay drawn where the walk stopped (the car vanished from under the
+      // driver). A car's first pose counts as still, so a parked car settles on its one update.
+      const settledPose = new Float64Array(7).fill(NaN);
+      let moving = false;
+      function settle(still = true) {
+        const root = visual.root;
+        if (root && batches) batches.settle(root, still && batchedOn && !kit && root === batchedRoot);
+      }
+      function poseChanged() {
+        if (!state?.position || !state.quaternion) return false;
+        const { position, quaternion } = state;
+        const first = Number.isNaN(settledPose[0]);
+        let changed = false;
+        for (let i = 0; i < 7; i++) {
+          const value = i < 3 ? position[i] : quaternion[i - 3];
+          if (settledPose[i] !== value) changed = true;
+          settledPose[i] = value;
+        }
+        return changed && !first;
+      }
 
       function makeDamage() {
         damageRoot = visual.root;
@@ -259,12 +307,12 @@ export function createVehicleRenderer(baseURL, onLOD, { emit, compile, resolveMo
         const damaged = state.health < 1 || impacts?.()?.size > 0 || state.scratches?.length > 0;
         if (!damaged) {
           clearDamage();
-          setBatched?.(Boolean(coreState) && !state.destroyed &&
+          batch(Boolean(coreState) && !state.destroyed &&
             Object.values(coreState.parts).every(part => part.fraction === 0) &&
             (!state.tires || WHEEL_NAMES.every(wheel => state.tires[wheel].radiusScale === 1)));
           return;
         }
-        setBatched?.(false);
+        batch(false);
         if (!damage) {
           makeDamage();
           for (const impact of impacts?.()?.values() ?? []) queueDent(impact);
@@ -306,7 +354,8 @@ export function createVehicleRenderer(baseURL, onLOD, { emit, compile, resolveMo
           syncDamage();
         },
         impact(detail, next) {
-          setBatched?.(false);
+          batch(false);
+          settle();
           state = next;
           pose();
           if (!damage && visual.root) {
@@ -360,13 +409,15 @@ export function createVehicleRenderer(baseURL, onLOD, { emit, compile, resolveMo
               wheelPivots = WHEEL_NAMES.map(label => visual.root.getObjectByName(`Steer_${label}`));
               if (!replay && batches && batchedRoot !== visual.root) {
                 batchedRoot = visual.root;
-                setBatched = batches.bind(batchedRoot, sourceRoots.get(batchedRoot), paint, simplifyFarWheels(modelId, visual.lod), visual.lod === 0);
+                setBatched = batches.bind(batchedRoot, sourceRoots.get(batchedRoot), paint, simplifyFarWheels(modelId, visual.lod), visual.lod === 0,
+                  mergedLevel(visual.lod));
               }
               syncDamage();
               if (kit) {
                 visual.root.add(kit.root);
                 kit.lamps(false, 0);
               }
+              settle(!moving);
               if (!replay && previous !== visual.lod) onLOD?.(modelId, previous, visual.lod);
               onReady();
               return;
@@ -386,7 +437,9 @@ export function createVehicleRenderer(baseURL, onLOD, { emit, compile, resolveMo
             const tint = destroyed ? '#282726' : paint;
             if (materialHooks.paint?.(visual.root, tint, hookContext(visual.lod)) !== false) visual.setPaintTint(tint);
           }
+          moving = poseChanged();
           syncDamage();
+          settle(!moving);
         },
         dispose() {
           requested = undefined;

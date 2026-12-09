@@ -59,6 +59,8 @@ function follow(s, target, omega, dt) {
   return s.x;
 }
 const follower = (x = 0) => ({ x, v: 0 });
+// a weight still blending toward its target: the pose keeps changing for a few frames after the motion that set it ends
+const moving = (s, target) => Math.abs(s.x - target) > 1e-3 || Math.abs(s.v) > 1e-2;
 
 const FWD_W = new Float64Array([0, 0, -1]), UP = new Float64Array([0, 1, 0]), ZC = new Float64Array([0, 0, 1]);
 
@@ -155,15 +157,26 @@ export function createWeaponPose(rig, opts = {}) {
     state.support.x = desc && state.C.hands === 2 ? 1 : 0; state.support.v = 0;
     return api;
   }
+  // A call that starts motion marks the output at once: a host that spends frames only on a busy layer (out.busy) would
+  // otherwise never run the update that sets it, and a draw on an idle body would wait at u = 0 forever.
+  function pending() { out.ready = false; out.busy = true; }
   /** Switch weapons with a holster of the current one and a draw of the next (null = holster only). */
   function select(desc) {
     desc = desc || null;
-    if (desc === state.weapon && state.draw !== 'holstering') { if (desc && state.draw === 'none') { state.draw = 'drawing'; state.u = 0; } return api; }
-    if (!state.weapon || state.draw === 'none') { setWeapon(desc); state.draw = desc ? 'drawing' : 'none'; state.u = 0; state.next = undefined; return api; }
+    if (desc === state.weapon && state.draw !== 'holstering') {
+      if (desc && state.draw === 'none') { state.draw = 'drawing'; state.u = 0; pending(); }
+      return api;
+    }
+    if (!state.weapon || state.draw === 'none') {
+      setWeapon(desc); state.draw = desc ? 'drawing' : 'none'; state.u = 0; state.next = undefined;
+      if (desc) pending();
+      return api;
+    }
     state.next = desc;
     if (state.draw !== 'holstering') state.draw = 'holstering';
     state.reload.on = false;
     state.swing.on = false;
+    pending();
     return api;
   }
   function fire(scale = 1) {
@@ -177,6 +190,7 @@ export function createWeaponPose(rig, opts = {}) {
     const r = state.reload, set = RELOADS[desc.long ? 'rifle' : 'pistol'];
     r.on = true; r.u = 0; r.empty = Boolean(empty); r.dur = duration > 0 ? duration : desc.reload; r.keys = empty ? set.empty : set.full;
     r.ins = null; for (const key of r.keys) if (key.ev === 'magIn') r.ins = key;
+    pending();
     return true;
   }
   /**
@@ -197,6 +211,7 @@ export function createWeaponPose(rig, opts = {}) {
     sw.contact = 1; sw.contactEnd = 1;
     for (const key of def.keys) { if (key.ev === 'contact') sw.contact = key.u; else if (key.ev === 'contactEnd') sw.contactEnd = key.u; }
     if (sw.contactEnd < sw.contact) sw.contactEnd = sw.contact;
+    pending();
     return { kind: name, duration: sw.dur, contact: [sw.contact * sw.dur, sw.contactEnd * sw.dur] };
   }
   // keyed swing: per key [u, at x, y, z, pitch, yaw, roll, twist, lean, hips, tangent x 9], guard at both ends (the last
@@ -538,10 +553,13 @@ export function createWeaponPose(rig, opts = {}) {
     const wBlock = melee && C.block ? clamp(follow(state.block, sw.on ? 0 : clamp(Number(input.block) || 0, 0, 1), 18, dt), 0, 1) : 0;
     const aimTarget = modeIn === 'carry' && !(melee && (sw.on || wBlock > 0.02)) ? 0 : 1;
     const wAim = clamp(follow(state.aim, aimTarget, sw.on ? 32 : input.aimRate ?? 20, dt), 0, 1);
-    const wAds = clamp(follow(state.ads, modeIn === 'ads' && !melee ? 1 : 0, input.adsRate ?? 15, dt), 0, 1);
+    const adsTarget = modeIn === 'ads' && !melee ? 1 : 0;
+    const wAds = clamp(follow(state.ads, adsTarget, input.adsRate ?? 15, dt), 0, 1);
     const runTarget = input.running && aimTarget === 0 ? 1 : 0;
     const wRun = clamp(follow(state.run, runTarget, 9, dt), 0, 1);
     follow(state.trigger, input.trigger ? 1 : 0, 30, dt);
+    let settling = moving(state.aim, aimTarget) || moving(state.ads, adsTarget) || moving(state.run, runTarget)
+      || moving(state.trigger, input.trigger ? 1 : 0) || melee && C.block && moving(state.block, sw.on ? 0 : clamp(Number(input.block) || 0, 0, 1));
     out.weights.aim = wAim; out.weights.ads = wAds; out.weights.run = wRun;
 
     // --- recoil and reload clocks
@@ -698,6 +716,7 @@ export function createWeaponPose(rig, opts = {}) {
     out.magazine.state = 'weapon';
     let supportCurl = CURLS[C.supportCurl ?? 'support'] ?? CURLS.support;
     const wL = clamp(follow(state.support, wSupport, 25, dt), 0, 1);
+    settling ||= moving(state.support, wSupport);
     if (weapon.support || (rl.on && !melee)) {
       if (rl.on) {
         const keys = rl.keys;
@@ -776,7 +795,9 @@ export function createWeaponPose(rig, opts = {}) {
     out.ready = state.draw === 'ready' && !rl.on && !sw.on;
     out.drawing = state.draw === 'drawing'; out.holstering = state.draw === 'holstering';
     out.reloading = rl.on; out.reloadProgress = rl.on ? rl.u : 0;
-    out.busy = !out.ready;
+    // busy until the weights settle too: a host that stops animating an idle body when the layer is not busy would
+    // otherwise freeze the support hand halfway onto the gun after a draw
+    out.busy = !out.ready || Boolean(settling);
     toCanonical(pose, canon);
     return out;
   }

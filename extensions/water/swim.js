@@ -17,7 +17,7 @@ export function createSwimmer({
   swimEnter = 1.3, swimExit = 1.1, floatDepth = 1.32,     // water column (m) to start / stop swimming; feet below the surface when floating
   breathS = 32, drownTickS = 1, recoverS = 6, breathLow = 0.25,
   swimSpeed = 1.25, sprintSpeed = 2.05, diveSpeed = 1.15, wadeDrag = 0.6,
-  soakRiseS = 0.6, dryS = 180, rainSoakS = 90, strokeS = 0.62,
+  soakRiseS = 0.6, dryS = 180, rainSoakS = 90, strokeS = 0.31,
 } = {}) {
   let mode = 'dry', breath = 1, headImmersion = -height, column = 0, waterAtFeet = 0, drownClock = 0, strokeClock = 0;
   let wetFeet = false, lowWarned = false;
@@ -90,11 +90,13 @@ export function createSwimmer({
       state.targetFeetY = diving ? NaN : surface - floatDepth;
       state.verticalIntent = mode === 'drowning' ? -0.25 : diving ? (input.ascend ? 1 : input.dive ? -1 : 0.15) : 0;
       state.animation = diving ? 'dive' : input.moving ? 'swim' : 'tread';
+      // a wake: a light ring of froth each arm stroke where the body is, so a swimmer leaves a trail (stronger or longer
+      // lived, the overlapping rings pile up into a white patch over the body)
       if (!diving && input.moving && world) {
         strokeClock += dt;
         if (strokeClock >= strokeS) {
           strokeClock -= strokeS;
-          world.disturb({ x: feet[0], z: feet[2], radius: 0.7, strength: input.sprint ? 0.5 : 0.3, kind: 'wake' });
+          world.disturb({ x: feet[0], z: feet[2], radius: 0.42, strength: input.sprint ? 0.55 : 0.4, life: 1.8, kind: 'wake' });
         }
       }
     }

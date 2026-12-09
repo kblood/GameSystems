@@ -1,6 +1,6 @@
 // three.js beds and shores: meshes of a body's bed over a rectangle, and a MeshStandardMaterial hook that adds the
-// wet-sand band above the waterline (darker, glossier, moving with a slow swash), depth darkening under water and, on the
-// high tier, animated caustics. Uniform-only after the first compile; every bed material shares one program.
+// wet-sand band above the waterline (darker, glossier, moving with a slow swash), an optional bank colour above it (a
+// park pond's lawn), depth darkening under water and, on the high tier, animated caustics. Uniform-only after the first compile; every bed material shares one program.
 const VERTEX_PARS = /* glsl */`
 varying vec3 vBedWorld;
 `;
@@ -12,12 +12,18 @@ varying vec3 vBedWorld;
 uniform float uBedLevel;
 uniform float uBedTime;
 uniform float uBedSwell;
+uniform float uBedSwellScale;
 uniform float uBedWetBand;
 uniform float uBedWetDarken;
 uniform float uBedCaustics;
+uniform float uBedCausticScale;
+uniform float uBedTintDepth;
 uniform vec3 uBedSun;
 uniform float uBedTint;
 uniform vec3 uBedWaterTint;
+uniform vec3 uBedBank;
+uniform float uBedBankOn;
+uniform float uBedRainWet;
 float bedHash(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
 float bedCells(vec2 p) {
   vec2 i = floor(p), f = fract(p);
@@ -32,39 +38,55 @@ float bedCells(vec2 p) {
 }
 `;
 const FRAGMENT_COLOR = /* glsl */`
-float bedSwash = uBedSwell * (0.6 + 0.4 * sin(uBedTime * 0.7 + vBedWorld.x * 0.11 + vBedWorld.z * 0.07));
+float bedSwell = uBedSwell * uBedSwellScale;
+float bedSwash = bedSwell * (0.6 + 0.4 * sin(uBedTime * 0.7 + vBedWorld.x * 0.11 + vBedWorld.z * 0.07));
 float bedAbove = vBedWorld.y - (uBedLevel + bedSwash);
-float bedWet = 1.0 - smoothstep(0.0, uBedWetBand + uBedSwell, bedAbove);
+float bedWet = 1.0 - smoothstep(0.0, uBedWetBand + bedSwell, bedAbove);
 float bedUnder = clamp(-bedAbove, 0.0, 40.0);
+// the bank turns to its own colour per pixel at the waterline, so the edge follows the bed's contour, not the mesh; it runs
+// a hand's depth under the water (drowned grass), so the margin is wet grass, not a band of bare bed drawn round the water
+diffuseColor.rgb = mix(diffuseColor.rgb, uBedBank, uBedBankOn * smoothstep(-0.14, 0.02, bedAbove));
+// and darkens in the rain as the lawn round it does (the weather's wet surfaces: a third at full wetness)
+diffuseColor.rgb *= 1.0 - 0.34 * uBedRainWet * uBedBankOn * smoothstep(-0.02, 0.1, bedAbove);
 diffuseColor.rgb *= mix(1.0, uBedWetDarken, bedWet);
-diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * uBedWaterTint, uBedTint * smoothstep(0.0, 3.0, bedUnder));
+diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * uBedWaterTint, uBedTint * smoothstep(0.0, uBedTintDepth, bedUnder));
 `;
 const FRAGMENT_ROUGH = /* glsl */`
 roughnessFactor = mix(roughnessFactor, 0.28, bedWet * step(0.0, bedAbove + 0.05));
 `;
 const FRAGMENT_EMISSIVE = /* glsl */`
-if (uBedCaustics > 0.0 && bedAbove < 0.0) {
+if (uBedCaustics * uBedCausticScale > 0.0 && bedAbove < 0.0) {
   vec2 cp = vBedWorld.xz * 0.55;
   float c = pow(1.0 - bedCells(cp), 6.0) + 0.6 * pow(1.0 - bedCells(cp * 1.7 + 3.1), 6.0);
-  totalEmissiveRadiance += uBedSun * c * uBedCaustics * exp(-bedUnder * 0.22) * smoothstep(0.0, 0.3, bedUnder);
+  totalEmissiveRadiance += uBedSun * c * uBedCaustics * uBedCausticScale * exp(-bedUnder * 0.22) * smoothstep(0.0, 0.3, bedUnder);
 }
 `;
 
 /**
  * Patches a MeshStandardMaterial (or Physical) into a bed / shore material for a body with still level `level`.
- * Shared uniforms (time, swell, caustics, sun) are updated by update(world); per-material: level and tints.
+ * Shared uniforms (time, swell, caustics, sun, rain wetness) are updated by update(world), setSun and setRainWetness;
+ * per-material: level, tints and `swell`, the share of the sea's swell that reaches this shore (1 on a beach, a body's
+ * exposure for a pond: its bank stays dry),
+ * `bank`, a colour the bed turns to just above the waterline (a lawn round a pond; null keeps the bed's own colour),
+ * `caustics`, this bed's share of the tier's caustics (murky water lets little sunlight pattern through), and
+ * `tintDepth`, the depth (m) at which the bed has taken the water's tint in full (less for a murky pond).
  */
 export function createBedMaterials({ THREE, world }) {
   const shared = {
     uBedTime: { value: 0 }, uBedSwell: { value: 0.05 }, uBedCaustics: { value: 0 }, uBedSun: { value: new THREE.Color(1, 0.97, 0.9) },
+    uBedRainWet: { value: 0 },
   };
   const made = [];
   let caustics = 0, sunStrength = 1;
-  function apply(material, { level, wetBand = 0.45, wetDarken = 0.58, tint = 0.35, waterTint = '#7fb2a8' } = {}) {
+  function apply(material, { level, wetBand = 0.45, wetDarken = 0.58, tint = 0.35, waterTint = '#7fb2a8', swell = 1, bank = null,
+    caustics: causticScale = 1, tintDepth = 3 } = {}) {
     if (!Number.isFinite(level)) throw new RangeError('bed material needs the still level');
     const own = {
       uBedLevel: { value: level }, uBedWetBand: { value: wetBand }, uBedWetDarken: { value: wetDarken },
+      uBedSwellScale: { value: Math.min(1, Math.max(0, swell)) },
       uBedTint: { value: tint }, uBedWaterTint: { value: new THREE.Color(waterTint) },
+      uBedBank: { value: new THREE.Color(bank ?? '#000000') }, uBedBankOn: { value: bank === null ? 0 : 1 },
+      uBedCausticScale: { value: Math.min(1, Math.max(0, causticScale)) }, uBedTintDepth: { value: Math.max(0.1, tintDepth) },
     };
     material.userData.waterBed = own;
     const previous = material.onBeforeCompile;
@@ -91,6 +113,8 @@ export function createBedMaterials({ THREE, world }) {
     materials: made,
     setQuality() { caustics = world.budgets.caustics; },
     setSun(strength = 1, color = null) { sunStrength = strength; if (color) shared.uBedSun.value.set(color); },
+    /** How rain-wet the ground is (0..1, as the game's lawn shader has it): a bed's bank darkens with it. */
+    setRainWetness(wetness = 0) { shared.uBedRainWet.value = Math.min(1, Math.max(0, wetness)); },
     update() {
       shared.uBedTime.value = world.time % 3600;
       shared.uBedSwell.value = Math.min(0.6, 0.04 + world.seaState.hs * 0.18);

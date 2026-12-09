@@ -11,3 +11,4 @@ export { createShift } from './shift.js';
 export { createRandom } from './random.js';
 export { SCHEMA, validate, compile, projectForward } from './data.js';
 export { createTransit } from './system.js';
+export { busStopFurniture, BUS_SHELTER } from './shelter.js';

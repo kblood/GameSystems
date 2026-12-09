@@ -2,6 +2,7 @@
 // GameSystems/extensions/character-cc.
 // MIT; fork of CharacterCreatorXR (Copyright (c) 2026 Kasper Olesen).
 // A closed lifetime never accepts a late async resource. Cleanup is idempotent.
+import { isShared, isSharedSource, retainShared, releaseShared, templateOf, disposeInstanceGeometry } from './share.js';
 export function abortError() {
   const error = new Error('Character plugin disposed');
   error.name = 'AbortError';
@@ -46,14 +47,23 @@ export function createLifetime() {
   };
 }
 
-/** Own only imported model resources, never game-owned children (weapons etc.). */
+/**
+ * Own only imported model resources, never game-owned children (weapons etc.). Template resources shared between
+ * characters (share.js: textures of the parsed GLBs) are retained once per owner and released, never disposed here;
+ * instance geometries free only what they do not share with their template.
+ */
 export function createResourceOwner() {
   const meshes = new Set(), resources = new Set(), released = new WeakSet(), closedImages = new WeakSet();
   let closed = false;
+  function add(resource) {
+    if (!resource || resources.has(resource)) return;
+    resources.add(resource);
+    if (isShared(resource)) retainShared(resource);
+  }
   function collect(value, seen = new Set()) {
     if (!value || typeof value !== 'object' || seen.has(value)) return;
     seen.add(value);
-    if (value.isTexture) { resources.add(value); return; }
+    if (value.isTexture) { add(value); return; }
     if (Array.isArray(value)) { value.forEach(v => collect(v, seen)); return; }
     // Material uniforms may contain textures inside {value}, including cloth masks.
     for (const v of Object.values(value)) {
@@ -62,10 +72,10 @@ export function createResourceOwner() {
     if (value.value !== undefined) collect(value.value, seen);
   }
   function scan(mesh) {
-    if (mesh.geometry) resources.add(mesh.geometry);
-    if (mesh.skeleton) resources.add(mesh.skeleton);
+    if (mesh.geometry) add(mesh.geometry);
+    if (mesh.skeleton) add(mesh.skeleton);
     for (const material of [].concat(mesh.material || [])) {
-      resources.add(material);
+      add(material);
       collect(material);
       collect(material.uniforms);
       collect(material.userData?.ccUniforms);
@@ -75,8 +85,12 @@ export function createResourceOwner() {
   function release() {
     for (const mesh of meshes) { scan(mesh); mesh.removeFromParent(); }
     for (const resource of resources) if (resource && !released.has(resource)) {
-      released.add(resource); resource.dispose?.();
-      if (resource.isTexture) for (const image of [].concat(resource.source?.data || [])) {
+      released.add(resource);
+      if (isShared(resource)) { releaseShared(resource); continue; }
+      if (resource.isBufferGeometry && templateOf(resource)) disposeInstanceGeometry(resource);
+      else resource.dispose?.();
+      // A texture made from a template's image (a clone) must not close that image: the template still uses it.
+      if (resource.isTexture && !isSharedSource(resource.source)) for (const image of [].concat(resource.source?.data || [])) {
         if (image?.close && !closedImages.has(image)) { closedImages.add(image); image.close(); }
       }
     }
@@ -87,7 +101,7 @@ export function createResourceOwner() {
       if (closed) release();
       return root;
     },
-    own(resource) { if (resource) resources.add(resource); if (closed) release(); return resource; },
+    own(resource) { add(resource); if (closed) release(); return resource; },
     refresh() { for (const mesh of meshes) scan(mesh); if (closed) release(); },
     dispose() { closed = true; release(); },
   };

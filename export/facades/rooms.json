@@ -1,0 +1,523 @@
+{
+ "rooms": [
+  {
+   "index": 0,
+   "id": "apartment-living",
+   "kind": "apartment",
+   "width": 4.0,
+   "height": 2.8,
+   "depth": 4.5,
+   "exposure": 0.524
+  },
+  {
+   "index": 1,
+   "id": "apartment-bedroom",
+   "kind": "apartment",
+   "width": 4.0,
+   "height": 2.8,
+   "depth": 4.5,
+   "exposure": 0.649
+  },
+  {
+   "index": 2,
+   "id": "apartment-dining",
+   "kind": "apartment",
+   "width": 4.0,
+   "height": 2.8,
+   "depth": 4.5,
+   "exposure": 0.536
+  },
+  {
+   "index": 3,
+   "id": "office-open",
+   "kind": "office",
+   "width": 4.5,
+   "height": 3.2,
+   "depth": 5.5,
+   "exposure": 0.409
+  },
+  {
+   "index": 4,
+   "id": "office-meeting",
+   "kind": "office",
+   "width": 4.5,
+   "height": 3.2,
+   "depth": 5.5,
+   "exposure": 0.614
+  },
+  {
+   "index": 5,
+   "id": "hotel",
+   "kind": "hotel",
+   "width": 4.0,
+   "height": 2.8,
+   "depth": 5.0,
+   "exposure": 0.804
+  },
+  {
+   "index": 6,
+   "id": "shop-grocery",
+   "kind": "shop",
+   "width": 6.0,
+   "height": 4.0,
+   "depth": 8.0,
+   "exposure": 0.4
+  },
+  {
+   "index": 7,
+   "id": "shop-clothing",
+   "kind": "shop",
+   "width": 6.0,
+   "height": 4.0,
+   "depth": 8.0,
+   "exposure": 0.572
+  },
+  {
+   "index": 8,
+   "id": "shop-cafe",
+   "kind": "shop",
+   "width": 6.0,
+   "height": 4.0,
+   "depth": 7.0,
+   "exposure": 1.568
+  },
+  {
+   "index": 9,
+   "id": "storage",
+   "kind": "storage",
+   "width": 6.0,
+   "height": 4.5,
+   "depth": 8.0,
+   "exposure": 1.587
+  },
+  {
+   "index": 10,
+   "id": "lobby",
+   "kind": "lobby",
+   "width": 6.0,
+   "height": 4.5,
+   "depth": 7.0,
+   "exposure": 0.675
+  },
+  {
+   "index": 11,
+   "id": "garage",
+   "kind": "garage",
+   "width": 6.0,
+   "height": 4.0,
+   "depth": 7.0,
+   "exposure": 1.322
+  },
+  {
+   "index": 12,
+   "id": "dark",
+   "kind": "dark",
+   "width": 4.0,
+   "height": 2.8,
+   "depth": 4.5,
+   "exposure": 1.158
+  }
+ ],
+ "licences": [
+  {
+   "kind": "model",
+   "id": "ArmChair_01",
+   "source": "https://polyhaven.com/a/ArmChair_01",
+   "author": "Kirill Sannikov",
+   "licence": "CC0-1.0",
+   "licenceUrl": "https://polyhaven.com/license"
+  },
+  {
+   "kind": "model",
+   "id": "CashRegister_01",
+   "source": "https://polyhaven.com/a/CashRegister_01",
+   "author": "Joe Seabuhr",
+   "licence": "CC0-1.0",
+   "licenceUrl": "https://polyhaven.com/license"
+  },
+  {
+   "kind": "model",
+   "id": "CoffeeCart_01",
+   "source": "https://polyhaven.com/a/CoffeeCart_01",
+   "author": "Joe Seabuhr",
+   "licence": "CC0-1.0",
+   "licenceUrl": "https://polyhaven.com/license"
+  },
+  {
+   "kind": "model",
+   "id": "bananas",
+   "source": "https://polyhaven.com/a/bananas",
+   "author": "Alexander Shulha",
+   "licence": "CC0-1.0",
+   "licenceUrl": "https://polyhaven.com/license"
+  },
+  {
+   "kind": "model",
+   "id": "bar_chair_round_01",
+   "source": "https://polyhaven.com/a/bar_chair_round_01",
+   "author": "Dairon Sanchez",
+   "licence": "CC0-1.0",
+   "licenceUrl": "https://polyhaven.com/license"
+  },
+  {
+   "kind": "model",
+   "id": "caged_hanging_light",
+   "source": "https://polyhaven.com/a/caged_hanging_light",
+   "author": "Ulan Cabanilla",
+   "licence": "CC0-1.0",
+   "licenceUrl": "https://polyhaven.com/license"
+  },
+  {
+   "kind": "model",
+   "id": "cardboard_box_01",
+   "source": "https://polyhaven.com/a/cardboard_box_01",
+   "author": "Rahul Chaudhary",
+   "licence": "CC0-1.0",
+   "licenceUrl": "https://polyhaven.com/license"
+  },
+  {
+   "kind": "model",
+   "id": "classic_laptop",
+   "source": "https://polyhaven.com/a/classic_laptop",
+   "author": "Arrangemonk",
+   "licence": "CC0-1.0",
+   "licenceUrl": "https://polyhaven.com/license"
+  },
+  {
+   "kind": "model",
+   "id": "coffee_table_round_01",
+   "source": "https://polyhaven.com/a/coffee_table_round_01",
+   "author": "Ulan Cabanilla",
+   "licence": "CC0-1.0",
+   "licenceUrl": "https://polyhaven.com/license"
+  },
+  {
+   "kind": "model",
+   "id": "dining_chair_02",
+   "source": "https://polyhaven.com/a/dining_chair_02",
+   "author": "James Ray Cock",
+   "licence": "CC0-1.0",
+   "licenceUrl": "https://polyhaven.com/license"
+  },
+  {
+   "kind": "model",
+   "id": "dining_table",
+   "source": "https://polyhaven.com/a/dining_table",
+   "author": "Aron \u0141yczek",
+   "licence": "CC0-1.0",
+   "licenceUrl": "https://polyhaven.com/license"
+  },
+  {
+   "kind": "model",
+   "id": "drawer_cabinet",
+   "source": "https://polyhaven.com/a/drawer_cabinet",
+   "author": "Ulan Cabanilla",
+   "licence": "CC0-1.0",
+   "licenceUrl": "https://polyhaven.com/license"
+  },
+  {
+   "kind": "model",
+   "id": "drill_press_01",
+   "source": "https://polyhaven.com/a/drill_press_01",
+   "author": "Viktor",
+   "licence": "CC0-1.0",
+   "licenceUrl": "https://polyhaven.com/license"
+  },
+  {
+   "kind": "model",
+   "id": "hand_truck",
+   "source": "https://polyhaven.com/a/hand_truck",
+   "author": "Mutanzom3D",
+   "licence": "CC0-1.0",
+   "licenceUrl": "https://polyhaven.com/license"
+  },
+  {
+   "kind": "model",
+   "id": "hanging_industrial_lamp",
+   "source": "https://polyhaven.com/a/hanging_industrial_lamp",
+   "author": "Kuutti Siitonen",
+   "licence": "CC0-1.0",
+   "licenceUrl": "https://polyhaven.com/license"
+  },
+  {
+   "kind": "model",
+   "id": "industrial_storage_cart",
+   "source": "https://polyhaven.com/a/industrial_storage_cart",
+   "author": "Jule Bielitz",
+   "licence": "CC0-1.0",
+   "licenceUrl": "https://polyhaven.com/license"
+  },
+  {
+   "kind": "model",
+   "id": "metal_office_desk",
+   "source": "https://polyhaven.com/a/metal_office_desk",
+   "author": "Ulan Cabanilla",
+   "licence": "CC0-1.0",
+   "licenceUrl": "https://polyhaven.com/license"
+  },
+  {
+   "kind": "model",
+   "id": "metal_tool_chest",
+   "source": "https://polyhaven.com/a/metal_tool_chest",
+   "author": "Yann Kervran, John Hutcheson",
+   "licence": "CC0-1.0",
+   "licenceUrl": "https://polyhaven.com/license"
+  },
+  {
+   "kind": "model",
+   "id": "mid_century_lounge_chair",
+   "source": "https://polyhaven.com/a/mid_century_lounge_chair",
+   "author": "Kuutti Siitonen",
+   "licence": "CC0-1.0",
+   "licenceUrl": "https://polyhaven.com/license"
+  },
+  {
+   "kind": "model",
+   "id": "modern_arm_chair_01",
+   "source": "https://polyhaven.com/a/modern_arm_chair_01",
+   "author": "Vibrant Nordic",
+   "licence": "CC0-1.0",
+   "licenceUrl": "https://polyhaven.com/license"
+  },
+  {
+   "kind": "model",
+   "id": "modern_ceiling_lamp_01",
+   "source": "https://polyhaven.com/a/modern_ceiling_lamp_01",
+   "author": "James Ray Cock",
+   "licence": "CC0-1.0",
+   "licenceUrl": "https://polyhaven.com/license"
+  },
+  {
+   "kind": "model",
+   "id": "modern_coffee_table_01",
+   "source": "https://polyhaven.com/a/modern_coffee_table_01",
+   "author": "Amin",
+   "licence": "CC0-1.0",
+   "licenceUrl": "https://polyhaven.com/license"
+  },
+  {
+   "kind": "model",
+   "id": "modern_coffee_table_02",
+   "source": "https://polyhaven.com/a/modern_coffee_table_02",
+   "author": "Amin",
+   "licence": "CC0-1.0",
+   "licenceUrl": "https://polyhaven.com/license"
+  },
+  {
+   "kind": "model",
+   "id": "modern_wooden_cabinet",
+   "source": "https://polyhaven.com/a/modern_wooden_cabinet",
+   "author": "Patrik Pangerl",
+   "licence": "CC0-1.0",
+   "licenceUrl": "https://polyhaven.com/license"
+  },
+  {
+   "kind": "model",
+   "id": "painted_wooden_nightstand",
+   "source": "https://polyhaven.com/a/painted_wooden_nightstand",
+   "author": "Kirill Sannikov",
+   "licence": "CC0-1.0",
+   "licenceUrl": "https://polyhaven.com/license"
+  },
+  {
+   "kind": "model",
+   "id": "plastic_crate_01",
+   "source": "https://polyhaven.com/a/plastic_crate_01",
+   "author": "PierreB3D",
+   "licence": "CC0-1.0",
+   "licenceUrl": "https://polyhaven.com/license"
+  },
+  {
+   "kind": "model",
+   "id": "portable_generator",
+   "source": "https://polyhaven.com/a/portable_generator",
+   "author": "James Ray Cock",
+   "licence": "CC0-1.0",
+   "licenceUrl": "https://polyhaven.com/license"
+  },
+  {
+   "kind": "model",
+   "id": "potted_plant_01",
+   "source": "https://polyhaven.com/a/potted_plant_01",
+   "author": "Rico Cilliers",
+   "licence": "CC0-1.0",
+   "licenceUrl": "https://polyhaven.com/license"
+  },
+  {
+   "kind": "model",
+   "id": "potted_plant_02",
+   "source": "https://polyhaven.com/a/potted_plant_02",
+   "author": "Rico Cilliers",
+   "licence": "CC0-1.0",
+   "licenceUrl": "https://polyhaven.com/license"
+  },
+  {
+   "kind": "model",
+   "id": "potted_plant_04",
+   "source": "https://polyhaven.com/a/potted_plant_04",
+   "author": "James Ray Cock",
+   "licence": "CC0-1.0",
+   "licenceUrl": "https://polyhaven.com/license"
+  },
+  {
+   "kind": "model",
+   "id": "projector_screen",
+   "source": "https://polyhaven.com/a/projector_screen",
+   "author": "PeterM",
+   "licence": "CC0-1.0",
+   "licenceUrl": "https://polyhaven.com/license"
+  },
+  {
+   "kind": "model",
+   "id": "sofa_02",
+   "source": "https://polyhaven.com/a/sofa_02",
+   "author": "Kirill Sannikov",
+   "licence": "CC0-1.0",
+   "licenceUrl": "https://polyhaven.com/license"
+  },
+  {
+   "kind": "model",
+   "id": "steel_frame_shelves_01",
+   "source": "https://polyhaven.com/a/steel_frame_shelves_01",
+   "author": "James Ray Cock",
+   "licence": "CC0-1.0",
+   "licenceUrl": "https://polyhaven.com/license"
+  },
+  {
+   "kind": "model",
+   "id": "steel_frame_shelves_02",
+   "source": "https://polyhaven.com/a/steel_frame_shelves_02",
+   "author": "James Ray Cock",
+   "licence": "CC0-1.0",
+   "licenceUrl": "https://polyhaven.com/license"
+  },
+  {
+   "kind": "model",
+   "id": "television_02",
+   "source": "https://polyhaven.com/a/television_02",
+   "author": "Benny Weimer",
+   "licence": "CC0-1.0",
+   "licenceUrl": "https://polyhaven.com/license"
+  },
+  {
+   "kind": "model",
+   "id": "tool_cart",
+   "source": "https://polyhaven.com/a/tool_cart",
+   "author": "Savva Zakharov",
+   "licence": "CC0-1.0",
+   "licenceUrl": "https://polyhaven.com/license"
+  },
+  {
+   "kind": "model",
+   "id": "wooden_crate_01",
+   "source": "https://polyhaven.com/a/wooden_crate_01",
+   "author": "James Ray Cock",
+   "licence": "CC0-1.0",
+   "licenceUrl": "https://polyhaven.com/license"
+  },
+  {
+   "kind": "model",
+   "id": "wooden_display_shelves_01",
+   "source": "https://polyhaven.com/a/wooden_display_shelves_01",
+   "author": "James Ray Cock",
+   "licence": "CC0-1.0",
+   "licenceUrl": "https://polyhaven.com/license"
+  },
+  {
+   "kind": "material",
+   "id": "Carpet001",
+   "source": "https://ambientcg.com/view?id=Carpet001",
+   "author": "ambientCG (Lennart Demes)",
+   "licence": "CC0-1.0",
+   "licenceUrl": "https://docs.ambientcg.com/license/"
+  },
+  {
+   "kind": "material",
+   "id": "Carpet016",
+   "source": "https://ambientcg.com/view?id=Carpet016",
+   "author": "ambientCG (Lennart Demes)",
+   "licence": "CC0-1.0",
+   "licenceUrl": "https://docs.ambientcg.com/license/"
+  },
+  {
+   "kind": "material",
+   "id": "Concrete034",
+   "source": "https://ambientcg.com/view?id=Concrete034",
+   "author": "ambientCG (Lennart Demes)",
+   "licence": "CC0-1.0",
+   "licenceUrl": "https://docs.ambientcg.com/license/"
+  },
+  {
+   "kind": "material",
+   "id": "Concrete036",
+   "source": "https://ambientcg.com/view?id=Concrete036",
+   "author": "ambientCG (Lennart Demes)",
+   "licence": "CC0-1.0",
+   "licenceUrl": "https://docs.ambientcg.com/license/"
+  },
+  {
+   "kind": "material",
+   "id": "Terrazzo005",
+   "source": "https://ambientcg.com/view?id=Terrazzo005",
+   "author": "ambientCG (Lennart Demes)",
+   "licence": "CC0-1.0",
+   "licenceUrl": "https://docs.ambientcg.com/license/"
+  },
+  {
+   "kind": "material",
+   "id": "Tiles052",
+   "source": "https://ambientcg.com/view?id=Tiles052",
+   "author": "ambientCG (Lennart Demes)",
+   "licence": "CC0-1.0",
+   "licenceUrl": "https://docs.ambientcg.com/license/"
+  },
+  {
+   "kind": "material",
+   "id": "Tiles107",
+   "source": "https://ambientcg.com/view?id=Tiles107",
+   "author": "ambientCG (Lennart Demes)",
+   "licence": "CC0-1.0",
+   "licenceUrl": "https://docs.ambientcg.com/license/"
+  },
+  {
+   "kind": "material",
+   "id": "WoodFloor040",
+   "source": "https://ambientcg.com/view?id=WoodFloor040",
+   "author": "ambientCG (Lennart Demes)",
+   "licence": "CC0-1.0",
+   "licenceUrl": "https://docs.ambientcg.com/license/"
+  },
+  {
+   "kind": "material",
+   "id": "WoodFloor041",
+   "source": "https://ambientcg.com/view?id=WoodFloor041",
+   "author": "ambientCG (Lennart Demes)",
+   "licence": "CC0-1.0",
+   "licenceUrl": "https://docs.ambientcg.com/license/"
+  },
+  {
+   "kind": "material",
+   "id": "WoodFloor043",
+   "source": "https://ambientcg.com/view?id=WoodFloor043",
+   "author": "ambientCG (Lennart Demes)",
+   "licence": "CC0-1.0",
+   "licenceUrl": "https://docs.ambientcg.com/license/"
+  },
+  {
+   "kind": "material",
+   "id": "WoodFloor062",
+   "source": "https://ambientcg.com/view?id=WoodFloor062",
+   "author": "ambientCG (Lennart Demes)",
+   "licence": "CC0-1.0",
+   "licenceUrl": "https://docs.ambientcg.com/license/"
+  },
+  {
+   "kind": "scene",
+   "id": "room shells, lights, boxes",
+   "source": "tools/blender/facade_rooms.py (original)",
+   "author": "GameSystems contributors (OpenCity lane R7-4)",
+   "licence": "CC0-1.0"
+  }
+ ],
+ "renderer": "Blender Cycles (tools/blender/facade_rooms.py)"
+}

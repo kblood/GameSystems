@@ -100,6 +100,8 @@ None of these projects has been changed by W2; each note says what moving it ont
 
 `tools/sync.mjs` vendors `extensions/weapons` and copies the weapon GLBs to `public/weapon-assets/`. The game's
 `src/game/combat/arsenal.js` wraps `createLoadout` and `resolveWeapon`; `weapon-view.js` uses `createWeaponModels`.
+A held firearm's pose descriptor for the `weapon-pose` extension is `weaponDescriptor(entry, sockets)` with the
+instance's `socketPosition()` for every `SOCKET_NAMES` socket, so mounted parts move the sight line and the support hand.
 Save data moved to version 2 with a migration from the old two-gun arrays. See OpenCity `docs/W2_WEAPONS_NOTES.md`.
 
 ### NightfallContracts (WebXR, three.js)

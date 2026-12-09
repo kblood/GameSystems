@@ -4,6 +4,7 @@
 // Catalog rules, coverage, tint masks and cloth metadata are preserved; no DOM or game UI.
 import * as THREE from 'three';
 import { characterMeshes, bindToSkeleton } from './vendor/cc/character.js';
+import { prepareParts, instanceMesh, templateOf } from './share.js';
 import { resolveOutfit, hiddenZoneMask, coveringZoneMask, filterIndex, collidesAsLayer,
   outfitWithUnderwear, layerHiddenZoneMask } from './vendor/cc/clothing_rules.js';
 
@@ -31,10 +32,15 @@ function upgradeCloth(material, mask) {
   material.needsUpdate = true;
 }
 
-export function createClothing({ loader, body, parts, lifetime, owner, getSex, onChange }) {
+/**
+ * loader.template(file) resolves to a shared template (share.js loadTemplate); each garment is instanced on `body`, baked at
+ * bake(templateMesh) (influences, or null for live morphs). templateBody: the template body mesh the garment templates
+ * are remapped to once.
+ */
+export function createClothing({ loader, body, templateBody = body, bake = () => null, parts, lifetime, owner, getSex, onChange }) {
   const cache = new Map(), pending = new Map(), colors = {};
   let catalog = null, worn = [], token = 0;
-  const bodyIndex = body.geometry.index?.array.slice();
+  const bodyIndex = body.userData.ccBaseIndex ?? body.geometry.index?.array.slice();
   const item = id => catalog?.items.find(it => it.id === id);
   async function load(id) {
     if (cache.has(id)) return cache.get(id);
@@ -42,13 +48,18 @@ export function createClothing({ loader, body, parts, lifetime, owner, getSex, o
     const promise = (async () => {
       const it = item(id);
       if (!it) throw new Error(`Unknown clothing item: ${id}`);
-      const g = await loader.loadAsync(it.file);
-      const meshes = characterMeshes(g.scene);
-      if (!meshes.length) throw new Error(`${it.file}: no skinned clothing mesh`);
-      for (const mesh of meshes) mesh.morphTargetInfluences?.fill(0);
+      const g = await loader.template(it.file);
+      const templates = characterMeshes(g.gltf.scene);
+      if (!templates.length) throw new Error(`${it.file}: no skinned clothing mesh`);
+      // Once per template: skin indices in the body's bone order. This character's copies share its vertex data.
+      if (prepareParts(g, templates, templateBody.skeleton, templateBody.bindMatrix, bindToSkeleton).length) throw new Error(`${it.file}: missing body bones`);
+      const meshes = templates.map(template => instanceMesh(template, body.skeleton, body.bindMatrix, bake(template)));
+      const group = new THREE.Group();
+      for (const mesh of meshes) group.add(mesh);
+      owner.track(group);
       for (const mesh of meshes) for (const mat of [].concat(mesh.material)) {
         const mi = mat.userData?.ccMask?.index;
-        const mask = mi !== undefined ? await lifetime.accept(g.parser.getDependency('texture', mi), texture => owner.own(texture)) : null;
+        const mask = mi !== undefined ? await lifetime.accept(g.texture(mi), () => {}) : null;
         if (mask) owner.own(mask);
         upgradeCloth(mat, mask);
         owner.refresh();
@@ -58,8 +69,7 @@ export function createClothing({ loader, body, parts, lifetime, owner, getSex, o
         lifetime.assertAlive();
         mesh.removeFromParent();
         mesh.position.copy(body.position); mesh.quaternion.copy(body.quaternion); mesh.scale.copy(body.scale);
-        const binding = bindToSkeleton(mesh, body.skeleton, body.bindMatrix);
-        if (binding.missing.length) throw new Error(`${it.file}: missing body bones`);
+        mesh.bind(body.skeleton, body.bindMatrix);
         body.parent.add(mesh);
         mesh.frustumCulled = false; mesh.visible = false;
         Object.assign(mesh.userData, { ccClothing: id, ccLayer: it.layer ?? 0, ccLayerCollide: collidesAsLayer(it) });
@@ -90,7 +100,7 @@ export function createClothing({ loader, body, parts, lifetime, owner, getSex, o
     for (const id of worn) for (const mesh of cache.get(id) || []) {
       const geo = mesh.geometry, attr = geo.attributes._cczone;
       if (!attr || !geo.index) continue;
-      mesh.userData.ccIndex ??= geo.index.array.slice();
+      mesh.userData.ccIndex ??= templateOf(geo)?.index?.array ?? geo.index.array.slice();
       const index = filterIndex(mesh.userData.ccIndex, attr, coveringZoneMask(catalog, worn, id));
       geo.setIndex(new THREE.BufferAttribute(index, 1));
       mesh.userData.ccCovered = index.length === 0;

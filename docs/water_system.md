@@ -13,7 +13,7 @@ clips, and a three.js renderer with quality tiers. The core is engine-free and d
 | `bathymetry.js` | shapes (rect, ellipse, polygon), beds (flat, plane, bowl, grid, regions, custom), `bakeGrid`, `gridHeight` |
 | `buoyancy.js` | `createBuoyancy` (many-point buoyancy and drag), `createFlooding`, `boxPoints`, `capsulePoints` |
 | `swim.js` | `createSwimmer`: dry, wading, swimming, diving, drowning; breath; per-region soaking |
-| `swim-clips.js` | `SWIM_CLIPS` (swim, tread, dive) in the avatar clip format, `WATERLINE` |
+| `swim-clips.js` | `SWIM_CLIPS` (swim, tread, dive, climb, ladder) in the avatar clip format, `WATERLINE`, `CLIMB_PHASES`, `CLIMB_EDGE` |
 | `three-surface.js` | the surface: one program, tiles with distance LODs, tier features as uniforms |
 | `three-bed.js` | bed / shore material hook (wet-sand band, depth tint, caustics) and bed geometry |
 | `three-effects.js` | pooled splash droplets, the underwater overlay |
@@ -36,7 +36,9 @@ const water = createWaterWorld({
     { id: 'pond', kind: 'lake', style: 'pond', level: 0.08,
       shape: { type: 'ellipse', center: [24, 168], radius: [11, 8] }, bed: { type: 'bowl', depth: 1.6 } },
   ],
-  shelter: [{ shape: { type: 'rect', min: [248, -150], max: [330, 248] }, factor: 0.3, feather: 40 }],
+  shelter: [{ shape: { type: 'rect', min: [248, -150], max: [330, 248] }, factor: 0.3, feather: 40, murk: 0.5 }],
+  obstacles: [{ type: 'segment', a: [248, -150], b: [248, 160] },        // a quay face
+    { type: 'circle', center: [300, 40], radius: 1.2 }],                  // a pillar
 });
 water.bindWeather(weatherSystem);   // or setWind(vx, vz) / setRain(0..1)
 // every fixed step: water.step(1 / 120)
@@ -51,7 +53,12 @@ and `shoreFloor` (waves fade to `shoreFloor` over the last `shoreDepth` metres o
 Shelter zones are world-level and multiply the exposure with a feathered edge, so a harbour that is part of the sea body
 calms smoothly towards its quays and a canal opening off it matches at the mouth (connected water should be one body or
 share a level and exposure 1, with shelter zones doing the calming; a step in exposure between two touching bodies is a
-visible step in the surface).
+visible step in the surface). A zone's optional `murk` (0..1) is turbidity the renderer adds inside it
+(`world.murk(x, z)`): a harbour basin reads greener and cloudier than the sea outside.
+
+Obstacles are walls, moles and pillars standing in the water, given as `segment` (`a`, `b`), `rect` (`min`, `max`:
+its four sides) or `circle` (`center`, `radius`). `world.edges` lists them as `[ax, az, bx, bz, radius]`; the surface
+draws a foam lip along the ones nearest the camera. They do not change the waves or the queries.
 
 ## Queries (the interface boats and physics use)
 
@@ -81,6 +88,15 @@ The phases are reduced modulo 2π in double precision on the CPU and handed to t
 sees a large time. The vertex shader runs the same sum (`WAVES_GLSL`) with each vertex's modulation computed on the CPU
 by the same function. A query at world (x, z) inverts the horizontal displacement with three Newton steps (error below
 1e-6 m in the tests). The drawn surface equals the query at every vertex and is the linear interpolation between them.
+
+**Far water is filtered, the physics is not.** A wave the mesh or the pixels cannot carry aliases into moiré, so the
+surface shader weights each wave (`waveWeight` in `waves.js`, the same edges in `waterDisplaceFiltered`): the
+displacement fades a wave once the vertex spacing passes 0.3 of its wavelength (gone at 0.5), and the normal also fades
+it once the pixel footprint along the wave passes 0.18 of it (gone at 0.42). The spacing is the most a tile at that
+distance can have (tiles take their LOD from their nearest point), so neighbouring tiles filter alike. On low, mid and
+high every weight near the camera is exactly 1, so there the drawing is the query; minimal's 2 m mesh draws the
+shortest (6 m) wave at about 0.8. The fragment shader fades its detail waves, rain ripples, foam lace and sun glitter by
+the screen-space footprint (`dFdx`/`dFdy` of the world position) the same way.
 
 **Tiers.** Every tier uses all 12 waves; tiers change mesh spacing (0.8 m on high to 2 m on minimal near the camera), detail
 normals, foam, rain ripples, refraction, caustics and particle budgets (`WATER_BUDGETS`). A boat floats the same on every
@@ -131,8 +147,16 @@ Its events are:
 
 `SWIM_CLIPS` are procedural fallbacks in the avatar clip format (`{ name, loop, duration, timing, sample, contacts }`,
 canonical Pose). `swim` is a prone front crawl with body roll and a six-beat kick. `tread` is upright, sculling with an
-egg-beater kick. `dive` is an underwater pull and glide with a dolphin kick. Place the character origin so the waterline
-sits `WATERLINE[clip] × hipHeight` above it. Authored or anim-graph clips can replace them by name.
+egg-beater kick, shoulders clear. `dive` is an underwater pull and glide with a dolphin kick. `ladder` climbs a ladder
+hand over hand (left hand with right knee). `climb` is a one-shot that hauls out over an edge on the fixed timeline
+`CLIMB_PHASES` (`reach` 0.25 s, `press` 0.45 s, `knee` 0.25 s, `stand` 0.3 s): the hands go up onto the edge while
+the body stays in the water, the body presses up past them until the shoulders are about 0.6 m over the edge, a knee
+comes up onto it, and the body stands. The arms reach the hands to the edge with a two-bone solve on the rig
+(`ctx.rig`), at the place `CLIMB_EDGE` gives: `reach` 1.5 m over the feet through the reach, `press` 0.85 m when the
+press ends, `top` (the feet just over it) when the knee ends, and `forward` 0.45 m in front of the body's axis. Move the
+body on the same timeline between those heights, steadily within each phase, and forward during `stand`, and the hands
+stay on the edge. A swimmer leaves a wake: a light ring of froth every arm stroke (`strokeS`, 0.31 s; strength 0.4, 0.55 sprinting). Place the character origin so
+the waterline sits `WATERLINE[clip] × hipHeight` above it. Authored or anim-graph clips can replace them by name.
 
 ## Rendering (`createWaterVisuals`)
 
@@ -140,9 +164,11 @@ sits `WATERLINE[clip] × hipHeight` above it. Authored or anim-graph clips can r
 const visuals = createWaterVisuals({ THREE, scene, camera, renderer, world: water, looks });
 await visuals.prewarm();                       // loading: every water program compiled (A7g)
 visuals.beds.apply(sandMaterial, { level: -2 }); // shore / bed materials (MeshStandardMaterial)
+visuals.beds.apply(pondBed, { level: 0.05, wetBand: 0.06, swell: pond.exposure, bank: '#718658' }); // no sea swell; lawn above the water
 const geo = visuals.bedGeometry({ body: 'bay', min: [248, -344], max: [344, -150], step: 4 });
 // per frame, after water.step:
 visuals.setLighting({ sunDirection, sunColor, sky, horizon, sunStrength });
+visuals.keepCameraClear(camera, 0.3, diving ? -1 : 0); // after the camera rig: never straddle the surface
 visuals.update(dt);
 visuals.applyFog(scene.fog);                   // after the game's own fog: under water it becomes the water's fog
 ```
@@ -154,18 +180,57 @@ The surface:
 - **Program.** One `ShaderMaterial` program for every style; styles only change uniforms (`WATER_LOOK`: sea, harbour,
   canal, river, lake, pond, pool, swamp).
 - **Colour.** Depth colour runs from the shallow colour to the deep one. Light is absorbed per channel along the view
-  ray to the bed. Reflection is Fresnel (Schlick) against an analytic sky, with a sun highlight.
-- **Tiers.** Detail normals: 0 on minimal, 3 on high. Shoreline swash foam, crest foam in a fresh wind, and foam rings
-  around objects are on from low. Rain ripples are on from mid. Refraction (a framebuffer copy by the first tile drawn
+  ray to the bed. Reflection is Fresnel (Schlick) against an analytic sky, with a sun highlight. Without refraction
+  (minimal, low) blending can only scale the frame behind by one number, so the bed passes at the weakest channel and
+  the rest of its tint comes from the style's `bed` colour: pass the bed you draw through `looks` (`{ pool: { bed } }`)
+  and the low tiers keep the refracting tiers' colour.
+- **Foam.** Per style: `shoreFoam` (swash on a sloping shore) and `edgeFoam` (the lip at obstacle edges) in
+  `WATER_LOOK`, so a pool, pond or fen has none and a canal a little. Whitecaps follow the local wave energy (the
+  modulation), so a sheltered harbour has fewer than the sea beside it. Up to 12 obstacle edges nearest the camera
+  (within 160 m) are uniforms each frame; a lip is at least a few pixels wide, so a far pillar keeps its ring. A
+  solid line of foam runs in the last 0.2 m against each face, so a wall seen up close has a white join.
+- **Murk.** A per-vertex attribute from `world.murk` pulls the scattered colour towards a silt colour and shortens the
+  visibility through the column.
+- **Tiers.** Detail normals: 0 on minimal, 3 on high. Shoreline swash foam, crest foam in a fresh wind, foam lips and
+  foam rings around objects are on from low. Rain ripples are on from mid (fine rings close up, larger and sparser
+  rings at mid distance), and rain greys the reflection; the rings also lighten towards a pale grey between the sky and
+  the foam, so they show on water whose reflection is weak (a dark pond) or whose body is bright (a pool). Refraction (a framebuffer copy by the first tile drawn
   in a frame) is on mid and high. Caustics on the bed are high only.
 - **No recompiles.** Every tier feature is a uniform, so changing tier or weather never compiles a program.
+- **Beds.** `beds.apply` adds a wet band above the waterline that moves with the swash, a tint under water, and
+  caustics on high. With `bank` set, the bed turns to that colour at the waterline, per pixel, so the edge of a lawn
+  round a pond follows the bed's contour rather than the mesh's triangles. The bank runs a hand's depth under the water
+  (drowned grass), so the margin reads as wet grass, not as a band of bare bed round the water. `caustics` (0..1) is the bed's share
+  of the tier's caustics (little sunlight pattern reaches a murky pond's bed) and `tintDepth` the depth at which it
+  has taken the water's tint in full (3 m; less for murky water). `beds.setRainWetness(w)` (0..1) darkens every bank
+  above the water by up to a third, as the weather's wet-surface hook darkens a lawn: pass the game's own lawn wetness
+  (the weather's `uWxWet × uWxMode.x`), so a bank never stays dry in the rain beside a darkened lawn.
+- **Depth colour.** Shallow turns to deep over several metres of clear sea, faster in murky water (the rate scales with
+  the look's `clarity` and `murk`), so a 1.6 m pond is darker in the middle than at its edge. The `pond` look is
+  olive and clear only at the very edge and dark green beyond it; a light or clear pond reads as a sunken lawn.
+- **Sheen.** A look's `sheen` (0 by default) mirrors more sky than water's F0 gives, more towards grazing:
+  `F += sheen × (1 − F) × (1 − cos θ)²`. The `pond` (0.75) and `swamp` (0.25) looks have it, so from a park
+  camera the far rim of a pond takes the sky, while the near side and the middle show its olive body. A sheen that does
+  not fall off this steeply turns the whole pond into a pale slab. A small,
+  murky body mirrors no banks or trees here, so from above it would otherwise read as a dark hole in the lawn. Open
+  water keeps plain Fresnel. The `swamp` look is brown-green and opaque within a hand's depth.
 
 The effects:
 - **Splashes.** Pooled instanced droplets with ballistic motion on the GPU, spawned from `splash` and strong `wake`
-  disturbances. The budget is 0 on minimal and 256 on high.
-- **Underwater.** A full-screen tint and vignette while the camera is under the surface. The surface seen from below
-  shows Snell's window, and `applyFog` swaps in the water's fog. `water:camera { underwater, depth, body }` is the
+  disturbances. The budget is 0 on minimal and low (they show the rings only), 128 on mid and 256 on high.
+- **Underwater.** A full-screen tint and vignette while the camera is under the surface (a raw shader, so the program
+  prewarm compiles serves every light, shadow and tone-mapping state), and a fog-coloured backdrop drawn first so no
+  ray that misses every mesh shows the sky colour (encoded for the target it draws into, like three's fog, so it
+  matches fully fogged geometry with no band at the horizon). The surface seen from below
+  shows Snell's window; outside it the surface mirrors the water (total internal reflection) in the fog's colour, so
+  the underside meets the fogged far water without a seam. `applyFog` swaps in the water's fog. `water:camera { underwater, depth, body }` is the
   muffled-audio hook.
+- **Waterline.** `keepCameraClear(camera, band = 0.3, prefer = 0)` keeps the camera out of the band around the moving
+  surface. A camera a few centimetres from the surface has it cut by the near plane, so half the view is sky and half
+  underwater fog with a seam between. Inside the band the camera goes to the side `prefer` names (-1 under, for a
+  diver; +1 over, for a swimmer at the surface), or with 0 keeps to the side it came from until the rig takes it past
+  the band. Only y moves, and the rig's own position is remembered, so a rig that skips frames never inherits the
+  offset.
 
 ## Host extension and capabilities
 
@@ -181,7 +246,7 @@ the weather and the host physics adapter. `capabilities` (`sampleSurface`, `buoy
 - how the sea state builds;
 - the bed types and the physics heightfield triangle match;
 - batched sampling;
-- shelter;
+- shelter, murk and obstacle edges;
 - disturbances and capture / restore;
 - buoyancy equilibrium;
 - flooding events;
