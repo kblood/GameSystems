@@ -518,6 +518,8 @@ SEED['props']['trim'] = {'dlo_band': .013, 'handles': 'chrome'}
 # strip, the rear bumper blade, the lid bar (A) or the lid light bar (B)
 SEED['props']['mesh_rows'] = [{'z': .270, 'x': [.80, 1.0], 'y': [-1.25, 1.25]},
                               {'z': .352, 'x': [0., .62], 'y': [2.3, 3.0]},
+                              # the rear reflectors (1.8 cm tall): without a row through them they came out in dashes
+                              {'z': .437, 'x': [.55, 1.0], 'y': [2.3, 3.0]},
                               {'z': .897, 'x': [0., .60], 'y': [2.3, 3.0]} if VARIANT == 'A' else
                               {'z': .9455, 'x': [0., .64], 'y': [2.2, 3.0]}]
 
