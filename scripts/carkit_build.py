@@ -7,6 +7,8 @@
 --reseed rewrites vehicles/<id>/design.blend from vehicles/<id>/seed.py first (overwrites viewport edits).
 --variant picks one design direction of a seed that holds several (the seed reads CARKIT_VARIANT); use it with
 --reseed while design directions are compared, and --tag to keep their renders apart.
+The design property 'look' sets the review renders: {'view_scale': the fixed cameras pulled back for a longer car,
+'paint': [r, g, b] render paint, 'paint_rough', 'paint_metal'} (render only; the runtime finishes come from the game).
 """
 import argparse
 import importlib.util
@@ -82,12 +84,15 @@ def main():
         bpy.ops.wm.read_factory_settings(use_empty=True)
         K.reset_caches()
         D, _ = load_design_blend(dpath)
+    lk = D.props.get('look') or {}
     paint = look.clay_material() if a.clay else None
-    if a.paint and not a.clay:
-        # the render sheet's paint colour (a look review in the class's colours); the exported Paint slot keeps its
-        # name and the runtime recolours it
-        paint = K.material('Paint', tuple(float(v) for v in a.paint.split(',')), rough=.40, metal=.48, coat=1.,
-                           coat_rough=.04)
+    pc = [float(v) for v in a.paint.split(',')] if a.paint else lk.get('paint')
+    if pc and not a.clay:
+        # the render sheet's paint colour (--paint, else the design's look.paint; a look review in the class's
+        # colours); the exported Paint slot keeps its name and the runtime recolours it
+        paint = K.material('Paint', tuple(pc), rough=lk.get('paint_rough', .40), metal=lk.get('paint_metal', .48),
+                           coat=1., coat_rough=.04)
+    scale = float(lk.get('view_scale', 1.))
     out = car.build(D, a.stage, 'quick' if a.quick else 'lod0', paint=paint)
     shell = out['shell']
     print('SHELL verts=%d faces=%d (%.1fs)' % (len(shell.data.vertices), len(shell.data.polygons), time.time() - t0))
@@ -103,13 +108,13 @@ def main():
     os.makedirs(a.out, exist_ok=True)
     views = [v for v in a.views.split(',') if v]
     for v in views:
-        look.set_view(v)
+        look.set_view(v, scale=scale)
         K.render(os.path.join(a.out, '%s_%s%s.png' % (a.vehicle, v, tag)))
     open_views = [v for v in a.open_views.split(',') if v]
     if open_views and out.get('pivots'):
         closures.set_open(True)
         for v in open_views:
-            look.set_view(v)
+            look.set_view(v, scale=scale)
             K.render(os.path.join(a.out, '%s_%s_open%s.png' % (a.vehicle, v, tag)))
         closures.set_open(False)
     if a.zebra:
@@ -125,7 +130,7 @@ def main():
             if o.type == 'MESH' and o not in out['body_objs'] and o.name not in K.STUDIO['col'].objects:
                 o.hide_render = True
         for v in [v for v in (a.zebra_views or a.views).split(',') if v]:
-            look.set_view(v)
+            look.set_view(v, scale=scale)
             K.render(os.path.join(a.out, '%s_zebra_%s%s.png' % (a.vehicle, v, tag)))
         look.restore_materials(saved)
     print('DONE %.1fs' % (time.time() - t0))

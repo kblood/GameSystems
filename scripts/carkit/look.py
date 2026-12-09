@@ -35,8 +35,13 @@ VIEWS = {
 }
 
 
-def set_view(name, res=None):
+def set_view(name, res=None, scale=1.):
+    """scale: the views are framed for a 4.5 m car; a longer car pulls the cameras back (location and target in plan,
+    and the ortho scale) by this factor (the design's look.view_scale)."""
     loc, tgt, lens, ortho = VIEWS[name]
+    loc = (loc[0] * scale, loc[1] * scale, loc[2])
+    tgt = (tgt[0] * scale, tgt[1] * scale, tgt[2])
+    ortho = ortho and ortho * scale
     cam = K.STUDIO['cam']
     cam.location = loc
     d = Vector(tgt) - Vector(loc)
