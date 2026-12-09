@@ -158,7 +158,9 @@ SEED = {
         'section': {'roof_fillet': .050, 'a_fillet': .030, 'floor_in': .040, 'rocker_r': .012,
                     'sill_face': .075, 'gh_grow': .26, 'smooth_u': .04, 'door_crown': .016, 'tuck': .012,
                     'gh_front': [-1.25, -0.965],
-                    'gh_rear': [.30, .5],
+                    # A: the six-light's thick C pillar ends on the deck within 12 cm (grown over 30 cm it left a
+                    # small bump at its foot: a closed ring in the zebra)
+                    'gh_rear': [.12, .35] if VARIANT == 'A' else [.30, .5],
                     'crease_fade': [-2.46, -2.24, 2.36, 2.58], 'sill_fade': [-2.30, -2.05, 2.05, 2.32],
                     'end_shrink': .25,
                     'end_seam_p': [2., 2.5],
