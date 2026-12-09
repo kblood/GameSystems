@@ -312,7 +312,25 @@ def prepare(out, lod, spec=None):
     print('UV1 LOD%d' % lod, dict(root['uv1']))
     if lod == 0 and spec is not None:
         runtime_markers(root, out['body'], spec)
+    if lod == 0:
+        check_lamp_channels(root)
     return root
+
+
+# the lamp channel nodes the runtime requires at LOD0 (vehicle visuals.js VEHICLE_LAMPS): it refuses a LOD0 model that
+# lacks any of them and drives the car at LOD1
+LAMP_CHANNELS = ('Lamp_Head_L', 'Lamp_Head_R', 'Lamp_Tail_L', 'Lamp_Tail_R', 'Lamp_Brake_L', 'Lamp_Brake_R',
+                 'Lamp_Reverse_L', 'Lamp_Reverse_R', 'Lamp_Indicator_FL', 'Lamp_Indicator_FR', 'Lamp_Indicator_RL',
+                 'Lamp_Indicator_RR')
+
+
+def check_lamp_channels(root):
+    """Fail the export when a LOD0 lamp channel node is missing (a seed with no 'ind' / 'rev' tail blades, or no clear
+    GW_RevL section for them, builds none and the runtime would refuse the model)."""
+    names = {o.name for o in hierarchy(root)}
+    missing = [n for n in LAMP_CHANNELS if n not in names]
+    if missing:
+        raise RuntimeError('carkit export: LOD0 lacks the lamp channel nodes %s' % ', '.join(missing))
 
 
 def runtime_markers(root, body, spec):
