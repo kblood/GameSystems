@@ -1,4 +1,5 @@
-"""Small parts kits placed on the body surface: door mirrors and blank number plates (no real plate format, no text).
+"""Small parts kits placed on the body surface: door mirrors, wipers, tail-pipe tips and blank number plates (no real
+plate format, no text).
 
 Positions come from the design (the mirror sits on the front door at the DLO's front-bottom corner) and are
 projected onto the uncut reference surface, so kits follow any body.
@@ -266,6 +267,81 @@ def wipers(bvh, M, parent, spec):
         K.set_parent_keep(w, parent)
         out.append(w)
     return out
+
+
+def _tip_ring(cx, cz, rx, rz, e, y, n):
+    """A superellipse ring (|x/rx|^(2/e) + |z/rz|^(2/e) = 1; e = 1 an ellipse, e < 1 a rounded rectangle) in the
+    plane y, from +x anticlockwise seen from behind."""
+    pts = []
+    for i in range(n):
+        t = 2 * math.pi * i / n
+        c, s = math.cos(t), math.sin(t)
+        pts.append((cx + rx * math.copysign(abs(c) ** e, c), y, cz + rz * math.copysign(abs(s) ** e, s)))
+    return pts
+
+
+def exhaust(bvh, M, parent, spec):
+    """Tail-pipe tips through the rear face, pointing straight back. spec: {'tips': [[x, z], ...] (centres on the
+    +x side, mirrored; x = 0 once), 'r': half width, 'squash': height / width, 'e': superellipse exponent (1 round
+    or oval, .5 a rounded rectangle), 'len': depth into the body, 'proud': the lip's stand-off behind the face,
+    'wall': the sleeve's rim, 'seg': ring segments}. The face comes from rays along -y onto the reference surface
+    round the tip's outline; the lip sits `proud` behind its rearmost hit, so a raked face (a diffuser ramp) shows
+    more sleeve below than above. Each tip is a bright sleeve (outer wall, rolled lip, a short inner return) and a
+    dark pipe with an end cap, both open towards the viewer, so the tip reads hollow without a hole in the body
+    (the body's own dark diffuser closes it 1-2 cm in)."""
+    out = []
+    r, sq, e = spec.get('r', .045), spec.get('squash', 1.), spec.get('e', 1.)
+    ln, proud, wall, n = spec.get('len', .14), spec.get('proud', .010), spec.get('wall', .005), spec.get('seg', 32)
+    rz = r * sq
+    k = 0
+    for x0, z0 in spec['tips']:
+        for sd in ((1,) if abs(x0) < 1e-6 else (-1, 1)):
+            cx = sd * x0
+            ys = []
+            for t in range(12):
+                a = 2 * math.pi * t / 12
+                hit, _ = surface_hit(bvh, (cx + r * math.cos(a), 8.0, z0 + rz * math.sin(a)), (0, -1, 0))
+                if hit is not None:
+                    ys.append(hit.y)
+            if not ys:
+                continue
+            y1 = max(ys) + proud                     # the lip plane
+            tag = 'Exhaust_Tip_%s%d' % ('L' if sd < 0 else 'R', k)
+            # sleeve profile (radius scale, y): outer wall from deep inside to the lip, rolled over, a short inner
+            # return; quads between consecutive rings face away from the metal's inside
+            prof = [(1., y1 - ln), (1., y1 - .004), (1. - .25 * wall / r, y1 - .0005), (1. - .6 * wall / r, y1),
+                    (1. - wall / r, y1 - .0015), (1. - wall / r, y1 - .025)]
+            rings = [_tip_ring(cx, z0, r * f, rz * f, e, y, n) for f, y in prof]
+            verts = [p for rg in rings for p in rg]
+            faces = [[i * n + j, (i + 1) * n + j, (i + 1) * n + (j + 1) % n, i * n + (j + 1) % n]
+                     for i in range(len(rings) - 1) for j in range(n)]
+            sleeve = K.mesh_obj(tag + '_Sleeve', verts, faces, M['chrome'])
+            # dark pipe: its wall faces the axis, the cap faces back out of the pipe
+            ri = 1. - wall / r - .002 / r
+            rings = [_tip_ring(cx, z0, r * ri, rz * ri, e, y, n) for y in (y1 - .02, y1 - ln * .85)]
+            verts = [p for rg in rings for p in rg] + [(cx, y1 - ln * .85, z0)]
+            faces = [[j, (j + 1) % n, n + (j + 1) % n, n + j] for j in range(n)]
+            faces += [[n + j, n + (j + 1) % n, 2 * n] for j in range(n)]
+            pipe = K.mesh_obj(tag + '_Pipe', verts, faces, M['satin'])
+            for o, probe in ((sleeve, Vector((cx + 3 * r, y1 - ln * .5, z0))), (pipe, Vector((cx, y1 + .5, z0)))):
+                _face_towards(o, probe)
+            tip = K.join([sleeve, pipe], tag)
+            K.set_parent_keep(tip, parent)
+            out.append(tip)
+        k += 1
+    return out
+
+
+def _face_towards(o, probe):
+    """Flip the whole mesh when its first face points away from `probe` (the winding of the generated quads is
+    consistent, so one test settles the sheet)."""
+    me = o.data
+    me.update()
+    f = me.polygons[0]
+    if (probe - f.center).dot(f.normal) < 0:
+        for p in me.polygons:
+            p.flip()
+        me.update()
 
 
 def plate(name, centre, normal, M, parent, w=.520, h=.110, t=.010, mount=0.):

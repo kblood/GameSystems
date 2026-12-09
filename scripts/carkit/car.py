@@ -20,7 +20,7 @@ grille, intake and vent surrounds take {'finish': 'chrome'} in their own propert
 import numpy as np
 
 from . import base as K
-from .surface import Surface, ledge_eval, pocket_eval
+from .surface import Surface, ledge_eval, pocket_eval, pocket_side
 from .design import smooth_max
 from .wheels import WheelSpec, build_wheelset
 from . import kits
@@ -35,6 +35,7 @@ WINDSHIELD, BACKLIGHT, DLO_F, DLO_R, DLO_Q = 20, 21, 22, 23, 24
 FRAME_F, FRAME_R, HANDLE_F, HANDLE_R = 30, 31, 32, 33
 REV = 37          # the clear reverse-lamp section inside the tail lens (no gap: one two-colour lens)
 SURR = 38         # the front bumper's band round the grille opening (no gap: it is the bumper, with a deep return)
+VENT_S = 25       # a side intake's opening (GS_VentS): a dark backing sunk behind it
 TMP = 99          # scratch part: faces taken out of the body for a moment (mesh_rows)
 # bright trim, one part per host panel (a material split, no gap: the strip stays in its panel's object)
 TRIM_B, TRIM_F, TRIM_R, TRIM_BF, TRIM_BR, TRIM_T, TRIM_H, TRIM_W = 40, 41, 42, 43, 44, 45, 46, 47
@@ -210,6 +211,10 @@ def cut_body(D, sh):
         cut(sh, lambda V: isect(g('GW_ReflR').sdf(V), m_rear(V, cm['refl']), m_out(V, .05)), (BODY,), REFL, gap=.0015)
     if g('GS_SillTrim'):
         cut(sh, lambda V: isect(g('GS_SillTrim').sdf(V), m_out(V, .55)), (BODY,), SILL)
+    if g('GS_VentS'):
+        # a side intake's opening, drawn in the side view (usually inside a side pocket's cove): faces that look
+        # sideways only, so the cove's upper and lower walls stay painted returns
+        cut(sh, lambda V: isect(g('GS_VentS').sdf(V), m_side(V, .3), m_out(V, .5)), (BODY,), VENT_S)
     if g('GT_Hood'):
         def f_hood(V):
             f = isect(g('GT_Hood').sdf(V), m_above(V, Lb, -.10))
@@ -288,7 +293,8 @@ GLASS = {'Glass_Windshield': (WINDSHIELD,), 'Glass_Backlight': (BACKLIGHT,)}
 SIDE_GLASS = {'Glass_Door_%sL': DLO_F, 'Glass_Door_%sR': DLO_R}
 
 
-def make_parts(sh, M, body, flange=((.0015, .6), (.006, 0.), (.010, 0.)), grille=None, intake=None, trim=None):
+def make_parts(sh, M, body, flange=((.0015, .6), (.006, 0.), (.010, 0.)), grille=None, intake=None, trim=None,
+               side_vent=None):
     """One object per part. Every cut edge turns in as a painted return (the rolled hem and 6 mm of pressed flange)
     that then goes dark, so shut lines read alike on every panel instead of as black strokes on some and hairlines on
     others. Closures get a deep painted return (their shut faces) and an inner panel offset to the return's depth, so
@@ -349,6 +355,8 @@ def make_parts(sh, M, body, flange=((.0015, .6), (.006, 0.), (.010, 0.)), grille
     mk('Grille_Backing', (GRILLE,), M['gloss'], fl=None, inset=grille.get('backing', .035), inset_dir=(0, 1, 0))
     mk('Intake_Backing', (INTAKE,), M['satin'], fl=None, inset=(intake or {}).get('backing', .05),
        inset_dir=(0, 1, 0))
+    # side intake: its backing sunk along the surface normals (side_vent {'backing': depth}, default 6 cm)
+    mk('VentS_Backing', (VENT_S,), M['satin'], fl=None, inset=(side_vent or {}).get('backing', .06))
     mk('Underbody', (UNDER,), M['cavity'], fl=None)
     for lab, sd in SIDES:
         mk('Reflector_R_%s' % lab, (REFL,), M['lens_red'], sd, fl=((.001, .6), (.006, 0.)))
@@ -370,6 +378,9 @@ def add_kits(D, bvh, M, body, objs):
                     objs[o.name] = o
     if k.get('wipers'):
         for o in kits.wipers(bvh, M, body, k['wipers']):
+            objs[o.name] = o
+    if k.get('exhaust'):
+        for o in kits.exhaust(bvh, M, body, k['exhaust']):
             objs[o.name] = o
     for key, name, direction in (('plate_front', 'Plate_F', (0, 1, 0)), ('plate_rear', 'Plate_R', (0, -1, 0))):
         pz = k.get(key)
@@ -395,12 +406,13 @@ def build(D, stage='clay', quality='lod0', paint=None):
         w = L['step']
         sh.field(lambda V, L=L: ledge_eval(L, V['x'], V['y'], V['z'], D.plan)[1], [-w, 0., w],
                  [(-1e5, 1e5, 'keep')])
-    # pockets (a plate recess): mesh lines round the rim, kept on their end face (the outline, drawn in the end view,
-    # would otherwise cut through the other end too)
+    # pockets (a plate recess, a side intake's cove): mesh lines round the rim, kept on their own face (the outline,
+    # drawn in an end or side view, would otherwise cut through the other end or side too)
     for Kp in (P.get('deform') or {}).get('pockets', []):
         e = Kp['edge']
         sh.field(lambda V, Kp=Kp: pocket_eval(Kp, V['x'], V['y'], V['z'])[0]
-                 + 10. * np.maximum(Kp['mask'][0] - V['y'] * Kp['face'], 0.), [-e, 0., e], [(-1e5, 1e5, 'keep')])
+                 + 10. * np.maximum(Kp['mask'][0] - pocket_side(Kp, V['x'], V['y']), 0.), [-e, 0., e],
+                 [(-1e5, 1e5, 'keep')])
     M = body_mats(paint)
     root = K.empty(P.get('vehicle_id', 'Vehicle'))
     body = K.empty('Body', (0, 0, 0), root)
@@ -418,7 +430,7 @@ def build(D, stage='clay', quality='lod0', paint=None):
         bvh = kits.ref_bvh(ref)
         cut_body(D, sh)
         objs = make_parts(sh, M, body, grille=P.get('grille_surround'), intake=P.get('intake_surround'),
-                          trim=P.get('trim'))
+                          trim=P.get('trim'), side_vent=P.get('side_vent'))
         shell = objs['Body_Shell']
         add_kits(D, bvh, M, body, objs)
         lamp_nodes = lamps.build_lamps(D, sh, M, body, objs,

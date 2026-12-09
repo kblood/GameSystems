@@ -56,12 +56,17 @@ GROUP_BUDGET = {0: {'wheels': 17000, 'cabin': 5500, 'trim': 10500},
 # bar arrays (the grille's lattice, the intake's crate) are never decimated: a collapse shattered the lattice into
 # shards. They count in their group's cap and come down by the bar step they are built at
 BARS = ('Grille_Mesh', 'Intake_Mesh')
+# parts a tier never decimates (they count in their group's cap as the bars do): the bar arrays always; the arch
+# liners at LOD0, where the body round them is whole (each station of a liner is fitted to its clearance from the body
+# and the tyre's sweep, and a collapse to the cabin's 150-triangle floor moved them off it)
+WHOLE_PARTS = {0: BARS + ('ArchLiner',), 1: BARS, 2: BARS}
 # kept as their own meshes when a rigid group is joined
 PROTECT = ('Lamp_', 'Glass_', 'Tire_', 'Bumper_')
 # only worth drawing up close: dropped from LOD2 (its glass is opaque dark, hiding the cabin)
 LOD2_DROP = ('Interior', 'Seat_', 'Wheel_Steering', 'Pedal', 'Dash', 'Console', 'Parcel_Shelf', 'Sill_Tread',
-             'BPillar_Trim', 'Engine', 'Trunk_Tub', 'Wiper_', 'Grille_', 'Intake_Backing', 'Underbody',
-             'Hood_Inner', 'Trunk_Inner', 'Door_FL_Inner', 'Door_FR_Inner', 'Door_RL_Inner', 'Door_RR_Inner',
+             'BPillar_Trim', 'Engine', 'Trunk_Tub', 'Frunk_Tub', 'ArchLiner', 'Wiper_', 'Grille_', 'Intake_Backing',
+             'Underbody', 'Hood_Inner', 'Trunk_Inner', 'Door_FL_Inner', 'Door_FR_Inner', 'Door_RL_Inner',
+             'Door_RR_Inner',
              'Steer_FL_BrakeCaliper', 'Steer_FR_BrakeCaliper', 'Steer_RL_BrakeCaliper', 'Steer_RR_BrakeCaliper',
              'Wheel_FL_BrakeDisc', 'Wheel_FR_BrakeDisc', 'Wheel_RL_BrakeDisc', 'Wheel_RR_BrakeDisc')
 # lamp internals dropped from LOD2 (lens, emitters and the housing back stay)
@@ -149,7 +154,8 @@ def weight(name):
 
 # the report's triangle groups (the per-part LOD budget in the M0 notes); first match wins, the rest is 'trim'
 GROUPS = (('cabin', ('Interior', 'Seat', 'Wheel_Steering', 'Steering', 'Pedal', 'Dash', 'Console', 'Parcel_Shelf',
-                     'Sill_Tread', 'BPillar_Trim', 'Engine', 'Trunk_Tub', 'Hood_Inner', 'Trunk_Inner', 'Underbody')),
+                     'Sill_Tread', 'BPillar_Trim', 'Engine', 'Trunk_Tub', 'Frunk_Tub', 'Hood_Inner', 'Trunk_Inner',
+                     'Underbody', 'ArchLiner')),
           ('paint', ('Body', 'Door_', 'Hood', 'Trunk', 'Bumper_', 'FuelFlap')), ('glass', ('Glass_',)),
           ('lamps', ('Lamp_',)), ('wheels', ('Wheel_', 'Tire_', 'Steer_')))
 
@@ -248,7 +254,7 @@ def prepare(out, lod, spec=None):
     if target:
         # (the whole groups keep their custom normals and edges as built: sharp edges set after the custom normals
         # would change the spaces they are stored in)
-        cut = [o for o in meshes if group(o.name) not in KEEP_WHOLE[lod] and not o.name.startswith(BARS)]
+        cut = [o for o in meshes if group(o.name) not in KEEP_WHOLE[lod] and not o.name.startswith(WHOLE_PARTS[lod])]
         for o in cut:
             if o.data.users > 1:
                 o.data = o.data.copy()
@@ -269,7 +275,7 @@ def prepare(out, lod, spec=None):
             # (the cabin is twenty-odd small parts: past LOD0, seen only through the tinted glass, they may go down
             # to 60 triangles each, at LOD0 to 150; at a 300 floor they kept 8.7k of LOD1's 45k)
             fit([o for o in cut if group(o.name) == g],
-                b - evaluated_tris([o for o in meshes if o.name.startswith(BARS) and group(o.name) == g]),
+                b - evaluated_tris([o for o in meshes if o.name.startswith(WHOLE_PARTS[lod]) and group(o.name) == g]),
                 (60 if lod else 150) if g == 'cabin' else floor)
         rest = [o for o in cut if group(o.name) not in caps and not o.name.startswith('Lamp_')]
         others = evaluated_tris([o for o in meshes if o not in rest])
@@ -548,10 +554,12 @@ def sidecars(D, root, spec):
         seats.append(row)
     cargo = spec['cargo']
     dyn = dict(spec['dynamics'])
+    # the collider box: the design's (height, centre height), default a saloon's (.92 tall, centred .70 up)
+    ch, cz = spec.get('chassis', (.92, .70))
     dyn.update({'wheelbaseM': hp['wheelbase'], 'trackM': round((hp['track_f'] + hp['track_r']) / 2, 3),
                 'radiusM': round(float(hp['wheel_centres']['FL'][2]), 4),
-                'chassisSizeM': [round(size[0] - .16, 3), .92, round(size[2] - .12, 3)],
-                'chassisOffsetM': [0, .70, round(-(hi.y + lo.y) / 2, 3)]})
+                'chassisSizeM': [round(size[0] - .16, 3), ch, round(size[2] - .12, 3)],
+                'chassisOffsetM': [0, cz, round(-(hi.y + lo.y) / 2, 3)]})
     vehicle = {
         'asset': P['vehicle_id'], 'schema': 2, 'name': spec['name'],
         'dimensionsM': size, 'forward': [0, 0, 1], 'up': [0, 1, 0],

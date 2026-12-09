@@ -81,8 +81,12 @@ def rig_closures(objs, parent, door_angle=1.18, hood_angle=1.0, trunk_angle=1.15
         V = world_verts(trunk)
         y0 = V[:, 1].min()
         band = V[V[:, 1] < y0 + .04]
-        members = [trunk, get('Trunk_Inner')] + [o for n, o in objs.items()
-                                                 if n.startswith(('Lamp_TailLid_', 'Plate_R'))]
+        # the rear plate rides on the lid only when it is mounted on it (a boot lid running down the tail face); one
+        # on the bumper under a deck lid stays put
+        z_lid = V[:, 2].min()
+        on_lid = lambda o: o.type == 'MESH' and world_verts(o)[:, 2].mean() > z_lid  # noqa: E731
+        members = [trunk, get('Trunk_Inner')] + [o for n, o in objs.items() if n.startswith('Lamp_TailLid_')
+                                                 or (n.startswith('Plate_R') and on_lid(o))]
         pivots['Trunk'] = make_pivot('Trunk', (0., y0 + .02, band[:, 2].mean() - .015), 'X', trunk_angle, 'trunk',
                                      parent, members)
     flap = get('FuelFlap_Skin')
