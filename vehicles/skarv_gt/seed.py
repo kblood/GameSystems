@@ -686,7 +686,7 @@ def make_seed(v):
                         'bar': [.004, .010, .030], 'margin': .010, 's_max': .60},
         'grille_surround': {'width': .012, 'depth': .035, 'backing': .085},
         'intake_mesh': {'pitch_z': .024, 'pitch_s': .042, 'bar': [.007, .010, .040],
-                        'fin': [.004, .020, .050], 'margin': .012, 's_max': 1.2},
+                        'fin': [.004, .020, .050], 'margin': .012, 's_max': .60},
         'intake_surround': {'width': .012, 'backing': .085},
         'vent_surround': {'width': .010},
         'side_vent': {'backing': .060},
