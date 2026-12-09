@@ -220,11 +220,12 @@ export function createSkyDome({ THREE, tier = 'HIGH', features = null, radius = 
       else if (sky && horizon) {
         // Clouds by day: near white lit by the sun and the sky; by night: the horizon's glow on their base.
         const day = 1 - s.y;
-        uniforms.skyCloudLit.value.setRGB(0.92, 0.92, 0.94).multiplyScalar(0.25 + 0.75 * day).lerp(horizon, 0.25 + 0.5 * s.y);
+        // At night only a little of the city glow: a lot of it turns them brown blobs on a blue sky.
+        uniforms.skyCloudLit.value.setRGB(0.92, 0.92, 0.94).multiplyScalar(0.12 + 0.88 * day).lerp(horizon, 0.25 - 0.1 * s.y).lerp(sky, 0.35 * s.y);
         if (sunColor) uniforms.skyCloudLit.value.multiply(uniforms.skySunColour.value.clone().lerp(new THREE.Color(1, 1, 1), 0.6));
       }
       if (cloudShade) uniforms.skyCloudShade.value.copy(cloudShade);
-      else if (sky && horizon) uniforms.skyCloudShade.value.copy(horizon).lerp(sky, 0.3).multiplyScalar(0.62 + 0.18 * s.x);
+      else if (sky && horizon) uniforms.skyCloudShade.value.copy(horizon).lerp(sky, 0.3 + 0.4 * s.y).multiplyScalar(0.62 + 0.18 * s.x);
       return api;
     },
     dispose() {
