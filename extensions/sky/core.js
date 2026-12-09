@@ -83,7 +83,7 @@ export function skyIrradiance({ zenith, sky, horizon, cloud = null }, cloudCover
 export const SKY_FEATURES = Object.freeze({
   HIGH: Object.freeze({ sun: true, moon: true, stars: true, clouds: 4, envSize: 128, envFaces: 1 }),
   MEDIUM: Object.freeze({ sun: true, moon: true, stars: true, clouds: 3, envSize: 128, envFaces: 1 }),
-  LOW: Object.freeze({ sun: true, moon: true, stars: true, clouds: 2, envSize: 64, envFaces: 2 }),
+  LOW: Object.freeze({ sun: true, moon: true, stars: true, clouds: 3, envSize: 64, envFaces: 2 }),
   MINIMAL: Object.freeze({ sun: false, moon: false, stars: false, clouds: 0, envSize: 0, envFaces: 0 }),
 });
 

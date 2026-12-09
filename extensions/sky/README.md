@@ -56,7 +56,7 @@ the total fill is the preset's either way. A sunlit wall at 45 degrees reads abo
 |---|---|---|
 | HIGH | sun, moon, stars, clouds (4 octaves) | 128 px, a face a frame |
 | MEDIUM | sun, moon, stars, clouds (3) | 128 px, a face a frame |
-| LOW | sun, moon, stars, clouds (2) | 64 px, two faces a frame |
+| LOW | sun, moon, stars, clouds (3) | 64 px, two faces a frame |
 | MINIMAL | gradient only | none |
 
 ## The far-field sky band
