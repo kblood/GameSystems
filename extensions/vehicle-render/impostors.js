@@ -13,7 +13,7 @@
 // then they run one at a time, at most one per animation frame and `bakeGap` seconds apart, each after its capture
 // programs have linked off the main thread. Until its model is baked a car keeps its mesh (`show` returns false).
 import { bakeOctahedral, compileCapture, createOctahedralImpostors, PART } from '../impostors/index.js';
-import { VEHICLE_LAMPS } from '../vehicle/visuals.js';
+import { VEHICLE_LAMPS, VEHICLE_LAMPS_OPTIONAL } from '../vehicle/visuals.js';
 
 /** Atlas per tier: sprites per side and pixels per sprite (bytes per model: two RGBA8 textures with mips). */
 export const VEHICLE_IMPOSTOR_TIERS = Object.freeze({
@@ -23,7 +23,7 @@ export const VEHICLE_IMPOSTOR_TIERS = Object.freeze({
   MINIMAL: { sprites: 8, spriteSize: 48 },
 });
 export const IMPOSTOR_FADE_SECONDS = 0.35;
-const LAMP_NODES = new Set(Object.values(VEHICLE_LAMPS).flat());
+const LAMP_NODES = new Set([...Object.values(VEHICLE_LAMPS), ...Object.values(VEHICLE_LAMPS_OPTIONAL)].flat());
 const HIDDEN = new Set(['CargoVolume']);
 
 /** Part classes of a car: its paint takes the tint, its lamp lenses glow. */
