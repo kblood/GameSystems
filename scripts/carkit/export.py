@@ -59,7 +59,7 @@ BARS = ('Grille_Mesh', 'Intake_Mesh')
 PROTECT = ('Lamp_', 'Glass_', 'Tire_', 'Bumper_')
 # only worth drawing up close: dropped from LOD2 (its glass is opaque dark, hiding the cabin)
 LOD2_DROP = ('Interior', 'Seat_', 'Wheel_Steering', 'Pedal', 'Dash', 'Console', 'Parcel_Shelf', 'Sill_Tread',
-             'BPillar_Trim', 'Engine', 'Trunk_Tub', 'Wiper_', 'Grille_', 'Intake_Backing', 'Underbody',
+             'BPillar_Trim', 'Engine', 'Trunk_Tub', 'Frunk_Tub', 'Wiper_', 'Grille_', 'Intake_Backing', 'Underbody',
              'Hood_Inner', 'Trunk_Inner', 'Door_FL_Inner', 'Door_FR_Inner', 'Door_RL_Inner', 'Door_RR_Inner',
              'Steer_FL_BrakeCaliper', 'Steer_FR_BrakeCaliper', 'Steer_RL_BrakeCaliper', 'Steer_RR_BrakeCaliper',
              'Wheel_FL_BrakeDisc', 'Wheel_FR_BrakeDisc', 'Wheel_RL_BrakeDisc', 'Wheel_RR_BrakeDisc')
@@ -148,7 +148,8 @@ def weight(name):
 
 # the report's triangle groups (the per-part LOD budget in the M0 notes); first match wins, the rest is 'trim'
 GROUPS = (('cabin', ('Interior', 'Seat', 'Wheel_Steering', 'Steering', 'Pedal', 'Dash', 'Console', 'Parcel_Shelf',
-                     'Sill_Tread', 'BPillar_Trim', 'Engine', 'Trunk_Tub', 'Hood_Inner', 'Trunk_Inner', 'Underbody')),
+                     'Sill_Tread', 'BPillar_Trim', 'Engine', 'Trunk_Tub', 'Frunk_Tub', 'Hood_Inner', 'Trunk_Inner',
+                     'Underbody')),
           ('paint', ('Body', 'Door_', 'Hood', 'Trunk', 'Bumper_', 'FuelFlap')), ('glass', ('Glass_',)),
           ('lamps', ('Lamp_',)), ('wheels', ('Wheel_', 'Tire_', 'Steer_')))
 
@@ -521,10 +522,12 @@ def sidecars(D, root, spec):
         seats.append(row)
     cargo = spec['cargo']
     dyn = dict(spec['dynamics'])
+    # the collider box: the design's (height, centre height), default a saloon's (.92 tall, centred .70 up)
+    ch, cz = spec.get('chassis', (.92, .70))
     dyn.update({'wheelbaseM': hp['wheelbase'], 'trackM': round((hp['track_f'] + hp['track_r']) / 2, 3),
                 'radiusM': round(float(hp['wheel_centres']['FL'][2]), 4),
-                'chassisSizeM': [round(size[0] - .16, 3), .92, round(size[2] - .12, 3)],
-                'chassisOffsetM': [0, .70, round(-(hi.y + lo.y) / 2, 3)]})
+                'chassisSizeM': [round(size[0] - .16, 3), ch, round(size[2] - .12, 3)],
+                'chassisOffsetM': [0, cz, round(-(hi.y + lo.y) / 2, 3)]})
     vehicle = {
         'asset': P['vehicle_id'], 'schema': 2, 'name': spec['name'],
         'dimensionsM': size, 'forward': [0, 0, 1], 'up': [0, 1, 0],
