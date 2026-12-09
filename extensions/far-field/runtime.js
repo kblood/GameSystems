@@ -304,10 +304,13 @@ export function createFarField({ THREE, parent, facades = null, tier = 'HIGH', t
   // Land: vertex colours, a procedural patchwork of fields, lots and tree cover that fades to its mean with distance.
   const landMaterial = hook(new THREE.MeshLambertMaterial({ vertexColors: true }), 'land', shader => {
     shader.vertexShader = 'uniform vec2 farSkyBand;\nattribute float farSky;\nvarying float vFarSky;\nvarying vec3 vFarW;\n' + shader.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
-vFarSky = farSky;
+// With a sky dome (farSkyBand.y 0) the band stops at the horizon: the rows above it fold down onto it and the dome draws
+// the gradient from the same haze colour up.
+float farE = farSkyBand.y > 0.0 ? farSky : min( farSky, 0.0 );
+vFarSky = farSky > -9.0 ? farE : farSky;
 // A sky band vertex (farSky = its elevation, position.xz its direction) sits farSkyBand.x from the camera (the land's
 // model matrix is the identity); at radius 0 the band collapses to a point and draws nothing.
-if ( farSky > -9.0 ) transformed = cameraPosition + vec3( position.x * cos( farSky ), sin( farSky ), position.z * cos( farSky ) ) * farSkyBand.x;
+if ( farSky > -9.0 ) transformed = cameraPosition + vec3( position.x * cos( farE ), sin( farE ), position.z * cos( farE ) ) * farSkyBand.x;
 vFarW = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;`);
     // The painted sea (tiers without the sea mesh) takes the sea mesh's colour model: farSky -20 marks its vertices.
     Object.assign(shader.uniforms, seaLook, { farSeaRect: seaRect, farSeaBand: seaBand, farSlopeBand: seaBand });
@@ -329,7 +332,7 @@ float farNoise( vec2 p ) { vec2 i = floor( p ), f = fract( p ); f = f * f * ( 3.
 }`).replace('#include <fog_fragment>', `if ( vFarSky < -10.01 ) gl_FragColor.rgb = mix( gl_FragColor.rgb, farSeaColour( vFarW ), clamp( - 10.0 - vFarSky, 0.0, 10.0 ) * 0.1 );
 #include <fog_fragment>
 if ( vFarSky > -9.0 ) {
-  float farT = clamp( ( 1.0 - exp( - max( vFarSky, 0.0 ) * 9.0 ) ) / ( 1.0 - exp( - farSkyBand.y * 9.0 ) ), 0.0, 1.0 );
+  float farT = clamp( ( 1.0 - exp( - max( vFarSky, 0.0 ) * 9.0 ) ) / max( 1.0 - exp( - farSkyBand.y * 9.0 ), 1e-4 ), 0.0, 1.0 );
 #ifdef USE_FOG
   gl_FragColor = vec4( mix( fogColor, farSkyColor, farT ), 1.0 );
 #else
@@ -633,13 +636,15 @@ if ( vFarSky > -9.0 ) {
      * Per frame. fog: scene.fog (its colour is the haze colour; far / clearFar scales the haze with the weather),
      * dark: 0 day .. 1 night (street lights), camera + renderer size the light sprites, time (s) flashes the aviation
      * lights, sky: the sky's colour (scene.background; the horizon band fades up into it; without it there is no band).
+     * skyDome: a sky dome (extensions/sky) draws the sky above the horizon from the haze colour up; the band then only
+     * fills below the horizon, so the dome's sun, moon and clouds show down to it.
      */
-    update({ camera = null, height = 1080, fog = null, clearFar = null, dark = 0, time = 0, sky = null } = {}) {
+    update({ camera = null, height = 1080, fog = null, clearFar = null, dark = 0, time = 0, sky = null, skyDome = false } = {}) {
       const weather = fog && clearFar ? Math.min(1, Math.max(0.02, fog.far / clearFar)) : 1;
       shared.farAerial.value.set(settings.aerial * weather, dark, settings.thin ?? 0, time % 3600);
       if (sky?.isColor) {
         shared.farSkyColor.value.copy(sky);
-        shared.farSkyBand.value.x = 0.94 * Math.min(camera?.far ?? Infinity, settings.far);
+        shared.farSkyBand.value.set(0.94 * Math.min(camera?.far ?? Infinity, settings.far), skyDome ? 0 : SKY_TOP);
       } else shared.farSkyBand.value.x = 0;
       if (lights) lights.visible = dark > 0.02 && settings.lights;
       if (camera) lightMaterial.uniforms.farPixels.value = height / (2 * Math.tan((camera.fov * Math.PI) / 360));
