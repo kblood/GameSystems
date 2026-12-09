@@ -2212,6 +2212,20 @@
       "script": "scripts/carkit_build.py",
       "desc": "Original long-wheelbase luxury saloon (carkit): long bonnet, low wide grille of polished blades, full-width tail lamps, polished trim, panels cut with real gaps and flanges, closures on hinge pivots, real lamp units.",
       "license": "CC0-1.0"
+    },
+    {
+      "id": "skarv_gt",
+      "family": "vehicle",
+      "kind": "car",
+      "file": "export/vehicles/skarv_gt.glb",
+      "lod1": "export/vehicles/skarv_gt_lod1.glb",
+      "lod2": "export/vehicles/skarv_gt_lod2.glb",
+      "vehicle": "export/vehicles/skarv_gt.vehicle.json",
+      "seats": "export/vehicles/skarv_gt.seats.json",
+      "source": "vehicles/skarv_gt/design.blend",
+      "script": "scripts/carkit_build.py",
+      "desc": "Original mid-engine two-seat sports car (carkit): a cab-forward canopy flowing into a glazed engine cover over a V8, a small boot behind the engine, panels cut with real gaps, closures on hinge pivots, real lamp units.",
+      "license": "CC0-1.0"
     }
   ]
 }
