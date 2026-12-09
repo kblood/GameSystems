@@ -566,7 +566,7 @@ def tub(sh, name, parts, side, depth, mat, parent):
     return K.join([b, w], name)
 
 
-def crown_lens(o, sh, parts, G, crown, ramp=.04, fit_r=.012):
+def crown_lens(o, sh, parts, G, crown, ramp=.04, fit_r=.012, smooth_r=.025):
     """Bulge a lens cut from the body surface out by `crown` (metres, along its normals), rising from nothing at its
     outline G (the lamp's wrap-view graphic) over `ramp` inside it, so the lens stands proud of the paint like a
     moulded cover instead of lying flush in it like a decal. Lens vertices are matched to the shell vertices they
@@ -602,23 +602,43 @@ def crown_lens(o, sh, parts, G, crown, ramp=.04, fit_r=.012):
     me = o.data
     nv = len(me.vertices)
     old = [Vector(n.vector) for n in me.corner_normals]
-    N = np.zeros((nv, 3))
-    for lp in me.loops:
-        N[lp.vertex_index] += old[lp.index]
-    N /= np.maximum(np.linalg.norm(N, axis=1), 1e-12)[:, None]
     mw = o.matrix_world
     P = np.array([v.co[:] for v in me.vertices])
     disp = np.zeros(nv)
     sdf = np.zeros(nv)
     slope = np.zeros(nv)
     matched = np.zeros(nv, bool)
+    hit = [None] * nv
     for v in me.vertices:
         _, i, dist = kd.find(mw @ v.co)
         if i is not None and dist < 1e-5:
-            disp[v.index] = crown * w[i]
-            sdf[v.index] = F[i]
-            slope[v.index] = crown * dw[i]
             matched[v.index] = True
+            hit[v.index] = i
+    # the lens face's own surface: the return flange's faces (any vertex not on the shell) are left out of the
+    # vertex normals, and the outline (the vertices the flange hangs on) does not move. Half the outline came back
+    # inside G, rose with the face and took the flange's sideways normal into its average: along a lens edge cut
+    # diagonally across the shell grid that drew a row of saw teeth in the studio light's reflection
+    face_ok = np.array([all(matched[j] for j in p.vertices) for p in me.polygons], bool)
+    rim = np.zeros(nv, bool)
+    N = np.zeros((nv, 3))
+    for p in me.polygons:
+        for li in p.loop_indices:
+            vi = me.loops[li].vertex_index
+            if face_ok[p.index]:
+                N[vi] += old[li]
+            else:
+                rim[vi] = True
+    for lp in me.loops:
+        if not N[lp.vertex_index].any():
+            N[lp.vertex_index] += old[lp.index]
+    N /= np.maximum(np.linalg.norm(N, axis=1), 1e-12)[:, None]
+    for vi in np.nonzero(matched & ~rim)[0]:
+        i = hit[vi]
+        disp[vi] = crown * w[i]
+        sdf[vi] = F[i]
+        slope[vi] = crown * dw[i]
+    for vi in np.nonzero(matched & rim)[0]:
+        sdf[vi] = F[hit[vi]]
     # the fit takes every matched vertex within 1.2 cm: the wrap coordinate s is piecewise linear round the tail
     # corners (a kink every plan sample), and over the two rings alone the distance's gradient jumped at each kink
     # (waves along the outer end of the lid bar)
@@ -646,6 +666,28 @@ def crown_lens(o, sh, parts, G, crown, ramp=.04, fit_r=.012):
         g = np.linalg.lstsq(A, sdf[R] - sdf[i], rcond=None)[0] * slope[i]
         m = n - g[0] * t1 - g[1] * t2
         newn[i] = m / np.linalg.norm(m)
+    # the tilt (new normal less the exact one) is a smooth field, but each vertex fits it from its own ring: where
+    # the cut mesh is irregular (the red / clear part boundary across the lens adds slivers and clustered vertices)
+    # the fits scatter by a degree or two, and the studio light's reflection broke up into a torn patch along the
+    # lower half of a wide tail lens. A Gaussian average of the tilt over the lens vertices within smooth_r (sigma
+    # smooth_r / 2; the outline counts as no tilt) takes the scatter out and leaves the ramp's shape
+    if smooth_r and newn:
+        ids = np.array(sorted(newn))
+        src = np.array(sorted(set(newn) | set(np.nonzero(matched)[0].tolist())))
+        tilt = np.array([newn[i] - N[i] if i in newn else np.zeros(3) for i in src])
+        kt = kdtree.KDTree(len(src))
+        for k, i in enumerate(src):
+            kt.insert(P[i], k)
+        kt.balance()
+        s2 = 2 * (smooth_r / 2) ** 2
+        for i in ids:
+            ks = [k for _, k, _ in kt.find_range(P[i], smooth_r)]
+            d2 = np.sum((P[src[ks]] - P[i]) ** 2, 1)
+            wt = np.exp(-d2 / s2)
+            t = (tilt[ks] * wt[:, None]).sum(0) / wt.sum()
+            t -= N[i] * (t @ N[i])
+            m = N[i] + t
+            newn[int(i)] = m / np.linalg.norm(m)
     for i in np.nonzero(disp > 0)[0]:
         me.vertices[i].co = Vector(P[i] + N[i] * disp[i])
     me.update()
