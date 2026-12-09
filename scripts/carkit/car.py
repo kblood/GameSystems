@@ -379,6 +379,9 @@ def add_kits(D, bvh, M, body, objs):
     if k.get('wipers'):
         for o in kits.wipers(bvh, M, body, k['wipers']):
             objs[o.name] = o
+    if k.get('exhaust'):
+        for o in kits.exhaust(bvh, M, body, k['exhaust']):
+            objs[o.name] = o
     for key, name, direction in (('plate_front', 'Plate_F', (0, 1, 0)), ('plate_rear', 'Plate_R', (0, -1, 0))):
         pz = k.get(key)
         if pz is None:
