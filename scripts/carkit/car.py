@@ -137,8 +137,12 @@ def trims(D, sh):
     w = T.get('dlo_band')
     dlo = [g[n] for n in ('GS_DLO_F', 'GS_DLO_R', 'GS_DLO_Q') if n in g]
     if w and dlo:
-        sh.field(lambda V: isect(np.minimum.reduce([G.sdf(V) for G in dlo]) - w, m_side(V, .3), m_out(V, .5)), [0.],
-                 rules, allowed=hosts)
+        # only outside the glass (0 < d < w): where an outline runs over a panel it was not cut from, its inside
+        # stays that panel
+        def band(V):
+            d = np.minimum.reduce([G.sdf(V) for G in dlo])
+            return isect(np.maximum(d - w, -d), m_side(V, .3), m_out(V, .5))
+        sh.field(band, [0.], rules, allowed=hosts)
     mask = {'GS': lambda V: (m_side(V, .3), m_out(V, .5)), 'GF': lambda V: (V['ny'] + .3, V['y']),
             'GR': lambda V: (.3 - V['ny'], -V['y']), 'GT': lambda V: (.3 - V['nz'],), 'GW': lambda V: ()}
     for name in sorted(n for n in g if n[2:].startswith('_Trim')):
