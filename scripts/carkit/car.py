@@ -47,7 +47,7 @@ G = .002          # half shut-line gap: 4 mm
 
 # rim finishes: a bare machined alloy is a full metal, which reads near black where nothing bright is mirrored
 # in it (a runtime with no environment map); a silver-painted alloy is a pale lacquer over metal flake
-ALLOY = {'machined': ((.55, .56, .58), .28, 1.), 'painted': ((.66, .67, .69), .30, .35)}
+ALLOY = {'machined': ((.55, .56, .58), .28, 1.), 'painted': ((.58, .59, .61), .30, .45)}
 
 
 def wheel_mats(finish='machined'):
