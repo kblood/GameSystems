@@ -55,9 +55,9 @@ def open_box(name, center, size, mat, parent, bevel=.02):
     return o
 
 
-def seat(name, x, y, M, parent, width=.50, front=True, zc=None):
+def seat(name, x, y, M, parent, width=.50, front=True, dz=0., zc=None):
     s = K.empty(name, (x, y, 0), parent)
-    zc = (.40 if front else .38) if zc is None else zc
+    zc = (.40 if front else .38) + dz if zc is None else zc
     box(name + '_Cushion', (x, y, zc), (width, .52, .12), M['fabric'], bevel=.04, seg=3, parent=s)
     box(name + '_Bolster', (x, y + .02, zc + .07), (width * .62, .40, .03), M['soft'], bevel=.012, parent=s)
     lean = -.26 if front else -.34
@@ -71,85 +71,91 @@ def seat(name, x, y, M, parent, width=.50, front=True, zc=None):
     return s
 
 
-# the cabin's stations when the design gives none (hp['cabin']): the P1 sedan's four-seat cabin
-CABIN = {
-    'seat': (.40, -.10, .40, .50),          # front seats: x, cushion centre y, cushion centre z, width
-    'rear': (.33, .76, .62),                # rear seats: x, y, width (None: a two-seater)
-    'dash': (-.84, .84, 1.50),              # dash top pad: centre y, centre z, width
-    'wheel': (.40, -.55, .85),              # steering wheel rim centre: x (driver's side), y, z
-    'pedals': -.95,                         # pedal box y
-    'floor': (-1.025, .925, .245, .76),     # floor: front y, rear y, centre z, half width
-    'tunnel': None,                         # (front y, rear y); None: from the floor's front to 55 cm short of its back
-    'sill': (.76, -.80, .90, .27),          # door sill treads: x, front y, rear y, z
-    'pillar': (.74, .165, .35, 1.13),       # B pillar inner trim: x, y, bottom z, top z (None: none)
-    'bulkhead': None,                       # panel behind the seats: y, bottom z, top z, half width
-}
-
-
 def build_interior(root, hp):
     """Cabin, engine bay and boot tub under root. hp: platform hard points (wheel centres, driver side, and the
     optional body_drop, parcel_shelf (y_front, y_rear, z), trunk_tub (y0, y1, z0, z1, half width[, sill z,
     sill rear y]), engine_bay (front y, rear y, half width, top z[, floor z]), engine ({'layout': 'front' | 'mid',
     'y': block centre y}), front_tub (y0, y1, z0, z1, half width: a front luggage tub under the bonnet of a car
-    whose engine sits behind the cabin) and cabin (keys of CABIN))."""
+    whose engine sits behind the cabin), liners (see arch_liners)) and the optional `cabin` dict (any of its keys;
+    the defaults are the P1 compact's cabin): dash_y (the dash pad's centre station, its front edge tucked under
+    the screen's foot), seat_f (x, y[, cushion centre z, width]: the front seats; the steering wheel, pedals and
+    console follow them), seat_r (x, y, width: the rear seats; None for a two-seater, which also drops the parcel
+    shelf), z (raises the seats, dash and steering wheel over the floor), width (floor and dash), floor (y0, y1[,
+    top z, half width]), sill_x (the door sill tread plates) and bpillar_y (the B pillar's inner trim); and, for a
+    cabin the defaults do not fit (a low two-seater): dash_z and dash_w (the pad's centre height and width), wheel
+    (the steering wheel rim centre: x on the driver's side, y, z), pedals (the pedal box y), tunnel (y0, y1), sill
+    (x, y0, y1, z), pillar (x, y, z0, z1; None: no B pillar trim) and bulkhead (y, z0, z1, half width: a panel behind
+    the seats)."""
     M = mats()
     ds = hp.get('driver_side', -1)
-    C = dict(CABIN, **hp.get('cabin', {}))
-    sx, sy, szc, sw = C['seat']
-    dy, dz, dw = C['dash']
-    wx, wy, wz = C['wheel']
-    fy0, fy1, fz, fhw = C['floor']
-    ty = C['tunnel'] or (fy0 + .15, fy1 - .55)
+    cb = dict(dash_y=-.84, seat_f=(.40, -.10), seat_r=(.33, .76, .62), z=0., width=1.52, floor=(-1.025, .925),
+              sill_x=.76, bpillar_y=.165)
+    cb.update(hp.get('cabin') or {})
+    dy, dz, cw = cb['dash_y'], cb['z'], cb['width']
+    sf = tuple(cb['seat_f'])
+    sfx, sfy = sf[:2]
+    szc = sf[2] if len(sf) > 2 else .40 + dz             # front cushion centre height
+    sw = sf[3] if len(sf) > 3 else .50
+    fl = tuple(cb['floor'])
+    fy0, fy1 = fl[:2]
+    fz = fl[2] if len(fl) > 2 else .245
+    fw = 2 * fl[3] if len(fl) > 3 else cw
+    pz = cb.get('dash_z', .84 + dz)                       # dash pad centre height
+    pw = cb.get('dash_w', cw - .02)
+    wx, wy, wz = cb.get('wheel') or (sfx, sfy - .45, .85 + dz)   # steering wheel, ahead of the driver's seat
+    wx *= ds
+    ty = cb.get('tunnel') or (sfy - .775, sfy + .475)
     cab = K.empty('Interior', (0, 0, 0), root)
-    box('Interior_Floor', (0, (fy0 + fy1) / 2, fz), (2 * fhw, fy1 - fy0, .04), M['carpet'], bevel=.01, parent=cab)
+    box('Interior_Floor', (0, (fy0 + fy1) / 2, fz), (fw, fy1 - fy0, .04), M['carpet'], bevel=.01, parent=cab)
     box('Interior_Tunnel', (0, (ty[0] + ty[1]) / 2, fz + .085), (.22, ty[1] - ty[0], .16), M['carpet'], bevel=.04,
         parent=cab)
-    box('Console', (0, sy - .20, szc + .07), (.20, .62, .14), M['trim'], bevel=.03, seg=3, parent=cab)
-    box('Console_Armrest', (0, sy + .12, szc + .16), (.18, .24, .06), M['soft'], bevel=.025, seg=3, parent=cab)
+    box('Console', (0, sfy - .20, szc + .07), (.20, .62, .14), M['trim'], bevel=.03, seg=3, parent=cab)
+    box('Console_Armrest', (0, sfy + .12, szc + .16), (.18, .24, .06), M['soft'], bevel=.025, seg=3, parent=cab)
     # dash: upper pad under the windshield, lower panel, driver binnacle and centre screen
-    box('Dash', (0, dy, dz), (dw, .30, .16), M['soft'], bevel=.06, seg=3, parent=cab)
-    box('Dash_Lower', (0, dy - .08, dz - .26), (dw - .04, .16, .36), M['trim'], bevel=.04, seg=2, parent=cab)
-    box('Dash_Binnacle', (ds * wx, dy + .14, dz + .08), (.32, .05, .11), M['screen'], bevel=.012, parent=cab)
-    box('Dash_Screen', (0, dy + .15, dz + .08), (.26, .025, .15), M['screen'], bevel=.01, parent=cab,
+    box('Dash', (0, dy, pz), (pw, .30, .16), M['soft'], bevel=.06, seg=3, parent=cab)
+    box('Dash_Lower', (0, dy - .08, pz - .26), (pw - .04, .16, .36), M['trim'], bevel=.04, seg=2, parent=cab)
+    box('Dash_Binnacle', (wx, dy + .14, pz + .08), (.32, .05, .11), M['screen'], bevel=.012, parent=cab)
+    box('Dash_Screen', (0, dy + .15, pz + .08), (.26, .025, .15), M['screen'], bevel=.01, parent=cab,
         rot=(-.25, 0, 0))
-    box('Dash_Vent_C', (0, dy + .15, dz - .02), (.22, .03, .04), M['black'], bevel=.008, parent=cab)
+    box('Dash_Vent_C', (0, dy + .15, pz - .02), (.22, .03, .04), M['black'], bevel=.008, parent=cab)
     # steering wheel on the driver's side: rim, hub, column
     bpy.ops.mesh.primitive_torus_add(major_radius=.185, minor_radius=.016, major_segments=48, minor_segments=10,
-                                     location=(ds * wx, wy, wz), rotation=(-1.13, 0, 0))
+                                     location=(wx, wy, wz), rotation=(-1.13, 0, 0))
     w = bpy.context.object
     w.name = w.data.name = 'Wheel_Steering'
     for p in w.data.polygons:
         p.use_smooth = True
     w.data.materials.append(M['soft'])
     kid(w, cab)
-    box('Wheel_Steering_Hub', (ds * wx, wy - .02, wz - .01), (.13, .05, .10), M['trim'], bevel=.025, seg=3,
-        parent=w, rot=(-.44, 0, 0))
-    cyl('Wheel_Steering_Column', (ds * wx, wy - .11, wz - .05), .035, .22, 'y', M['trim'], parent=w)
-    py = C['pedals']
-    ped = K.empty('Pedals', (ds * wx, py, fz + .055), cab)
+    box('Wheel_Steering_Hub', (wx, wy - .02, wz - .01), (.13, .05, .10), M['trim'], bevel=.025, seg=3, parent=w,
+        rot=(-.44, 0, 0))
+    cyl('Wheel_Steering_Column', (wx, wy - .11, wz - .05), .035, .22, 'y', M['trim'], parent=w)
+    py = cb.get('pedals', sfy - .85)
+    ped = K.empty('Pedals', (wx, py, fz + .055), cab)
     for k, dx in enumerate((-.10, 0., .10)):
-        box('Pedal_%d' % k, (ds * wx + dx, py + .03, fz + .065), (.06, .02, .10), M['metal'], bevel=.006,
-            parent=ped, rot=(-.4, 0, 0))
+        box('Pedal_%d' % k, (wx + dx, py + .03, fz + .065), (.06, .02, .10), M['metal'], bevel=.006, parent=ped,
+            rot=(-.4, 0, 0))
     # seats: driver and passenger, the rear pair and the parcel shelf behind them
-    seat('Seat_FL', -sx, sy, M, cab, width=sw, zc=szc)
-    seat('Seat_FR', sx, sy, M, cab, width=sw, zc=szc)
-    if C['rear']:
-        rx, ry, rw = C['rear']
-        seat('Seat_RL', -rx, ry, M, cab, width=rw, front=False)
-        seat('Seat_RR', rx, ry, M, cab, width=rw, front=False)
+    seat('Seat_FL', -sfx, sfy, M, cab, width=sw, zc=szc)
+    seat('Seat_FR', sfx, sfy, M, cab, width=sw, zc=szc)
+    if cb['seat_r']:
+        srx, sry, srw = cb['seat_r']
+        seat('Seat_RL', -srx, sry, M, cab, width=srw, front=False, dz=dz)
+        seat('Seat_RR', srx, sry, M, cab, width=srw, front=False, dz=dz)
         y0, y1, zs = hp.get('parcel_shelf', (1.01, 1.63, 1.03))    # from the rear seat back to the backlight base
         box('Parcel_Shelf', (0, (y0 + y1) / 2, zs), (1.32, y1 - y0, .02), M['carpet'], bevel=.005, parent=cab)
-    if C['bulkhead']:
-        by, bz0, bz1, bhw = C['bulkhead']
+    if cb.get('bulkhead'):
+        by, bz0, bz1, bhw = cb['bulkhead']
         box('Interior_Bulkhead', (0, by, (bz0 + bz1) / 2), (2 * bhw, .03, bz1 - bz0), M['trim'], bevel=.01,
             parent=cab)
     # door apertures: dark B pillar inner face and sill tread plates so an open door shows a finished opening
+    tx, t0, t1, tz = cb.get('sill') or (cb['sill_x'], fy0 + .225, fy1 - .025, .27)
+    pil = cb.get('pillar', (cb['sill_x'] - .02, cb['bpillar_y'], .35, 1.13))
     for sd in (-1, 1):
         lab = 'L' if sd < 0 else 'R'
-        tx, t0, t1, tz = C['sill']
         box('Sill_Tread_' + lab, (sd * tx, (t0 + t1) / 2, tz), (.12, t1 - t0, .05), M['trim'], bevel=.01, parent=cab)
-        if C['pillar']:
-            px, pyy, pz0, pz1 = C['pillar']
+        if pil:
+            px, pyy, pz0, pz1 = pil
             box('BPillar_Trim_' + lab, (sd * px, pyy, (pz0 + pz1) / 2), (.06, .10, pz1 - pz0), M['trim'],
                 bevel=.02, parent=cab)
     eng = engine_bay(root, hp, M)
@@ -384,7 +390,7 @@ def engine_bay(root, hp, M):
     by0, by1, bhw, bzt = bay[:4]
     bz0 = bay[4] if len(bay) > 4 else .31
     spec = hp.get('engine', {})
-    ey = spec.get('y', -1.55)
+    ey = spec.get('y', (by0 + by1) / 2 + .025)          # (a front engine sits mid-bay)
     eng = K.empty('Engine', (0, ey, .55), root)
     open_box('EngineBay_Tub', (0, (by0 + by1) / 2, (bzt + bz0) / 2), (2 * bhw, by1 - by0, bzt - bz0), M['black'], eng)
     if spec.get('layout', 'front') == 'mid':
@@ -406,8 +412,10 @@ def engine_bay(root, hp, M):
         box('Engine_Radiator', (0, by0 + .07, .56), (2 * bhw - .14, .05, .34), M['black'], bevel=.01, parent=eng)
         box('Engine_Battery', (.48, ey - .23, .66), (.24, .30, .18), M['black'], bevel=.015, parent=eng)
         box('Engine_Intake', (-.48, ey - .25, .68), (.26, .30, .16), M['trim'], bevel=.03, parent=eng)
+        # the strut tops over the front axle
+        ys = hp['wheel_centres']['FL'][1] if 'wheel_centres' in hp else -1.36
         for sd in (-1, 1):
-            cyl('Engine_StrutTop_%s' % ('L' if sd < 0 else 'R'), (sd * .55, ey + .19, .74), .07, .03, 'z', M['metal'],
+            cyl('Engine_StrutTop_%s' % ('L' if sd < 0 else 'R'), (sd * .55, ys, .74), .07, .03, 'z', M['metal'],
                 parent=eng)
     return eng
 

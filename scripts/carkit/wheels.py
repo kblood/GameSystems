@@ -1,5 +1,6 @@
-"""Wheel kit (from A8's a8/wip): tyre with a shaped sidewall and grooved tread, an original seven split-spoke cast
-rim, ventilated brake disc and a caliper. Parametric in rim diameter / width and tyre width / aspect.
+"""Wheel kit (from A8's a8/wip): tyre with a shaped sidewall and grooved tread, an original cast rim, ventilated brake
+disc and a caliper. Parametric in rim diameter / width and tyre width / aspect, and in the rim's spoke style:
+'split7' (seven split spokes, the default) or 'multi' (a ring of fine straight spokes; `spokes` sets how many).
 
 Node contract (vehicle_model_spec v2/v3): Steer_<label> (steering carrier at the wheel centre) > Wheel_<label>
 (spin pivot) > Tire_<label> (tyre mesh, origin on the axle, local Z along the axle). Calipers hang under Steer_.
@@ -14,7 +15,9 @@ import bpy
 
 
 class WheelSpec:
-    def __init__(self, rim_in=18, rim_width_in=8.0, tyre_w=.225, aspect=.40, disc_f=.170, disc_r=.150):
+    def __init__(self, rim_in=18, rim_width_in=8.0, tyre_w=.225, aspect=.40, disc_f=.170, disc_r=.150,
+                 style='split7', spokes=None):
+        self.style, self.spokes = style, spokes
         self.rim_r = rim_in * .0254 / 2
         self.rim_w = rim_width_in * .0254
         self.tyre_w = tyre_w
@@ -47,7 +50,8 @@ def tire_profile(S, segs_tread=14, grooves=True):
 
 
 def build_rim(S, alloy, gloss, chrome, seg=72, win=28, bevel=True):
-    """Original 7 split-spoke cast wheel. Wheel space: axle = +Z, outer face toward +Z."""
+    """Original cast wheel: S.style 'split7' (7 split spokes) or 'multi' (S.spokes fine straight spokes, 15 by
+    default, widening a little towards the rim). Wheel space: axle = +Z, outer face toward +Z."""
     k = S.rim_r / .2413
     kz = S.rim_w / .2159
     prof = [(.2470, -.1110), (.2505, -.1075), (.2413, -.0950), (.2413, -.0600), (.2180, -.0450), (.2160, .0280),
@@ -74,13 +78,23 @@ def build_rim(S, alloy, gloss, chrome, seg=72, win=28, bevel=True):
             hi.append((r, centre + h))
         pts = lo + hi[::-1]
         return smooth_poly([(r * math.cos(a), r * math.sin(a)) for r, a in pts], win)
-    spoke = .019 * k
-    for i in range(n):
-        a = 2 * math.pi * i / n
-        wins.append(prism('win', window(a, lambda r, t: lerp(.0, .030, smoothstep(.0, 1., t)) + .004,
-                                        .150 * k, .222 * k), 'z', -.2, .3))
-        big = lambda r, t: math.pi / n - (lerp(.0, .030, smoothstep(0, 1, t)) + .004) - spoke / r - .006 * (1 - t)
-        wins.append(prism('win', window(a + math.pi / n, big, .092 * k, .224 * k), 'z', -.2, .3))
+    if getattr(S, 'style', 'split7') == 'multi':
+        n = S.spokes or 15
+        sw0, sw1 = .010 * k, .014 * k               # spoke width at the hub ring and at the rim
+        for i in range(n):
+            def half(r, t):
+                return math.pi / n - lerp(sw0, sw1, t) / (2 * r)
+            wins.append(prism('win', window(2 * math.pi * (i + .5) / n, half, .094 * k, .226 * k, kk=8),
+                              'z', -.2, .3))
+    else:
+        spoke = .019 * k
+        for i in range(n):
+            a = 2 * math.pi * i / n
+            wins.append(prism('win', window(a, lambda r, t: lerp(.0, .030, smoothstep(.0, 1., t)) + .004,
+                                            .150 * k, .222 * k), 'z', -.2, .3))
+            def big(r, t):
+                return math.pi / n - (lerp(.0, .030, smoothstep(0, 1, t)) + .004) - spoke / r - .006 * (1 - t)
+            wins.append(prism('win', window(a + math.pi / n, big, .092 * k, .224 * k), 'z', -.2, .3))
     w0 = join(wins)
     boolean(face, w0, 'DIFFERENCE', keep_cutter_faces=True)
     remove(w0)

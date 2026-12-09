@@ -403,8 +403,8 @@ def design_B():
         # of the glass, a bulkhead behind the headrests; the engine bay under the glazed cover (a V8 ahead of the
         # rear axle, the gearbox behind it); a small boot behind the bay under the rear deck lid, its back wall
         # stopping at a load sill under the lid's lower edge on the tail face; a front tub under the front lid
-        'cabin': {'seat': (.36, -.03, .26, .50), 'rear': None, 'dash': (-.70, .72, 1.36), 'wheel': (.36, -.42, .68),
-                  'pedals': -.94, 'floor': (-.96, .52, .175, .74), 'tunnel': (-.85, .50),
+        'cabin': {'seat_f': (.36, -.03, .26, .50), 'seat_r': None, 'dash_y': -.70, 'dash_z': .72, 'dash_w': 1.36,
+                  'wheel': (.36, -.42, .68), 'pedals': -.94, 'floor': (-.96, .52, .175, .74), 'tunnel': (-.85, .50),
                   'sill': (.78, -.84, .40, .19), 'pillar': (.75, .48, .22, .84), 'bulkhead': (.55, .18, 1.06, .60)},
         'engine_bay': (.58, 1.72, .60, .94, .38),
         'engine': {'layout': 'mid', 'y': .96, 'len': .60},
