@@ -306,7 +306,8 @@ def make_parts(sh, M, body, flange=((.0015, .6), (.006, 0.), (.010, 0.)), grille
     others. Closures get a deep painted return (their shut faces) and an inner panel offset to the return's depth, so
     an opened door, bonnet or boot lid reads as a pressed panel with thickness. grille: the design's grille_surround
     ({'depth': painted return round the grille opening, 'backing': depth of the backing behind the opening}); intake:
-    the design's intake_surround ({'backing': ...}, default 5 cm). trim: the design's trim property (handles).
+    the design's intake_surround ({'backing': ..., default 5 cm; 'backing_mat': the backing's finish, a key of M,
+    default 'satin'). trim: the design's trim property (handles).
     Trim parts (TRIM_OF) take M['chrome'] in their host panel's object."""
     grille = grille or {}
     trim = trim or {}
@@ -359,8 +360,10 @@ def make_parts(sh, M, body, flange=((.0015, .6), (.006, 0.), (.010, 0.)), grille
     # straight back (+y): an opening may span the nose seam, where the surface normals fold and an inset along them
     # crumples the backing
     mk('Grille_Backing', (GRILLE,), M['gloss'], fl=None, inset=grille.get('backing', .035), inset_dir=(0, 1, 0))
-    mk('Intake_Backing', (INTAKE,), M['satin'], fl=None, inset=(intake or {}).get('backing', .05),
-       inset_dir=(0, 1, 0))
+    # (a deep corner duct with no mesh in it shows its backing whole: a satin plate there catches the sky like a
+    # grey card, so such a design asks for the matte cavity black)
+    mk('Intake_Backing', (INTAKE,), M[(intake or {}).get('backing_mat', 'satin')], fl=None,
+       inset=(intake or {}).get('backing', .05), inset_dir=(0, 1, 0))
     # side intake: its backing sunk along the surface normals (side_vent {'backing': depth}, default 6 cm)
     mk('VentS_Backing', (VENT_S,), M['satin'], fl=None, inset=(side_vent or {}).get('backing', .06))
     mk('Underbody', (UNDER,), M['cavity'], fl=None)
