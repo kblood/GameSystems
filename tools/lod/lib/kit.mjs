@@ -155,6 +155,13 @@ export async function runKit(options) {
     const d = decide(settings, level, [r.name, r.mesh].filter(Boolean), '');
     return d.dropFromLevel !== null && level >= d.dropFromLevel;
   }).map(r => r.name));
+  // escalate past what the hints already ask for: a part already at ratioScale 2 that still warns gets 4, then keep
+  const meshOf = new Map(levels[0].summary.nodes.map(r => [r.name, r.mesh]));
+  const partOutlineSuggest = (p, level) => {
+    const current = decide(settings, level, [p.part, meshOf.get(p.part)].filter(Boolean), '');
+    if (p.changePct >= 60 || current.ratioScale >= 4 || current.ratio !== null) return { rules: [{ match: p.part, keep: true, levels: [level] }] };
+    return { rules: [{ match: p.part, ratioScale: Math.max(2, current.ratioScale * 2), levels: [level] }] };
+  };
   for (let i = 1; i < levels.length; i++) {
     const L = levels[i];
     const model = modelSilhouette(parts0, L.parts, views, tile);
@@ -185,7 +192,7 @@ export async function runKit(options) {
         warn(L.level, 'partOutline', `part ${p.part} changed ${p.changePct}% of its outline at LOD${L.level}`, { note: 'rebuild that part with more triangles at this level' });
       } else {
         warn(L.level, 'partOutline', `part ${p.part} changed ${p.changePct}% of its outline at LOD${L.level} -> keep it whole or raise its ratio`,
-          { rules: [p.changePct >= 60 ? { match: p.part, keep: true, levels: [L.level] } : { match: p.part, ratioScale: 2, levels: [L.level] }] });
+          partOutlineSuggest(p, L.level));
       }
     }
   }

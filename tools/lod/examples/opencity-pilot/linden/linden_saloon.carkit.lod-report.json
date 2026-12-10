@@ -1,0 +1,302 @@
+{
+ "tool": "gamesystems-lod-kit@0.3.0",
+ "mode": "check",
+ "asset": "linden/linden_saloon.glb",
+ "hints": "linden/base.lod.json",
+ "ok": false,
+ "summary": "LOD0 99205 tris / 140 draws | LOD1 44519 tris / 139 draws | LOD2 7883 tris / 96 draws | 4 check(s) FAILED | 11 warning(s)",
+ "settings": {
+  "profile": "car",
+  "levels": [
+   {
+    "ratio": 0.3,
+    "error": 0.008,
+    "maxError": 0.032,
+    "maxTriangles": 45000,
+    "showFromM": 18
+   },
+   {
+    "ratio": 0.08,
+    "error": 0.025,
+    "maxError": 0.06,
+    "maxTriangles": 12000,
+    "showFromM": 70,
+    "swapMaterials": {
+     "Glass_*": {
+      "name": "Glass_Dark",
+      "baseColorFactor": [
+       0.01,
+       0.02,
+       0.02,
+       0.62
+      ],
+      "roughnessFactor": 0.04
+     }
+    }
+   }
+  ]
+ },
+ "levels": [
+  {
+   "level": 0,
+   "file": "linden/linden_saloon.glb",
+   "written": true,
+   "triangles": 99205,
+   "primitives": 140,
+   "materials": 33,
+   "bytes": 5654224,
+   "ratio": 1,
+   "boundsDriftPct": 0,
+   "valid": true
+  },
+  {
+   "level": 1,
+   "file": "linden/carkit/linden_saloon_lod1.glb",
+   "written": true,
+   "triangles": 44519,
+   "primitives": 139,
+   "materials": 32,
+   "bytes": 2383492,
+   "ratio": 0.4488,
+   "boundsDriftPct": 0.02,
+   "valid": true,
+   "outlineChangePct": {
+    "front34": {
+     "changePct": 0.65,
+     "iouPct": 99.35
+    },
+    "side": {
+     "changePct": 0.74,
+     "iouPct": 99.26
+    },
+    "rear34": {
+     "changePct": 0.54,
+     "iouPct": 99.46
+    },
+    "top": {
+     "changePct": 0.06,
+     "iouPct": 99.94
+    }
+   },
+   "worstParts": [
+    {
+     "part": "Wheel_RR_Mesh",
+     "changePct": 22.81,
+     "areaPct": 3.36
+    },
+    {
+     "part": "Wheel_RL_Mesh",
+     "changePct": 21.74,
+     "areaPct": 3.36
+    },
+    {
+     "part": "Wheel_FR_Mesh",
+     "changePct": 21.3,
+     "areaPct": 3.43
+    },
+    {
+     "part": "Wheel_FL_Mesh",
+     "changePct": 20.17,
+     "areaPct": 3.38
+    },
+    {
+     "part": "FuelFlap_Mesh",
+     "changePct": 9.45,
+     "areaPct": 0.42
+    }
+   ],
+   "switch": {
+    "distanceM": 18,
+    "px": 326,
+    "popPct": 2.64
+   },
+   "budget": 45000
+  },
+  {
+   "level": 2,
+   "file": "linden/carkit/linden_saloon_lod2.glb",
+   "written": true,
+   "triangles": 7883,
+   "primitives": 96,
+   "materials": 21,
+   "bytes": 579608,
+   "ratio": 0.0795,
+   "boundsDriftPct": 0.12,
+   "valid": true,
+   "outlineChangePct": {
+    "front34": {
+     "changePct": 1.88,
+     "iouPct": 98.12
+    },
+    "side": {
+     "changePct": 3.26,
+     "iouPct": 96.76
+    },
+    "rear34": {
+     "changePct": 0.85,
+     "iouPct": 99.15
+    },
+    "top": {
+     "changePct": 0.46,
+     "iouPct": 99.54
+    }
+   },
+   "worstParts": [
+    {
+     "part": "linden_saloon_Mesh",
+     "changePct": 100,
+     "areaPct": 13.6
+    },
+    {
+     "part": "Body_Mesh",
+     "changePct": 48.61,
+     "areaPct": 90.29
+    },
+    {
+     "part": "FuelFlap_Mesh",
+     "changePct": 45.66,
+     "areaPct": 0.42
+    },
+    {
+     "part": "Wheel_RR_Mesh",
+     "changePct": 42.51,
+     "areaPct": 3.36
+    },
+    {
+     "part": "Wheel_FR_Mesh",
+     "changePct": 39.56,
+     "areaPct": 3.43
+    }
+   ],
+   "switch": {
+    "distanceM": 70,
+    "px": 84,
+    "popPct": 8.18
+   },
+   "budget": 12000
+  }
+ ],
+ "checks": {
+  "passed": 14,
+  "failed": [
+   {
+    "id": "lockedNodes",
+    "level": 1,
+    "detail": "Bumper_Front transform changed (moved 0.4 mm); Bumper_Rear transform changed (moved 1.9 mm); Glass_Door_FL transform changed (moved 3.2 mm); Door_FL transform changed (moved 3.2 mm); Glass_Door_FR transform changed (moved 3.2 mm); Door_FR transform changed (moved 3.2 mm); Glass_Door_RL transform changed (moved 3.4 mm); Door_RL transform changed (moved 3.4 mm); Glass_Door_RR transform changed (moved 3.4 mm); Door_RR transform changed (moved 3.4 mm); FuelFlap transform changed (moved 4.2 mm); Hood transform changed (moved 2.6 mm)"
+   },
+   {
+    "id": "lockedMeshes",
+    "level": 1,
+    "detail": "Lamp_Brake_L_LED geometry changed; Lamp_Brake_R_LED geometry changed; Lamp_DRL_L_Guide geometry changed; Lamp_DRL_R_Guide geometry changed; Lamp_Head_L_Emit geometry changed; Lamp_Head_R_Emit geometry changed; Lamp_Indicator_FL_LED geometry changed; Lamp_Indicator_FR_LED geometry changed; Lamp_Indicator_RL_LED geometry changed; Lamp_Indicator_RR_LED geometry changed; Lamp_Reverse_L_LED geometry changed; Lamp_Reverse_R_LED geometry changed"
+   },
+   {
+    "id": "lockedNodes",
+    "level": 2,
+    "detail": "Bumper_Front transform changed (moved 0.5 mm); Bumper_Rear transform changed (moved 1.9 mm); Glass_Door_FL transform changed (moved 1.8 mm); Door_FL transform changed (moved 1.8 mm); Glass_Door_FR transform changed (moved 1.8 mm); Door_FR transform changed (moved 1.8 mm); Glass_Door_RL transform changed (moved 16.3 mm); Door_RL transform changed (moved 16.3 mm); Glass_Door_RR transform changed (moved 16.3 mm); Door_RR transform changed (moved 16.3 mm); FuelFlap transform changed (moved 33.5 mm); Hood transform changed (moved 2.2 mm)"
+   },
+   {
+    "id": "lockedMeshes",
+    "level": 2,
+    "detail": "Lamp_Brake_L_LED geometry changed; Lamp_Brake_R_LED geometry changed; Lamp_DRL_L_Guide geometry changed; Lamp_DRL_R_Guide geometry changed; Lamp_Head_L_Emit geometry changed; Lamp_Head_R_Emit geometry changed; Lamp_Indicator_FL_LED geometry changed; Lamp_Indicator_FR_LED geometry changed; Lamp_Indicator_RL_LED geometry changed; Lamp_Indicator_RR_LED geometry changed; Lamp_Reverse_L_LED geometry changed; Lamp_Reverse_R_LED geometry changed"
+   }
+  ]
+ },
+ "warnings": [
+  {
+   "level": 2,
+   "kind": "partOutline",
+   "message": "part Body_Mesh changed 48.61% of its outline at LOD2",
+   "suggest": {
+    "note": "rebuild that part with more triangles at this level"
+   }
+  },
+  {
+   "level": 2,
+   "kind": "partOutline",
+   "message": "part FuelFlap_Mesh changed 45.66% of its outline at LOD2",
+   "suggest": {
+    "note": "rebuild that part with more triangles at this level"
+   }
+  },
+  {
+   "level": 2,
+   "kind": "partOutline",
+   "message": "part Wheel_RR_Mesh changed 42.51% of its outline at LOD2",
+   "suggest": {
+    "note": "rebuild that part with more triangles at this level"
+   }
+  },
+  {
+   "level": 2,
+   "kind": "partOutline",
+   "message": "part Wheel_FR_Mesh changed 39.56% of its outline at LOD2",
+   "suggest": {
+    "note": "rebuild that part with more triangles at this level"
+   }
+  },
+  {
+   "level": 2,
+   "kind": "partOutline",
+   "message": "part Wheel_RL_Mesh changed 39.26% of its outline at LOD2",
+   "suggest": {
+    "note": "rebuild that part with more triangles at this level"
+   }
+  },
+  {
+   "level": 2,
+   "kind": "partOutline",
+   "message": "part Lamp_TailLid_Housing changed 36.8% of its outline at LOD2",
+   "suggest": {
+    "note": "rebuild that part with more triangles at this level"
+   }
+  },
+  {
+   "level": 2,
+   "kind": "partOutline",
+   "message": "part Wheel_FL_Mesh changed 36.47% of its outline at LOD2",
+   "suggest": {
+    "note": "rebuild that part with more triangles at this level"
+   }
+  },
+  {
+   "level": 1,
+   "kind": "lock",
+   "message": "LOD1 lockedNodes: Bumper_Front transform changed (moved 0.4 mm); Bumper_Rear transform changed (moved 1.9 mm); Glass_Door_FL transform changed (moved 3.2 mm); Door_FL transform changed (moved 3.2 mm); Glass_Door_FR transform changed (moved 3.2 mm); Door_FR transform changed (moved 3.2 mm); Glass_Door_RL transform changed (moved 3.4 mm); Door_RL transform changed (moved 3.4 mm); Glass_Door_RR transform changed (moved 3.4 mm); Door_RR transform changed (moved 3.4 mm); FuelFlap transform changed (moved 4.2 mm); Hood transform changed (moved 2.6 mm)",
+   "suggest": {
+    "note": "fix the export so locked pivots keep their LOD0 transform, or accept it: raise checks.transformTolerance (worst move 4.2 mm)",
+    "checks": {
+     "transformTolerance": 0.005
+    }
+   }
+  },
+  {
+   "level": 1,
+   "kind": "lock",
+   "message": "LOD1 lockedMeshes: Lamp_Brake_L_LED geometry changed; Lamp_Brake_R_LED geometry changed; Lamp_DRL_L_Guide geometry changed; Lamp_DRL_R_Guide geometry changed; Lamp_Head_L_Emit geometry changed; Lamp_Head_R_Emit geometry changed; Lamp_Indicator_FL_LED geometry changed; Lamp_Indicator_FR_LED geometry changed; Lamp_Indicator_RL_LED geometry changed; Lamp_Indicator_RR_LED geometry changed; Lamp_Reverse_L_LED geometry changed; Lamp_Reverse_R_LED geometry changed",
+   "suggest": {
+    "note": "the level was exported without it (lock entries take { match, toLevel } to limit a lock)"
+   }
+  },
+  {
+   "level": 2,
+   "kind": "lock",
+   "message": "LOD2 lockedNodes: Bumper_Front transform changed (moved 0.5 mm); Bumper_Rear transform changed (moved 1.9 mm); Glass_Door_FL transform changed (moved 1.8 mm); Door_FL transform changed (moved 1.8 mm); Glass_Door_FR transform changed (moved 1.8 mm); Door_FR transform changed (moved 1.8 mm); Glass_Door_RL transform changed (moved 16.3 mm); Door_RL transform changed (moved 16.3 mm); Glass_Door_RR transform changed (moved 16.3 mm); Door_RR transform changed (moved 16.3 mm); FuelFlap transform changed (moved 33.5 mm); Hood transform changed (moved 2.2 mm)",
+   "suggest": {
+    "note": "fix the export so locked pivots keep their LOD0 transform, or accept it: raise checks.transformTolerance (worst move 33.5 mm)",
+    "checks": {
+     "transformTolerance": 0.037
+    }
+   }
+  },
+  {
+   "level": 2,
+   "kind": "lock",
+   "message": "LOD2 lockedMeshes: Lamp_Brake_L_LED geometry changed; Lamp_Brake_R_LED geometry changed; Lamp_DRL_L_Guide geometry changed; Lamp_DRL_R_Guide geometry changed; Lamp_Head_L_Emit geometry changed; Lamp_Head_R_Emit geometry changed; Lamp_Indicator_FL_LED geometry changed; Lamp_Indicator_FR_LED geometry changed; Lamp_Indicator_RL_LED geometry changed; Lamp_Indicator_RR_LED geometry changed; Lamp_Reverse_L_LED geometry changed; Lamp_Reverse_R_LED geometry changed",
+   "suggest": {
+    "note": "the level was exported without it (lock entries take { match, toLevel } to limit a lock)"
+   }
+  }
+ ],
+ "sheet": "linden/carkit-check/linden_saloon.lod-sheet.png",
+ "ms": 1801
+}

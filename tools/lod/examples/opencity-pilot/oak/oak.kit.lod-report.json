@@ -1,0 +1,177 @@
+{
+ "tool": "gamesystems-lod-kit@0.3.0",
+ "mode": "build",
+ "asset": "oak/oak.glb",
+ "hints": "oak/oak.lod.json",
+ "ok": true,
+ "summary": "LOD0 4866 tris / 2 draws | LOD1 4238 tris / 2 draws | LOD2 3210 tris / 2 draws | all checks passed | 1 warning(s)",
+ "settings": {
+  "profile": "prop",
+  "levels": [
+   {
+    "ratio": 0.5,
+    "error": 0.01,
+    "maxError": 0.04,
+    "showFromM": 24
+   },
+   {
+    "ratio": 0.25,
+    "error": 0.03,
+    "maxError": 0.12,
+    "showFromM": 40
+   }
+  ]
+ },
+ "levels": [
+  {
+   "level": 0,
+   "file": "oak/oak.glb",
+   "written": true,
+   "triangles": 4866,
+   "primitives": 2,
+   "materials": 2,
+   "bytes": 2603256,
+   "ratio": 1,
+   "boundsDriftPct": 0,
+   "valid": true
+  },
+  {
+   "level": 1,
+   "file": "oak/kit/oak_lod1.glb",
+   "written": true,
+   "triangles": 4238,
+   "primitives": 2,
+   "materials": 2,
+   "bytes": 2562128,
+   "ratio": 0.8709,
+   "boundsDriftPct": 0,
+   "valid": true,
+   "error": {
+    "maxRel": 0.010697,
+    "meanRel": 0.010697,
+    "maxM": 0.157442
+   },
+   "fit": {
+    "budget": null,
+    "phase": "none",
+    "ratioScale": 1,
+    "errorScale": 1,
+    "sloppy": false,
+    "iterations": 1,
+    "triangles": 4238
+   },
+   "dropped": [],
+   "merged": [],
+   "kept": [
+    "SM_AtlasEzOak_LOD1"
+   ],
+   "outlineChangePct": {
+    "front34": {
+     "changePct": 0.17,
+     "iouPct": 99.83
+    },
+    "side": {
+     "changePct": 0.04,
+     "iouPct": 99.96
+    },
+    "rear34": {
+     "changePct": 0.16,
+     "iouPct": 99.84
+    },
+    "top": {
+     "changePct": 0,
+     "iouPct": 100
+    }
+   },
+   "worstParts": [
+    {
+     "part": "SM_AtlasEzOak",
+     "changePct": 0.16,
+     "areaPct": 100
+    }
+   ],
+   "switch": {
+    "distanceM": 24,
+    "px": 512,
+    "popPct": 0.4
+   }
+  },
+  {
+   "level": 2,
+   "file": "oak/kit/oak_lod2.glb",
+   "written": true,
+   "triangles": 3210,
+   "primitives": 2,
+   "materials": 2,
+   "bytes": 2480432,
+   "ratio": 0.6597,
+   "boundsDriftPct": 0,
+   "valid": true,
+   "error": {
+    "maxRel": 0.032116,
+    "meanRel": 0.032116,
+    "maxM": 0.472677
+   },
+   "fit": {
+    "budget": null,
+    "phase": "none",
+    "ratioScale": 1,
+    "errorScale": 1,
+    "sloppy": false,
+    "iterations": 1,
+    "triangles": 3210
+   },
+   "dropped": [],
+   "merged": [],
+   "kept": [
+    "SM_AtlasEzOak_LOD1"
+   ],
+   "outlineChangePct": {
+    "front34": {
+     "changePct": 0.52,
+     "iouPct": 99.48
+    },
+    "side": {
+     "changePct": 0.29,
+     "iouPct": 99.71
+    },
+    "rear34": {
+     "changePct": 0.63,
+     "iouPct": 99.37
+    },
+    "top": {
+     "changePct": 0,
+     "iouPct": 100
+    }
+   },
+   "worstParts": [
+    {
+     "part": "SM_AtlasEzOak",
+     "changePct": 0.36,
+     "areaPct": 100
+    }
+   ],
+   "switch": {
+    "distanceM": 40,
+    "px": 512,
+    "popPct": 0.98
+   }
+  }
+ ],
+ "checks": {
+  "passed": 10,
+  "failed": []
+ },
+ "warnings": [
+  {
+   "level": 1,
+   "kind": "conflict",
+   "message": "merge group Static: 2 primitive(s) matched but none share a pivot and material, so nothing merged",
+   "suggest": {
+    "note": "the matched materials use different textures, so one material cannot stand in for them (that needs a texture atlas): nothing to gain here, the conflict is harmless"
+   }
+  }
+ ],
+ "sheet": "oak/kit/oak.lod-sheet.png",
+ "ms": 981
+}

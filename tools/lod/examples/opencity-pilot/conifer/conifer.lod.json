@@ -1,0 +1,13 @@
+{
+  "$schema": "https://raw.githubusercontent.com/kblood/GameSystems/main/tools/lod/hints.schema.json",
+  "extends": "prop",
+  "notes": "OpenCity pilot, street tree (EZ-Tree, already the family's LOD1). Foliage is alpha-cut leaf cards: quads of two consecutive triangles that pruneTree and the impostor bake rely on, so the simplifier must not touch them (keep). Only the bark is reduced. Real meshes are drawn to 64 m (HIGH) / 44 m (MEDIUM), impostors beyond; the kit levels would sit between.",
+  "levels": [
+    { "ratio": 0.5, "showFromM": 24 },
+    { "ratio": 0.25, "showFromM": 40 }
+  ],
+  "views": { "forward": [0, 0, 1], "up": [0, 1, 0] },
+  "rules": [
+    { "material": "MAT_AtlasFoliage", "keep": true }
+  ]
+}
