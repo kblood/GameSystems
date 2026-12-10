@@ -27,6 +27,7 @@ Unity repo applies to Unity-generated project files only.
 | `com.gamesystems.traffic` | `TrafficSystem` (OpenCity `src/systems/traffic/index.js` createTrafficSystem: ambient spawn ring, IDM driving, MOBIL lane changes, junction conflict rules, stop / yield gap acceptance, physics-body and proxy LOD through a `TrafficAdapter`), `TrafficModel` (IDM, MOBIL, pursuit steering, physics tiers), `TrafficGraph` (lane graph, arcs, A* routes with closures), `SignalController` (the `extensions/traffic-signals` actuated controller), `ActuatedSignals` (the SIG-1 junction side: plans, detectors, green wave), `FixedSignals` (fixed-time plans, gap acceptance), `SimulationScheduler` (bands, spatial hash, path budget) | `cd unity/dotnet/GameSystems.Traffic.Tests && dotnet test`; goldens from `Goldens/generate.mjs` (see below) |
 | `com.gamesystems.weather` | `WeatherSystem` (port of `extensions/weather/core.js`: kinds, blending, seeded schedule, wind, wetness, puddles, snow, ice, lightning and thunder, checkpoints that load browser saves), `DayClock` / `SkyClock` (the day clock and the sun/moon maths of `extensions/sky/clock.js`), `SkyLighting` (`extensions/sky/core.js` `skyLighting`) | `cd unity/dotnet/GameSystems.Weather.Tests && dotnet test`; goldens for seeds 1, 1704, 20261209 from `Goldens/generate.mjs` (agree to about 1e-15 relative, checked at 1e-12) |
 | `com.gamesystems.missions` | `MissionEngine` (port of `extensions/missions/index.js`: the timed objective, clear hold, limits, condition and timeout failures, events, browser-compatible checkpoints), `MissionRunner` (`extensions/missions/runner.js`, lifted from OpenCity's C1 runner: objectives in order, checkpoint retry, cancel), `Objectives.Evaluate` (go, enter, deliver, follow, chase, escape, loseWanted, eliminate, survive; V8 `Math.hypot`), `MissionOutcomes` (payouts, condition failures), `MissionCatalog` (loads OpenCity's `opencity.missions-export.v1`, anchors by name), `MissionJson` (strict engine-free JSON) | `cd unity/dotnet/GameSystems.Missions.Tests && dotnet test`; exact-match goldens from `Goldens/generate.mjs` over every exported mission; `Goldens/check-opencity.mjs <OpenCity>` replays them through OpenCity's own runner |
+| `com.gamesystems.cover` | The cover system core of OpenCity `docs/COVER_PLAN.md` (no JS source; spec tests): `CoverGenerator` (cover rails and NPC slots from boxes, wall segments, props and car OBBs: faces, panel merge, clipping, height classes, corners, vault depth, sector masks), `CarCover` (car rails from the vehicle shape), `CoverStore` (tiles, cars, reservations, invalidation, exact `protects`), `CoverQuery` (cheapest-first NPC search with a ray budget, threat-side and flank filters, scoring, hysteresis), `PlayerCoverController` (snap, slide, corners, pop, lean, blind fire, vault, wrap, dash), `Exposure` (the posture table), `CoverConfig` / `CoverProfiles` (`Runtime/Data/*.data.json`) | `cd unity/dotnet/GameSystems.Cover.Tests && dotnet test`; city bench: set `COVER_CITY_EXPORT` to an OpenCity `CityExport~` folder and run `--filter FullyQualifiedName~AllRealTiles` |
 
 ### Vehicles goldens
 
@@ -61,6 +62,33 @@ goldens record every input (frame times, the world the host reports, failure rea
 output (returned values, world reads, host calls, events, objective state) per frame; the C# port must match them
 exactly. `node Goldens/check-opencity.mjs <OpenCity checkout>` replays the same frames through OpenCity's
 `src/game/missions/runner.js` and checks the export still carries `src/game/missions/data.js`.
+
+### Cover open questions
+
+COVER_PLAN lists 14 owner questions. The core builds everything that does not depend on them; the parts that do are config
+keys with the plan's recommended defaults (`CoverQuestions.Pending` lists them, and a test checks every key exists):
+
+| Question | Config keys |
+|---|---|
+| Q2 entry mode | `cover.player.entryMode`, `cover.player.exit.pull` |
+| Q3 auto-crouch | `cover.player.autoCrouch`, `cover.player.autoCrouchRadius` |
+| Q4 cars stop bullets | `cover.sources.vehicle.blocksBullets`, `cover.sources.vehicle.glassStopsBullets` |
+| Q5 new box props | `cover.sources.props.barrier`, `.dumpster`, `.crate_stack`, `.planter_tall`, `.utility_box` |
+| Q6 hiding and wanted | `cover.player.exposeAfterFireS`, `cover.npc.flushAfterS`, `profiles.hostility` |
+| Q7 blind fire | `cover.postures.blind.damageMul`, `cover.postures.blind.handsAboveLip`, `cover.player.blind.handsExposed` |
+| Q8 abilities per tier | `cover.player.abilities.dash`, `.vault`, `.wrap`, `cover.tiers.MINIMAL.dashScanHz` |
+| Q9 police arrest flow | `profiles.profiles.police.arrestOnQuietS`, `profiles.profiles.police.contactCover` |
+| Q10 armed criminals | `profiles.profiles.criminal`, `profiles.hostility` |
+| Q11 thin props | `cover.sources.props.bin`, `.fence`, `.bench` |
+| Q14 prompts | `cover.hud.promptPolicy`, `cover.hud.promptRadius` |
+
+Q1 (the input key), Q12 (the branch) and Q13 (when the Unity port starts) have no key in the core.
+
+City bench (50 real tiles of the OpenCity export, solid boxes only, props sized by kind; best of several runs on a shared
+machine): 20,859 rails and 49,763 slots, median 303 rails per tile, tile build median about 9 ms and the busiest tile
+(10,164 boxes, 972 rails, 2,256 slots, about 620 KiB) about 38-40 ms, `protects` about 1.1 us, a K=8 query with stub rays
+about 0.08 ms; 0 slots inside solid boxes and 0 rails from pitched boxes. The export has no water or ground-coverage data
+and no building footprints, so the on-water, off-ground and interior-face checks run on fixtures only.
 
 ## Using a kit from OpenCityUnity
 
