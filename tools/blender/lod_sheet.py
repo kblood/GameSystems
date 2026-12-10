@@ -2,8 +2,8 @@
 light, material colours) with a transparent film, so the alpha is the silhouette mask. The cameras come from the kit
 (views.json, glTF space, the same orthographic cameras as the CPU sheet), so both sheets line up pixel for pixel.
 
-Run it through OpenCity's GPU farm client from a GameSystems checkout (one job at a time):
-  node <OpenCity>/scripts/gpu-run.mjs -- blender --factory-startup -b --python tools/blender/lod_sheet.py -- renders/lod-kit/<job>/views.json
+Run it through OpenCity's GPU farm client (one job at a time), from a cwd outside the checkout with an absolute --python:
+  node <OpenCity>/scripts/gpu-run.mjs --remote -- blender --factory-startup -b --python <GameSystems>/tools/blender/lod_sheet.py -- renders/lod-kit/<job>/views.json
 
 views.json: { "levels": ["renders/lod-kit/<job>/L0.glb", ...], "tile": 192, "out": "renders/lod-kit/<job>/out",
               "views": [{ "name", "center": [x,y,z], "right", "up", "back", "halfSize" }],
@@ -17,9 +17,17 @@ import sys
 import bpy
 from mathutils import Matrix, Vector
 
+# Blender resolves a relative path against C:\ rather than its cwd: every path in the job is relative to the checkout
+ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))
+
+
+def here(path):
+    return path if os.path.isabs(path) else os.path.join(ROOT, path)
+
+
 argv = sys.argv[sys.argv.index('--') + 1:]
-spec = json.load(open(argv[0], encoding='utf-8'))
-out = spec['out']
+spec = json.load(open(here(argv[0]), encoding='utf-8'))
+out = here(spec['out'])
 os.makedirs(out, exist_ok=True)
 sc = bpy.context.scene
 sc.render.engine = 'BLENDER_WORKBENCH'
@@ -73,7 +81,7 @@ def shoot(view, size, path):
 
 for n, glb in enumerate(spec['levels']):
     clear()
-    bpy.ops.import_scene.gltf(filepath=glb)
+    bpy.ops.import_scene.gltf(filepath=here(glb))
     for view in spec['views']:
         shoot(view, spec['tile'], os.path.join(out, 'L%d_%s.png' % (n, view['name'])))
     for sw in spec.get('switches', []):

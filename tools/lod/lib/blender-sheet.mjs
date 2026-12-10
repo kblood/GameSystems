@@ -34,7 +34,7 @@ export function jobSpec({ levels, views, tile, switches, jobDir }) {
   };
 }
 
-export async function renderWithBlender({ report: reportPath, opencity, moveTo, farmArgs = [] }) {
+export async function renderWithBlender({ report: reportPath, opencity, moveTo, farmArgs = ['--remote'], blender = 'blender' }) {
   const report = JSON.parse(await readFile(reportPath, 'utf8'));
   const raw = report.hints ? loadHints(report.hints).raw : (hintsBeside(report.asset) ? loadHints(hintsBeside(report.asset)).raw : {});
   const settings = resolveHints(raw);
@@ -53,10 +53,14 @@ export async function renderWithBlender({ report: reportPath, opencity, moveTo, 
   await writeFile(specPath, JSON.stringify(spec, null, 1));
   const specRel = relative(GAMESYSTEMS_ROOT, specPath).split('\\').join('/');
 
+  // the farm's own rules: launched from outside the checkout with an absolute --python (the script's git toplevel picks
+  // the repo; from inside, the allow-list refuses the path and the job would fall into the local lock queue)
   const gpuRun = join(resolve(opencity), 'scripts', 'gpu-run.mjs');
-  const args = [gpuRun, ...farmArgs, '--', 'blender', '--factory-startup', '-b', '--python', 'tools/blender/lod_sheet.py', '--', specRel];
+  const script = join(GAMESYSTEMS_ROOT, 'tools', 'blender', 'lod_sheet.py').split('\\').join('/');
+  const args = [gpuRun, ...farmArgs, '--', blender, '--factory-startup', '-b', '--python', script, '--', specRel];
   console.error(`[lod-kit] node ${args.join(' ')}`);
-  const child = spawn(process.execPath, args, { cwd: GAMESYSTEMS_ROOT, stdio: ['ignore', 'inherit', 'inherit'] });
+  const child = spawn(process.execPath, args, { cwd: tmpdir(), stdio: ['ignore', 'inherit', 'inherit'],
+    env: { ...process.env, OPENCITY_LOCK_ROOT: process.env.OPENCITY_LOCK_ROOT ?? resolve(opencity) } });
   console.error(`[lod-kit] gpu-run pid ${child.pid}`);
   const code = await new Promise(done => child.on('exit', c => done(c ?? 1)));
 

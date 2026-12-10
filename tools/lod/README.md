@@ -18,7 +18,7 @@ cd tools/lod && npm ci
 node lod-kit.mjs build  <lod0.glb> [--hints <file>] [--levels N] [--out-dir D] [--report-dir D] [--no-sheet] [--dry-run] [--json]
 node lod-kit.mjs check  <lod0.glb> <lod1.glb> [<lod2.glb> ...] [--hints <file>] [--report-dir D] [--no-sheet] [--json]
 node lod-kit.mjs hints  <lod0.glb> [--preset vehicle|prop|person]        # prints a starter hints file from the asset's names
-node lod-kit.mjs render <report.json> --opencity <OpenCity checkout> [--move-to D] [--farm-arg=--local]   # Blender sheet via gpu-run
+node lod-kit.mjs render <report.json> --opencity <OpenCity checkout> [--blender <exe>] [--move-to D] [--farm-arg=X ...]   # Blender sheet via gpu-run (default --remote --lane=lod-kit)
 npm test
 ```
 

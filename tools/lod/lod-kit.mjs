@@ -5,7 +5,7 @@
 //   node tools/lod/lod-kit.mjs build <lod0.glb> [--hints h.lod.json] [--levels N] [--out-dir D] [--report-dir D] [--no-sheet] [--dry-run] [--json]
 //   node tools/lod/lod-kit.mjs check <lod0.glb> <lod1.glb> [<lod2.glb> ...] [--hints h.lod.json] [--report-dir D] [--no-sheet] [--json]
 //   node tools/lod/lod-kit.mjs hints <lod0.glb> [--preset vehicle|prop|person]       print a starter hints file
-//   node tools/lod/lod-kit.mjs render <report.json> --opencity <OpenCity checkout> [--move-to D] [--farm-arg=X ...]
+//   node tools/lod/lod-kit.mjs render <report.json> --opencity <OpenCity checkout> [--blender <exe>] [--move-to D] [--farm-arg=X ...]
 //                                                                                    Blender sheet through gpu-run
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -16,7 +16,7 @@ export const USAGE = `usage:
   lod-kit build <lod0.glb> [--hints <file>] [--levels N] [--out-dir D] [--report-dir D] [--no-sheet] [--dry-run] [--json]
   lod-kit check <lod0.glb> <lod1.glb> [<lod2.glb> ...] [--hints <file>] [--report-dir D] [--no-sheet] [--json]
   lod-kit hints <lod0.glb> [--preset vehicle|prop|person]
-  lod-kit render <report.json> --opencity <dir> [--move-to D] [--farm-arg=<gpu-run option> ...]
+  lod-kit render <report.json> --opencity <dir> [--blender <exe>] [--move-to D] [--farm-arg=<gpu-run option> ...]  (default farm args: --remote --lane=lod-kit)
 exit: 0 ok, 2 a hard check failed, 1 usage or error`;
 
 export function parseArgs(argv) {
@@ -68,7 +68,8 @@ export async function main(argv) {
   if (command === 'render') {
     if (!positional[0] || !flags.opencity) throw new UsageError();
     const { renderWithBlender } = await import('./lib/blender-sheet.mjs');
-    const result = await renderWithBlender({ report: positional[0], opencity: flags.opencity, moveTo: flags['move-to'], farmArgs });
+    const result = await renderWithBlender({ report: positional[0], opencity: flags.opencity, moveTo: flags['move-to'], blender: flags.blender ?? 'blender',
+      farmArgs: farmArgs.length ? farmArgs : ['--remote', '--lane=lod-kit'] });
     console.log(`sheet  ${result.sheet}\nrenders ${result.renders}`);
     return result.code;
   }
