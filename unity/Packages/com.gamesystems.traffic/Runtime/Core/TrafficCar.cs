@@ -1,0 +1,114 @@
+using System.Collections.Generic;
+
+namespace GameSystems.Traffic
+{
+    /// <summary>
+    /// Anything the scheduler's spatial hash holds: traffic cars, and what hosts add (the player's car "player-car", the player on foot
+    /// "player", pedestrians "pedestrian"). Traffic reads <c>Kind</c>, <c>Role</c>, <c>Stationary</c>, <c>Obstacle</c>, <c>Pose</c> (a pedestrian's
+    /// position), <c>Length</c> (NaN: a standard car), <c>Speed</c> and <c>Siren</c>.
+    /// </summary>
+    public class SpatialAgent
+    {
+        public string Id, Kind, Role;
+        public bool Stationary, Obstacle;
+        public TrafficPose Pose;
+        public double Length = double.NaN, Speed;
+        public virtual bool Siren => false;
+    }
+
+    /// <summary>Pedals and steering for a car with a physics body (the adapter applies them).</summary>
+    public struct TrafficControls
+    {
+        public int Gear;
+        public double Throttle, Brake, Steer;
+        public bool Handbrake;
+        public static readonly TrafficControls Park = new TrafficControls { Gear = 1, Throttle = 0, Brake = 1, Steer = 0, Handbrake = true };
+    }
+
+    /// <summary>A physics body's pose and forward speed (adapter.read).</summary>
+    public struct PhysicsReading
+    {
+        public TrafficPose Pose;
+        public double Speed;
+    }
+
+    /// <summary>A point a police unit is steered to instead of its lane (intercept.js), with the speed it should hold there.</summary>
+    public struct InterceptGoal { public double X, Z, Speed; }
+
+    public sealed class ResponseState { public string Edge; public double S; public bool Siren; }
+    public sealed class PursuitState { public double Pace = 1.3; public bool Reckless = true; }
+    public sealed class CriminalState { public double Pace = 1.2; public bool Reckless = true; }
+    public sealed class StopAtState { public string Edge; public double S; public bool Reached; }
+
+    /// <summary>A traffic car (index.js create): where it is on the graph, its route, IDM profile and the latches of the junction logic.</summary>
+    public sealed class TrafficCar : SpatialAgent
+    {
+        public string Edge, District, ModelId, Goal;
+        public double S, Pace, Paint;
+        public bool Passenger;
+        public PhysicsTier Physics;
+        public List<string> Route;
+        public int PathVersion;
+        public double Last, Due;
+        public double? Waited, Stuck, StoppedAt, QueuedSince;
+        public string Gate, Committed, Granted;
+        public double HeldUntil, ChangeAt, HonkAt, EscapeUntil;
+        public double HaltUntil = double.NegativeInfinity;
+        public double GreenAt = double.NegativeInfinity;
+        public double Lateral, YawOffset, Avoid, LaybyNow;
+        public double? Layby;
+        public bool CloseLane, Braking, Priority, Abandoning, Proxy;
+        public IdmTuning Idm;
+        public double Wheelbase, MaxSteer, Lookahead, Politeness;
+        public ResponseState Response;
+        public PursuitState Pursuit;
+        public CriminalState Criminal;
+        public StopAtState StopAt;
+        public System.Func<TrafficCar, InterceptGoal?> Intercept;
+
+        public TrafficCar() { Kind = "traffic"; }
+        public override bool Siren => Response != null && Response.Siren;
+        public override string ToString() => $"{Id} on {Edge} s={S} v={Speed}";
+    }
+
+    /// <summary>
+    /// The host's side of the traffic system (index.js `adapter`). Every member is optional in the JS; here the defaults are what an
+    /// absent member means there. Override what the host provides; <see cref="HasPhysics"/> and <see cref="HasProxies"/> say whether
+    /// attach / detach and proxy exist.
+    /// </summary>
+    public class TrafficAdapter
+    {
+        /// <summary>Is a point visible to the player? null: no visibility test (cars count as visible where the JS defaults to that).</summary>
+        public virtual bool? Visible(TrafficPose pose) => null;
+        /// <summary>May this generated id be used (false when another system holds it)?</summary>
+        public virtual bool IdAvailable(string id) => true;
+        /// <summary>A profile for a new car (trucks: longer, slower), or null for the default.</summary>
+        public virtual TrafficProfile Profile(TrafficCar car) => null;
+        /// <summary>Is the world loaded at this point? false keeps cars and bodies out of unloaded tiles; null: no test.</summary>
+        public virtual bool? Loaded(TrafficPose pose) => null;
+        /// <summary>Is a pedestrian on this junction's crossing (cars wait)?</summary>
+        public virtual bool Crossing(string intersectionId) => false;
+        /// <summary>Pull a parked car out into traffic near the observer; null: the host has no parked cars.</summary>
+        public virtual bool? PullOut(double observerX, double observerZ) => null;
+
+        public virtual bool HasPhysics => false;
+        public virtual bool Attach(TrafficCar car, PhysicsTier tier) => false;
+        /// <summary>Drop a car's body; false refuses (the car keeps it).</summary>
+        public virtual bool Detach(TrafficCar car, string reason) => true;
+        public virtual PhysicsReading? Read(TrafficCar car) => null;
+        public virtual bool Held(TrafficCar car) => false;
+        /// <summary>Has a body come to rest? null: judge by speed.</summary>
+        public virtual bool? Stopped(TrafficCar car) => null;
+        public virtual bool Recover(TrafficCar car, double now) => false;
+        public virtual void Control(TrafficCar car, TrafficControls controls) { }
+
+        public virtual bool HasProxies => false;
+        /// <summary>Give a body-less car near the player a proxy collider (or take it away); false refuses.</summary>
+        public virtual bool Proxy(TrafficCar car, bool want) => true;
+
+        /// <summary>traffic:spawned, traffic:despawned (with the reason), traffic:honk.</summary>
+        public virtual void Emit(string name, TrafficCar car, string reason = null) { }
+        /// <summary>A car got a new route (index.js onRoute).</summary>
+        public virtual void OnRoute(string id, string from, string to) { }
+    }
+}
