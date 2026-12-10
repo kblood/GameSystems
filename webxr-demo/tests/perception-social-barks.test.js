@@ -205,6 +205,19 @@ test('following: behind and pacing builds glance, uneasy, then a temperament-dri
   for (let i = 0; i < 200; i++) assert.equal(updateFollow(side, { x: 0, z: 0, yaw: 0, speed: 1.3 }, { x: 0, z: 5, speed: 1.3 }, 0.1), null, 'in front is not following');
 });
 
+test('following: standing still behind someone standing still is lurking only up close', () => {
+  const queue = createFollowTracker();
+  for (let i = 0; i < 600; i++) assert.equal(updateFollow(queue, { x: 0, z: 0, yaw: 0, speed: 0 }, { x: 0, z: -9, speed: 0 }, 0.1), null,
+    'a still bystander 9 m behind a still person (a bus queue, a bench) is not following');
+  const lurker = createFollowTracker();
+  const phases = [];
+  for (let i = 0; i < 200; i++) {
+    const e = updateFollow(lurker, { x: 0, z: 0, yaw: 0, speed: 0 }, { x: 0, z: -3, speed: 0 }, 0.1, T({ boldness: 0.2, nerves: 0.9 }), () => 0.3);
+    if (e) phases.push(e.phase);
+  }
+  assert.deepEqual(phases, ['glance', 'uneasy', 'react'], 'lurking 3 m behind a still person still builds up');
+});
+
 test('initiative: rare, temperament-shaped, and silent when afraid', () => {
   const chatty = createPerson(T({ chattiness: 1, warmth: 1 }));
   let hits = 0;

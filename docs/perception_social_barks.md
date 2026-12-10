@@ -97,7 +97,7 @@ Escalation follows from temperament, mood and short memory:
 - `createConversation(a, b)` and `stepConversation(c, dt)` alternate turns, asking for a `smalltalk` line with `{ pair, role }`, so packs with question and answer pairs keep them together. The host calls `spoke(c, seconds)` when a line's length is known.
 - `observeConversation(c, distance, speed, dt)` tracks an eavesdropper. Inside 9 m the conversation can be overheard. Lingering inside 3.6 m at a walk builds up. After 5 s the bolder speaker says "mind your business" (`warn`), and after 10 s they break it up (`leave`).
 
-**Following.** `updateFollow(tracker, person, follower, dt, temperament, random)` builds a score while the follower stays behind the person (inside 70° of their back), 1.5–14 m away, and keeps pace. The phases are:
+**Following.** `updateFollow(tracker, person, follower, dt, temperament, random)` builds a score while the follower stays behind the person (inside 70° of their back), 1.5–14 m away, and keeps pace. Standing still behind someone who is also standing still counts only within 4.5 m (`lurkDistance`), so a bystander waiting near a bus queue or a bench is not following anyone. The phases are:
 
 1. `glance` at 4.
 2. `uneasy` at 9: a suspicious remark and a faster walk.

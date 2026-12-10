@@ -1,7 +1,9 @@
 // GameSystems social extension: noticing that someone is following you.
 //
 // The follower counts as following while they are behind the person (inside `behindHalfAngle` of the person's back),
-// between minDistance and maxDistance, and keeping pace (moving, or still while the person is still). Following time
+// between minDistance and maxDistance, and keeping pace (moving, or still while the person is still). Standing still behind
+// someone who is standing still only counts as lurking within `lurkDistance`: a queue at a bus stop or a bench seen from
+// across a square is not being followed. Following time
 // builds `score` (faster when close); anything else lets it decay. Phases, each reported once:
 //   glance  (score >= glanceAt)  look back over the shoulder
 //   uneasy  (score >= uneasyAt)  a suspicious remark and a faster walk
@@ -10,7 +12,7 @@
 // `vehicles` is true.
 export const FOLLOW_DEFAULTS = Object.freeze({
   minDistance: 1.5, maxDistance: 14, behindHalfAngle: 70, glanceAt: 4, uneasyAt: 9, reactAt: 16, decay: 0.8,
-  cooldown: 30, vehicles: true, maxFollowerSpeed: 7,
+  cooldown: 30, vehicles: true, maxFollowerSpeed: 7, lurkDistance: 4.5,
 });
 
 export function createFollowTracker(options = {}) {
@@ -29,7 +31,8 @@ export function updateFollow(tracker, person, follower, dt, temperament = null, 
   const back = d < 1e-6 ? 1 : -(dx * Math.sin(person.yaw) + dz * Math.cos(person.yaw)) / d;
   const behind = back > Math.cos(c.behindHalfAngle * Math.PI / 180);
   const pacing = person.speed > 0.3 ? follower.speed > 0.25 && follower.speed < c.maxFollowerSpeed : follower.speed < 1.2;
-  const eligible = (!follower.inVehicle || c.vehicles) && d >= c.minDistance && d <= c.maxDistance && behind && pacing;
+  const lurking = person.speed <= 0.3 && follower.speed <= 0.25;
+  const eligible = (!follower.inVehicle || c.vehicles) && d >= c.minDistance && d <= (lurking ? c.lurkDistance : c.maxDistance) && behind && pacing;
   if (eligible) {
     const closeness = 1 + 0.8 * (1 - (d - c.minDistance) / (c.maxDistance - c.minDistance));
     tracker.score += dt * closeness;
