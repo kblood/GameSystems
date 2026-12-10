@@ -1,0 +1,221 @@
+{
+  "$schema": "../hints.schema.json",
+  "notes": "carkit / GameSystems vehicle contract: pivots and channel nodes that vehicle-render, vehicle-damage and the sidecars find by name (scripts/carkit/export.py, extensions/vehicle-render/batches.js, rig.js). Budgets are carkit's LOD_BUDGET; switch distances are OpenCity's HIGH tier (docs/L1_LOD_NOTES.md). Emissive lamp emitters stay whole (keepEmissive + locked LED / Emit / Guide meshes). LOD2 swaps the cabin glass to an opaque-looking dark tint, because consumers hide the cabin at LOD2 (carkit uses Glass_Dark there). The cargo marker is helper geometry (hidden). Merge groups (carkit material library names, '@largest' target): look-alike dark, chrome and metal parts join per pivot from LOD1, wider families from LOD2; Paint, glass, lamps and mirrors never.",
+  "profile": "car",
+  "levels": [
+    {
+      "maxTriangles": 45000,
+      "showFromM": 18
+    },
+    {
+      "maxTriangles": 12000,
+      "maxError": 0.06,
+      "showFromM": 70,
+      "swapMaterials": {
+        "Glass_*": {
+          "name": "Glass_Dark",
+          "baseColorFactor": [
+            0.01,
+            0.02,
+            0.02,
+            0.62
+          ],
+          "roughnessFactor": 0.04
+        }
+      }
+    }
+  ],
+  "simplify": {
+    "keepEmissive": true
+  },
+  "lock": {
+    "nodes": [
+      "Body",
+      "/^Door_(FL|FR|RL|RR)$/",
+      "Hood",
+      "Trunk",
+      "FuelFlap",
+      "Bumper_Front",
+      "Bumper_Rear",
+      "/^(Steer|Wheel|Tire)_(FL|FR|RL|RR)$/",
+      "Cargo",
+      "/^Lamp_(Head|Tail|Brake|Reverse|DRL|TailLid)_[LR]$/",
+      "/^Lamp_Indicator_(FL|FR|RL|RR)$/",
+      "Glass_Windshield",
+      "Glass_Rear",
+      "Glass_Door_*",
+      "Glass_Quarter_*",
+      {
+        "match": "CargoVolume",
+        "toLevel": 0
+      },
+      {
+        "match": "/^Seat_(driver|front-passenger|rear-.*)$/",
+        "toLevel": 0
+      }
+    ],
+    "materials": [
+      "Paint",
+      "Paint_*",
+      "/^Lamp_(LED|Lens)_.*/",
+      "Lamp_Projector_Lens",
+      {
+        "match": "Glass_*",
+        "toLevel": 1
+      }
+    ],
+    "meshes": [
+      "/^Lamp_.*_(LED|Emit|Guide)$/"
+    ]
+  },
+  "rules": [
+    {
+      "match": [
+        "Lamp_*",
+        "Glass_*",
+        "*Badge*",
+        "*Plate*",
+        "*Mirror*"
+      ],
+      "ratioScale": 2,
+      "note": "small high-contrast parts the eye reads first keep 2x (as tools/lod KEEP_MORE)"
+    },
+    {
+      "match": [
+        "Interior*",
+        "Pedals*",
+        "Seat_*_Mesh",
+        "Wheel_Steering_*",
+        "Engine*",
+        "ArchLiner*",
+        "*_Inner*",
+        "*BrakeCaliper*",
+        "*BrakeDisc*",
+        "Wiper_*",
+        "Underbody*",
+        "Trunk_Tub*",
+        "Frunk_Tub*",
+        "Dash*",
+        "Console*",
+        "Parcel_Shelf*",
+        "Sill_Tread*",
+        "BPillar_Trim*",
+        "Grille_*",
+        "Intake_Backing*"
+      ],
+      "dropFromLevel": 2,
+      "note": "carkit LOD2_DROP: only worth drawing up close"
+    },
+    {
+      "match": "CargoVolume",
+      "dropFromLevel": 1,
+      "note": "hidden cargo marker, LOD0 only (carkit runtime_markers)"
+    },
+    {
+      "material": "BrakeCaliper_*",
+      "dropFromLevel": 2,
+      "note": "calipers (carkit puts them on the Steer_* meshes) are not read at LOD2 distance"
+    }
+  ],
+  "merge": {
+    "never": [
+      "Paint*",
+      "Lamp_*",
+      "Glass_*",
+      "Mirror_Glass"
+    ],
+    "groups": [
+      {
+        "name": "Dark2",
+        "materials": [
+          "Cavity_*",
+          "Trim_Satin*",
+          "Trim_Matte*",
+          "Interior_*",
+          "Engine_Black",
+          "Wiper_*",
+          "Lamp_Housing_*",
+          "Rubber_*",
+          "Plastic_Black*",
+          "Seal_*",
+          "Trim_Gloss*"
+        ],
+        "material": "@largest",
+        "fromLevel": 2,
+        "note": "LOD2: every near-black dielectric, gloss trim included, on one material per pivot"
+      },
+      {
+        "name": "Metal2",
+        "materials": [
+          "Chrome_*",
+          "Metal_*",
+          "Engine_Grey",
+          "BrakeCaliper_*"
+        ],
+        "material": "@largest",
+        "fromLevel": 2,
+        "note": "LOD2: chrome and satin metals on one material per pivot"
+      },
+      {
+        "name": "Dark",
+        "materials": [
+          "Cavity_*",
+          "Trim_Satin*",
+          "Trim_Matte*",
+          "Interior_*",
+          "Engine_Black",
+          "Wiper_*",
+          "Lamp_Housing_*",
+          "Rubber_*",
+          "Plastic_Black*",
+          "Seal_*"
+        ],
+        "material": "@largest",
+        "fromLevel": 1,
+        "note": "LOD1: satin / matte near-black parts (cavities, trim, interior, rubber, housings)"
+      },
+      {
+        "name": "Chrome",
+        "materials": [
+          "Chrome_*"
+        ],
+        "material": "@largest",
+        "fromLevel": 1
+      },
+      {
+        "name": "Metal",
+        "materials": [
+          "Metal_*",
+          "Engine_Grey",
+          "BrakeCaliper_*"
+        ],
+        "material": "@largest",
+        "fromLevel": 1
+      }
+    ]
+  },
+  "hidden": [
+    "CargoVolume"
+  ],
+  "views": {
+    "forward": [
+      0,
+      0,
+      1
+    ],
+    "up": [
+      0,
+      1,
+      0
+    ],
+    "side": [
+      -1,
+      0,
+      0
+    ]
+  },
+  "screen": {
+    "fovDeg": 60,
+    "viewportHeightPx": 1080
+  }
+}

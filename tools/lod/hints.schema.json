@@ -1,0 +1,635 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/kblood/GameSystems/main/tools/lod/hints.schema.json",
+  "title": "GameSystems LOD kit hints (<asset>.lod.json)",
+  "description": "Per-asset steering for tools/lod/lod-kit.mjs. Every key is optional; lib/hints.mjs validateHints() is authoritative.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "notes": {
+      "type": "string"
+    },
+    "extends": {
+      "type": "string",
+      "description": "preset name (presets/<name>.lod.json: vehicle, prop, person) or a path relative to this file. Lists concatenate (preset first), objects merge, scalars replace; levels merge index by index."
+    },
+    "profile": {
+      "enum": [
+        "car",
+        "person",
+        "prop"
+      ],
+      "description": "base simplifier settings (extensions/lod/simplify.js LOD_PROFILES): ratios, error bounds, attribute weights, flags"
+    },
+    "levels": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 6,
+      "description": "levels[0] is LOD1, levels[1] LOD2, ...",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "ratio": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "maximum": 1,
+            "description": "fraction of LOD0 triangles per primitive"
+          },
+          "error": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1,
+            "description": "simplifier error bound, fraction of each primitive's extent"
+          },
+          "maxError": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1,
+            "description": "how far the budget fit may raise the error bound (default 4x error, max 0.2)"
+          },
+          "maxTriangles": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "budget: ratios shrink (then the error bound grows) until it fits; fails the check otherwise"
+          },
+          "maxPrimitives": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "draw-call budget (check only)"
+          },
+          "textureSize": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 16384,
+            "description": "longest texture side; 0 keeps textures"
+          },
+          "showFromM": {
+            "type": "number",
+            "minimum": 0,
+            "description": "distance (m) at which this level takes over; the sheet shows the switch at that screen size"
+          },
+          "sloppy": {
+            "type": "boolean",
+            "description": "budget fit may re-simplify resistant primitives (cavities, many small pieces) with the position-only sloppy simplifier (default true)"
+          },
+          "swapMaterials": {
+            "type": "object",
+            "description": "material swaps at this level: { \"<material pattern>\": \"<existing material>\" | { name, baseColorFactor, alphaMode, metallicFactor, roughnessFactor, emissiveFactor, dropTextures } } (a new name is created from the first source material)",
+            "additionalProperties": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "minLength": 1
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "name"
+                  ],
+                  "properties": {
+                    "name": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "baseColorFactor": {
+                      "type": "array",
+                      "items": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1
+                      },
+                      "minItems": 4,
+                      "maxItems": 4
+                    },
+                    "alphaMode": {
+                      "enum": [
+                        "OPAQUE",
+                        "MASK",
+                        "BLEND"
+                      ]
+                    },
+                    "metallicFactor": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    },
+                    "roughnessFactor": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    },
+                    "emissiveFactor": {
+                      "type": "array",
+                      "items": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "minItems": 3,
+                      "maxItems": 3
+                    },
+                    "dropTextures": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    "simplify": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "normalWeight": {
+          "type": "number",
+          "minimum": 0
+        },
+        "uvWeight": {
+          "type": "number",
+          "minimum": 0
+        },
+        "lockBorder": {
+          "type": "boolean"
+        },
+        "keepBelow": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "primitives with fewer triangles are left whole"
+        },
+        "flags": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "LockBorder",
+              "Sparse",
+              "ErrorAbsolute",
+              "Prune",
+              "Regularize",
+              "Permissive"
+            ]
+          }
+        },
+        "weldPositions": {
+          "type": "boolean",
+          "description": "simplify across hard-edge vertex splits, then restore the best-fitting split vertex"
+        },
+        "creaseAngleDeg": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 180,
+          "description": "lock vertices on edges sharper than this (keeps hard edges sharp); 0 = off"
+        },
+        "lockUVSeams": {
+          "type": "boolean",
+          "description": "lock vertices where UVs split (keeps texture seams exact)"
+        },
+        "keepEmissive": {
+          "type": "boolean",
+          "description": "leave every emissive primitive whole"
+        },
+        "errorSpace": {
+          "enum": [
+            "model",
+            "part"
+          ],
+          "description": "model (default): a level's error is a fraction of the whole asset's extent, the same metres for every part; part: a fraction of each primitive's own extent"
+        }
+      }
+    },
+    "lock": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "names consumers rely on",
+      "properties": {
+        "nodes": {
+          "type": "array",
+          "items": {
+            "oneOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "description": "glob (* and ?, anchored, case-sensitive) or /regex/flags"
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "match"
+                ],
+                "properties": {
+                  "match": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "glob (* and ?, anchored, case-sensitive) or /regex/flags"
+                  },
+                  "toLevel": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "must exist up to and including this level"
+                  }
+                }
+              }
+            ]
+          },
+          "description": "must exist at every level with the same name, parent and transform (pivots, anchors, damage-rig nodes, lamp channels)"
+        },
+        "meshes": {
+          "type": "array",
+          "items": {
+            "oneOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "description": "glob (* and ?, anchored, case-sensitive) or /regex/flags"
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "match"
+                ],
+                "properties": {
+                  "match": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "glob (* and ?, anchored, case-sensitive) or /regex/flags"
+                  },
+                  "toLevel": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "must exist up to and including this level"
+                  }
+                }
+              }
+            ]
+          },
+          "description": "node or mesh names whose geometry stays untouched (never simplified, dropped or merged)"
+        },
+        "materials": {
+          "type": "array",
+          "items": {
+            "oneOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "description": "glob (* and ?, anchored, case-sensitive) or /regex/flags"
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "match"
+                ],
+                "properties": {
+                  "match": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "glob (* and ?, anchored, case-sensitive) or /regex/flags"
+                  },
+                  "toLevel": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "must exist up to and including this level"
+                  }
+                }
+              }
+            ]
+          },
+          "description": "material slots found by name (tintable Paint, lamp LEDs): must exist at every level, never merged or reassigned"
+        }
+      }
+    },
+    "rules": {
+      "type": "array",
+      "description": "per-mesh overrides, applied in order (later rules win field by field). match = node or mesh name; material = material name",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "anyOf": [
+          {
+            "required": [
+              "match"
+            ]
+          },
+          {
+            "required": [
+              "material"
+            ]
+          }
+        ],
+        "properties": {
+          "match": {
+            "oneOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "description": "glob (* and ?, anchored, case-sensitive) or /regex/flags"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "glob (* and ?, anchored, case-sensitive) or /regex/flags"
+                },
+                "minItems": 1
+              }
+            ]
+          },
+          "material": {
+            "oneOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "description": "glob (* and ?, anchored, case-sensitive) or /regex/flags"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "glob (* and ?, anchored, case-sensitive) or /regex/flags"
+                },
+                "minItems": 1
+              }
+            ]
+          },
+          "note": {
+            "type": "string"
+          },
+          "keep": {
+            "type": "boolean",
+            "description": "leave the geometry whole"
+          },
+          "ratio": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "maximum": 1,
+            "description": "absolute ratio for these parts (replaces the level ratio)"
+          },
+          "ratioScale": {
+            "type": "number",
+            "minimum": 0.01,
+            "maximum": 100,
+            "description": "multiplies the level ratio"
+          },
+          "error": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "dropFromLevel": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "remove the mesh from this level on (the node stays if locked or a parent)"
+          },
+          "levels": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "description": "only at these levels"
+          },
+          "sloppy": {
+            "type": "boolean",
+            "description": "false keeps this part out of the sloppy budget fallback"
+          }
+        }
+      }
+    },
+    "merge": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "groups": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "name"
+            ],
+            "properties": {
+              "name": {
+                "type": "string",
+                "pattern": "^[\\w.-]+$",
+                "description": "name of the joined node (suffixed _<material> / _<pivot> when several)"
+              },
+              "match": {
+                "oneOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "glob (* and ?, anchored, case-sensitive) or /regex/flags"
+                  },
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "description": "glob (* and ?, anchored, case-sensitive) or /regex/flags"
+                    },
+                    "minItems": 1
+                  }
+                ],
+                "description": "node / mesh names (default: every node)"
+              },
+              "material": {
+                "type": "string",
+                "description": "reassign the parts to this existing material before joining; \"@largest\" = the matched material covering the most triangles"
+              },
+              "fromLevel": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "materials": {
+                "oneOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "glob (* and ?, anchored, case-sensitive) or /regex/flags"
+                  },
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "description": "glob (* and ?, anchored, case-sensitive) or /regex/flags"
+                    },
+                    "minItems": 1
+                  }
+                ],
+                "description": "only primitives whose material matches (a group takes primitives, so later groups can take the rest of a node)"
+              },
+              "note": {
+                "type": "string"
+              }
+            },
+            "anyOf": [
+              {
+                "required": [
+                  "match"
+                ]
+              },
+              {
+                "required": [
+                  "materials"
+                ]
+              }
+            ]
+          }
+        },
+        "never": {
+          "oneOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "description": "glob (* and ?, anchored, case-sensitive) or /regex/flags"
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "description": "glob (* and ?, anchored, case-sensitive) or /regex/flags"
+              },
+              "minItems": 1
+            }
+          ]
+        },
+        "blend": {
+          "type": "boolean",
+          "description": "allow alpha-blended materials to merge (default false)"
+        }
+      }
+    },
+    "checks": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "boundsDriftPct": {
+          "type": "number",
+          "minimum": 0
+        },
+        "silhouetteWarnPct": {
+          "type": "number",
+          "minimum": 0
+        },
+        "modelSilhouetteWarnPct": {
+          "type": "number",
+          "minimum": 0
+        },
+        "popWarnPct": {
+          "type": "number",
+          "minimum": 0
+        },
+        "minPartAreaPct": {
+          "type": "number",
+          "minimum": 0
+        },
+        "requireValid": {
+          "type": "boolean"
+        },
+        "strictDecrease": {
+          "type": "boolean"
+        },
+        "drawCallsNotHigher": {
+          "type": "boolean"
+        },
+        "animations": {
+          "type": "boolean"
+        },
+        "transformTolerance": {
+          "type": "number",
+          "minimum": 0,
+          "description": "locked node TRS tolerance (default 0.0001)"
+        }
+      }
+    },
+    "screen": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "fovDeg": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "exclusiveMaximum": 180
+        },
+        "viewportHeightPx": {
+          "type": "integer",
+          "minimum": 16
+        },
+        "distancesM": {
+          "type": "array",
+          "items": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "description": "switch distance per level (LOD1 first) when levels[].showFromM is not set"
+        }
+      }
+    },
+    "views": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "forward": {
+          "$ref": "#/$defs/vec3"
+        },
+        "up": {
+          "$ref": "#/$defs/vec3"
+        },
+        "side": {
+          "$ref": "#/$defs/vec3",
+          "description": "the side the side view looks at"
+        },
+        "tile": {
+          "type": "integer",
+          "minimum": 32,
+          "maximum": 1024
+        }
+      }
+    },
+    "output": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "pattern": {
+          "type": "string",
+          "pattern": "\\{n\\}",
+          "description": "default {stem}_lod{n}.glb"
+        },
+        "dir": {
+          "type": "string"
+        }
+      }
+    },
+    "hidden": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "description": "glob (* and ?, anchored, case-sensitive) or /regex/flags"
+      },
+      "description": "helper geometry the game never draws (markers, volumes), matched on node, mesh and material names: left out of bounds, sheets and silhouettes. Materials named __* are always hidden."
+    }
+  },
+  "$defs": {
+    "vec3": {
+      "type": "array",
+      "items": {
+        "type": "number"
+      },
+      "minItems": 3,
+      "maxItems": 3
+    }
+  }
+}

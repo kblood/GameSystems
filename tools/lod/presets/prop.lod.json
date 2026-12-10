@@ -1,0 +1,14 @@
+{
+  "$schema": "../hints.schema.json",
+  "notes": "Generic static prop: two levels at 50 % / 25 %, everything may merge per material from LOD1.",
+  "profile": "prop",
+  "merge": {
+    "groups": [
+      {
+        "name": "Static",
+        "match": "*",
+        "fromLevel": 1
+      }
+    ]
+  }
+}
