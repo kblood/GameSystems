@@ -123,8 +123,9 @@ namespace GameSystems.Cover.Tests
             Assert.That(t.Rails.Count, Is.EqualTo(12));
             Assert.That(t.Slots.Count, Is.EqualTo(12));
             Assert.That(t.Slots.All(s => s.Priority == 1 && s.Cls == RailClass.Low), Is.True);
-            foreach (var r in t.Rails.Where(r => r.Vaultable)) Assert.That(r.DepthMm, Is.LessThan(Fx.Cfg.heights.vaultDepth * 1000), r.Id);
-            Assert.That(t.Rails.Count(r => r.Vaultable), Is.EqualTo(6), "1.0 m deep faces vault, 1.2 m deep do not");
+            // COVER_PLAN §5.2: vaultable when the depth is <= 1.2 m; a 1.2 x 1.0 crate is 1.0 m deep across its long faces and 1.2 m across its short ones.
+            Assert.That(t.Rails.Select(r => r.DepthMm).Distinct().OrderBy(d => d), Is.EqualTo(new[] { 1000, 1200 }));
+            Assert.That(t.Rails.All(r => r.Vaultable), Is.True, "both depths are within vaultDepth");
         }
 
         [Test]

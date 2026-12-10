@@ -10,8 +10,10 @@ namespace GameSystems.Cover
         readonly Func<T, string> idOf;
         readonly Dictionary<long, List<T>> cells = new Dictionary<long, List<T>>();
         readonly Dictionary<T, List<long>> where = new Dictionary<T, List<long>>();
+        readonly HashSet<T> seen = new HashSet<T>();
+        readonly Comparison<T> byId;
 
-        public ItemGrid(double cellSize, Func<T, string> id) { cell = cellSize; idOf = id; }
+        public ItemGrid(double cellSize, Func<T, string> id) { cell = cellSize; idOf = id; byId = (a, b) => string.CompareOrdinal(idOf(a), idOf(b)); }
 
         int I(double v) => (int)Math.Floor(v / cell);
 
@@ -43,18 +45,21 @@ namespace GameSystems.Cover
             where.Remove(item);
         }
 
-        /// <summary>Items whose cells overlap the square around (x, z), each once, sorted by id.</summary>
-        public void Near(double x, double z, double r, List<T> into)
+        /// <summary>Items whose cells overlap the square around (x, z), each once, sorted by id (or unsorted for any-of tests).</summary>
+        public void Near(double x, double z, double r, List<T> into, bool sorted = true)
         {
             into.Clear();
-            var seen = new HashSet<T>();
-            for (int ix = I(x - r); ix <= I(x + r); ix++)
-                for (int iz = I(z - r); iz <= I(z + r); iz++)
+            int x0 = I(x - r), x1 = I(x + r), z0 = I(z - r), z1 = I(z + r);
+            bool single = x0 == x1 && z0 == z1;
+            if (!single) seen.Clear();
+            for (int ix = x0; ix <= x1; ix++)
+                for (int iz = z0; iz <= z1; iz++)
                 {
                     if (!cells.TryGetValue(BoxIndex.Key(ix, iz), out var l)) continue;
-                    foreach (var it in l) if (seen.Add(it)) into.Add(it);
+                    if (single) into.AddRange(l);
+                    else foreach (var it in l) if (seen.Add(it)) into.Add(it);
                 }
-            into.Sort((a, b) => string.CompareOrdinal(idOf(a), idOf(b)));
+            if (sorted) into.Sort(byId);
         }
     }
 
@@ -295,9 +300,13 @@ namespace GameSystems.Cover
 
         // ---- queries -----------------------------------------------------------------------------------------------------
 
-        public void SourcesNear(double x, double z, double radius, List<CoverSource> into)
+        public void SourcesNear(double x, double z, double radius, List<CoverSource> into) => SourcesNear(x, z, radius, into, true);
+
+        /// <summary>Sources near (x, z); <paramref name="sorted"/> false skips the id sort for any-of tests (the answer cannot depend on order).</summary>
+        public void SourcesNear(double x, double z, double radius, List<CoverSource> into, bool sorted)
         {
-            sourceGrid.Near(x, z, radius, into);
+            sourceGrid.Near(x, z, radius, into, sorted);
+            if (invalidSources.Count == 0) return;
             for (int i = into.Count - 1; i >= 0; i--) if (invalidSources.Contains(into[i].Id)) into.RemoveAt(i);
         }
 
@@ -340,7 +349,7 @@ namespace GameSystems.Cover
         {
             segScratch ??= new List<CoverSource>();
             double mx = (ax + bx) / 2, mz = (az + bz) / 2, r = CoverMath.Len(bx - ax, bz - az) / 2 + 0.01;
-            SourcesNear(mx, mz, r, segScratch);
+            SourcesNear(mx, mz, r, segScratch, false);
             foreach (var s in segScratch)
             {
                 if (!s.StopsBullets || (carsOnly && !s.Dynamic)) continue;
@@ -353,7 +362,7 @@ namespace GameSystems.Cover
         public bool Obstructed(double x, double z, double floorY, double radius)
         {
             segScratch ??= new List<CoverSource>();
-            SourcesNear(x, z, radius, segScratch);
+            SourcesNear(x, z, radius, segScratch, false);
             var h = Config.heights;
             foreach (var s in segScratch)
             {
@@ -369,7 +378,7 @@ namespace GameSystems.Cover
             segScratch ??= new List<CoverSource>();
             var h = Config.heights;
             double mx = (ax + bx) / 2, mz = (az + bz) / 2, r = CoverMath.Len(bx - ax, bz - az) / 2 + h.capsuleRadius;
-            SourcesNear(mx, mz, r, segScratch);
+            SourcesNear(mx, mz, r, segScratch, false);
             foreach (var s in segScratch)
             {
                 if (s.Use == CoverUse.None || s.Y0 >= floorY + h.capsuleHeight || s.Y1 <= floorY + h.stepHeight) continue;

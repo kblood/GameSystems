@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 
 namespace GameSystems.Cover
@@ -21,11 +22,13 @@ namespace GameSystems.Cover
             var g = cfg.generation;
             var hide = cfg.Posture(s.HidePosture);
             double fy = s.Y, headY = fy + hide.head;
-            s.ProtectLevel = Mask(s, occluders, g.maskLevel.range, fy + g.maskLevel.eye, headY);
-            s.ProtectElevated = Mask(s, occluders, g.maskElevated.range, fy + g.maskElevated.eye, headY);
+            // Each ray family spans a known height band; occluders outside it can never block one (same result, fewer tests).
+            s.ProtectLevel = Mask(s, Band(occluders, headY, fy + g.maskLevel.eye), g.maskLevel.range, fy + g.maskLevel.eye, headY);
+            s.ProtectElevated = Mask(s, Band(occluders, headY, fy + g.maskElevated.eye), g.maskElevated.range, fy + g.maskElevated.eye, headY);
             // Shoot: from the pop eye over a low lip, or from a peek point at the lean eye, at a standing chest 4 m away.
             ushort shoot = 0;
             double chest = fy + cfg.Posture("stand").chest, range = g.maskLevel.range;
+            occluders = Band(occluders, chest, fy + Math.Max(cfg.Posture("pop").eye, cfg.Posture("lean").eye));
             for (int sec = 0; sec < CoverMath.SectorCount; sec++)
             {
                 double dx = CoverMath.Dirs48[3 * sec, 0], dz = CoverMath.Dirs48[3 * sec, 1];
@@ -57,12 +60,38 @@ namespace GameSystems.Cover
             return mask;
         }
 
-        /// <summary>True when any bullet-stopping source blocks the 3D segment a→b (the 2.5D lip test).</summary>
+        /// <summary>The occluders whose height range meets [y0, y1] (either order), in the same order.</summary>
+        static IReadOnlyList<CoverSource> Band(IReadOnlyList<CoverSource> occ, double y0, double y1)
+        {
+            double lo = Math.Min(y0, y1) - 1e-9, hi = Math.Max(y0, y1) + 1e-9;
+            var l = new List<CoverSource>(occ.Count);
+            for (int i = 0; i < occ.Count; i++) if (occ[i].Y1 >= lo && occ[i].Y0 <= hi) l.Add(occ[i]);
+            return l;
+        }
+
+        /// <summary>
+        /// True when any source in <paramref name="occ"/> blocks the 3D segment a→b (the 2.5D lip test). A bounding-circle
+        /// and height cull skips sources the segment cannot reach; it never changes the answer.
+        /// </summary>
         public static bool Blocked(IReadOnlyList<CoverSource> occ, double ax, double ay, double az, double bx, double by, double bz)
         {
+            double dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz, len = Math.Sqrt(l2), dy = by - ay;
             for (int i = 0; i < occ.Count; i++)
             {
                 var o = occ[i];
+                if (l2 > 1e-12)
+                {
+                    double cx = o.Box.Cx - ax, cz = o.Box.Cz - az, rl = (o.BoundR + 1e-9) * len;
+                    double t = cx * dx + cz * dz;
+                    if (t < -rl || t > l2 + rl) continue;
+                    double cr = cx * dz - cz * dx;
+                    if (cr > rl || cr < -rl) continue;
+                    double u0 = (t - rl) / l2, u1 = (t + rl) / l2;
+                    if (u0 < 0) u0 = 0;
+                    if (u1 > 1) u1 = 1;
+                    double y0 = ay + dy * u0, y1 = ay + dy * u1;
+                    if (o.Y1 < Math.Min(y0, y1) - 1e-9 || o.Y0 > Math.Max(y0, y1) + 1e-9) continue;
+                }
                 if (CoverMath.SegmentBlocked(ax, ay, az, bx, by, bz, o.Box, o.Y0, o.Y1)) return true;
             }
             return false;
@@ -95,7 +124,8 @@ namespace GameSystems.Cover
             exactRan = true;
             var p = cfg.Posture(posture ?? s.HidePosture);
             near ??= new List<CoverSource>();
-            geometry.SourcesNear(s.X, s.Z, g.maskRadius, near);
+            if (geometry is CoverStore store) store.SourcesNear(s.X, s.Z, g.maskRadius, near, false); // any-of test: order free
+            else geometry.SourcesNear(s.X, s.Z, g.maskRadius, near);
             for (int i = near.Count - 1; i >= 0; i--) if (!near[i].StopsBullets) near.RemoveAt(i);
             return Blocked(near, tx, ty, tz, s.X, s.Y + p.head, s.Z);
         }

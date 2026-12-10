@@ -64,7 +64,7 @@ namespace GameSystems.Cover
         {
             foreach (var b in input.Blocked) if (CoverMath.Inside(x, z, b, inflate)) return true;
             foreach (var b in input.Interiors) if (CoverMath.Inside(x, z, b)) return true;
-            index.Query(x - inflate, z - inflate, x + inflate, z + inflate, scratch2);
+            index.Query(x - inflate, z - inflate, x + inflate, z + inflate, scratch2, false);
             foreach (int i in scratch2)
             {
                 var s = all[i];
@@ -77,10 +77,37 @@ namespace GameSystems.Cover
         bool IsObstacle(CoverSource s, double floorY) =>
             s.Use != CoverUse.None && s.Y0 < floorY + cfg.heights.capsuleHeight && s.Y1 > floorY + cfg.heights.stepHeight;
 
+        readonly List<(double a, double b)> spans = new List<(double, double)>();
+
+        /// <summary>
+        /// How far solid obstacles continue from (x, z) along the unit direction (dx, dz), up to <paramref name="max"/>: the
+        /// union of the obstacles' spans on that segment, followed from 0 across gaps under 5 cm.
+        /// </summary>
+        double SolidDepth(double x, double z, double dx, double dz, double max, double floorY)
+        {
+            double ex = x + dx * max, ez = z + dz * max;
+            index.QuerySegment(x, z, ex, ez, 0.01, scratch2, false); // the spans are sorted below
+            spans.Clear();
+            foreach (int i in scratch2)
+            {
+                var s = all[i];
+                if (!IsObstacle(s, floorY)) continue;
+                if (CoverMath.ClipSegment(x, z, ex, ez, s.Box, out double te, out double tx) && tx > te) spans.Add((te * max, tx * max));
+            }
+            spans.Sort((p, q) => p.a != q.a ? p.a.CompareTo(q.a) : p.b.CompareTo(q.b));
+            double reach = 0;
+            foreach (var (a, b) in spans)
+            {
+                if (a > reach + 0.05) break;
+                if (b > reach) reach = b;
+            }
+            return Math.Min(reach, max);
+        }
+
         /// <summary>Inside a source that rises above step height (no inflation): the "is there a body behind this face" probe.</summary>
         bool Solid(double x, double z, double floorY)
         {
-            index.Query(x, z, x, z, scratch2);
+            index.Query(x, z, x, z, scratch2, false);
             foreach (int i in scratch2)
             {
                 var s = all[i];
@@ -102,7 +129,9 @@ namespace GameSystems.Cover
             merged.AddRange(input.Neighbours);
             all = CoverSources.Sorted(merged);
             index = new BoxIndex(g.cell);
-            for (int i = 0; i < all.Count; i++) index.Add(i, all[i].Box);
+            idIndex.Clear();
+            ownRail = null;
+            for (int i = 0; i < all.Count; i++) { index.Add(i, all[i].Box); idIndex[all[i].Id] = i; }
 
             // 1. Faces from the tile's own kept sources.
             var faces = new List<Face>();
@@ -396,12 +425,10 @@ namespace GameSystems.Cover
             {
                 r.PointAt(len * q, out double x, out double z);
                 double fx = x - r.Nx * g.wallOffset, fz = z - r.Nz * g.wallOffset;
-                double d = 0;
-                const double step = 0.05;
-                while (d <= cfg.heights.vaultDepth + 0.1 && Solid(fx - r.Nx * (d + step / 2), fz - r.Nz * (d + step / 2), r.Y)) d += step;
+                double d = SolidDepth(fx, fz, -r.Nx, -r.Nz, cfg.heights.vaultDepth + 0.15, r.Y);
                 depth = Math.Max(depth, d);
                 double lx = fx - r.Nx * (d + g.wallOffset), lz = fz - r.Nz * (d + g.wallOffset);
-                if (d > cfg.heights.vaultDepth || Obstructed(lx, lz, r.Y, cfg.heights.capsuleRadius)) { ok = false; break; }
+                if (CoverMath.Mm(d) > CoverMath.Mm(cfg.heights.vaultDepth) || Obstructed(lx, lz, r.Y, cfg.heights.capsuleRadius)) { ok = false; break; }
             }
             r.DepthMm = CoverMath.Mm(depth);
             r.Vaultable = ok;
@@ -469,12 +496,35 @@ namespace GameSystems.Cover
             s.Flags.OnRoad = input?.OnRoad?.Invoke(s.X, s.Z) ?? false;
             s.Priority = end ? 0 : (r.Kind == SourceKind.Prop || r.Kind == SourceKind.Vehicle) ? 1 : r.Cls == RailClass.Low ? 2 : 3;
             var occluders = new List<CoverSource>();
-            index.Query(s.X - g.maskRadius, s.Z - g.maskRadius, s.X + g.maskRadius, s.Z + g.maskRadius, scratch);
+            // Unsorted: occluders only feed any-of ray tests, so their order cannot change a mask bit.
+            index.Query(s.X - g.maskRadius, s.Z - g.maskRadius, s.X + g.maskRadius, s.Z + g.maskRadius, scratch, false);
             // The slot's own sources first: they decide most rays.
-            foreach (int i in scratch) if (Array.IndexOf(r.SourceIds, all[i].Id) >= 0 && all[i].StopsBullets) occluders.Add(all[i]);
-            foreach (int i in scratch) if (Array.IndexOf(r.SourceIds, all[i].Id) < 0 && all[i].StopsBullets) occluders.Add(all[i]);
+            var own = OwnSet(r);
+            for (int pass = 0; pass < 2; pass++)
+                foreach (int i in scratch)
+                {
+                    var o = all[i];
+                    if (own.Contains(i) != (pass == 0) || !o.StopsBullets) continue;
+                    // Own sources always; others only when their box comes within maskRadius of the slot (§5.2 step 9).
+                    if (pass == 1 && !CoverMath.Inside(s.X, s.Z, o.Box, g.maskRadius)) continue;
+                    occluders.Add(o);
+                }
             CoverMasks.Build(s, occluders, cfg);
             return s;
+        }
+
+        Rail ownRail;
+        readonly HashSet<int> ownSet = new HashSet<int>();
+        readonly Dictionary<string, int> idIndex = new Dictionary<string, int>(StringComparer.Ordinal);
+
+        /// <summary>The source indices of a rail (cached for the rail being filled).</summary>
+        HashSet<int> OwnSet(Rail r)
+        {
+            if (ownRail == r) return ownSet;
+            ownRail = r;
+            ownSet.Clear();
+            foreach (var id in r.SourceIds) if (idIndex.TryGetValue(id, out int i)) ownSet.Add(i);
+            return ownSet;
         }
 
         void ApplyCaps(List<Slot> slots, CoverTileStats st)

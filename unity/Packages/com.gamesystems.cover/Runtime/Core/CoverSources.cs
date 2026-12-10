@@ -33,6 +33,10 @@ namespace GameSystems.Cover
         public bool StopsBullets => BlocksBullets && (Use == CoverUse.Auto || Use == CoverUse.Blocker);
         public double Height => Y1 - Y0;
 
+        double bound = -1;
+        /// <summary>The radius of the footprint's bounding circle (cached; used to cull rays cheaply).</summary>
+        public double BoundR => bound >= 0 ? bound : (bound = CoverMath.Len(Box.Hu, Box.Hv));
+
         public override string ToString() => $"{Id} {Kind} {Use} c=({Box.Cx:0.###},{Box.Cz:0.###}) h=({Box.Hu:0.###},{Box.Hv:0.###}) y=[{Y0:0.###},{Y1:0.###}]";
     }
 

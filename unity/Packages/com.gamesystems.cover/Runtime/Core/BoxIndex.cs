@@ -35,8 +35,11 @@ namespace GameSystems.Cover
         public void Add(int item, in Obb2 box, double pad = 0) =>
             Add(item, box.Cx - box.ExtentX - pad, box.Cz - box.ExtentZ - pad, box.Cx + box.ExtentX + pad, box.Cz + box.ExtentZ + pad);
 
-        /// <summary>Fills <paramref name="result"/> with every item whose cells overlap the rectangle, ascending, each once.</summary>
-        public void Query(double minX, double minZ, double maxX, double maxZ, List<int> result)
+        /// <summary>
+        /// Fills <paramref name="result"/> with every item whose cells overlap the rectangle, each once: ascending, or in cell
+        /// order when <paramref name="sorted"/> is false (only for any-of tests whose answer cannot depend on order).
+        /// </summary>
+        public void Query(double minX, double minZ, double maxX, double maxZ, List<int> result, bool sorted = true)
         {
             result.Clear();
             if (++mark == int.MaxValue) { Array.Clear(stamp, 0, stamp.Length); mark = 1; }
@@ -51,10 +54,10 @@ namespace GameSystems.Cover
                         result.Add(i);
                     }
                 }
-            result.Sort();
+            if (sorted) result.Sort();
         }
 
-        public void QuerySegment(double ax, double az, double bx, double bz, double pad, List<int> result) =>
-            Query(Math.Min(ax, bx) - pad, Math.Min(az, bz) - pad, Math.Max(ax, bx) + pad, Math.Max(az, bz) + pad, result);
+        public void QuerySegment(double ax, double az, double bx, double bz, double pad, List<int> result, bool sorted = true) =>
+            Query(Math.Min(ax, bx) - pad, Math.Min(az, bz) - pad, Math.Max(ax, bx) + pad, Math.Max(az, bz) + pad, result, sorted);
     }
 }

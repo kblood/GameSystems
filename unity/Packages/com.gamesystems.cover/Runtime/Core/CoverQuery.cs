@@ -135,14 +135,18 @@ namespace GameSystems.Cover
             bool sloppy = profile.reserveDiscipline < 1 && CoverMath.Rank(q.Agent + "#" + q.Seed) >= profile.reserveDiscipline;
             var scored = new List<(double score, Slot s)>();
             int gathered = 0;
+            var w = new double[TermNames.Length];
+            for (int i = 0; i < w.Length; i++) w[i] = profile.W(TermNames[i]);
+            var v = new double[TermNames.Length];
             foreach (var s in near)
             {
                 if (tier != null && !s.Kept(tier.keepFraction)) continue;
                 if (gathered >= n.gatherMax) break;
                 gathered++;
                 if (!Passes(store, s, q, profile, sloppy)) continue;
+                TermValues(store, s, q, profile, tier, v);
                 double score = 0;
-                foreach (var kv in Terms(store, s, q, profile, tier)) score += profile.W(kv.Key) * kv.Value;
+                for (int i = 0; i < v.Length; i++) score += w[i] * v[i];
                 if (s.Flags.EngineBlock) score += cfg.sources.vehicle.engineBlockBonus;
                 if (s.Id == q.CurrentSlot) score += n.hysteresis;
                 scored.Add((score, s));
@@ -186,21 +190,37 @@ namespace GameSystems.Cover
             return true;
         }
 
-        /// <summary>The scoring terms, each 0..1 (COVER_PLAN §4.2).</summary>
+        /// <summary>The scoring term names in ordinal order: scores are summed in this order.</summary>
+        public static readonly string[] TermNames =
+            { "angle", "civilianCar", "crowd", "fire", "onRoad", "ownCar", "protect", "proximity", "range", "roadblock", "secondary", "stay" };
+
+        const int TAngle = 0, TCivilianCar = 1, TCrowd = 2, TFire = 3, TOnRoad = 4, TOwnCar = 5, TProtect = 6, TProximity = 7,
+            TRange = 8, TRoadblock = 9, TSecondary = 10, TStay = 11;
+
+        /// <summary>The scoring terms, each 0..1 (COVER_PLAN §4.2), keyed by name.</summary>
         public static SortedDictionary<string, double> Terms(CoverStore store, Slot s, CoverRequest q, ResolvedProfile profile, TierSettings tier)
         {
-            var cfg = store.Config;
+            var v = new double[TermNames.Length];
+            TermValues(store, s, q, profile, tier, v);
             var t = new SortedDictionary<string, double>(StringComparer.Ordinal);
+            for (int i = 0; i < v.Length; i++) t[TermNames[i]] = v[i];
+            return t;
+        }
+
+        /// <summary>The scoring terms into <paramref name="t"/>, indexed like <see cref="TermNames"/> (no allocation).</summary>
+        public static void TermValues(CoverStore store, Slot s, CoverRequest q, ResolvedProfile profile, TierSettings tier, double[] t)
+        {
+            var cfg = store.Config;
             double radius = q.Retreating ? cfg.npc.retreatRadius : cfg.npc.maxRadius;
             double d = CoverMath.Len(s.X - q.X, s.Z - q.Z);
-            t["proximity"] = Clamp01(1 - d / radius);
+            t[TProximity] = Clamp01(1 - d / radius);
             double tx = q.Threat.X - s.X, tz = q.Threat.Z - s.Z, td = CoverMath.Len(tx, tz);
             int sec = CoverMath.Sector(tx, tz);
-            t["fire"] = (s.Shoot & (1 << sec)) != 0 ? 1 : 0;
-            t["protect"] = (((s.ProtectLevel >> sec) & 1) + ((s.ProtectElevated >> sec) & 1)) / 2.0;
+            t[TFire] = (s.Shoot & (1 << sec)) != 0 ? 1 : 0;
+            t[TProtect] = (((s.ProtectLevel >> sec) & 1) + ((s.ProtectElevated >> sec) & 1)) / 2.0;
             double lo = profile.preferredRange[0], hi = profile.preferredRange[1];
-            t["range"] = td < lo ? Clamp01(td / lo) : td > hi ? Clamp01(1 - (td - hi) / hi) : 1;
-            t["stay"] = s.Id == q.CurrentSlot ? 1 : 0;
+            t[TRange] = td < lo ? Clamp01(td / lo) : td > hi ? Clamp01(1 - (td - hi) / hi) : 1;
+            t[TStay] = s.Id == q.CurrentSlot ? 1 : 0;
             string carOwner = null, carKind = null;
             if (s.Kind == SourceKind.Vehicle && s.SourceId.StartsWith("car:"))
             {
@@ -208,13 +228,13 @@ namespace GameSystems.Cover
                 carOwner = car?.Id;
                 carKind = car?.Kind;
             }
-            t["ownCar"] = carOwner != null && carOwner == q.OwnCarId ? 1 : 0;
-            t["roadblock"] = carKind == "roadblock" ? 1 : 0;
-            t["civilianCar"] = carOwner != null && carOwner != q.OwnCarId && carKind != "roadblock" && carKind != "cruiser" ? 1 : 0;
-            t["onRoad"] = s.Flags.OnRoad ? 1 : 0;
+            t[TOwnCar] = carOwner != null && carOwner == q.OwnCarId ? 1 : 0;
+            t[TRoadblock] = carKind == "roadblock" ? 1 : 0;
+            t[TCivilianCar] = carOwner != null && carOwner != q.OwnCarId && carKind != "roadblock" && carKind != "cruiser" ? 1 : 0;
+            t[TOnRoad] = s.Flags.OnRoad ? 1 : 0;
             int crowd = 0;
             if (q.Allies != null) foreach (var a in q.Allies) if (CoverMath.Len(a.X - s.X, a.Z - s.Z) < 3) crowd++;
-            t["crowd"] = Clamp01(crowd / 3.0);
+            t[TCrowd] = Clamp01(crowd / 3.0);
             double sec2 = 0;
             if (tier != null && tier.secondaryThreats && q.SecondaryThreats != null && q.SecondaryThreats.Count > 0)
             {
@@ -223,10 +243,9 @@ namespace GameSystems.Cover
                     if ((s.ProtectLevel & (1 << CoverMath.Sector(th.X - s.X, th.Z - s.Z))) != 0) ok++;
                 sec2 = (double)ok / q.SecondaryThreats.Count;
             }
-            t["secondary"] = sec2;
+            t[TSecondary] = sec2;
             double hl = CoverMath.Len(q.HeadingX, q.HeadingZ);
-            t["angle"] = hl > 0 && d > 0 ? Clamp01(0.5 + 0.5 * ((s.X - q.X) * q.HeadingX + (s.Z - q.Z) * q.HeadingZ) / (hl * d)) : 0;
-            return t;
+            t[TAngle] = hl > 0 && d > 0 ? Clamp01(0.5 + 0.5 * ((s.X - q.X) * q.HeadingX + (s.Z - q.Z) * q.HeadingZ) / (hl * d)) : 0;
         }
 
         static bool Expensive(CoverStore store, Slot s, CoverRequest q, ResolvedProfile profile, TierSettings tier, ICoverRays los, ICoverNav nav)
