@@ -25,6 +25,7 @@ Unity repo applies to Unity-generated project files only.
 | `com.gamesystems.core` | `Mulberry32` (bit-exact with `extensions/world-layout/geometry.js`), `OriginShift` (768 m floating-origin bookkeeping in doubles), `JsFrame` (JS right-handed world to Unity left-handed: negate x, yaw to -yaw) | `cd unity/dotnet/GameSystems.Core.Tests && dotnet test` |
 | `com.gamesystems.vehicles` | `ChassisSolver` (solver.js `stepChassis`: raycast suspension, gearbox, Pacejka-lite tyres, static hold; HIGH/MEDIUM/LOW tiers), `TireModel` (tyre damage states), `VehicleDamage` (zones, impact damage, engine stages), `Crumple`/`CrumpleMath` (dent maths), `ReferencePhysics` (the JS test physics) | `cd unity/dotnet/GameSystems.Vehicles.Tests && dotnet test` |
 | `com.gamesystems.weather` | `WeatherSystem` (port of `extensions/weather/core.js`: kinds, blending, seeded schedule, wind, wetness, puddles, snow, ice, lightning and thunder, checkpoints that load browser saves), `DayClock` / `SkyClock` (the day clock and the sun/moon maths of `extensions/sky/clock.js`), `SkyLighting` (`extensions/sky/core.js` `skyLighting`) | `cd unity/dotnet/GameSystems.Weather.Tests && dotnet test`; goldens for seeds 1, 1704, 20261209 from `Goldens/generate.mjs` (agree to about 1e-15 relative, checked at 1e-12) |
+| `com.gamesystems.missions` | `MissionEngine` (port of `extensions/missions/index.js`: the timed objective, clear hold, limits, condition and timeout failures, events, browser-compatible checkpoints), `MissionRunner` (`extensions/missions/runner.js`, lifted from OpenCity's C1 runner: objectives in order, checkpoint retry, cancel), `Objectives.Evaluate` (go, enter, deliver, follow, chase, escape, loseWanted, eliminate, survive; V8 `Math.hypot`), `MissionOutcomes` (payouts, condition failures), `MissionCatalog` (loads OpenCity's `opencity.missions-export.v1`, anchors by name), `MissionJson` (strict engine-free JSON) | `cd unity/dotnet/GameSystems.Missions.Tests && dotnet test`; exact-match goldens from `Goldens/generate.mjs` over every exported mission; `Goldens/check-opencity.mjs <OpenCity>` replays them through OpenCity's own runner |
 
 ### Vehicles goldens
 
@@ -35,6 +36,17 @@ its one-car tick bit-identical to `createVehicleDynamicsSystem` on the test phys
 states. In practice the port is bit-exact or within a few ulps (doubles everywhere the JS uses numbers, Float32 vertex
 buffers where three.js uses them, V8's `Math.hypot` algorithm in `JsMath.Hypot`). An IL2CPP player may contract `a*b+c` into
 FMA, which can move long runs by ulps; the goldens are a dotnet (RyuJIT) check.
+
+
+### Missions goldens
+
+`unity/dotnet/GameSystems.Missions.Tests/Goldens/missions.export.json` (and its lock) is OpenCity's mission export:
+`node tools/mission-export.mjs --out <dir>` in OpenCity, then `node Goldens/generate.mjs --export <dir>` here copies it and
+regenerates `engine.golden.json`, `evaluate.golden.json` and `runner.golden.json` from `extensions/missions/`. The runner
+goldens record every input (frame times, the world the host reports, failure reasons, retries and cancels) and every
+output (returned values, world reads, host calls, events, objective state) per frame; the C# port must match them
+exactly. `node Goldens/check-opencity.mjs <OpenCity checkout>` replays the same frames through OpenCity's
+`src/game/missions/runner.js` and checks the export still carries `src/game/missions/data.js`.
 
 ## Using a kit from OpenCityUnity
 
