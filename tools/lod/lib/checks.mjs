@@ -3,9 +3,11 @@ import { boundsDriftPct } from './inspect.mjs';
 import { locked } from './hints.mjs';
 
 const close = (a, b, eps) => a.length === b.length && a.every((v, i) => Math.abs(v - b[i]) <= eps * Math.max(1, Math.abs(v)));
+// q and -q are the same rotation; returns the angle between two unit quaternions in degrees
+const rotationDeg = (a, b) => (2 * Math.acos(Math.min(1, Math.abs(a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3]))) * 180) / Math.PI;
 
 /**
- * levels: [{ level, summary, validation, digests: Map(name -> mesh digest) }] with LOD0 first.
+ * levels: [{ level, summary, validation, digests: [{ node, mesh, digest }] }] with LOD0 first.
  * settings: resolved hints.
  */
 export function runChecks(levels, settings) {
@@ -34,7 +36,7 @@ export function runChecks(levels, settings) {
 
     // locked nodes: same name, parent and transform as LOD0
     const nodesN = byName(summary);
-    const problems = [];
+    const problems = [], moves = [];
     let lockedCount = 0;
     for (const [name, records] of nodes0) {
       if (!locked(settings.lock.nodes, name, level)) continue;
@@ -45,23 +47,34 @@ export function runChecks(levels, settings) {
         if (!other) return problems.push(`${name} missing`);
         if (other.parent !== record.parent) problems.push(`${name} parent ${record.parent} -> ${other.parent}`);
         const eps = c.transformTolerance;
-        if (!close(record.translation, other.translation, eps) || !close(record.rotation, other.rotation, eps) || !close(record.scale, other.scale, eps)) {
-          const moved = Math.max(...record.translation.map((v, k) => Math.abs(v - other.translation[k])));
-          problems.push(`${name} transform changed (moved ${(moved * 1000).toFixed(1)} mm)`);
+        const moved = !close(record.translation, other.translation, eps);
+        const turned = rotationDeg(record.rotation, other.rotation) > Math.max(1e-3, (2 * Math.asin(Math.min(1, eps)) * 180) / Math.PI);
+        const scaled = !close(record.scale, other.scale, eps);
+        if (moved || turned || scaled) {
+          const what = [];
+          if (moved) what.push(`moved ${(Math.max(...record.translation.map((v, k) => Math.abs(v - other.translation[k]))) * 1000).toFixed(1)} mm`);
+          if (turned) what.push(`turned ${rotationDeg(record.rotation, other.rotation).toFixed(2)} deg`);
+          if (scaled) what.push(`scale ${record.scale.join(',')} -> ${other.scale.join(',')}`);
+          problems.push(`${name} transform changed (${what.join(', ')})`);
+          moves.push({ name, mm: moved ? Math.max(...record.translation.map((v, k) => Math.abs(v - other.translation[k]))) * 1000 : 0 });
         }
       });
     }
-    if (lockedCount || settings.lock.nodes.length) add('lockedNodes', level, !problems.length, problems.length ? problems.slice(0, 12).join('; ') : `${lockedCount} locked node(s) intact`);
+    if (lockedCount || settings.lock.nodes.length) {
+      add('lockedNodes', level, !problems.length, problems.length ? problems.slice(0, 12).join('; ') : `${lockedCount} locked node(s) intact`);
+      if (moves.length) out.at(-1).moves = moves;
+    }
 
-    // locked meshes: geometry untouched
+    // locked meshes: geometry untouched (the lock may name the node or the mesh)
     const meshProblems = [];
     let meshCount = 0;
-    for (const [name, digest] of levels[0].digests) {
-      if (!locked(settings.lock.meshes, name, level)) continue;
+    for (const record of levels[0].digests) {
+      if (!locked(settings.lock.meshes, record.node, level) && !locked(settings.lock.meshes, record.mesh, level)) continue;
       meshCount++;
-      const other = levels[i].digests.get(name);
-      if (!other) meshProblems.push(`${name} missing`);
-      else if (other !== digest) meshProblems.push(`${name} geometry changed`);
+      const label = record.node || record.mesh || '(unnamed)';
+      const other = levels[i].digests.find(r => (record.node ? r.node === record.node : r.mesh === record.mesh));
+      if (!other) meshProblems.push(`${label} missing`);
+      else if (other.digest !== record.digest) meshProblems.push(`${label} geometry changed`);
     }
     if (meshCount || settings.lock.meshes.length) add('lockedMeshes', level, !meshProblems.length, meshProblems.length ? meshProblems.slice(0, 12).join('; ') : `${meshCount} locked mesh(es) untouched`);
 

@@ -15,15 +15,15 @@ export function matcher(patterns) {
   const tests = list.map(pattern => {
     const text = String(pattern);
     const re = /^\/(.+)\/([a-z]*)$/.exec(text);
-    if (re) return new RegExp(re[1], re[2]);
+    if (re) return new RegExp(re[1], re[2].replace(/[gy]/g, '')); // g / y make .test() stateful
     return new RegExp(`^${text.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.')}$`);
   });
   return name => typeof name === 'string' && tests.some(t => t.test(name));
 }
 
 /** A lock entry is a pattern or { match, toLevel } (the node / mesh / material must exist up to that level). */
-const lockEntries = list => (list ?? []).map(entry => typeof entry === 'string' ? { match: entry, toLevel: Infinity }
-  : { match: entry.match, toLevel: entry.toLevel ?? Infinity });
+const lockEntries = list => (list ?? []).map(entry => typeof entry === 'string' ? { match: entry, toLevel: Infinity, test: matcher(entry) }
+  : { match: entry.match, toLevel: entry.toLevel ?? Infinity, test: matcher(entry.match) });
 
 export const DEFAULT_CHECKS = Object.freeze({
   boundsDriftPct: 3, // fail: world AABB of a level moved more than this % of the LOD0 extent
@@ -41,13 +41,14 @@ export const DEFAULT_CHECKS = Object.freeze({
 const DEFAULT_SIMPLIFY = Object.freeze({ weldPositions: false, creaseAngleDeg: 0, lockUVSeams: false, keepEmissive: false });
 
 const KNOWN = {
-  root: ['$schema', 'extends', 'profile', 'levels', 'simplify', 'lock', 'rules', 'merge', 'checks', 'screen', 'views', 'output', 'notes'],
-  level: ['ratio', 'error', 'maxError', 'maxTriangles', 'maxPrimitives', 'textureSize', 'showFromM'],
-  simplify: ['normalWeight', 'uvWeight', 'lockBorder', 'flags', 'keepBelow', 'weldPositions', 'creaseAngleDeg', 'lockUVSeams', 'keepEmissive'],
+  root: ['$schema', 'extends', 'profile', 'levels', 'simplify', 'lock', 'rules', 'merge', 'hidden', 'checks', 'screen', 'views', 'output', 'notes'],
+  level: ['ratio', 'error', 'maxError', 'maxTriangles', 'maxPrimitives', 'textureSize', 'showFromM', 'sloppy', 'swapMaterials'],
+  simplify: ['normalWeight', 'uvWeight', 'lockBorder', 'flags', 'keepBelow', 'weldPositions', 'creaseAngleDeg', 'lockUVSeams', 'keepEmissive', 'errorSpace'],
   lock: ['nodes', 'meshes', 'materials'],
-  rule: ['match', 'material', 'keep', 'ratio', 'ratioScale', 'error', 'dropFromLevel', 'levels', 'note'],
+  rule: ['match', 'material', 'keep', 'ratio', 'ratioScale', 'error', 'dropFromLevel', 'sloppy', 'levels', 'note'],
   merge: ['groups', 'never', 'blend'],
-  group: ['name', 'match', 'material', 'fromLevel'],
+  group: ['name', 'match', 'materials', 'material', 'fromLevel', 'note'],
+  swap: ['name', 'baseColorFactor', 'alphaMode', 'metallicFactor', 'roughnessFactor', 'emissiveFactor', 'dropTextures'],
   screen: ['fovDeg', 'viewportHeightPx', 'distancesM'],
   views: ['forward', 'up', 'side', 'tile'],
   output: ['pattern', 'dir'],
@@ -93,6 +94,22 @@ export function validateHints(hints) {
       num(level.maxPrimitives, `${path}.maxPrimitives`, { min: 1, int: true });
       num(level.textureSize, `${path}.textureSize`, { min: 0, max: 16384, int: true });
       num(level.showFromM, `${path}.showFromM`, { min: 0 });
+      bool(level.sloppy, `${path}.sloppy`);
+      if (level.swapMaterials !== undefined) {
+        if (!level.swapMaterials || typeof level.swapMaterials !== 'object' || Array.isArray(level.swapMaterials)) at(`${path}.swapMaterials`, 'must be { "<material pattern>": "<material>" | { name, ... } }');
+        else for (const [pattern, target] of Object.entries(level.swapMaterials)) {
+          const where = `${path}.swapMaterials[${JSON.stringify(pattern)}]`;
+          patterns(pattern, where);
+          if (typeof target === 'string') { if (!target) at(where, 'needs a material name'); continue; }
+          if (!obj(target, where, KNOWN.swap)) continue;
+          if (typeof target.name !== 'string' || !target.name) at(`${where}.name`, 'is required');
+          if (target.baseColorFactor !== undefined && !(Array.isArray(target.baseColorFactor) && target.baseColorFactor.length === 4 && target.baseColorFactor.every(v => Number.isFinite(v) && v >= 0 && v <= 1))) at(`${where}.baseColorFactor`, 'must be [r, g, b, a] in 0-1');
+          if (target.emissiveFactor !== undefined && !(Array.isArray(target.emissiveFactor) && target.emissiveFactor.length === 3 && target.emissiveFactor.every(v => Number.isFinite(v) && v >= 0))) at(`${where}.emissiveFactor`, 'must be [r, g, b]');
+          if (target.alphaMode !== undefined && !['OPAQUE', 'MASK', 'BLEND'].includes(target.alphaMode)) at(`${where}.alphaMode`, 'must be OPAQUE, MASK or BLEND');
+          num(target.metallicFactor, `${where}.metallicFactor`, { min: 0, max: 1 }); num(target.roughnessFactor, `${where}.roughnessFactor`, { min: 0, max: 1 });
+          bool(target.dropTextures, `${where}.dropTextures`);
+        }
+      }
     });
   }
   if (obj(hints.simplify, 'simplify', KNOWN.simplify)) {
@@ -100,6 +117,7 @@ export function validateHints(hints) {
     num(s.normalWeight, 'simplify.normalWeight', { min: 0, max: 100 }); num(s.uvWeight, 'simplify.uvWeight', { min: 0, max: 100 });
     num(s.keepBelow, 'simplify.keepBelow', { min: 0, int: true }); num(s.creaseAngleDeg, 'simplify.creaseAngleDeg', { min: 0, max: 180 });
     for (const k of ['lockBorder', 'weldPositions', 'lockUVSeams', 'keepEmissive']) bool(s[k], `simplify.${k}`);
+    if (s.errorSpace !== undefined && !['model', 'part'].includes(s.errorSpace)) at('simplify.errorSpace', 'must be "model" or "part"');
     if (s.flags !== undefined && (!Array.isArray(s.flags) || s.flags.some(f => !FLAGS.has(f)))) at('simplify.flags', `must be a list of ${[...FLAGS].join(', ')}`);
   }
   if (obj(hints.lock, 'lock', KNOWN.lock)) {
@@ -125,6 +143,7 @@ export function validateHints(hints) {
       bool(rule.keep, `${path}.keep`);
       num(rule.ratio, `${path}.ratio`, { min: 0.0001, max: 1 }); num(rule.ratioScale, `${path}.ratioScale`, { min: 0.01, max: 100 });
       num(rule.error, `${path}.error`, { min: 0, max: 1 }); num(rule.dropFromLevel, `${path}.dropFromLevel`, { min: 1, int: true });
+      bool(rule.sloppy, `${path}.sloppy`);
       if (rule.levels !== undefined && !(Array.isArray(rule.levels) && rule.levels.every(l => Number.isInteger(l) && l >= 1))) at(`${path}.levels`, 'must be a list of levels >= 1');
     });
   }
@@ -136,11 +155,16 @@ export function validateHints(hints) {
         const path = `merge.groups[${i}]`;
         if (!obj(group, path, KNOWN.group)) return;
         if (typeof group.name !== 'string' || !/^[\w.-]+$/.test(group.name)) at(`${path}.name`, 'must be a node-safe name');
-        if (group.match === undefined) at(`${path}.match`, 'is required'); else patterns(group.match, `${path}.match`);
-        if (group.material !== undefined && typeof group.material !== 'string') at(`${path}.material`, 'must be a material name');
+        if (group.match === undefined && group.materials === undefined) at(`${path}.match`, 'is required (node / mesh names), unless materials is given');
+        patterns(group.match, `${path}.match`); patterns(group.materials, `${path}.materials`);
+        if (group.material !== undefined && (typeof group.material !== 'string' || !group.material)) at(`${path}.material`, 'must be a material name or "@largest"');
         num(group.fromLevel, `${path}.fromLevel`, { min: 1, int: true });
       });
     }
+  }
+  if (hints.hidden !== undefined) {
+    if (!Array.isArray(hints.hidden)) at('hidden', 'must be a list of node / mesh / material patterns');
+    else patterns(hints.hidden, 'hidden');
   }
   if (obj(hints.checks, 'checks', Object.keys(DEFAULT_CHECKS))) {
     for (const [k, v] of Object.entries(hints.checks)) typeof DEFAULT_CHECKS[k] === 'boolean' ? bool(v, `checks.${k}`) : num(v, `checks.${k}`, { min: 0, max: 100 });
@@ -176,11 +200,12 @@ function mergeHints(base, over) {
   for (const [k, v] of Object.entries(over)) {
     if (k === 'extends' || k === '$schema') continue;
     if (k === 'levels' && Array.isArray(v) && Array.isArray(base.levels)) {
-      out.levels = v.map((level, i) => ({ ...(base.levels[i] ?? {}), ...level }));
+      // per index over the longer list: a one-level override keeps the preset's later levels (cut with --levels)
+      out.levels = Array.from({ length: Math.max(v.length, base.levels.length) }, (_, i) => ({ ...(base.levels[i] ?? {}), ...(v[i] ?? {}) }));
     } else if (k === 'lock' || k === 'merge') {
       out[k] = { ...(base[k] ?? {}) };
       for (const [kk, vv] of Object.entries(v)) out[k][kk] = Array.isArray(vv) && Array.isArray(out[k][kk]) ? [...out[k][kk], ...vv] : vv;
-    } else if (k === 'rules' && Array.isArray(base.rules)) out.rules = [...base.rules, ...v];
+    } else if ((k === 'rules' || k === 'hidden') && Array.isArray(base[k])) out[k] = [...base[k], ...v];
     else if (v && typeof v === 'object' && !Array.isArray(v) && base[k] && typeof base[k] === 'object') out[k] = { ...base[k], ...v };
     else out[k] = v;
   }
@@ -217,6 +242,7 @@ export function resolveHints(raw = {}) {
       maxTriangles: level.maxTriangles ?? null, maxPrimitives: level.maxPrimitives ?? null,
       textureSize: level.textureSize ?? profile.textureSize?.[i + 1] ?? 0,
       showFromM: level.showFromM ?? raw.screen?.distancesM?.[i] ?? null,
+      sloppy: level.sloppy ?? true, swapMaterials: level.swapMaterials ?? null,
     };
   });
   const s = raw.simplify ?? {};
@@ -229,14 +255,18 @@ export function resolveHints(raw = {}) {
       flags: s.flags ?? profile.flags, keepBelow: s.keepBelow ?? profile.keepBelow,
       weldPositions: s.weldPositions ?? DEFAULT_SIMPLIFY.weldPositions, creaseAngleDeg: s.creaseAngleDeg ?? DEFAULT_SIMPLIFY.creaseAngleDeg,
       lockUVSeams: s.lockUVSeams ?? DEFAULT_SIMPLIFY.lockUVSeams, keepEmissive: s.keepEmissive ?? DEFAULT_SIMPLIFY.keepEmissive,
+      errorSpace: s.errorSpace ?? 'model',
     },
     lock: { nodes: lockEntries(raw.lock?.nodes), meshes: lockEntries(raw.lock?.meshes), materials: lockEntries(raw.lock?.materials) },
     rules: (raw.rules ?? []).map((rule, index) => ({ ...rule, index, matchName: rule.match === undefined ? null : matcher(rule.match),
       matchMaterial: rule.material === undefined ? null : matcher(rule.material) })),
     merge: {
-      groups: (merge.groups ?? []).map(g => ({ name: g.name, match: matcher(g.match), material: g.material ?? null, fromLevel: g.fromLevel ?? 1 })),
+      groups: (merge.groups ?? []).map(g => ({ name: g.name, match: g.match === undefined ? null : matcher(g.match),
+        materials: g.materials === undefined ? null : matcher(g.materials), material: g.material ?? null, fromLevel: g.fromLevel ?? 1 })),
       never: matcher(merge.never ?? []), blend: merge.blend ?? false,
     },
+    // helper geometry the game never draws (carkit's __cargo_volume marker): left out of bounds, sheets and silhouettes
+    hidden: matcher(['__*', ...(raw.hidden ?? [])]),
     checks: { ...DEFAULT_CHECKS, ...(raw.checks ?? {}) },
     screen: { fovDeg: raw.screen?.fovDeg ?? 60, viewportHeightPx: raw.screen?.viewportHeightPx ?? 1080 },
     views: { forward: raw.views?.forward ?? [0, 0, 1], up: raw.views?.up ?? [0, 1, 0], side: raw.views?.side ?? [-1, 0, 0], tile: raw.views?.tile ?? 192 },
@@ -245,4 +275,4 @@ export function resolveHints(raw = {}) {
 }
 
 /** True when a lock list holds `name` at `level`. */
-export const locked = (entries, name, level = 0) => entries.some(e => level <= e.toLevel && matcher(e.match)(name));
+export const locked = (entries, name, level = 0) => entries.some(e => level <= e.toLevel && (e.test ?? matcher(e.match))(name));

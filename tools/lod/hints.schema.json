@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/kblood/GameSystems/tools/lod/hints.schema.json",
+  "$id": "https://raw.githubusercontent.com/kblood/GameSystems/main/tools/lod/hints.schema.json",
   "title": "GameSystems LOD kit hints (<asset>.lod.json)",
   "description": "Per-asset steering for tools/lod/lod-kit.mjs. Every key is optional; lib/hints.mjs validateHints() is authoritative.",
   "type": "object",
@@ -71,6 +71,74 @@
             "type": "number",
             "minimum": 0,
             "description": "distance (m) at which this level takes over; the sheet shows the switch at that screen size"
+          },
+          "sloppy": {
+            "type": "boolean",
+            "description": "budget fit may re-simplify resistant primitives (cavities, many small pieces) with the position-only sloppy simplifier (default true)"
+          },
+          "swapMaterials": {
+            "type": "object",
+            "description": "material swaps at this level: { \"<material pattern>\": \"<existing material>\" | { name, baseColorFactor, alphaMode, metallicFactor, roughnessFactor, emissiveFactor, dropTextures } } (a new name is created from the first source material)",
+            "additionalProperties": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "minLength": 1
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "name"
+                  ],
+                  "properties": {
+                    "name": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "baseColorFactor": {
+                      "type": "array",
+                      "items": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1
+                      },
+                      "minItems": 4,
+                      "maxItems": 4
+                    },
+                    "alphaMode": {
+                      "enum": [
+                        "OPAQUE",
+                        "MASK",
+                        "BLEND"
+                      ]
+                    },
+                    "metallicFactor": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    },
+                    "roughnessFactor": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    },
+                    "emissiveFactor": {
+                      "type": "array",
+                      "items": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "minItems": 3,
+                      "maxItems": 3
+                    },
+                    "dropTextures": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              ]
+            }
           }
         }
       }
@@ -125,6 +193,13 @@
         "keepEmissive": {
           "type": "boolean",
           "description": "leave every emissive primitive whole"
+        },
+        "errorSpace": {
+          "enum": [
+            "model",
+            "part"
+          ],
+          "description": "model (default): a level's error is a fraction of the whole asset's extent, the same metres for every part; part: a fraction of each primitive's own extent"
         }
       }
     },
@@ -322,6 +397,10 @@
               "minimum": 1
             },
             "description": "only at these levels"
+          },
+          "sloppy": {
+            "type": "boolean",
+            "description": "false keeps this part out of the sloppy budget fallback"
           }
         }
       }
@@ -336,8 +415,7 @@
             "type": "object",
             "additionalProperties": false,
             "required": [
-              "name",
-              "match"
+              "name"
             ],
             "properties": {
               "name": {
@@ -361,17 +439,52 @@
                     },
                     "minItems": 1
                   }
-                ]
+                ],
+                "description": "node / mesh names (default: every node)"
               },
               "material": {
                 "type": "string",
-                "description": "reassign the parts to this existing material before joining"
+                "description": "reassign the parts to this existing material before joining; \"@largest\" = the matched material covering the most triangles"
               },
               "fromLevel": {
                 "type": "integer",
                 "minimum": 1
+              },
+              "materials": {
+                "oneOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "glob (* and ?, anchored, case-sensitive) or /regex/flags"
+                  },
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "description": "glob (* and ?, anchored, case-sensitive) or /regex/flags"
+                    },
+                    "minItems": 1
+                  }
+                ],
+                "description": "only primitives whose material matches (a group takes primitives, so later groups can take the rest of a node)"
+              },
+              "note": {
+                "type": "string"
               }
-            }
+            },
+            "anyOf": [
+              {
+                "required": [
+                  "match"
+                ]
+              },
+              {
+                "required": [
+                  "materials"
+                ]
+              }
+            ]
           }
         },
         "never": {
@@ -498,6 +611,15 @@
           "type": "string"
         }
       }
+    },
+    "hidden": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "description": "glob (* and ?, anchored, case-sensitive) or /regex/flags"
+      },
+      "description": "helper geometry the game never draws (markers, volumes), matched on node, mesh and material names: left out of bounds, sheets and silhouettes. Materials named __* are always hidden."
     }
   },
   "$defs": {

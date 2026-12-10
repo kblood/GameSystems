@@ -15,14 +15,17 @@ Two entry points:
 
 ```
 cd tools/lod && npm ci
-node lod-kit.mjs build  <lod0.glb> [--hints <file>] [--levels N] [--out-dir D] [--report-dir D] [--no-sheet] [--dry-run] [--json]
+node lod-kit.mjs build  <lod0.glb> [--hints <file>] [--levels N] [--out-dir D] [--report-dir D] [--no-sheet] [--dry-run] [--keep-failed] [--force] [--json]
 node lod-kit.mjs check  <lod0.glb> <lod1.glb> [<lod2.glb> ...] [--hints <file>] [--report-dir D] [--no-sheet] [--json]
-node lod-kit.mjs hints  <lod0.glb> [--preset vehicle|prop|person]        # prints a starter hints file from the asset's names
+node lod-kit.mjs hints  <lod0.glb> [--preset vehicle|prop|person] [--write [--force]]   # starter hints from the asset's names (--write: <stem>.lod.json beside it)
 node lod-kit.mjs render <report.json> --opencity <OpenCity checkout> [--blender <exe>] [--move-to D] [--farm-arg=X ...]   # Blender sheet via gpu-run (default --remote --lane=lod-kit)
 npm test
 ```
 
 Exit codes: `0` every check passed, `2` a hard check failed (the report says which, and suggests a hint change), `1` usage or error.
+LOD files are **written only when every check passes** (`--keep-failed` writes them anyway, for inspection); the report always is,
+and each level says `written`. The kit stamps `asset.generator` (`gamesystems-lod-kit@<version>`) and refuses to overwrite an
+existing LOD file another tool wrote (carkit's hand-made LODs, say) unless `--force`. `--levels` takes 1-6.
 Without `--hints`, the kit uses `<stem>.lod.json` next to the LOD0 file, else defaults (profile `prop`, two levels).
 LOD files are written as `<stem>_lod<n>.glb` beside the input (or `--out-dir`, or `output.dir`); the report and the sheet go to
 `--report-dir` (default: the output directory) as `<stem>.lod-report.json` and `<stem>.lod-sheet.png`. `check` judges levels built
@@ -35,15 +38,16 @@ authority and lists every problem at once. Patterns are globs (`Door_*`, anchore
 
 | Key | What it steers |
 |---|---|
+| `hidden` | node / mesh / material patterns that are not geometry (markers, cargo volumes; `__*` always): left out of bounds, outlines and sheets |
 | `extends` | a preset (`vehicle`, `prop`, `person` in `presets/`) or a path. Lists append (preset first, so the asset's rules win), objects merge, `levels` merge per index |
 | `profile` | base simplifier settings from `extensions/lod/simplify.js` `LOD_PROFILES` (`car`, `person`, `prop`) |
-| `levels[i]` | LOD(i+1): `ratio`, `error` (bound, fraction of each part's extent), `maxTriangles` (budget: ratios shrink, then the error grows up to `maxError`, until it fits), `maxPrimitives` (draw calls), `textureSize`, `showFromM` (switch distance) |
-| `simplify` | `normalWeight`, `uvWeight`, `lockBorder`, `flags`, `keepBelow`, `weldPositions`, `creaseAngleDeg` (lock vertices on sharper edges: keeps hard edges sharp), `lockUVSeams`, `keepEmissive` |
+| `levels[i]` | LOD(i+1): `ratio`, `error` (bound, fraction of each part's extent), `maxTriangles` (budget: ratios shrink, then the error grows up to `maxError`, until it fits), `maxPrimitives` (draw calls), `textureSize`, `showFromM` (switch distance), `sloppy` (default true: parts that resist the budget may fall back to meshopt's sloppy simplifier, accepted only when smaller), `swapMaterials` (`{"Glass_*": "Glass_Dark"}` or `{"Glass_*": {name, baseColorFactor, alphaMode, metallicFactor, roughnessFactor, emissiveFactor, dropTextures}}`: a cloned, cheaper material from this level on) |
+| `simplify` | `normalWeight`, `uvWeight`, `lockBorder`, `flags`, `keepBelow`, `weldPositions`, `creaseAngleDeg` (lock vertices on sharper edges: keeps hard edges sharp), `lockUVSeams`, `keepEmissive` (emissive primitives are never simplified or dropped), `errorSpace` (`model`, default: the error bound is a fraction of the whole model, so small parts are not over-kept; `part`: of each part's extent) |
 | `lock.nodes` | must exist at every level with the same name, parent and transform: pivots (doors, hood, wheels), anchors, damage-rig nodes, lamp channels. `{ "match", "toLevel" }` limits a lock to the first levels |
 | `lock.meshes` | geometry stays untouched (never simplified, dropped or merged) |
 | `lock.materials` | slots consumers find by name (the tintable `Paint`, lamp LEDs): must exist at every level, never merged or reassigned |
-| `rules[]` | per mesh, in order, later wins: `match` (node / mesh name) and/or `material`; `keep`, `ratio`, `ratioScale`, `error`, `dropFromLevel`, `levels` |
-| `merge.groups[]` | `{ name, match, material?, fromLevel }`: joins static leaves into one primitive per (pivot, material) to cut draw calls; `material` moves them onto one shared material first. Never merged: locked / `merge.never` materials, emissive materials, alpha-blended ones (unless `merge.blend`), locked, skinned, animated, morphing, instanced or shared meshes. A merged part is baked into its pivot's space (nearest locked / animated / joint ancestor), so it still moves with the door |
+| `rules[]` | per mesh, in order, later wins: `match` (node / mesh name) and/or `material`; `keep`, `ratio`, `ratioScale` (also divides the error bound, so it really biases the budget), `error`, `dropFromLevel`, `sloppy`, `levels`. A `material` rule acts per primitive (drop the calipers' primitive, keep the wheel). Drops happen before the budget fit and never count toward it; a drop that hits a lock or a kept emissive is refused and reported as a conflict |
+| `merge.groups[]` | `{ name, match?, materials?, material?, fromLevel, note? }`: joins static primitives into one per (pivot, material) to cut draw calls. `match` picks nodes, `materials` picks primitives by material (either or both; groups claim primitives in order, so list the wider LOD2 groups first); `material` moves them onto one shared material first, `"@largest"` = the matched material with the most indices. A bucket on a single node is joined in place. Never merged: locked / `merge.never` materials, emissive materials, alpha-blended ones (unless `merge.blend`), locked, skinned, animated, morphing, instanced or shared meshes. A merged part is baked into its pivot's space (nearest locked / animated / joint ancestor), so it still moves with the door. A group that matches but merges nothing is reported once, at its `fromLevel` |
 | `checks` | `boundsDriftPct` (3), `transformTolerance`, warning thresholds (`silhouetteWarnPct`, `modelSilhouetteWarnPct`, `popWarnPct`, `minPartAreaPct`), switches for `requireValid`, `strictDecrease`, `drawCallsNotHigher`, `animations` |
 | `screen` | `fovDeg`, `viewportHeightPx`, `distancesM` (switch distances when `levels[].showFromM` is not set) |
 | `views` | `forward`, `up`, `side` of the asset (carkit: +Z, +Y, driver side -X) and the sheet `tile` size |
@@ -62,28 +66,31 @@ Example: a carkit car on top of the vehicle preset (budgets, locks, LOD2 interio
 }
 ```
 
-On `export/vehicles/skarv_gt.glb` this gives LOD1 44,970 / LOD2 13,157 triangles, LOD2 draw calls 99 -> 88 (the trim, chrome
-and cavity primitives of the body and each door joined per pivot onto one material; Paint, glass and lamps untouched), every check
-passing, in 3 s.
+With just `{ "extends": "vehicle" }` (0.3.0 preset: material-scoped merge groups, emissive lamps kept, darker cheap glass at LOD2),
+Skarv GT gives LOD1 35,948 triangles / 86 draw calls and LOD2 11,938 / 68 (carkit's hand LODs: 44,529 / 115 and 7,913 / 83), every
+check passing, in about 4 s. See [`examples/`](examples/) for the OpenCity pilot sheets and reports.
 
 `node lod-kit.mjs hints <lod0.glb>` writes a starter from the asset itself: it picks the preset (vehicle when carkit's door and wheel
-pivots are present), says which locks match, and proposes merge groups for materials shared by three or more static parts.
+pivots are present), says which locks match, and proposes material-scoped merge groups: tight colour clusters (`Merge1_*`, from LOD1) and looser ones (`Merge2_*`, from LOD2), each
+onto its biggest material.
 
 ## Checks (exit 2 on any failure)
 
 Per level against LOD0 and the level before: Khronos glTF-Validator has no errors; triangles strictly decrease; the triangle and
-draw-call budgets hold; world bounds drift at most `boundsDriftPct` of the LOD0 extent; every locked node exists with the same name,
-parent and transform; every locked mesh is byte-identical; every locked material slot exists; draw calls (primitives per drawn node)
+draw-call budgets hold; the output file is the kit's own or `--force` (`outputWritable`); world bounds drift at most `boundsDriftPct` of the LOD0 extent; every locked node exists with the same name,
+parent and transform (rotation compared as |q1·q2|, so q and -q agree; the failure says mm moved, degrees turned and scale change); every locked mesh (by node or mesh name) is byte-identical; every locked material slot exists; draw calls (primitives per drawn node)
 are not higher than the level before; skins and animation names are unchanged.
 
 ## Report
 
-One JSON file, read once: `summary` (one line), then per level `triangles`, `primitives` (draw calls), `materials`, `bytes`, `ratio`,
+One JSON file, read once: `summary` (one line), `settings` (the resolved levels), then per level `written`, `triangles`, `primitives` (draw calls), `materials`, `bytes`, `ratio`,
 `boundsDriftPct`, `valid`, `error` (max / mean relative simplification error and the max in metres), `fit` (how the budget was met),
-`dropped`, `merged` (`{ into, pivot, material, from[] }`), `kept`, `outlineChangePct` per view, `worstParts`, `switch`
+`dropped`, `collapsed` (primitives simplified to nothing and removed), `swapped`, `sloppy` and `resistant` parts, `merged` (`{ into, pivot, material, from[] }`), `conflicts` (refused hints, each with a `suggest`), `kept`, `outlineChangePct` per view, `worstParts`, `switch`
 (`distanceM`, `px` on screen, `popPct`). `checks.failed` lists only the failures. `warnings[]` each carry a `suggest` object: the hint
 change to try, e.g. `part Lamp_TailLid_L_Lens changed 43% of its outline at LOD2 -> {"rules":[{"match":"Lamp_TailLid_L_Lens",
-"ratioScale":2,"levels":[2]}]}`. Rules or locks in the asset's own hints that match nothing are reported (typos).
+"ratioScale":2,"levels":[2]}]}`. Every `suggest` is paste-able hints (levels as a `levels` array patch); a budget warning names the
+fit phase, the parts that took the triangles and the resistant ones, with a drop rule as `suggest` and a raised budget as `orSuggest`.
+A part dropped by a rule is not reported as missing; a missing part warns only when the whole model's outline changes. Rules or locks in the asset's own hints that match nothing are reported (typos).
 
 ## Contact sheet
 

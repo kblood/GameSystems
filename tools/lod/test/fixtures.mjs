@@ -56,9 +56,27 @@ function meshOf(doc, buffer, name, geometry, material) {
  *   ├─ Trim_A/B/C      (Trim), Trim_D (Chrome): static, mergeable
  *   ├─ Spoiler         (Paint, static leaf: must never be merged)
  *   ├─ Interior        (Interior_Fabric, inside the body)
- *   └─ Antenna         (tall thin box above the roof: defines the top of the bounds)
+ *   ├─ Antenna         (tall thin box above the roof: defines the top of the bounds)
+ *   ├─ Grille          (optional: flat-shaded triangle soup, Trim; resists the attribute-aware simplifier)
+ *   └─ Marker          (optional: __marker material, far behind the car; helper geometry)
  */
-export function toyCar({ antenna = true } = {}) {
+/** A flat-shaded ellipsoid as a triangle soup (every corner split): the attribute-aware simplifier barely reduces it. */
+export function flatSoup(r = [0.3, 0.2, 0.1]) {
+  const s = sphere(16, 24, r);
+  const P = [], N = [], U = [], I = [];
+  for (let t = 0; t < s.indices.length; t += 3) {
+    const v = [s.indices[t], s.indices[t + 1], s.indices[t + 2]];
+    const p = v.map(i => [s.positions[i * 3], s.positions[i * 3 + 1], s.positions[i * 3 + 2]]);
+    const e1 = p[1].map((x, k) => x - p[0][k]), e2 = p[2].map((x, k) => x - p[0][k]);
+    let n = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
+    if (Math.hypot(...n) < 1e-12) n = p[0]; // degenerate pole triangle: point outward
+    const l = Math.hypot(...n) || 1;
+    for (let k = 0; k < 3; k++) { P.push(...p[k]); N.push(n[0] / l, n[1] / l, n[2] / l); U.push(s.uvs[v[k] * 2], s.uvs[v[k] * 2 + 1]); I.push(I.length); }
+  }
+  return { positions: new Float32Array(P), normals: new Float32Array(N), uvs: new Float32Array(U), indices: new Uint32Array(I) };
+}
+
+export function toyCar({ antenna = true, grille = false, marker = false } = {}) {
   const doc = new Document();
   const buffer = doc.createBuffer();
   const mat = (name, color, extra = m => m) => extra(doc.createMaterial(name).setBaseColorFactor([...color, 1]));
@@ -83,6 +101,9 @@ export function toyCar({ antenna = true } = {}) {
   car.addChild(node('Spoiler', meshOf(doc, buffer, 'Spoiler', sphere(12, 16, [0.7, 0.04, 0.15]), paint), [0, 1.25, -1.9]));
   car.addChild(node('Interior', meshOf(doc, buffer, 'Interior', sphere(20, 28, [0.6, 0.35, 1.2]), fabric), [0, 0.75, 0]));
   if (antenna) car.addChild(node('Antenna', meshOf(doc, buffer, 'Antenna', box([0.02, 1.6, 0.02]), chrome), [0.3, 2.0, -1.0]));
+  if (grille) car.addChild(node('Grille', meshOf(doc, buffer, 'Grille', flatSoup(), trim), [0, 0.5, 2.3]));
+  // a helper volume the game never draws, sticking far out (carkit's cargo marker)
+  if (marker) car.addChild(node('Marker', meshOf(doc, buffer, 'Marker', box([0.5, 0.5, 0.5]), mat('__marker', [1, 0, 1])), [0, 0.5, -4]));
   doc.createScene('Scene').addChild(car);
   return doc;
 }

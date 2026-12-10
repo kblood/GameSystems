@@ -8,15 +8,17 @@ import { add, cross, dot, normalize, scale } from './math.mjs';
 const toSrgb = c => Math.round(255 * (c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055));
 
 /**
- * World-space triangles of a document, grouped per drawn node:
+ * World-space triangles of a document, grouped per drawn node (`hidden(name)` leaves out helper geometry):
  *   [{ name, mesh, positions: Float32Array (9 per triangle), color: [r,g,b] sRGB 0-255, alpha, blend }]
  */
-export function sceneParts(doc) {
+export function sceneParts(doc, { hidden = null } = {}) {
   const parts = [];
   for (const node of drawnNodes(doc)) {
+    if (hidden && (hidden(node.getName()) || hidden(node.getMesh().getName()))) continue; // markers the game never draws
     const world = node.getWorldMatrix();
     for (const prim of node.getMesh().listPrimitives()) {
       if (prim.getMode() !== 4) continue;
+      if (hidden && hidden(prim.getMaterial()?.getName() ?? '')) continue;
       const position = floats(prim.getAttribute('POSITION'));
       if (!position) continue;
       const indices = prim.getIndices()?.getArray() ?? Uint32Array.from({ length: position.length / 3 }, (_, i) => i);

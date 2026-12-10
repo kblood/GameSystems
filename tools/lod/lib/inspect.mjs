@@ -4,13 +4,35 @@
 import { createHash } from 'node:crypto';
 import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
-import { MeshoptDecoder } from 'meshoptimizer';
+import { MeshoptDecoder, MeshoptEncoder } from 'meshoptimizer';
 
 let ioPromise = null;
-/** One NodeIO with every extension and the meshopt decoder registered. */
+/** One NodeIO with every extension and the meshopt decoder + encoder registered (EXT_meshopt_compression in and out). */
 export function getIO() {
-  ioPromise ??= MeshoptDecoder.ready.then(() => new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder }));
+  ioPromise ??= Promise.all([MeshoptDecoder.ready, MeshoptEncoder.ready]).then(() => new NodeIO().registerExtensions(ALL_EXTENSIONS)
+    .registerDependencies({ 'meshopt.decoder': MeshoptDecoder, 'meshopt.encoder': MeshoptEncoder }));
   return ioPromise;
+}
+
+/** Reads GLB bytes; a Draco-compressed input is named in the error (the kit has no Draco codec: decompress first). */
+export async function readGlb(io, bytes, label = 'input') {
+  try {
+    return await io.readBinary(new Uint8Array(bytes));
+  } catch (error) {
+    const head = Buffer.from(bytes.buffer ?? bytes, bytes.byteOffset ?? 0, Math.min(bytes.byteLength, 65536)).toString('latin1');
+    if (head.includes('KHR_draco_mesh_compression')) {
+      throw new Error(`${label} uses KHR_draco_mesh_compression, which the LOD kit does not decode; decompress it first (e.g. gltf-transform copy without draco, or re-export) (${error.message})`);
+    }
+    throw error;
+  }
+}
+
+/** How many times a node is drawn: EXT_mesh_gpu_instancing count, else 1. */
+export function instanceCount(node) {
+  const instancing = node.getExtension?.('EXT_mesh_gpu_instancing');
+  if (!instancing) return 1;
+  const attribute = instancing.listAttributes?.()[0];
+  return Math.max(1, attribute?.getCount() ?? 1);
 }
 
 export const triangleCount = prim => {
@@ -45,12 +67,13 @@ export function drawnNodes(doc) {
   return out;
 }
 
-/** World-space AABB of a node's mesh (accessor min/max corners through the world matrix). */
-function nodeBounds(node, into) {
+/** World-space AABB of a node's mesh (accessor min/max corners through the world matrix); empty / hidden primitives skipped. */
+function nodeBounds(node, into, hidden) {
   const world = node.getWorldMatrix();
   for (const prim of node.getMesh().listPrimitives()) {
     const position = prim.getAttribute('POSITION');
-    if (!position) continue;
+    if (!position || !position.getCount() || !triangleCount(prim)) continue;
+    if (hidden && hidden(prim.getMaterial()?.getName() ?? '')) continue;
     const lo = position.getMinNormalized([]), hi = position.getMaxNormalized([]);
     for (const x of [lo[0], hi[0]]) for (const y of [lo[1], hi[1]]) for (const z of [lo[2], hi[2]]) {
       const p = transformPoint(world, x, y, z);
@@ -61,8 +84,11 @@ function nodeBounds(node, into) {
 
 const round = (v, d = 6) => Math.round(v * 10 ** d) / 10 ** d;
 
-/** A compact, comparable picture of one level. */
-export function summarize(doc) {
+/**
+ * A compact, comparable picture of one level. `hidden(name)` marks helper geometry the game never draws (matched on node,
+ * mesh and material names): it is counted, but left out of the bounds.
+ */
+export function summarize(doc, { hidden = null } = {}) {
   const root = doc.getRoot();
   const nodes = drawnNodes(doc);
   let triangles = 0, primitives = 0;
@@ -71,15 +97,16 @@ export function summarize(doc) {
   const meshes = new Map(); // mesh name -> { triangles, primitives, nodes }
   for (const node of nodes) {
     const mesh = node.getMesh();
+    const copies = instanceCount(node);
     let t = 0;
     for (const prim of mesh.listPrimitives()) {
-      t += triangleCount(prim);
+      t += triangleCount(prim) * copies; // instanced: every copy's triangles, but still one draw call per primitive
       primitives++;
       const m = prim.getMaterial();
       if (m) usedMaterials.add(m.getName() || '(unnamed)');
     }
     triangles += t;
-    nodeBounds(node, bounds);
+    if (!(hidden && (hidden(node.getName()) || hidden(mesh.getName())))) nodeBounds(node, bounds, hidden);
     const key = node.getName() || mesh.getName() || '(unnamed)';
     meshes.set(key, { mesh: mesh.getName() || null, triangles: t, primitives: mesh.listPrimitives().length });
   }
@@ -111,6 +138,8 @@ export function boundsDriftPct(reference, other) {
 }
 
 /** Hash of a mesh's geometry (positions + indices), to prove a kept mesh is untouched. */
+export const meshDigests = doc => drawnNodes(doc).map(node => ({ node: node.getName(), mesh: node.getMesh().getName(), digest: meshDigest(node.getMesh()) }));
+
 export function meshDigest(mesh) {
   const hash = createHash('sha1');
   for (const prim of mesh.listPrimitives()) {
