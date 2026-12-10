@@ -124,6 +124,8 @@ export function mergeGroups(doc, settings, level, conflicts = []) {
     if (candidates && !usable.length && level === group.fromLevel) { // reported once, where the group starts
       conflicts.push({ message: `merge group ${group.name}: ${candidates} primitive(s) matched but none share a pivot and material, so nothing merged`,
         suggest: target ? { note: 'widen match / materials so two parts under one pivot fall in the group' }
+          : new Set(items.map(({ prim }) => prim.getMaterial()?.getBaseColorTexture() ?? null)).size > 1
+            ? { note: 'the matched materials use different textures, so one material cannot stand in for them (that needs a texture atlas): nothing to gain here, the conflict is harmless' }
           : { merge: { groups: [{ name: group.name, material: '<one of the matched materials>', note: 'a target material lets parts with different materials join' }] } } });
     }
     const multiMaterial = new Set(usable.map(b => b.material)).size > 1;

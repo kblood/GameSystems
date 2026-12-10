@@ -1,0 +1,8 @@
+{
+  "$schema": "https://raw.githubusercontent.com/kblood/GameSystems/main/tools/lod/hints.schema.json",
+  "extends": "vehicle",
+  "notes": "OpenCity pilot: vehicle preset (static non-paint, non-emissive parts merged per pivot from LOD1, wider colour families from LOD2) plus the LOD2 fuel-flap fix the first report suggested.",
+  "rules": [
+    { "match": "FuelFlap_Mesh", "keep": true, "levels": [2] }
+  ]
+}

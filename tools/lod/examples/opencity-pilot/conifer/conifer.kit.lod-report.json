@@ -1,0 +1,177 @@
+{
+ "tool": "gamesystems-lod-kit@0.3.0",
+ "mode": "build",
+ "asset": "conifer/conifer.glb",
+ "hints": "conifer/conifer.lod.json",
+ "ok": true,
+ "summary": "LOD0 3476 tris / 2 draws | LOD1 2374 tris / 2 draws | LOD2 1780 tris / 2 draws | all checks passed | 1 warning(s)",
+ "settings": {
+  "profile": "prop",
+  "levels": [
+   {
+    "ratio": 0.5,
+    "error": 0.01,
+    "maxError": 0.04,
+    "showFromM": 24
+   },
+   {
+    "ratio": 0.25,
+    "error": 0.03,
+    "maxError": 0.12,
+    "showFromM": 40
+   }
+  ]
+ },
+ "levels": [
+  {
+   "level": 0,
+   "file": "conifer/conifer.glb",
+   "written": true,
+   "triangles": 3476,
+   "primitives": 2,
+   "materials": 2,
+   "bytes": 3304920,
+   "ratio": 1,
+   "boundsDriftPct": 0,
+   "valid": true
+  },
+  {
+   "level": 1,
+   "file": "conifer/kit/conifer_lod1.glb",
+   "written": true,
+   "triangles": 2374,
+   "primitives": 2,
+   "materials": 2,
+   "bytes": 3226468,
+   "ratio": 0.683,
+   "boundsDriftPct": 0,
+   "valid": true,
+   "error": {
+    "maxRel": 0.010697,
+    "meanRel": 0.010697,
+    "maxM": 0.158255
+   },
+   "fit": {
+    "budget": null,
+    "phase": "none",
+    "ratioScale": 1,
+    "errorScale": 1,
+    "sloppy": false,
+    "iterations": 1,
+    "triangles": 2374
+   },
+   "dropped": [],
+   "merged": [],
+   "kept": [
+    "SM_AtlasEzConifer_LOD1"
+   ],
+   "outlineChangePct": {
+    "front34": {
+     "changePct": 0.06,
+     "iouPct": 99.94
+    },
+    "side": {
+     "changePct": 0.28,
+     "iouPct": 99.72
+    },
+    "rear34": {
+     "changePct": 0.07,
+     "iouPct": 99.93
+    },
+    "top": {
+     "changePct": 0,
+     "iouPct": 100
+    }
+   },
+   "worstParts": [
+    {
+     "part": "SM_AtlasEzConifer",
+     "changePct": 0.22,
+     "areaPct": 100
+    }
+   ],
+   "switch": {
+    "distanceM": 24,
+    "px": 512,
+    "popPct": 0.46
+   }
+  },
+  {
+   "level": 2,
+   "file": "conifer/kit/conifer_lod2.glb",
+   "written": true,
+   "triangles": 1780,
+   "primitives": 2,
+   "materials": 2,
+   "bytes": 3187616,
+   "ratio": 0.5121,
+   "boundsDriftPct": 0,
+   "valid": true,
+   "error": {
+    "maxRel": 0.029829,
+    "meanRel": 0.029829,
+    "maxM": 0.44129
+   },
+   "fit": {
+    "budget": null,
+    "phase": "none",
+    "ratioScale": 1,
+    "errorScale": 1,
+    "sloppy": false,
+    "iterations": 1,
+    "triangles": 1780
+   },
+   "dropped": [],
+   "merged": [],
+   "kept": [
+    "SM_AtlasEzConifer_LOD1"
+   ],
+   "outlineChangePct": {
+    "front34": {
+     "changePct": 0.15,
+     "iouPct": 99.85
+    },
+    "side": {
+     "changePct": 0.6,
+     "iouPct": 99.4
+    },
+    "rear34": {
+     "changePct": 0.11,
+     "iouPct": 99.89
+    },
+    "top": {
+     "changePct": 0,
+     "iouPct": 100
+    }
+   },
+   "worstParts": [
+    {
+     "part": "SM_AtlasEzConifer",
+     "changePct": 0.22,
+     "areaPct": 100
+    }
+   ],
+   "switch": {
+    "distanceM": 40,
+    "px": 509,
+    "popPct": 0.56
+   }
+  }
+ ],
+ "checks": {
+  "passed": 10,
+  "failed": []
+ },
+ "warnings": [
+  {
+   "level": 1,
+   "kind": "conflict",
+   "message": "merge group Static: 2 primitive(s) matched but none share a pivot and material, so nothing merged",
+   "suggest": {
+    "note": "the matched materials use different textures, so one material cannot stand in for them (that needs a texture atlas): nothing to gain here, the conflict is harmless"
+   }
+  }
+ ],
+ "sheet": "conifer/kit/conifer.lod-sheet.png",
+ "ms": 1036
+}

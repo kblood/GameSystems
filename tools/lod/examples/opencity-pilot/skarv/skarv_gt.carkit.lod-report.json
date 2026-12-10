@@ -1,0 +1,334 @@
+{
+ "tool": "gamesystems-lod-kit@0.3.0",
+ "mode": "check",
+ "asset": "skarv/skarv_gt.glb",
+ "hints": "skarv/base.lod.json",
+ "ok": false,
+ "summary": "LOD0 91179 tris / 116 draws | LOD1 44529 tris / 115 draws | LOD2 7913 tris / 83 draws | 4 check(s) FAILED | 15 warning(s)",
+ "settings": {
+  "profile": "car",
+  "levels": [
+   {
+    "ratio": 0.3,
+    "error": 0.008,
+    "maxError": 0.032,
+    "maxTriangles": 45000,
+    "showFromM": 18
+   },
+   {
+    "ratio": 0.08,
+    "error": 0.025,
+    "maxError": 0.06,
+    "maxTriangles": 12000,
+    "showFromM": 70,
+    "swapMaterials": {
+     "Glass_*": {
+      "name": "Glass_Dark",
+      "baseColorFactor": [
+       0.01,
+       0.02,
+       0.02,
+       0.62
+      ],
+      "roughnessFactor": 0.04
+     }
+    }
+   }
+  ]
+ },
+ "levels": [
+  {
+   "level": 0,
+   "file": "skarv/skarv_gt.glb",
+   "written": true,
+   "triangles": 91179,
+   "primitives": 116,
+   "materials": 33,
+   "bytes": 4732544,
+   "ratio": 1,
+   "boundsDriftPct": 0,
+   "valid": true
+  },
+  {
+   "level": 1,
+   "file": "skarv/carkit/skarv_gt_lod1.glb",
+   "written": true,
+   "triangles": 44529,
+   "primitives": 115,
+   "materials": 32,
+   "bytes": 2342852,
+   "ratio": 0.4884,
+   "boundsDriftPct": 0.13,
+   "valid": true,
+   "outlineChangePct": {
+    "front34": {
+     "changePct": 0.62,
+     "iouPct": 99.38
+    },
+    "side": {
+     "changePct": 0.71,
+     "iouPct": 99.29
+    },
+    "rear34": {
+     "changePct": 0.19,
+     "iouPct": 99.81
+    },
+    "top": {
+     "changePct": 0.05,
+     "iouPct": 99.95
+    }
+   },
+   "worstParts": [
+    {
+     "part": "ArchLiners_Mesh",
+     "changePct": 41.13,
+     "areaPct": 25.35
+    },
+    {
+     "part": "Wheel_RL_Mesh",
+     "changePct": 18.33,
+     "areaPct": 5.14
+    },
+    {
+     "part": "Wheel_FL_Mesh",
+     "changePct": 17.68,
+     "areaPct": 5.19
+    },
+    {
+     "part": "Wheel_RR_Mesh",
+     "changePct": 16.18,
+     "areaPct": 5.19
+    },
+    {
+     "part": "Wheel_FR_Mesh",
+     "changePct": 15.48,
+     "areaPct": 5.19
+    }
+   ],
+   "switch": {
+    "distanceM": 18,
+    "px": 272,
+    "popPct": 2.57
+   },
+   "budget": 45000
+  },
+  {
+   "level": 2,
+   "file": "skarv/carkit/skarv_gt_lod2.glb",
+   "written": true,
+   "triangles": 7913,
+   "primitives": 83,
+   "materials": 21,
+   "bytes": 547136,
+   "ratio": 0.0868,
+   "boundsDriftPct": 0.36,
+   "valid": true,
+   "outlineChangePct": {
+    "front34": {
+     "changePct": 3.25,
+     "iouPct": 96.75
+    },
+    "side": {
+     "changePct": 3.42,
+     "iouPct": 96.59
+    },
+    "rear34": {
+     "changePct": 1.97,
+     "iouPct": 98.04
+    },
+    "top": {
+     "changePct": 0.87,
+     "iouPct": 99.13
+    }
+   },
+   "worstParts": [
+    {
+     "part": "skarv_gt_Mesh",
+     "changePct": 100,
+     "areaPct": 19.8
+    },
+    {
+     "part": "Lamp_TailLid_L_Lens",
+     "changePct": 45.22,
+     "areaPct": 0.41
+    },
+    {
+     "part": "Wheel_FL_Mesh",
+     "changePct": 44.32,
+     "areaPct": 5.19
+    },
+    {
+     "part": "Wheel_RL_Mesh",
+     "changePct": 43.97,
+     "areaPct": 5.14
+    },
+    {
+     "part": "Wheel_FR_Mesh",
+     "changePct": 43.28,
+     "areaPct": 5.19
+    }
+   ],
+   "switch": {
+    "distanceM": 70,
+    "px": 70,
+    "popPct": 7.83
+   },
+   "budget": 12000
+  }
+ ],
+ "checks": {
+  "passed": 14,
+  "failed": [
+   {
+    "id": "lockedNodes",
+    "level": 1,
+    "detail": "Bumper_Rear transform changed (moved 0.2 mm); Glass_Door_FL transform changed (moved 1.6 mm); Door_FL transform changed (moved 1.6 mm); Glass_Door_FR transform changed (moved 1.6 mm); Door_FR transform changed (moved 1.6 mm); FuelFlap transform changed (moved 0.6 mm); Hood transform changed (moved 5.3 mm); Lamp_TailLid_L transform changed (moved 0.6 mm); Lamp_TailLid_R transform changed (moved 0.6 mm); Trunk transform changed (moved 0.6 mm)"
+   },
+   {
+    "id": "lockedMeshes",
+    "level": 1,
+    "detail": "Lamp_Brake_L_LED geometry changed; Lamp_Brake_R_LED geometry changed; Lamp_DRL_L_Guide geometry changed; Lamp_DRL_R_Guide geometry changed; Lamp_Head_L_Emit geometry changed; Lamp_Head_R_Emit geometry changed; Lamp_Indicator_FL_LED geometry changed; Lamp_Indicator_FR_LED geometry changed; Lamp_Tail_L_Guide geometry changed; Lamp_Tail_R_Guide geometry changed; Lamp_TailLid_L_Guide geometry changed; Lamp_TailLid_R_Guide geometry changed"
+   },
+   {
+    "id": "lockedNodes",
+    "level": 2,
+    "detail": "Bumper_Front transform changed (moved 2.0 mm); Bumper_Rear transform changed (moved 1.5 mm); Glass_Door_FL transform changed (moved 2.5 mm); Door_FL transform changed (moved 2.5 mm); Glass_Door_FR transform changed (moved 2.5 mm); Door_FR transform changed (moved 2.5 mm); FuelFlap transform changed (moved 5.7 mm); Hood transform changed (moved 20.0 mm); Lamp_TailLid_L transform changed (moved 1.5 mm); Lamp_TailLid_R transform changed (moved 1.5 mm); Trunk transform changed (moved 1.5 mm)"
+   },
+   {
+    "id": "lockedMeshes",
+    "level": 2,
+    "detail": "Lamp_Brake_L_LED geometry changed; Lamp_Brake_R_LED geometry changed; Lamp_DRL_L_Guide geometry changed; Lamp_DRL_R_Guide geometry changed; Lamp_Head_L_Emit geometry changed; Lamp_Head_R_Emit geometry changed; Lamp_Indicator_FL_LED geometry changed; Lamp_Indicator_FR_LED geometry changed; Lamp_Tail_L_Guide geometry changed; Lamp_Tail_R_Guide geometry changed; Lamp_TailLid_L_Guide geometry changed; Lamp_TailLid_R_Guide geometry changed"
+   }
+  ]
+ },
+ "warnings": [
+  {
+   "level": 1,
+   "kind": "partOutline",
+   "message": "part ArchLiners_Mesh changed 41.13% of its outline at LOD1",
+   "suggest": {
+    "note": "rebuild that part with more triangles at this level"
+   }
+  },
+  {
+   "level": 2,
+   "kind": "partOutline",
+   "message": "part Lamp_TailLid_L_Lens changed 45.22% of its outline at LOD2",
+   "suggest": {
+    "note": "rebuild that part with more triangles at this level"
+   }
+  },
+  {
+   "level": 2,
+   "kind": "partOutline",
+   "message": "part Wheel_FL_Mesh changed 44.32% of its outline at LOD2",
+   "suggest": {
+    "note": "rebuild that part with more triangles at this level"
+   }
+  },
+  {
+   "level": 2,
+   "kind": "partOutline",
+   "message": "part Wheel_RL_Mesh changed 43.97% of its outline at LOD2",
+   "suggest": {
+    "note": "rebuild that part with more triangles at this level"
+   }
+  },
+  {
+   "level": 2,
+   "kind": "partOutline",
+   "message": "part Wheel_FR_Mesh changed 43.28% of its outline at LOD2",
+   "suggest": {
+    "note": "rebuild that part with more triangles at this level"
+   }
+  },
+  {
+   "level": 2,
+   "kind": "partOutline",
+   "message": "part Wheel_RR_Mesh changed 42.95% of its outline at LOD2",
+   "suggest": {
+    "note": "rebuild that part with more triangles at this level"
+   }
+  },
+  {
+   "level": 2,
+   "kind": "partOutline",
+   "message": "part Body_Mesh changed 40.57% of its outline at LOD2",
+   "suggest": {
+    "note": "rebuild that part with more triangles at this level"
+   }
+  },
+  {
+   "level": 2,
+   "kind": "partOutline",
+   "message": "part Lamp_Head_L_Lens changed 36.99% of its outline at LOD2",
+   "suggest": {
+    "note": "rebuild that part with more triangles at this level"
+   }
+  },
+  {
+   "level": 2,
+   "kind": "partOutline",
+   "message": "part Lamp_Tail_R_Lens changed 36.84% of its outline at LOD2",
+   "suggest": {
+    "note": "rebuild that part with more triangles at this level"
+   }
+  },
+  {
+   "level": 2,
+   "kind": "partOutline",
+   "message": "part Lamp_Head_R_Lens changed 36.24% of its outline at LOD2",
+   "suggest": {
+    "note": "rebuild that part with more triangles at this level"
+   }
+  },
+  {
+   "level": 2,
+   "kind": "partOutline",
+   "message": "part Lamp_TailLid_Housing changed 33.84% of its outline at LOD2",
+   "suggest": {
+    "note": "rebuild that part with more triangles at this level"
+   }
+  },
+  {
+   "level": 1,
+   "kind": "lock",
+   "message": "LOD1 lockedNodes: Bumper_Rear transform changed (moved 0.2 mm); Glass_Door_FL transform changed (moved 1.6 mm); Door_FL transform changed (moved 1.6 mm); Glass_Door_FR transform changed (moved 1.6 mm); Door_FR transform changed (moved 1.6 mm); FuelFlap transform changed (moved 0.6 mm); Hood transform changed (moved 5.3 mm); Lamp_TailLid_L transform changed (moved 0.6 mm); Lamp_TailLid_R transform changed (moved 0.6 mm); Trunk transform changed (moved 0.6 mm)",
+   "suggest": {
+    "note": "fix the export so locked pivots keep their LOD0 transform, or accept it: raise checks.transformTolerance (worst move 5.3 mm)",
+    "checks": {
+     "transformTolerance": 0.006
+    }
+   }
+  },
+  {
+   "level": 1,
+   "kind": "lock",
+   "message": "LOD1 lockedMeshes: Lamp_Brake_L_LED geometry changed; Lamp_Brake_R_LED geometry changed; Lamp_DRL_L_Guide geometry changed; Lamp_DRL_R_Guide geometry changed; Lamp_Head_L_Emit geometry changed; Lamp_Head_R_Emit geometry changed; Lamp_Indicator_FL_LED geometry changed; Lamp_Indicator_FR_LED geometry changed; Lamp_Tail_L_Guide geometry changed; Lamp_Tail_R_Guide geometry changed; Lamp_TailLid_L_Guide geometry changed; Lamp_TailLid_R_Guide geometry changed",
+   "suggest": {
+    "note": "the level was exported without it (lock entries take { match, toLevel } to limit a lock)"
+   }
+  },
+  {
+   "level": 2,
+   "kind": "lock",
+   "message": "LOD2 lockedNodes: Bumper_Front transform changed (moved 2.0 mm); Bumper_Rear transform changed (moved 1.5 mm); Glass_Door_FL transform changed (moved 2.5 mm); Door_FL transform changed (moved 2.5 mm); Glass_Door_FR transform changed (moved 2.5 mm); Door_FR transform changed (moved 2.5 mm); FuelFlap transform changed (moved 5.7 mm); Hood transform changed (moved 20.0 mm); Lamp_TailLid_L transform changed (moved 1.5 mm); Lamp_TailLid_R transform changed (moved 1.5 mm); Trunk transform changed (moved 1.5 mm)",
+   "suggest": {
+    "note": "fix the export so locked pivots keep their LOD0 transform, or accept it: raise checks.transformTolerance (worst move 20.0 mm)",
+    "checks": {
+     "transformTolerance": 0.023
+    }
+   }
+  },
+  {
+   "level": 2,
+   "kind": "lock",
+   "message": "LOD2 lockedMeshes: Lamp_Brake_L_LED geometry changed; Lamp_Brake_R_LED geometry changed; Lamp_DRL_L_Guide geometry changed; Lamp_DRL_R_Guide geometry changed; Lamp_Head_L_Emit geometry changed; Lamp_Head_R_Emit geometry changed; Lamp_Indicator_FL_LED geometry changed; Lamp_Indicator_FR_LED geometry changed; Lamp_Tail_L_Guide geometry changed; Lamp_Tail_R_Guide geometry changed; Lamp_TailLid_L_Guide geometry changed; Lamp_TailLid_R_Guide geometry changed",
+   "suggest": {
+    "note": "the level was exported without it (lock entries take { match, toLevel } to limit a lock)"
+   }
+  }
+ ],
+ "sheet": "skarv/carkit-check/skarv_gt.lod-sheet.png",
+ "ms": 1697
+}
