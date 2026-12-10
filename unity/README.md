@@ -39,5 +39,17 @@ FMA, which can move long runs by ulps; the goldens are a dotnet (RyuJIT) check.
 ## Using a kit from OpenCityUnity
 
 GameSystems is too large (over 300 MB) for a Unity git-URL dependency, which clones the whole repository. OpenCityUnity
-will fetch the pinned `unity/Packages/<kit>` folders at a commit (sparse) and reference them with `file:` paths; until
-then the kits are built and tested here with `dotnet test`.
+fetches the pinned `unity/Packages/<kit>` folders instead, with `tools/fetch-kits.mjs`:
+
+- `kits.lock.json` in OpenCityUnity pins a GameSystems commit and the sha256 of every file of every kit it uses.
+- `node tools/fetch-kits.mjs` takes a shallow, blob-filtered, sparse checkout of just those folders at that commit and
+  copies them to `Packages/<name>/` (embedded packages, gitignored there). It is a no-op when the files already match.
+  `--check` only verifies; `--from <dir>` reads a local clone instead of the network.
+- `node tools/fetch-kits.mjs --update <commit-or-tag> [name..]` re-pins, for example to a per-package tag such as
+  `com.gamesystems.core/v0.2.0`.
+- OpenCityUnity's `tools/unity-run.mjs` copies the locked files into its editor slots, so slots never build against
+  unpinned kit code.
+
+So a kit change reaches the Unity client in three steps: land it here with its `dotnet test` project green, tag the
+package (`<package>/v<version>`), then re-pin it in OpenCityUnity. The kits carry stable-GUID `.meta` files, so the
+fetched copy imports identically in every checkout.
