@@ -1,0 +1,17 @@
+{
+ "schema": "opencity.missions-export.v1",
+ "generator": {
+  "repo": "https://github.com/kblood/OpenCity.git",
+  "commit": "9e43a27b204561010e5eaec317f3be955af74d51",
+  "dirty": false,
+  "tool": "tools/mission-export.mjs"
+ },
+ "exportSha256": "b1ae270921e566cf2f765bd8713f66bb23a7af03f7e1a4c7aeeb50ed87d3a4df",
+ "missions": [
+  "glass-invoice",
+  "last-address",
+  "night-manifest",
+  "corner-courier"
+ ],
+ "anchors": 22
+}

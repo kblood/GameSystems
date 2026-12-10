@@ -1,0 +1,9 @@
+{
+  "name": "com.gamesystems.traffic",
+  "version": "0.1.0",
+  "displayName": "GameSystems Traffic",
+  "description": "Engine-free traffic core ported from the OpenCity browser build (src/systems/traffic, src/systems/scheduler) and the GameSystems traffic-signals kit: IDM car following, MOBIL lane changes, the lane graph with A* routing, junction conflict rules (grouped signal entries, stop and yield gap acceptance), fixed-time plans and the SIG-1 actuated signal controller, and the ambient traffic system with its simulation scheduler. Runtime/Core has no UnityEngine reference and is checked against JS goldens with dotnet test.",
+  "unity": "6000.3",
+  "license": "MIT",
+  "author": { "name": "GameSystems" }
+}
