@@ -1,0 +1,9 @@
+{
+  "name": "com.gamesystems.missions",
+  "version": "0.1.0",
+  "displayName": "GameSystems Missions",
+  "description": "Engine-free missions, ported from the GameSystems JS kit with goldens: the single timed objective (clear hold, time limit, condition and timeout failures, events, checkpoints compatible with the browser build), the objective-sequence runner with checkpoint retry, the objective predicates (go, enter, deliver, follow, chase, escape, lose wanted, eliminate, survive), payouts and condition failures, and a loader for the missions OpenCity exports (opencity.missions-export.v1, anchors by name). Runtime/Core has no UnityEngine reference and is tested with dotnet test.",
+  "unity": "6000.3",
+  "license": "MIT",
+  "author": { "name": "GameSystems" }
+}

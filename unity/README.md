@@ -26,6 +26,7 @@ Unity repo applies to Unity-generated project files only.
 | `com.gamesystems.vehicles` | `ChassisSolver` (solver.js `stepChassis`: raycast suspension, gearbox, Pacejka-lite tyres, static hold; HIGH/MEDIUM/LOW tiers), `TireModel` (tyre damage states), `VehicleDamage` (zones, impact damage, engine stages), `Crumple`/`CrumpleMath` (dent maths), `ReferencePhysics` (the JS test physics) | `cd unity/dotnet/GameSystems.Vehicles.Tests && dotnet test` |
 | `com.gamesystems.traffic` | `TrafficSystem` (OpenCity `src/systems/traffic/index.js` createTrafficSystem: ambient spawn ring, IDM driving, MOBIL lane changes, junction conflict rules, stop / yield gap acceptance, physics-body and proxy LOD through a `TrafficAdapter`), `TrafficModel` (IDM, MOBIL, pursuit steering, physics tiers), `TrafficGraph` (lane graph, arcs, A* routes with closures), `SignalController` (the `extensions/traffic-signals` actuated controller), `ActuatedSignals` (the SIG-1 junction side: plans, detectors, green wave), `FixedSignals` (fixed-time plans, gap acceptance), `SimulationScheduler` (bands, spatial hash, path budget) | `cd unity/dotnet/GameSystems.Traffic.Tests && dotnet test`; goldens from `Goldens/generate.mjs` (see below) |
 | `com.gamesystems.weather` | `WeatherSystem` (port of `extensions/weather/core.js`: kinds, blending, seeded schedule, wind, wetness, puddles, snow, ice, lightning and thunder, checkpoints that load browser saves), `DayClock` / `SkyClock` (the day clock and the sun/moon maths of `extensions/sky/clock.js`), `SkyLighting` (`extensions/sky/core.js` `skyLighting`) | `cd unity/dotnet/GameSystems.Weather.Tests && dotnet test`; goldens for seeds 1, 1704, 20261209 from `Goldens/generate.mjs` (agree to about 1e-15 relative, checked at 1e-12) |
+| `com.gamesystems.missions` | `MissionEngine` (port of `extensions/missions/index.js`: the timed objective, clear hold, limits, condition and timeout failures, events, browser-compatible checkpoints), `MissionRunner` (`extensions/missions/runner.js`, lifted from OpenCity's C1 runner: objectives in order, checkpoint retry, cancel), `Objectives.Evaluate` (go, enter, deliver, follow, chase, escape, loseWanted, eliminate, survive; V8 `Math.hypot`), `MissionOutcomes` (payouts, condition failures), `MissionCatalog` (loads OpenCity's `opencity.missions-export.v1`, anchors by name), `MissionJson` (strict engine-free JSON) | `cd unity/dotnet/GameSystems.Missions.Tests && dotnet test`; exact-match goldens from `Goldens/generate.mjs` over every exported mission; `Goldens/check-opencity.mjs <OpenCity>` replays them through OpenCity's own runner |
 
 ### Vehicles goldens
 
@@ -50,6 +51,16 @@ five plans; the real lane graph's edges, samples and A* routes; and nine scenari
 arterial junction, the legacy grid with lane changes and scripted API calls) for seeds 7, 1704, 20261210, whose junction entries,
 entry log and conflicts must match exactly and car states within 1e-6. Not ported yet (U6 or later): the police layer of
 `index.js` (dispatch, dispatchResponse, releaseResponse), the intercept planners, carjack and telemetry.
+
+### Missions goldens
+
+`unity/dotnet/GameSystems.Missions.Tests/Goldens/missions.export.json` (and its lock) is OpenCity's mission export:
+`node tools/mission-export.mjs --out <dir>` in OpenCity, then `node Goldens/generate.mjs --export <dir>` here copies it and
+regenerates `engine.golden.json`, `evaluate.golden.json` and `runner.golden.json` from `extensions/missions/`. The runner
+goldens record every input (frame times, the world the host reports, failure reasons, retries and cancels) and every
+output (returned values, world reads, host calls, events, objective state) per frame; the C# port must match them
+exactly. `node Goldens/check-opencity.mjs <OpenCity checkout>` replays the same frames through OpenCity's
+`src/game/missions/runner.js` and checks the export still carries `src/game/missions/data.js`.
 
 ## Using a kit from OpenCityUnity
 
