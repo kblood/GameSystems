@@ -25,7 +25,7 @@
       "kind": "door",
       "side": "left",
       "pivot": [
-        -0.8615,
+        -0.8612,
         0.6651,
         0.8781
       ],
@@ -43,7 +43,7 @@
       "kind": "door",
       "side": "right",
       "pivot": [
-        0.8615,
+        0.8612,
         0.6651,
         0.8781
       ],
@@ -235,17 +235,17 @@
   ],
   "lodStats": {
     "0": {
-      "triangles": 91773,
+      "triangles": 91179,
       "materials": 33,
       "textures": 0
     },
     "1": {
-      "triangles": 44527,
+      "triangles": 44529,
       "materials": 32,
       "textures": 0
     },
     "2": {
-      "triangles": 7912,
+      "triangles": 7913,
       "materials": 21,
       "textures": 0
     }

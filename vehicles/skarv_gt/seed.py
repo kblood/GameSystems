@@ -428,7 +428,8 @@ def design_B():
         'flare_top': .92, 'flare_from': [.36, .52],
         'swages': [],
         # a lower character line from behind the front wheel, rising into the side intake's upper lip
-        'ledges': [{'axis': 'x', 'line': [(-0.88, .420), (0.42, .545)], 'depth': .016, 'step': .003, 'ramp': .13,
+        # (1.0 cm proud over a 17 cm ramp: at 1.6 cm over 13 cm the ramp drew a wavy band in the door's reflections)
+        'ledges': [{'axis': 'x', 'line': [(-0.88, .420), (0.42, .545)], 'depth': .010, 'step': .003, 'ramp': .17,
                     'up': True, 'span': [-.96, -.80, .22, .40], 'mask': [.74, .82]}],
         'tucks': [],
         'pockets': [
@@ -570,8 +571,9 @@ def graphics_B(d):
                                 (.500, .490, .04), (-.25, .496, 0)])
     g['GW_ReflR'] = outline([(rs(.62), .520, .008), (sR(2.13), .526, .008), (sR(2.13), .548, .008),
                              (rs(.62), .544, .008)])
-    # a wide lower intake across the nose, the corner ducts outboard of it
-    g['GF_Intake'] = outline([(-.25, .345, 0), (.420, .345, .03), (.500, .290, .04), (.470, .195, .03),
+    # a wide lower intake across the nose, the corner ducts outboard of it. Its top edge stands 2 cm clear of the
+    # nose seam (z .340): at .345 the cut ran along the seam and tore a paint tooth into the opening at |x| .35
+    g['GF_Intake'] = outline([(-.25, .362, 0), (.420, .362, .03), (.500, .290, .04), (.470, .195, .03),
                               (-.25, .190, 0)])
     g['GW_VentF'] = outline([(sX(.600), .200, .02), (sB(.10), .210, .02), (sB(.22), .280, .025),
                              (sB(.23), .440, .02), (sB(.15), .470, .02), (sX(.640), .440, .02)])
@@ -591,7 +593,8 @@ def lamps_B(d, w):
         'bowl': [[sX(.700), .565, .017, .013, 8., .026]],
         # a bright reflector band under the light guide where the blade wraps onto the wing (the part of the far
         # lamp a 3/4 view sees)
-        'chrome': [[sX(.44), sB(.28), .566, .570, .012], [sX(.74), sB(.29), .580, .596, .014]],
+        # (9 mm, not 16: from the far side the wider band and the DRL met in a silver chevron)
+        'chrome': [[sX(.44), sB(.28), .566, .570, .012], [sX(.74), sB(.29), .585, .594, .012]],
         'drl': {'pts': [[sX(.42), .555], [sX(.52), .561], [sX(.62), .568], [sX(.72), .578], [sB(.16), .590],
                         [sB(.24), .600], [sB(.295), .603]],
                 'r': .005, 'depth': .012},
@@ -600,9 +603,10 @@ def lamps_B(d, w):
     }
     tail = {
         'depth': .060, 'lid_depth': .030, 'blade_depth': .014, 'crown': [.006, .04], 'lid_crown': None,
+        # (11 mm guides, the lid's in a 24 mm channel: the 8 mm ones read as a faint line at night)
         'guide': {'pts': [[rs(.60), .934], [rs(.75), .930], [sR(2.14), .922], [sR(2.11), .905]],
-                  'r': .004, 'depth': .010},
-        'lid_guide': {'pts': [[rs(.58), .936], [Lp, .936]], 'r': .004, 'depth': .010, 'channel': .018},
+                  'r': .0055, 'depth': .010},
+        'lid_guide': {'pts': [[rs(.58), .936], [Lp, .936]], 'r': .0055, 'depth': .010, 'channel': .024},
         'trough': .004,
         'brake': [[rs(.66), rs(.86), .925, .007, .016]],
         # amber indicator and reverse side by side in the clear foot (an amber lamp cannot shine through red): the
@@ -754,7 +758,8 @@ def make_seed(v):
         'grille_surround': {'width': .012, 'depth': .035, 'backing': .085},
         'intake_mesh': {'pitch_z': .024, 'pitch_s': .042, 'bar': [.007, .010, .040],
                         'fin': [.004, .020, .050], 'margin': .012, 's_max': .60},
-        'intake_surround': {'width': .012, 'backing': .085},
+        # (matte backing: the corner ducts have no mesh, and a satin plate there caught the sky like a grey card)
+        'intake_surround': {'width': .012, 'backing': .085, 'backing_mat': 'cavity'},
         'vent_surround': {'width': .010},
         'side_vent': {'backing': .060},
         'mesh_rows': d.get('mesh_rows', []),
