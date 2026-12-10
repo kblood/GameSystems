@@ -1,0 +1,93 @@
+// `lod-kit render <report.json>`: the contact sheet again, shaded by Blender (Workbench) instead of the CPU rasterizer,
+// through OpenCity's GPU farm client (scripts/gpu-run.mjs). The job only needs the level GLBs, so they are copied into
+// <GameSystems>/renders/lod-kit/<job>/ (the farm snapshots the checkout and brings renders/ back); after the job the
+// whole job folder is moved out of the checkout (--move-to), because the farm snapshots untracked files.
+import { spawn } from 'node:child_process';
+import { cp, mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { basename, dirname, join, relative, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import sharp from 'sharp';
+import { getIO } from './inspect.mjs';
+import { hintsBeside, loadHints, resolveHints } from './hints.mjs';
+import { makeViews, maskDiff, partsBounds, sceneParts } from './raster.mjs';
+import { composeSheet } from './sheet.mjs';
+import { popFromImages } from './silhouette.mjs';
+
+export const GAMESYSTEMS_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
+
+async function readTile(path) {
+  const { data, info } = await sharp(path).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  const rgba = new Uint8ClampedArray(data.buffer, data.byteOffset, data.byteLength);
+  const mask = new Uint8Array(info.width * info.height);
+  for (let i = 0; i < mask.length; i++) mask[i] = rgba[i * 4 + 3] > 127 ? 1 : 0;
+  return { rgba, mask, size: info.width };
+}
+
+/** The job spec the Blender script reads (paths relative to the GameSystems root). */
+export function jobSpec({ levels, views, tile, switches, jobDir }) {
+  const rel = p => relative(GAMESYSTEMS_ROOT, p).split('\\').join('/');
+  return {
+    levels: levels.map((_, n) => rel(join(jobDir, `L${n}.glb`))), tile, out: rel(join(jobDir, 'out')),
+    views: views.map(v => ({ name: v.name, center: v.center, right: v.right, up: v.up, back: v.back, halfSize: v.halfSize })),
+    switches: switches.map(s => ({ from: s.from, to: s.to, px: s.px })),
+  };
+}
+
+export async function renderWithBlender({ report: reportPath, opencity, moveTo, farmArgs = [] }) {
+  const report = JSON.parse(await readFile(reportPath, 'utf8'));
+  const raw = report.hints ? loadHints(report.hints).raw : (hintsBeside(report.asset) ? loadHints(hintsBeside(report.asset)).raw : {});
+  const settings = resolveHints(raw);
+  const io = await getIO();
+  const parts0 = sceneParts(await io.read(report.asset));
+  const views = makeViews(partsBounds(parts0), settings.views);
+  const stem = basename(reportPath).replace(/\.lod-report\.json$/, '');
+  const job = `${stem}-${Date.now().toString(36)}`;
+  const jobDir = join(GAMESYSTEMS_ROOT, 'renders', 'lod-kit', job);
+  await mkdir(jobDir, { recursive: true });
+  for (const level of report.levels) await cp(level.file, join(jobDir, `L${level.level}.glb`));
+  const switches = report.levels.filter(l => l.switch).map(l => ({ from: l.level - 1, to: l.level, ...l.switch }));
+  const tile = settings.views.tile;
+  const spec = jobSpec({ levels: report.levels, views, tile, switches, jobDir });
+  const specPath = join(jobDir, 'views.json');
+  await writeFile(specPath, JSON.stringify(spec, null, 1));
+  const specRel = relative(GAMESYSTEMS_ROOT, specPath).split('\\').join('/');
+
+  const gpuRun = join(resolve(opencity), 'scripts', 'gpu-run.mjs');
+  const args = [gpuRun, ...farmArgs, '--', 'blender', '--factory-startup', '-b', '--python', 'tools/blender/lod_sheet.py', '--', specRel];
+  console.error(`[lod-kit] node ${args.join(' ')}`);
+  const child = spawn(process.execPath, args, { cwd: GAMESYSTEMS_ROOT, stdio: ['ignore', 'inherit', 'inherit'] });
+  console.error(`[lod-kit] gpu-run pid ${child.pid}`);
+  const code = await new Promise(done => child.on('exit', c => done(c ?? 1)));
+
+  let sheet = null, renders = null;
+  try {
+    if (code === 0) {
+      const outDir = join(jobDir, 'out');
+      const files = new Set(await readdir(outDir));
+      const levels = [];
+      for (const level of report.levels) {
+        const tiles = [];
+        for (const view of views) tiles.push(await readTile(join(outDir, `L${level.level}_${view.name}.png`)));
+        levels.push({ level: level.level, triangles: level.triangles, primitives: level.primitives, tiles });
+      }
+      const silhouettes = levels.map((l, i) => i === 0 ? null : Object.fromEntries(views.map((v, k) =>
+        [v.name, { changePct: Math.round(maskDiff(levels[0].tiles[k].mask, l.tiles[k].mask).changePct * 100) / 100 }])));
+      const shots = [];
+      for (const s of switches) {
+        if (!files.has(`S${s.to}_prev.png`) || !files.has(`S${s.to}_next.png`)) continue;
+        const previous = await readTile(join(outDir, `S${s.to}_prev.png`)), next = await readTile(join(outDir, `S${s.to}_next.png`));
+        shots.push({ ...s, previous, next, popPct: popFromImages(previous, next) });
+      }
+      sheet = (await composeSheet({ title: `${stem}: LOD0-${levels.length - 1} (Blender Workbench)`, levels, views, switches: shots, silhouettes, tile,
+        out: join(dirname(reportPath), `${stem}.lod-sheet-blender.png`) })).path;
+    }
+  } finally {
+    // never leave renders in the checkout: the farm would snapshot (and push) them with the next job
+    const destination = resolve(moveTo ?? join(tmpdir(), 'gs-lod-renders'), job);
+    await mkdir(dirname(destination), { recursive: true });
+    try { await rename(jobDir, destination); } catch { await cp(jobDir, destination, { recursive: true }); await rm(jobDir, { recursive: true, force: true }); }
+    renders = destination;
+  }
+  return { code, sheet, renders };
+}

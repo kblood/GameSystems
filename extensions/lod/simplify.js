@@ -28,6 +28,7 @@ export const LOD_PROFILES = Object.freeze({
  * @param normals Float32Array xyz or null
  * @param uvs Float32Array uv or null
  * @param indices Uint32Array / Uint16Array
+ * @param vertexLock optional Uint8Array per vertex (1 = never moved or collapsed)
  * @returns { indices (same type), error } where error is relative to the mesh extent
  */
 export function simplifyTriangles(simplifier, options) {
@@ -50,7 +51,14 @@ export function simplifyTriangles(simplifier, options) {
   if (first.size === count) return simplifyIndexed(simplifier, options);
   const shadow = new Uint32Array(indices.length);
   for (let i = 0; i < indices.length; i++) shadow[i] = remap[indices[i]];
-  const result = simplifyIndexed(simplifier, { ...options, indices: shadow });
+  // A locked vertex locks every vertex at its position (the shadow index only references the first of them).
+  let vertexLock = options.vertexLock ?? null;
+  if (vertexLock) {
+    const merged = new Uint8Array(count);
+    for (let v = 0; v < count; v++) if (vertexLock[v]) merged[remap[v]] = 1;
+    vertexLock = merged;
+  }
+  const result = simplifyIndexed(simplifier, { ...options, indices: shadow, vertexLock });
   if (result.indices.length === shadow.length) return { indices, error: 0 };
   const uvs = options.uvs;
   const out = new (indices.constructor)(result.indices.length);
@@ -80,13 +88,13 @@ export function simplifyTriangles(simplifier, options) {
 }
 
 function simplifyIndexed(simplifier, { positions, normals = null, uvs = null, indices, ratio, error = 0.01,
-  normalWeight = 0.5, uvWeight = 0.25, lockBorder = false, flags: extraFlags = [] }) {
+  normalWeight = 0.5, uvWeight = 0.25, lockBorder = false, flags: extraFlags = [], vertexLock = null }) {
   const triangles = indices.length / 3;
   const target = Math.max(3, Math.floor(triangles * ratio) * 3);
   const vertices = positions.length / 3;
   const stride = (normals ? 3 : 0) + (uvs ? 2 : 0);
   const flags = [...(lockBorder ? ['LockBorder'] : []), ...extraFlags];
-  if (!stride) {
+  if (!stride && !vertexLock) {
     const [result, err] = simplifier.simplify(indices, positions, 3, target, error, flags);
     return { indices: result, error: err };
   }
@@ -98,7 +106,8 @@ function simplifyIndexed(simplifier, { positions, normals = null, uvs = null, in
     if (uvs) { attributes[o++] = uvs[v * 2]; attributes[o++] = uvs[v * 2 + 1]; }
   }
   const weights = [...(normals ? [normalWeight, normalWeight, normalWeight] : []), ...(uvs ? [uvWeight, uvWeight] : [])];
-  const [result, err] = simplifier.simplifyWithAttributes(indices, positions, 3, attributes, stride, weights, null, target, error, flags);
+  // vertexLock (Uint8Array, 1 = keep in place): crease and UV-seam locks from tools/lod hints.
+  const [result, err] = simplifier.simplifyWithAttributes(indices, positions, 3, attributes, stride, weights, vertexLock, target, error, flags);
   return { indices: result, error: err };
 }
 

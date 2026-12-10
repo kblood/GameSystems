@@ -1,0 +1,8 @@
+{
+  "$schema": "../hints.schema.json",
+  "notes": "Skinned character: skin, joints and animations must survive; garment borders locked (profile person).",
+  "profile": "person",
+  "checks": {
+    "animations": true
+  }
+}

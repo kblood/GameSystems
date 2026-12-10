@@ -1,22 +1,33 @@
 {
   "name": "@gamesystems/lod",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
-  "description": "Generated LODs: the same model with fewer triangles (meshoptimizer attribute-aware simplification). Port of IWSDK assetctl lod/optimize.",
+  "description": "LOD kit: LOD0 GLB + small hints file -> LOD1..N GLBs, one JSON report, one contact sheet; hard checks (exit 2). meshoptimizer attribute-aware simplification, material merging, locked nodes. Port of IWSDK assetctl lod/optimize.",
   "license": "MIT",
   "bin": {
-    "gs-lod": "lod.mjs"
+    "gs-lod": "lod.mjs",
+    "gs-lod-kit": "lod-kit.mjs"
   },
   "scripts": {
-    "test": "node --test test/*.test.mjs",
+    "test": "node --test --test-concurrency=3 test/*.test.mjs",
+    "kit": "node lod-kit.mjs",
     "vehicles": "node lod.mjs --manifest vehicles"
   },
   "dependencies": {
     "@gltf-transform/core": "4.4.1",
     "@gltf-transform/extensions": "4.4.1",
     "@gltf-transform/functions": "4.4.1",
+    "gltf-validator": "2.0.0-dev.3.10",
     "meshoptimizer": "0.25.0",
     "sharp": "0.35.2"
+  },
+  "main": "index.mjs",
+  "exports": {
+    ".": "./index.mjs",
+    "./hints.schema.json": "./hints.schema.json"
+  },
+  "engines": {
+    "node": ">=20"
   }
 }

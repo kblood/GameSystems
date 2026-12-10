@@ -1,4 +1,4 @@
-# tools/lod: generated LODs
+# tools/lod: generated LODs and the LOD kit
 
 A level of detail is the **same model with fewer triangles**: meshoptimizer's attribute-aware simplifier (normals and UVs weigh
 in, under an error bound) applied to every primitive of the full model. Node hierarchy, node names, meshes, materials, UVs,
@@ -6,21 +6,128 @@ skins (JOINTS_0/WEIGHTS_0) and animations are kept, so game code that finds whee
 level. Nothing is hand-modelled; there are no box or silhouette stand-ins. Far away, an octahedral impostor baked from the same
 model takes over (`extensions/impostors`).
 
-Ported from IWSDK `tools/assetctl` (`lod.mjs`, `optimize.mjs`): gltf-transform 4.4.1, meshoptimizer 0.25.0, sharp.
+Two entry points:
+
+- **`lod-kit.mjs`, the LOD kit.** One command turns a LOD0 GLB and a small hints file into LOD1..N GLBs, **one compact JSON report**
+  and **one contact sheet PNG**, and exits 2 when a hard check fails. An agent reviews a whole asset in one read, and steers it by
+  editing a few lines of hints instead of iterating in Blender.
+- `lod.mjs`: the original batch tool (`--manifest vehicles`, the profiles below). It is unchanged.
 
 ```
-cd tools/lod && npm install
+cd tools/lod && npm ci
+node lod-kit.mjs build  <lod0.glb> [--hints <file>] [--levels N] [--out-dir D] [--report-dir D] [--no-sheet] [--dry-run] [--json]
+node lod-kit.mjs check  <lod0.glb> <lod1.glb> [<lod2.glb> ...] [--hints <file>] [--report-dir D] [--no-sheet] [--json]
+node lod-kit.mjs hints  <lod0.glb> [--preset vehicle|prop|person]        # prints a starter hints file from the asset's names
+node lod-kit.mjs render <report.json> --opencity <OpenCity checkout> [--move-to D] [--farm-arg=--local]   # Blender sheet via gpu-run
+npm test
+```
+
+Exit codes: `0` every check passed, `2` a hard check failed (the report says which, and suggests a hint change), `1` usage or error.
+Without `--hints`, the kit uses `<stem>.lod.json` next to the LOD0 file, else defaults (profile `prop`, two levels).
+LOD files are written as `<stem>_lod<n>.glb` beside the input (or `--out-dir`, or `output.dir`); the report and the sheet go to
+`--report-dir` (default: the output directory) as `<stem>.lod-report.json` and `<stem>.lod-sheet.png`. `check` judges levels built
+elsewhere (carkit builds each LOD in Blender) with the same checks, report and sheet. A car takes 2-3 s on the CPU.
+
+## Hints (`<asset>.lod.json`)
+
+Every key is optional. [`hints.schema.json`](hints.schema.json) is the editor schema; `validateHints` in `lib/hints.mjs` is the
+authority and lists every problem at once. Patterns are globs (`Door_*`, anchored, case-sensitive) or `/regex/flags`.
+
+| Key | What it steers |
+|---|---|
+| `extends` | a preset (`vehicle`, `prop`, `person` in `presets/`) or a path. Lists append (preset first, so the asset's rules win), objects merge, `levels` merge per index |
+| `profile` | base simplifier settings from `extensions/lod/simplify.js` `LOD_PROFILES` (`car`, `person`, `prop`) |
+| `levels[i]` | LOD(i+1): `ratio`, `error` (bound, fraction of each part's extent), `maxTriangles` (budget: ratios shrink, then the error grows up to `maxError`, until it fits), `maxPrimitives` (draw calls), `textureSize`, `showFromM` (switch distance) |
+| `simplify` | `normalWeight`, `uvWeight`, `lockBorder`, `flags`, `keepBelow`, `weldPositions`, `creaseAngleDeg` (lock vertices on sharper edges: keeps hard edges sharp), `lockUVSeams`, `keepEmissive` |
+| `lock.nodes` | must exist at every level with the same name, parent and transform: pivots (doors, hood, wheels), anchors, damage-rig nodes, lamp channels. `{ "match", "toLevel" }` limits a lock to the first levels |
+| `lock.meshes` | geometry stays untouched (never simplified, dropped or merged) |
+| `lock.materials` | slots consumers find by name (the tintable `Paint`, lamp LEDs): must exist at every level, never merged or reassigned |
+| `rules[]` | per mesh, in order, later wins: `match` (node / mesh name) and/or `material`; `keep`, `ratio`, `ratioScale`, `error`, `dropFromLevel`, `levels` |
+| `merge.groups[]` | `{ name, match, material?, fromLevel }`: joins static leaves into one primitive per (pivot, material) to cut draw calls; `material` moves them onto one shared material first. Never merged: locked / `merge.never` materials, emissive materials, alpha-blended ones (unless `merge.blend`), locked, skinned, animated, morphing, instanced or shared meshes. A merged part is baked into its pivot's space (nearest locked / animated / joint ancestor), so it still moves with the door |
+| `checks` | `boundsDriftPct` (3), `transformTolerance`, warning thresholds (`silhouetteWarnPct`, `modelSilhouetteWarnPct`, `popWarnPct`, `minPartAreaPct`), switches for `requireValid`, `strictDecrease`, `drawCallsNotHigher`, `animations` |
+| `screen` | `fovDeg`, `viewportHeightPx`, `distancesM` (switch distances when `levels[].showFromM` is not set) |
+| `views` | `forward`, `up`, `side` of the asset (carkit: +Z, +Y, driver side -X) and the sheet `tile` size |
+
+Example: a carkit car on top of the vehicle preset (budgets, locks, LOD2 interior drop, OpenCity switch distances):
+
+```json
+{
+  "extends": "vehicle",
+  "levels": [{}, { "maxTriangles": 14000 }],
+  "rules": [
+    { "match": "ArchLiners_Mesh", "dropFromLevel": 2 },
+    { "match": ["Wheel_??_Mesh", "Tire_*"], "ratioScale": 1.5, "levels": [2] }
+  ],
+  "merge": { "groups": [{ "name": "Trim", "match": ["Body_Mesh", "Door_F?_Mesh", "Bumper_*_Mesh"], "material": "Trim_SatinBlack", "fromLevel": 2 }] }
+}
+```
+
+On `export/vehicles/skarv_gt.glb` this gives LOD1 44,970 / LOD2 13,157 triangles, LOD2 draw calls 99 -> 88 (the trim, chrome
+and cavity primitives of the body and each door joined per pivot onto one material; Paint, glass and lamps untouched), every check
+passing, in 3 s.
+
+`node lod-kit.mjs hints <lod0.glb>` writes a starter from the asset itself: it picks the preset (vehicle when carkit's door and wheel
+pivots are present), says which locks match, and proposes merge groups for materials shared by three or more static parts.
+
+## Checks (exit 2 on any failure)
+
+Per level against LOD0 and the level before: Khronos glTF-Validator has no errors; triangles strictly decrease; the triangle and
+draw-call budgets hold; world bounds drift at most `boundsDriftPct` of the LOD0 extent; every locked node exists with the same name,
+parent and transform; every locked mesh is byte-identical; every locked material slot exists; draw calls (primitives per drawn node)
+are not higher than the level before; skins and animation names are unchanged.
+
+## Report
+
+One JSON file, read once: `summary` (one line), then per level `triangles`, `primitives` (draw calls), `materials`, `bytes`, `ratio`,
+`boundsDriftPct`, `valid`, `error` (max / mean relative simplification error and the max in metres), `fit` (how the budget was met),
+`dropped`, `merged` (`{ into, pivot, material, from[] }`), `kept`, `outlineChangePct` per view, `worstParts`, `switch`
+(`distanceM`, `px` on screen, `popPct`). `checks.failed` lists only the failures. `warnings[]` each carry a `suggest` object: the hint
+change to try, e.g. `part Lamp_TailLid_L_Lens changed 43% of its outline at LOD2 -> {"rules":[{"match":"Lamp_TailLid_L_Lens",
+"ratioScale":2,"levels":[2]}]}`. Rules or locks in the asset's own hints that match nothing are reported (typos).
+
+## Contact sheet
+
+Rows LOD0..N; columns the four fixed review views (front 3/4, side, rear 3/4, top; orthographic, the same camera for every level),
+then the same views as a silhouette overlay against LOD0 (grey both, red lost, blue gained, with the % of outline changed). The bottom
+row shows each switch at the **distance it is shown and the pixel size it really has** (from `showFromM`, `fovDeg`,
+`viewportHeightPx`), outgoing and incoming level side by side, zoomed nearest-neighbour, with the share of pixels that pop.
+
+The built-in sheet comes from a small CPU rasterizer (`lib/raster.mjs`: flat Lambert, base colours, z-buffer): no GPU, no browser,
+deterministic, part of every `build` / `check`. Per-part outline change is measured the same way, each part framed on its own
+bounds. For a shaded look, `render` sends the same cameras to Blender (Workbench, `tools/blender/lod_sheet.py`) through OpenCity's
+GPU farm client (`scripts/gpu-run.mjs`, one job); the level GLBs travel in `renders/lod-kit/<job>/`, which is moved out of the
+checkout after the job (`--move-to`), and `<stem>.lod-sheet-blender.png` is written beside the report.
+
+## API
+
+```js
+import { runKit } from './tools/lod/index.mjs';
+const report = await runKit({ input: 'export/vehicles/skarv_gt.glb', hints: 'export/vehicles/skarv_gt.lod.json', outDir, reportDir });
+```
+
+Also exported: `buildLevel`, `mergeGroups`, `runChecks`, `loadHints` / `resolveHints` / `validateHints`, `summarize`, `sceneParts`,
+`render`, `makeViews`, `modelSilhouette`, `partSilhouettes`, `popAtDistance`, `composeSheet`, `starterHints`.
+
+## `lod.mjs` and the profiles
+
+```
 node lod.mjs --manifest vehicles --report tests/out/lod/vehicles.json   # every car LOD from its LOD0
 node lod.mjs --in a.glb --out a_lod1.glb --profile car|person|prop --level 1 [--ratio 0.3] [--error 0.01]
-npm test
 ```
 
 Profiles live in `extensions/lod/simplify.js` (`LOD_PROFILES`), shared with the run-time `geometryLODs` (index-only levels of a
 three.js geometry; the vertex buffers, skin weights and morph targets are shared, so a person's LODs cost only index memory).
-Checks per output: structure preserved, bounds drift <= 3 %, each level smaller than the one before; exit code 2 on failure.
+`simplifyTriangles` takes an optional `vertexLock` (the kit's crease and UV-seam locks).
 
 | Profile | Ratio per level | Error per level | Notes |
 |---|---|---|---|
 | car | 1, 0.30, 0.08 | 0, 0.8 %, 2.5 % | `Permissive` + `Prune`; glass, lamps, badges and plates keep 2x; textures 1024 / 512 px |
 | person | 1, 0.42, 0.16 | 0, 0.8 %, 2.4 % | garment borders locked; skin weights kept |
 | prop | 1, 0.5, 0.25 | 0, 1 %, 3 % | |
+
+## Origin and licences
+
+Ported and generalised from IWSDK `tools/assetctl` (`lod.mjs`, `optimize.mjs`, `gltf.mjs`; MIT, same author): the per-level
+simplify-then-check loop, the inventory and Khronos validation, bounds-drift and "smaller than the level before" checks.
+Dependencies, pinned: gltf-transform 4.4.1 (MIT), meshoptimizer 0.25.0 (MIT), sharp 0.35.2 (Apache-2.0),
+gltf-validator 2.0.0-dev.3.10 (Apache-2.0). The kit itself is MIT (see `GameSystems/LICENSE`).

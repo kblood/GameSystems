@@ -1,0 +1,126 @@
+{
+  "$schema": "../hints.schema.json",
+  "notes": "carkit / GameSystems vehicle contract: pivots and channel nodes that vehicle-render, vehicle-damage and the sidecars find by name (scripts/carkit/export.py, extensions/vehicle-render/batches.js, rig.js). Budgets are carkit's LOD_BUDGET; switch distances are OpenCity's HIGH tier (docs/L1_LOD_NOTES.md).",
+  "profile": "car",
+  "levels": [
+    {
+      "maxTriangles": 45000,
+      "showFromM": 18
+    },
+    {
+      "maxTriangles": 12000,
+      "maxError": 0.06,
+      "showFromM": 70
+    }
+  ],
+  "lock": {
+    "nodes": [
+      "Body",
+      "/^Door_(FL|FR|RL|RR)$/",
+      "Hood",
+      "Trunk",
+      "FuelFlap",
+      "Bumper_Front",
+      "Bumper_Rear",
+      "/^(Steer|Wheel|Tire)_(FL|FR|RL|RR)$/",
+      "Cargo",
+      "/^Lamp_(Head|Tail|Brake|Reverse|DRL|TailLid)_[LR]$/",
+      "/^Lamp_Indicator_(FL|FR|RL|RR)$/",
+      "Glass_Windshield",
+      "Glass_Rear",
+      "Glass_Door_*",
+      "Glass_Quarter_*",
+      {
+        "match": "CargoVolume",
+        "toLevel": 0
+      },
+      {
+        "match": "/^Seat_(driver|front-passenger|rear-.*)$/",
+        "toLevel": 0
+      }
+    ],
+    "materials": [
+      "Paint",
+      "Paint_*",
+      "/^Lamp_(LED|Lens)_.*/",
+      "Lamp_Projector_Lens",
+      {
+        "match": "Glass_*",
+        "toLevel": 1
+      }
+    ]
+  },
+  "rules": [
+    {
+      "match": [
+        "Lamp_*",
+        "Glass_*",
+        "*Badge*",
+        "*Plate*",
+        "*Mirror*"
+      ],
+      "ratioScale": 2,
+      "note": "small high-contrast parts the eye reads first keep 2x (as tools/lod KEEP_MORE)"
+    },
+    {
+      "match": [
+        "Interior*",
+        "Pedals*",
+        "Seat_*_Mesh",
+        "Wheel_Steering_*",
+        "Engine*",
+        "ArchLiner*",
+        "*_Inner*",
+        "*BrakeCaliper*",
+        "*BrakeDisc*",
+        "Wiper_*",
+        "Underbody*",
+        "Trunk_Tub*",
+        "Frunk_Tub*",
+        "Dash*",
+        "Console*",
+        "Parcel_Shelf*",
+        "Sill_Tread*",
+        "BPillar_Trim*",
+        "Grille_*",
+        "Intake_Backing*"
+      ],
+      "dropFromLevel": 2,
+      "note": "carkit LOD2_DROP: only worth drawing up close"
+    },
+    {
+      "match": "CargoVolume",
+      "dropFromLevel": 1,
+      "note": "hidden cargo marker, LOD0 only (carkit runtime_markers)"
+    }
+  ],
+  "merge": {
+    "never": [
+      "Paint*",
+      "Lamp_*",
+      "Glass_*",
+      "Mirror_Glass"
+    ]
+  },
+  "views": {
+    "forward": [
+      0,
+      0,
+      1
+    ],
+    "up": [
+      0,
+      1,
+      0
+    ],
+    "side": [
+      -1,
+      0,
+      0
+    ]
+  },
+  "screen": {
+    "fovDeg": 60,
+    "viewportHeightPx": 1080
+  }
+}

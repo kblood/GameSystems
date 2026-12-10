@@ -1,0 +1,85 @@
+#!/usr/bin/env node
+// GameSystems LOD kit CLI. One command: LOD0 GLB (+ <asset>.lod.json hints) -> LOD1..N GLBs, one JSON report, one
+// contact sheet PNG; exit 2 when a hard check fails. See README.md.
+//
+//   node tools/lod/lod-kit.mjs build <lod0.glb> [--hints h.lod.json] [--levels N] [--out-dir D] [--report-dir D] [--no-sheet] [--dry-run] [--json]
+//   node tools/lod/lod-kit.mjs check <lod0.glb> <lod1.glb> [<lod2.glb> ...] [--hints h.lod.json] [--report-dir D] [--no-sheet] [--json]
+//   node tools/lod/lod-kit.mjs hints <lod0.glb> [--preset vehicle|prop|person]       print a starter hints file
+//   node tools/lod/lod-kit.mjs render <report.json> --opencity <OpenCity checkout> [--move-to D] [--farm-arg=X ...]
+//                                                                                    Blender sheet through gpu-run
+import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { runKit } from './lib/kit.mjs';
+import { starterHints } from './lib/starter.mjs';
+
+export const USAGE = `usage:
+  lod-kit build <lod0.glb> [--hints <file>] [--levels N] [--out-dir D] [--report-dir D] [--no-sheet] [--dry-run] [--json]
+  lod-kit check <lod0.glb> <lod1.glb> [<lod2.glb> ...] [--hints <file>] [--report-dir D] [--no-sheet] [--json]
+  lod-kit hints <lod0.glb> [--preset vehicle|prop|person]
+  lod-kit render <report.json> --opencity <dir> [--move-to D] [--farm-arg=<gpu-run option> ...]
+exit: 0 ok, 2 a hard check failed, 1 usage or error`;
+
+export function parseArgs(argv) {
+  const [command, ...rest] = argv;
+  const positional = [], flags = {}, farmArgs = [];
+  for (let i = 0; i < rest.length; i++) {
+    const a = rest[i];
+    if (a.startsWith('--farm-arg=')) { farmArgs.push(a.slice('--farm-arg='.length)); continue; }
+    if (!a.startsWith('--')) { positional.push(a); continue; }
+    const [key, inline] = a.slice(2).split('=', 2);
+    if (['no-sheet', 'dry-run', 'json'].includes(key)) flags[key] = true;
+    else flags[key] = inline ?? rest[++i];
+  }
+  return { command, positional, flags, farmArgs };
+}
+
+function printCompact(report) {
+  const lines = [report.summary];
+  for (const l of report.levels.slice(1)) {
+    lines.push(`  LOD${l.level}: ${l.triangles} tris (${(l.ratio * 100).toFixed(1)}%), ${l.primitives} draws, ${l.materials} materials, ${(l.bytes / 1024).toFixed(0)} KiB, drift ${l.boundsDriftPct}%` +
+      (l.error ? `, err max ${l.error.maxM} m` : '') + (l.dropped?.length ? `, dropped ${l.dropped.length}` : '') + (l.merged?.length ? `, merged ${l.merged.length}` : '') +
+      (l.switch ? `, switch ${l.switch.distanceM} m ${l.switch.px} px pop ${l.switch.popPct}%` : ''));
+  }
+  for (const f of report.checks.failed) lines.push(`  FAIL ${f.id} LOD${f.level}: ${f.detail}`);
+  for (const w of report.warnings.slice(0, 12)) lines.push(`  warn ${w.kind}${w.level ? ` LOD${w.level}` : ''}: ${w.message}${w.suggest ? `  suggest ${JSON.stringify(w.suggest)}` : ''}`);
+  if (report.warnings.length > 12) lines.push(`  ... ${report.warnings.length - 12} more warnings in the report`);
+  lines.push(`report ${report.reportPath}`);
+  if (report.sheet) lines.push(`sheet  ${report.sheet}`);
+  console.log(lines.join('\n'));
+}
+
+export async function main(argv) {
+  const { command, positional, flags, farmArgs } = parseArgs(argv);
+  if (command === 'build' || command === 'check') {
+    if (!positional[0] || (command === 'check' && positional.length < 2)) throw new UsageError();
+    const report = await runKit({
+      mode: command, input: positional[0], levelFiles: positional.slice(1), hints: flags.hints,
+      levels: flags.levels ? Number(flags.levels) : undefined, outDir: flags['out-dir'], reportDir: flags['report-dir'],
+      sheet: !flags['no-sheet'], dryRun: Boolean(flags['dry-run']),
+    });
+    if (flags.json) console.log(JSON.stringify(report, null, 1)); else printCompact(report);
+    return report.ok ? 0 : 2;
+  }
+  if (command === 'hints') {
+    if (!positional[0]) throw new UsageError();
+    console.log(JSON.stringify(await starterHints(positional[0], { preset: flags.preset }), null, 2));
+    return 0;
+  }
+  if (command === 'render') {
+    if (!positional[0] || !flags.opencity) throw new UsageError();
+    const { renderWithBlender } = await import('./lib/blender-sheet.mjs');
+    const result = await renderWithBlender({ report: positional[0], opencity: flags.opencity, moveTo: flags['move-to'], farmArgs });
+    console.log(`sheet  ${result.sheet}\nrenders ${result.renders}`);
+    return result.code;
+  }
+  throw new UsageError();
+}
+
+class UsageError extends Error { constructor() { super(USAGE); this.usage = true; } }
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main(process.argv.slice(2)).then(code => { process.exitCode = code; }, error => {
+    console.error(error.usage ? error.message : (error.stack ?? error.message));
+    process.exitCode = 1;
+  });
+}
