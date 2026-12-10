@@ -1,0 +1,31 @@
+{
+  "schema": "gamesystems.cover-profiles.v1",
+  "hostility": { "police": { "criminal": true, "player": "wanted" },
+                 "criminal": { "police": true, "rival": true, "player": "provoked" } },
+  "base": {
+    "weights": { "proximity": 0.20, "fire": 0.40, "protect": 0.20, "range": 0.10, "stay": 0.15, "ownCar": 0.0,
+                 "civilianCar": 0.0, "roadblock": 0.0, "onRoad": -0.10, "crowd": -0.10, "secondary": 0.20, "angle": 0.0 },
+    "preferredRange": [8, 22], "minThreatDistance": 5, "maxPathRatio": 1.8,
+    "coverHold": 1.4, "peekMax": 3.5, "holdMax": 12, "blindFireShare": 0.0, "suppressSpread": 2.0,
+    "boundStep": 4, "boundGap": 2.5, "flankersMax": 1, "rusherChance": 0.0, "reserveDiscipline": 1.0,
+    "allowLow": true, "allowHigh": true, "noProtectFilter": false, "contactCover": false, "arrestOnQuietS": 0,
+    "useCover": "always", "flank": true, "flankAfterS": 0,
+    "confidence": { "base": 0.7, "perAlly": 0.08, "perAllyDown": -0.2, "perHpLost": -0.004, "suppression": -0.2,
+                    "perStar": 0.03, "flee": 0.2, "surrender": null, "recover": 0.02 }
+  },
+  "profiles": {
+    "police": { "extends": "base", "weights": { "ownCar": 0.25, "roadblock": 0.2 }, "minThreatDistance": 7,
+                "blindFireShare": 0.05, "contactCover": true, "arrestOnQuietS": 6,
+                "confidence": { "base": 0.85, "flee": 0.0 },
+                "stars": { "1": { "useCover": "whenShotAt", "boundStep": 0, "flank": false, "holdMax": 15 },
+                           "3": { "useCover": "always", "flank": true, "flankAfterS": 8 },
+                           "4": { "holdMax": 8, "flankersMax": 2 } } },
+    "criminal": { "extends": "base", "weights": { "fire": 0.30, "protect": 0.15, "stay": 0.05, "civilianCar": 0.10 },
+                  "minThreatDistance": 3, "coverHold": 0.9, "peekMax": 2.0, "holdMax": 20,
+                  "blindFireShare": 0.45, "suppressSpread": 3.0, "reserveDiscipline": 0.6, "rusherChance": 0.10,
+                  "flankersMax": 2,
+                  "confidence": { "base": 0.55, "perAllyDown": -0.25, "suppression": -0.3, "flee": 0.25,
+                                  "surrender": 0.12, "recover": 0.01 } },
+    "player": { "extends": "base", "noProtectFilter": true, "weights": { "proximity": 0.6, "angle": 0.4 } }
+  }
+}

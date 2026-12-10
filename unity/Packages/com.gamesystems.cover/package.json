@@ -1,0 +1,9 @@
+{
+  "name": "com.gamesystems.cover",
+  "version": "0.1.0",
+  "displayName": "GameSystems Cover",
+  "description": "Engine-free cover system core: cover-point generation from boxes, wall segments, props and car shapes (rails, slots, protection and shoot masks per 22.5 degree sector), tier-stable slot ids and keep ranks, slot reservations, the posture and exposure table, NPC cover queries with profiles (police, criminal, player) and a per-tick ray budget, and the player's cover controller (enter, slide, corners, pop, lean, blind fire, vault, wrap, dash) as a pure reducer. Runtime/Core has no UnityEngine reference and is tested with dotnet test.",
+  "unity": "6000.3",
+  "license": "MIT",
+  "author": { "name": "GameSystems" }
+}
