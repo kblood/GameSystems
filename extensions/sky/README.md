@@ -6,6 +6,11 @@ section 4, items 1-3). No assets: everything is procedural.
 
 - `core.js` (engine-free): `LIGHTING_PRESETS`, `skyLighting()` (this frame's sun, skylight, moon, ambient, exposure and
   environment intensity), `skyIrradiance()`, `SKY_FEATURES` per tier, `envSignature()` / `envChanged()`.
+- `clock.js` (engine-free): the day clock (`createDayClock`), `sunDirection` / `moonDirection`, `dayFactors` (daylight,
+  twilight, dark, sun colour mix), `lampsOn`, `streetDensity`, `clockLabel` and the clear-sky, sun and ground colours. The
+  time-of-day maths of OpenCity's `src/game/time-weather.js`, kept to the last bit (the Unity port in
+  `unity/Packages/com.gamesystems.weather` is checked against it; `unity/dotnet/GameSystems.Weather.Tests/Goldens/check-opencity.mjs`
+  compares this file with OpenCity's copy).
 - `three-dome.js`: `createSkyDome({ THREE, tier })`. One sphere pinned to the far plane, drawn after the opaque scene with
   depth test and no depth write, so only uncovered pixels shade it. Gradient (haze at the horizon, the sky colour 24 degrees
   up, a deeper zenith, the ground below), sun disc with its glow, moon, stars at night, and one cloud layer from `cloudCover`.

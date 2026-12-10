@@ -1,0 +1,9 @@
+{
+  "name": "com.gamesystems.weather",
+  "version": "0.1.0",
+  "displayName": "GameSystems Weather",
+  "description": "Engine-free weather and time of day, ported from the GameSystems JS kits with seed goldens: the weather core (kinds, blending, seeded schedule, wind and gusts, wetness, puddles, snow, ice, lightning and thunder, checkpoints compatible with the browser build), the day clock, the sun and moon directions, day/night factors and the sky lighting budget. Runtime/Core has no UnityEngine reference and is tested with dotnet test.",
+  "unity": "6000.3",
+  "license": "MIT",
+  "author": { "name": "GameSystems" }
+}
