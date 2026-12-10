@@ -50,3 +50,59 @@ namespace GameSystems.Core.Tests
         }
     }
 }
+
+namespace GameSystems.Core.Tests
+{
+    public class JsFrameTests
+    {
+        static readonly double[] Yaws = { 0, 0.3, Math.PI / 2, 1.571, 3.142, -Math.PI / 2, -2.5, Math.PI, -Math.PI, 7.0 };
+
+        [Test]
+        public void NegatesXOnlyAndIsItsOwnInverse()
+        {
+            JsFrame.ToUnity(227.719, 0.16, 260.279, out double x, out double y, out double z);
+            Assert.AreEqual(-227.719, x);
+            Assert.AreEqual(0.16, y);
+            Assert.AreEqual(260.279, z);
+            JsFrame.FromUnity(x, y, z, out double jx, out double jy, out double jz);
+            Assert.AreEqual(227.719, jx);
+            Assert.AreEqual(0.16, jy);
+            Assert.AreEqual(260.279, jz);
+        }
+
+        [Test]
+        public void APointAlongTheJsYawLandsAlongTheUnityYaw()
+        {
+            foreach (double yaw in Yaws)
+            {
+                // JS: one metre ahead of (10, 0, 20) along yaw is (10 + sin yaw, 0, 20 + cos yaw).
+                JsFrame.ToUnity(10 + Math.Sin(yaw), 0, 20 + Math.Cos(yaw), out double ax, out _, out double az);
+                JsFrame.ToUnity(10, 0, 20, out double px, out _, out double pz);
+                double u = JsFrame.YawToUnity(yaw);
+                // Unity: Quaternion.Euler(0, θ, 0) * Vector3.forward = (sin θ, 0, cos θ).
+                Assert.That(ax - px, Is.EqualTo(Math.Sin(u)).Within(1e-12), $"yaw {yaw}");
+                Assert.That(az - pz, Is.EqualTo(Math.Cos(u)).Within(1e-12), $"yaw {yaw}");
+                Assert.That(Math.Abs(JsFrame.AngleDelta(JsFrame.YawFromUnity(u), yaw)), Is.LessThan(1e-12), $"yaw {yaw}");
+            }
+        }
+
+        [Test]
+        public void WrapsYawIntoMinusPiToPi()
+        {
+            foreach (double yaw in Yaws)
+            {
+                double w = JsFrame.WrapRadians(yaw);
+                Assert.That(w, Is.GreaterThanOrEqualTo(-Math.PI).And.LessThan(Math.PI));
+                Assert.That(Math.Abs(Math.Sin(w) - Math.Sin(yaw)) + Math.Abs(Math.Cos(w) - Math.Cos(yaw)), Is.LessThan(1e-12));
+            }
+            Assert.That(JsFrame.YawToUnityDegrees(Math.PI / 2), Is.EqualTo(-90).Within(1e-12));
+        }
+
+        [Test]
+        public void RectsKeepTheirMinimumCornerFirst()
+        {
+            JsFrame.RectToUnity(10, 20, 30, 50, out double x0, out double z0, out double x1, out double z1);
+            Assert.AreEqual(new[] { -30.0, 20, -10, 50 }, new[] { x0, z0, x1, z1 });
+        }
+    }
+}
