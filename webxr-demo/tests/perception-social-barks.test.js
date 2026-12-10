@@ -205,7 +205,7 @@ test('following: behind and pacing builds glance, uneasy, then a temperament-dri
   for (let i = 0; i < 200; i++) assert.equal(updateFollow(side, { x: 0, z: 0, yaw: 0, speed: 1.3 }, { x: 0, z: 5, speed: 1.3 }, 0.1), null, 'in front is not following');
 });
 
-test('following: standing still behind someone standing still is lurking only up close', () => {
+test('following: near someone who has stood still all along only lurking up close counts; a follow carries on through a stop', () => {
   const queue = createFollowTracker();
   for (let i = 0; i < 600; i++) assert.equal(updateFollow(queue, { x: 0, z: 0, yaw: 0, speed: 0 }, { x: 0, z: -9, speed: 0 }, 0.1), null,
     'a still bystander 9 m behind a still person (a bus queue, a bench) is not following');
@@ -216,6 +216,19 @@ test('following: standing still behind someone standing still is lurking only up
     if (e) phases.push(e.phase);
   }
   assert.deepEqual(phases, ['glance', 'uneasy', 'react'], 'lurking 3 m behind a still person still builds up');
+  const trail = createFollowTracker();
+  const person = { x: 0, z: 0, yaw: 0, speed: 1.3 }, seen = [];
+  for (let i = 0; i < 60; i++) {
+    person.z += 0.13;
+    const e = updateFollow(trail, person, { x: 0, z: person.z - 8, speed: 1.3 }, 0.1, T({ boldness: 0.2, nerves: 0.9 }), () => 0.3);
+    if (e) seen.push(e.phase);
+  }
+  person.speed = 0;
+  for (let i = 0; i < 200; i++) {
+    const e = updateFollow(trail, person, { x: 0, z: person.z - 8, speed: 0 }, 0.1, T({ boldness: 0.2, nerves: 0.9 }), () => 0.3);
+    if (e) seen.push(e.phase);
+  }
+  assert.deepEqual(seen, ['glance', 'uneasy', 'react'], 'a follower who stops 8 m behind a walker who stopped (a red light) is still following');
 });
 
 test('initiative: rare, temperament-shaped, and silent when afraid', () => {

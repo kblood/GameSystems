@@ -1,9 +1,9 @@
 // GameSystems social extension: noticing that someone is following you.
 //
 // The follower counts as following while they are behind the person (inside `behindHalfAngle` of the person's back),
-// between minDistance and maxDistance, and keeping pace (moving, or still while the person is still). Standing still behind
-// someone who is standing still only counts as lurking within `lurkDistance`: a queue at a bus stop or a bench seen from
-// across a square is not being followed. Following time
+// between minDistance and maxDistance, and keeping pace (moving, or still while the person is still). A follow that began while
+// the person walked carries on through their stops at the full range; near someone who has been standing still all along, only
+// lurking within `lurkDistance` counts, so a bystander waiting near a bus queue or a bench is not following anyone. Following time
 // builds `score` (faster when close); anything else lets it decay. Phases, each reported once:
 //   glance  (score >= glanceAt)  look back over the shoulder
 //   uneasy  (score >= uneasyAt)  a suspicious remark and a faster walk
@@ -16,7 +16,7 @@ export const FOLLOW_DEFAULTS = Object.freeze({
 });
 
 export function createFollowTracker(options = {}) {
-  return { cfg: { ...FOLLOW_DEFAULTS, ...options }, score: 0, phase: 'calm', rest: 0, followedFor: 0 };
+  return { cfg: { ...FOLLOW_DEFAULTS, ...options }, score: 0, phase: 'calm', rest: 0, followedFor: 0, trailing: false };
 }
 
 /**
@@ -31,15 +31,16 @@ export function updateFollow(tracker, person, follower, dt, temperament = null, 
   const back = d < 1e-6 ? 1 : -(dx * Math.sin(person.yaw) + dz * Math.cos(person.yaw)) / d;
   const behind = back > Math.cos(c.behindHalfAngle * Math.PI / 180);
   const pacing = person.speed > 0.3 ? follower.speed > 0.25 && follower.speed < c.maxFollowerSpeed : follower.speed < 1.2;
-  const lurking = person.speed <= 0.3 && follower.speed <= 0.25;
-  const eligible = (!follower.inVehicle || c.vehicles) && d >= c.minDistance && d <= (lurking ? c.lurkDistance : c.maxDistance) && behind && pacing;
+  const range = person.speed <= 0.3 && !tracker.trailing ? c.lurkDistance : c.maxDistance;
+  const eligible = (!follower.inVehicle || c.vehicles) && d >= c.minDistance && d <= range && behind && pacing;
   if (eligible) {
+    if (person.speed > 0.3) tracker.trailing = true;
     const closeness = 1 + 0.8 * (1 - (d - c.minDistance) / (c.maxDistance - c.minDistance));
     tracker.score += dt * closeness;
     tracker.followedFor += dt;
   } else {
     tracker.score = Math.max(0, tracker.score - dt * c.decay);
-    if (!tracker.score) tracker.followedFor = 0;
+    if (!tracker.score) { tracker.followedFor = 0; tracker.trailing = false; }
   }
   const previous = tracker.phase;
   const next = tracker.score >= c.reactAt ? 'react' : tracker.score >= c.uneasyAt ? 'uneasy' : tracker.score >= c.glanceAt ? 'glance' : 'calm';
@@ -52,6 +53,7 @@ export function updateFollow(tracker, person, follower, dt, temperament = null, 
   if (next === 'uneasy') return { phase: 'uneasy', bark: 'following_suspicion' };
   tracker.rest = c.cooldown;
   tracker.score = 0;
+  tracker.trailing = false;
   tracker.phase = 'calm';
   const t = temperament ?? { boldness: 0.5, nerves: 0.5, temper: 0.5 };
   const r = random();
