@@ -185,3 +185,12 @@ Only the drawing changes (`budget`, overridable with `budgets`):
 4. Time-slice: the system caps step slices at 1 s; the particles upload nothing per frame.
 5. Idle pages: `lightning`, `transitioning`, precipitation and the wetness deltas tell a render-on-demand loop whether it must
    keep drawing.
+
+## Unity port
+
+`unity/Packages/com.gamesystems.weather` is an engine-free C# port of the core (`WeatherSystem`, same options, events,
+accessors and checkpoint schema, so a browser save restores in Unity and back), together with the sky kit's day clock and
+sun/moon maths (`DayClock`, `SkyClock`, from `extensions/sky/clock.js`) and `SkyLighting`. Its goldens come from this core:
+`unity/dotnet/GameSystems.Weather.Tests/Goldens/generate.mjs` (seeds 1, 1704 and 20261209). After changing `core.js`,
+`presets.js`, `rng.js` or the sky kit's `clock.js` / `core.js`, regenerate them and run `dotnet test` there; a behaviour change
+needs the same change in the C# port.
