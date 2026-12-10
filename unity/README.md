@@ -23,6 +23,17 @@ Unity repo applies to Unity-generated project files only.
 | Kit | What | Test |
 |---|---|---|
 | `com.gamesystems.core` | `Mulberry32` (bit-exact with `extensions/world-layout/geometry.js`), `OriginShift` (768 m floating-origin bookkeeping in doubles) | `cd unity/dotnet/GameSystems.Core.Tests && dotnet test` |
+| `com.gamesystems.vehicles` | `ChassisSolver` (solver.js `stepChassis`: raycast suspension, gearbox, Pacejka-lite tyres, static hold; HIGH/MEDIUM/LOW tiers), `TireModel` (tyre damage states), `VehicleDamage` (zones, impact damage, engine stages), `Crumple`/`CrumpleMath` (dent maths), `ReferencePhysics` (the JS test physics) | `cd unity/dotnet/GameSystems.Vehicles.Tests && dotnet test` |
+
+### Vehicles goldens
+
+`unity/dotnet/GameSystems.Vehicles.Tests/Goldens/*.json` come from the JS: `node unity/dotnet/GameSystems.Vehicles.Tests/Goldens/generate-goldens.mjs`
+(the crumple hits need three.js: `webxr-demo/node_modules`, or `THREE_MODULE=<path>/three.module.js`). The script first proves
+its one-car tick bit-identical to `createVehicleDynamicsSystem` on the test physics. Errors are measured as
+`|actual - expected| / max(|expected|, 1)`. Tolerances: 1e-6 per solver step, tyre and dent value; 1e-4 on scripted run end
+states. In practice the port is bit-exact or within a few ulps (doubles everywhere the JS uses numbers, Float32 vertex
+buffers where three.js uses them, V8's `Math.hypot` algorithm in `JsMath.Hypot`). An IL2CPP player may contract `a*b+c` into
+FMA, which can move long runs by ulps; the goldens are a dotnet (RyuJIT) check.
 
 ## Using a kit from OpenCityUnity
 
