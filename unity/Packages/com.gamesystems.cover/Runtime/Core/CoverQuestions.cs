@@ -3,11 +3,13 @@ using System.Collections.Generic;
 namespace GameSystems.Cover
 {
     /// <summary>
-    /// Which data keys depend on an open owner question (COVER_PLAN §14, still pending on 2026-12-10). Each key holds the
-    /// plan's recommended default; when the owner answers, only data changes. Keys are dotted paths into cover.data.json
-    /// ("cover.") or cover-profiles.data.json ("profiles."). A test checks that every listed key exists.
-    /// Questions with no core key: Q1 (the Cover key binding lives in the Unity Input System asset, CV-U), Q12 (branch) and
-    /// Q13 (when the Unity port starts; overtaken by the all-in decision).
+    /// Which data keys belong to an owner question in COVER_PLAN §14. All 14 were decided on 2026-12-11 (delegated owner
+    /// decision): every recommended default was accepted, so the values in cover.data.json and cover-profiles.data.json are
+    /// now the decided defaults, not placeholders. Changing an answer later is still a data-only change. Keys are dotted
+    /// paths into cover.data.json ("cover.") or cover-profiles.data.json ("profiles."). A test checks that every key exists.
+    /// Questions with no core key: Q1 (Cover on Q / gamepad B, in the Unity Input System asset, CV-U), Q12 (cover lands in
+    /// Unity only; the web build is maintenance-only) and Q13 (the Unity port starts now; ALL IN on Unity).
+    /// The list keeps its old name, Pending, so callers and the key test do not change.
     /// </summary>
     public static class CoverQuestions
     {

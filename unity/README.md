@@ -81,8 +81,8 @@ exactly. `node Goldens/check-opencity.mjs <OpenCity checkout>` replays the same 
 
 ### Cover open questions
 
-COVER_PLAN lists 14 owner questions. The core builds everything that does not depend on them; the parts that do are config
-keys with the plan's recommended defaults (`CoverQuestions.Pending` lists them, and a test checks every key exists):
+COVER_PLAN lists 14 owner questions. All 14 were decided on 2026-12-11: every recommended default was accepted, so the
+config keys below hold decided values (`CoverQuestions.Pending` lists them, and a test checks every key exists):
 
 | Question | Config keys |
 |---|---|
@@ -98,7 +98,8 @@ keys with the plan's recommended defaults (`CoverQuestions.Pending` lists them, 
 | Q11 thin props | `cover.sources.props.bin`, `.fence`, `.bench` |
 | Q14 prompts | `cover.hud.promptPolicy`, `cover.hud.promptRadius` |
 
-Q1 (the input key), Q12 (the branch) and Q13 (when the Unity port starts) have no key in the core.
+Q1 (Cover on Q, gamepad B), Q12 (cover lands in Unity only; the web build is maintenance-only) and Q13 (the Unity port
+starts now) have no key in the core.
 
 City bench (50 real tiles of the OpenCity export, solid boxes only, props sized by kind; best of several runs on a shared
 machine): 20,859 rails and 49,763 slots, median 303 rails per tile, tile build median about 9 ms and the busiest tile
