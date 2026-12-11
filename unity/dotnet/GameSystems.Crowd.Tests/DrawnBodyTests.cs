@@ -104,6 +104,35 @@ namespace GameSystems.Crowd.Tests
         }
 
         [Test]
+        public void AWalkThatStopsBesideAStillPositionStaysStopped()
+        {
+            // The simulation's walker stands still 0.5 m beside the standing root (a queue at a crossing): the walk that starts
+            // stops at once (the position is not ahead), feet together, and must not start again (StartBeyond is 0.3) and stop
+            // again, over and over.
+            var g = GaitCurve.Player();
+            var f = new GaitFollower(g);
+            double dt = 1.0 / 120, phase = double.NaN;
+            f.Reset(0, 0, 0);
+            int starts = 0, stops = 0;
+            bool walked = f.Walking;
+            for (int i = 0; i < 120 * 4; i++)
+            {
+                f.Step(0.5, 0, 0, 0, 0, dt, phase);
+                if (f.Started) { starts++; phase = GaitFollower.MidStance[0]; }
+                if (walked && !f.Walking) stops++;
+                walked = f.Walking;
+                if (f.Walking) { phase += f.Rate * dt / g.CycleDuration(Math.Max(f.Param, 0.02)); phase -= Math.Floor(phase); }
+                else phase = double.NaN;
+            }
+            Assert.That(stops, Is.GreaterThanOrEqualTo(1), "stopped");
+            Assert.That(f.Walking, Is.False, "stands at the end");
+            Assert.That(starts, Is.LessThanOrEqualTo(1), $"{starts} starts and {stops} stops by a still position");
+            // A position that then moves on (0.5 m farther) starts the walk again.
+            f.Step(0.5, -0.8, 0, 0, 0, dt, phase);
+            Assert.That(f.Started, Is.True, "starts once the position is well away");
+        }
+
+        [Test]
         public void ASlowWalkerTakesShorterStridesAndItsRootKeepsTheirPace()
         {
             var g = GaitCurve.Player();

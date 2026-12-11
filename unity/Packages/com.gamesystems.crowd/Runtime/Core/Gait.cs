@@ -108,6 +108,12 @@ namespace GameSystems.Crowd
         /// <summary>Starts walking when the simulation is this far away (m) or moving; stops near a still one.</summary>
         public double StartBeyond = 0.3, StopWithin = 0.25;
         /// <summary>
+        /// A walk that stopped short of a still simulation position (beside or behind the root, up to 0.6 m off) starts again
+        /// only once that position is this much farther (m) than where it stood: else the stop and the start (beyond
+        /// <see cref="StartBeyond"/>) take turns every few frames, each one a pose jump under the planted feet.
+        /// </summary>
+        public double Restart = 0.15;
+        /// <summary>
         /// A standing root settles onto a still simulation position at most this fast (m/s): a glide with the feet down, so 0 by
         /// default (a standing root stays within <see cref="StartBeyond"/> of it, and walks there beyond).
         /// </summary>
@@ -150,7 +156,7 @@ namespace GameSystems.Crowd
         public bool HasPivot;
         public double PivotX, PivotZ;
 
-        private double vx, vz, cruise, slow, lastPhase = double.NaN;
+        private double vx, vz, cruise, slow, lastPhase = double.NaN, stoodAt;
         private bool started;
 
         public GaitFollower(GaitCurve gaits) { Gaits = gaits ?? GaitCurve.Player(); }
@@ -172,7 +178,7 @@ namespace GameSystems.Crowd
             double animated = Param > 0.02 ? Gaits.AnimatedSpeed(Param) * Stride * StrideWarp : 0;
             Rate = animated > 1e-4 ? Math.Min(Gaits.MaxRate, Math.Max(Gaits.MinRate, speed / animated)) : 1;
             Speed = animated * Rate;
-            Pulled = Error = Lateral = 0;
+            Pulled = Error = Lateral = stoodAt = 0;
             lastPhase = double.NaN;
             started = true;
         }
@@ -224,9 +230,9 @@ namespace GameSystems.Crowd
             double v = Math.Sqrt(vx * vx + vz * vz);
             double r = Yaw * Math.PI / 180, fx = Math.Sin(r), fz = Math.Cos(r);
             double along = ex * fx + ez * fz;
-            if (!Walking && (v > 0.3 || dist > StartBeyond))
+            if (!Walking && (v > 0.3 || dist > Math.Max(StartBeyond, stoodAt + Restart)))
             {
-                Walking = true; Stopping = false; Started = true;
+                Walking = true; Stopping = false; Started = true; stoodAt = 0;
                 cruise = Math.Max(Math.Max(v, cruise), Gaits.SlowestWalk * Stride);
                 slow = Math.Max(v, Math.Min(0.8, Math.Max(0, Gain * along)));
                 StrideWarp = WarpFor(slow);
@@ -235,7 +241,7 @@ namespace GameSystems.Crowd
             else if (Stopping && (v > 0.3 || dist > 0.6)) Stopping = false;
             // The stop: the clip comes to its feet together.
             bool together = FeetTogether(lastPhase, phase), phased = !double.IsNaN(lastPhase) && !double.IsNaN(phase);
-            if (Stopping && together) { Walking = Stopping = false; cruise = 0; }
+            if (Stopping && together) { Walking = Stopping = false; cruise = 0; stoodAt = dist; }
             lastPhase = phase;
 
             double want = Yaw, wantSpeed = 0, turnRate = TurnStanding;
