@@ -1,8 +1,8 @@
 {
- "tool": "gamesystems-lod-kit@0.4.0",
+ "tool": "gamesystems-lod-kit@0.5.1",
  "mode": "check",
  "asset": "skarv/skarv_gt.glb",
- "hints": "../../gs-lodkit2/tools/lod/presets/vehicle.lod.json",
+ "hints": "tools/lod/presets/vehicle.lod.json",
  "ok": false,
  "summary": "LOD0 91179 tris / 116 draws | LOD1 44529 tris / 115 draws | LOD2 7913 tris / 83 draws | 4 check(s) FAILED | 17 warning(s)",
  "settings": {
@@ -18,7 +18,9 @@
      "normal": 16,
      "tangent": 16,
      "texcoord": 16
-    }
+    },
+    "fit": "error",
+    "dropHidden": 0
    },
    {
     "ratio": 0.08,
@@ -48,7 +50,9 @@
      "normal": 8,
      "tangent": 8,
      "texcoord": 16
-    }
+    },
+    "fit": "error",
+    "dropHidden": 0.25
    }
   ]
  },
@@ -110,6 +114,13 @@
      "pct": 0,
      "gaps": 0
     }
+   },
+   "shadingDiff": {
+    "meanDeg": 1.6,
+    "over20Pct": 0.08,
+    "over35Pct": 0,
+    "seamPct": 0.07,
+    "worstParts": []
    },
    "worstParts": [
     {
@@ -190,6 +201,19 @@
      "pct": 0.8416,
      "gaps": 17
     }
+   },
+   "shadingDiff": {
+    "meanDeg": 5.26,
+    "over20Pct": 0.2,
+    "over35Pct": 0.08,
+    "seamPct": 0.11,
+    "worstParts": [
+     {
+      "part": "Body_Mesh|Paint",
+      "over35Px": 29,
+      "seamPx": 53
+     }
+    ]
    },
    "worstParts": [
     {
@@ -396,5 +420,5 @@
   }
  ],
  "sheet": "skarv/carkit-check/skarv_gt.lod-sheet.png",
- "ms": 10279
+ "ms": 6569
 }

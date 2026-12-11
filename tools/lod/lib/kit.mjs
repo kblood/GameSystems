@@ -16,8 +16,9 @@ import { getIO, meshDigests, readGlb, summarize, validateBytes, boundsDriftPct }
 import { makeViews, partsBounds, render, sceneParts } from './raster.mjs';
 import { erode, modelSilhouette, partSilhouettes, popAtDistance, seeThrough } from './silhouette.mjs';
 import { composeSheet } from './sheet.mjs';
+import { normalParts, shadingDiff, shadingViews } from './shading.mjs';
 
-export const KIT_VERSION = '0.5.0';
+export const KIT_VERSION = '0.5.1';
 export const GENERATOR = `gamesystems-lod-kit@${KIT_VERSION}`;
 
 const QUIET = new Logger(Logger.Verbosity.WARN);
@@ -126,7 +127,7 @@ export async function runKit(options) {
     const doc = await readGlb(io, bytes, file);
     const parts = sceneParts(doc, look);
     levels.push({ level: n, file, written: mode === 'check', pending: mode === 'check' ? null : bytes, bytes: bytes.byteLength,
-      summary: summarize(doc, look), validation: await validateBytes(bytes), digests: meshDigests(doc), parts, partsPreMerge: partsPreMerge ?? parts, log });
+      summary: summarize(doc, look), validation: await validateBytes(bytes), digests: meshDigests(doc), parts, partsPreMerge: partsPreMerge ?? parts, normals: normalParts(doc, look), log });
   }
 
   // checks
@@ -221,6 +222,22 @@ export async function runKit(options) {
         (big ? `; largest gap ${big.box[2] - big.box[0] + 1} x ${big.box[3] - big.box[1] + 1} px of ${SEE_SIZE}` : ''),
       mode === 'check' ? { note: 'close the gap in the source (a dark backer behind the door gaps, or keep the cabin lining at this level)' }
         : { backers: [{ name: 'Backer_Auto', auto: true, fromLevel: L.level }] });
+    }
+  }
+
+  // shading against LOD0: rendered vertex normals compared per pixel (lib/shading.mjs); `seamPct` counts hard normal
+  // steps the level adds on a surface LOD0 shades smoothly, the high-contrast wedges a door or a haunch can show
+  const normals0 = normalParts(doc0, look), shadeViews = shadingViews(bounds);
+  for (const L of levels.slice(1)) {
+    const d = shadingDiff(normals0, L.normals, shadeViews);
+    L.shadingDiff = { meanDeg: d.meanDeg, over20Pct: d.over20Pct, over35Pct: d.over35Pct, seamPct: d.seamPct,
+      worstParts: d.worstParts.slice(0, 5).map(p => ({ part: p.part, over35Px: p.over35Px, seamPx: p.seamPx })) };
+    if (d.seamPct > settings.checks.shadingSeamWarnPct) {
+      const top = d.worstParts.filter(p => p.seamPx).slice(0, 3);
+      warn(L.level, 'shading', `LOD${L.level} adds hard shading steps on ${d.seamPct}% of the surface LOD0 shades smoothly` +
+        (top.length ? `; worst: ${top.map(p => `${p.part} ${p.seamPx} px`).join(', ')}` : ''),
+      { note: mode === 'check' ? 'smooth the normals of the reduced mesh, or keep more of the worst parts'
+        : 'keep the level on "normals": "clamp" (the default), or give the worst parts a higher ratioScale' });
     }
   }
 
@@ -341,6 +358,7 @@ export async function runKit(options) {
       ...(L.log?.backers?.length ? { backers: L.log.backers } : {}),
       ...(L.log?.normals?.repaired ? { normals: L.log.normals } : {}),
       ...(L.log?.shading ? { shading: L.log.shading } : {}),
+      ...(L.shadingDiff ? { shadingDiff: L.shadingDiff } : {}),
       ...(L.log?.hidden?.length ? { hidden: L.log.hidden } : {}),
       ...(L.log?.protected?.length ? { protected: L.log.protected } : {}),
       ...(L.log?.mirrored?.length ? { mirrored: L.log.mirrored } : {}),

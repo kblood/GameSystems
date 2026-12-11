@@ -27,7 +27,7 @@ import { mergeGroups } from './merge.mjs';
 import { addBackers } from './backers.mjs';
 import { quantizeLevel } from './quantize.mjs';
 import { countFlippedFaces, rebuildNormals, removeFlippedFaces, repairNormals, shadingStats } from './normals.mjs';
-import { mirrorIndices, mirrorPairs } from './symmetry.mjs';
+import { applyMirror, mirrorIndices, mirrorPairs } from './symmetry.mjs';
 import { visibleParts } from './visibility.mjs';
 import { partsBounds } from './raster.mjs';
 
@@ -153,6 +153,33 @@ function islandsTouching(positions, indices, boxes) {
   for (let t = 0; t < indices.length; t += 3) if (hit.has(find(indices[t]))) out.push(indices[t], indices[t + 1], indices[t + 2]);
   return Uint32Array.from(out);
 }
+/** Connected islands (vertices joined by position): island per triangle, and per island its bounds and diagonal (`size`). */
+function islandBoxes(positions, indices) {
+  const count = positions.length / 3, parent = new Int32Array(count).map((_, i) => i);
+  const find = v => { while (parent[v] !== v) { parent[v] = parent[parent[v]]; v = parent[v]; } return v; };
+  const byPosition = new Map();
+  for (let v = 0; v < count; v++) {
+    const key = `${positions[v * 3]},${positions[v * 3 + 1]},${positions[v * 3 + 2]}`;
+    const first = byPosition.get(key);
+    if (first === undefined) byPosition.set(key, v); else parent[find(v)] = find(first);
+  }
+  for (let t = 0; t < indices.length; t += 3) { parent[find(indices[t + 1])] = find(indices[t]); parent[find(indices[t + 2])] = find(indices[t]); }
+  const id = new Map(), boxes = [], island = new Int32Array(indices.length / 3);
+  for (let t = 0; t < indices.length; t += 3) {
+    const r = find(indices[t]);
+    let i = id.get(r);
+    if (i === undefined) { i = boxes.length; id.set(r, i); boxes.push({ min: [Infinity, Infinity, Infinity], max: [-Infinity, -Infinity, -Infinity] }); }
+    island[t / 3] = i;
+    const b = boxes[i];
+    for (let k = 0; k < 3; k++) for (let c = 0; c < 3; c++) {
+      const v = positions[indices[t + k] * 3 + c];
+      if (v < b.min[c]) b.min[c] = v; if (v > b.max[c]) b.max[c] = v;
+    }
+  }
+  for (const b of boxes) b.size = Math.hypot(b.max[0] - b.min[0], b.max[1] - b.min[1], b.max[2] - b.min[2]);
+  return { boxes, island };
+}
+
 /** The triangles of `indices` that are not in `part` (a subset taken from it in order). */
 function without(indices, part) {
   const out = [];
@@ -220,6 +247,54 @@ export async function buildLevel(doc, settings, levelSettings, { beforeMerge = n
       drop.add(prim);
     }
     if (drop.size) dropPlan.set(node, drop);
+  }
+
+  // 1b. island drops (rules[].near): the islands of a primitive that sit next to another part of the same mesh, e.g. wiper
+  // arms in the body's satin-black trim beside the wiper blades. Only islands no larger than maxSize x the largest island
+  // they touch are taken (the cowl strip the arms rest on stays), and the closure follows island to island (arm -> pivot cap).
+  for (const node of nodes) {
+    const mesh = node.getMesh();
+    if ((nodesByMesh.get(mesh) ?? []).length !== 1) continue;
+    const names = [node.getName(), mesh.getName()].filter(Boolean);
+    for (const prim of mesh.listPrimitives()) {
+      if (dropPlan.get(node)?.has(prim) || prim.getMode() !== 4 || !prim.getIndices()) continue;
+      const materialName = prim.getMaterial()?.getName() ?? '';
+      const rules = decide(settings, level, names, materialName).islandDrops.filter(r => level >= r.dropFromLevel);
+      if (!rules.length) continue;
+      if (names.some(n => locked(settings.lock.meshes, n, level)) || locked(settings.lock.materials, materialName, level) || isEmissive(prim.getMaterial())) continue;
+      const anchorPrims = rules.map(r => mesh.listPrimitives().filter(q => q !== prim && r.test(q.getMaterial()?.getName() ?? '') && q.getIndices()));
+      if (!anchorPrims.some(list => list.length)) continue;
+      const positions = floats(prim.getAttribute('POSITION')), indices = prim.getIndices().getArray();
+      const own = islandBoxes(positions, indices);
+      const take = new Set();
+      for (const [k, r] of rules.entries()) {
+        const anchors = anchorPrims[k].flatMap(q => islandBoxes(floats(q.getAttribute('POSITION')), q.getIndices().getArray()).boxes);
+        if (!anchors.length) continue;
+        log.rulesUsed.add(r.rule);
+        const grow = (b, d) => ({ min: b.min.map(v => v - d), max: b.max.map(v => v + d) });
+        const meets = (a, b) => a.min.every((v, c) => v <= b.max[c]) && b.min.every((v, c) => v <= a.max[c]);
+        let frontier = anchors.map(b => grow(b, r.within));
+        const limit = r.maxSize * Math.max(...anchors.map(b => b.size));
+        while (frontier.length) {
+          const next = [];
+          own.boxes.forEach((b, i) => {
+            if (take.has(i) || b.size > limit || !frontier.some(f => meets(f, b))) return;
+            take.add(i); next.push(grow(b, r.within));
+          });
+          frontier = next;
+        }
+      }
+      if (!take.size) continue;
+      const keep = [];
+      let removed = 0;
+      for (let t = 0; t < indices.length; t += 3) {
+        if (take.has(own.island[t / 3])) { removed++; continue; }
+        keep.push(indices[t], indices[t + 1], indices[t + 2]);
+      }
+      log.dropped.push(`${names[0]}/${materialName || '(no material)'} (${take.size} island${take.size > 1 ? 's' : ''}, ${removed} triangles)`);
+      if (!keep.length) { const drop = dropPlan.get(node) ?? new Set(); drop.add(prim); dropPlan.set(node, drop); continue; }
+      prim.setIndices(prim.getIndices().clone().setArray(new (indices.constructor)(keep)));
+    }
   }
 
   // 2. classify primitives (a primitive dropped by every node that draws it is neither simplified nor counted)
@@ -310,12 +385,16 @@ export async function buildLevel(doc, settings, levelSettings, { beforeMerge = n
   }
   // mirrored pairs: the follower takes the leader's result, mirrored (lib/symmetry.mjs)
   if (settings.simplify.symmetry) {
-    const pairs = mirrorPairs(work, { axis: settings.views.side, center: bounds.min.map((v, i) => (v + bounds.max[i]) / 2), tolerance: Math.max(2e-4, modelScale * 2e-3) });
+    const pairs = mirrorPairs(work, { axis: settings.views.side, center: bounds.min.map((v, i) => (v + bounds.max[i]) / 2), tolerance: Math.max(2e-4, modelScale * 2e-3),
+      near: settings.simplify.symmetry !== 'exact' });
     for (const [follower, pair] of pairs) {
       const L = pair.leader;
-      if (follower.ratio !== L.ratio || follower.minRatio !== L.minRatio || follower.keepAlive !== L.keepAlive || follower.flags.join() !== L.flags.join()) continue;
+      // an exact pair shares the leader's indices, so both must be simplified alike; a near follower takes the leader's whole
+      // result, so only its kind must match (a floor of 48 over 5,144 or 5,140 triangles is the same floor)
+      if (follower.keepAlive !== L.keepAlive || follower.flags.join() !== L.flags.join()) continue;
+      if (!pair.near && (follower.ratio !== L.ratio || follower.minRatio !== L.minRatio)) continue;
       follower.follow = pair;
-      log.mirrored.push(`${follower.label} = ${L.label}`);
+      log.mirrored.push(`${follower.label} = ${L.label}${pair.near ? ' (near)' : ''}`);
     }
   }
 
@@ -453,10 +532,10 @@ export async function buildLevel(doc, settings, levelSettings, { beforeMerge = n
   // 4. write the indices back; a primitive simplified to nothing is removed, never written empty
   let errWeighted = 0, errTris = 0, maxRel = 0, maxM = 0;
   const normalsLog = { maxDeg: levelSettings.repairNormalsDeg ?? 0, creaseDeg: levelSettings.creaseNormalsDeg ?? 0, vertices: 0, repaired: 0, split: 0, flipsRemoved: 0 };
-  const emptied = new Set();
+  const emptied = new Set(), nearFollowers = [];
   for (const w of work) {
     if (w.keep || !w.result || w.result === w.follow?.leader.source || w.result === w.source) continue;
-    if (w.follow) w.result = mirrorIndices(w.result, w.follow);
+    if (w.follow && !w.follow.near) w.result = mirrorIndices(w.result, w.follow);
     const rel = w.resultError ?? 0;
     if (w.out === 0) {
       for (const mesh of w.prim.listParents().filter(p => p.propertyType === 'Mesh')) { mesh.removePrimitive(w.prim); emptied.add(mesh); }
@@ -464,6 +543,7 @@ export async function buildLevel(doc, settings, levelSettings, { beforeMerge = n
       log.collapsed.push(w.label);
       continue;
     }
+    if (w.follow?.near) { nearFollowers.push(w); continue; } // after its leader is final (below)
     const array = w.positions.length / 3 > 65535 ? Uint32Array.from(w.result) : Uint16Array.from(w.result);
     w.prim.setIndices(doc.createAccessor().setType('SCALAR').setArray(array).setBuffer(buffer));
     compactPrimitive(w.prim);
@@ -474,13 +554,21 @@ export async function buildLevel(doc, settings, levelSettings, { beforeMerge = n
     // regrouped by crease angle, split at folds (rebuildNormals); creaseNormalsDeg 0 keeps the older group-average repair
     if (levelSettings.repairNormalsDeg > 0) {
       const fixed = levelSettings.creaseNormalsDeg > 0
-        ? rebuildNormals(w.prim, { keepDeg: levelSettings.repairNormalsDeg, creaseDeg: levelSettings.creaseNormalsDeg }) ?? repairNormals(w.prim, { maxDeg: levelSettings.repairNormalsDeg })
+        ? rebuildNormals(w.prim, { keepDeg: levelSettings.repairNormalsDeg, creaseDeg: levelSettings.creaseNormalsDeg, clamp: levelSettings.normals === 'clamp' }) ?? repairNormals(w.prim, { maxDeg: levelSettings.repairNormalsDeg })
         : repairNormals(w.prim, { maxDeg: levelSettings.repairNormalsDeg });
       if (fixed) { normalsLog.vertices += fixed.vertices; normalsLog.repaired += fixed.repaired; normalsLog.split += fixed.split ?? 0; }
     }
     // relative error x the primitive's world extent (largest world scale of the nodes drawing it) = metres
     const metres = rel * w.partScale;
     maxRel = Math.max(maxRel, rel); maxM = Math.max(maxM, metres);
+    errWeighted += rel * w.triangles; errTris += w.triangles;
+  }
+  // near mirror pairs: the follower becomes the leader's final primitive, mirrored (exactly symmetric left and right)
+  for (const w of nearFollowers) {
+    if (w.follow.leader.prim.isDisposed?.() || !w.follow.leader.prim.getIndices()) continue;
+    applyMirror(doc, w, w.follow.leader, w.follow);
+    const rel = w.resultError ?? 0;
+    maxRel = Math.max(maxRel, rel); maxM = Math.max(maxM, rel * w.partScale);
     errWeighted += rel * w.triangles; errTris += w.triangles;
   }
   log.normals = normalsLog;

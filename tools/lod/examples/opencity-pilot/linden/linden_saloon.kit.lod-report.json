@@ -1,10 +1,10 @@
 {
- "tool": "gamesystems-lod-kit@0.5.0",
+ "tool": "gamesystems-lod-kit@0.5.1",
  "mode": "build",
  "asset": "linden/linden_saloon.glb",
  "hints": "linden/linden_saloon.lod.json",
  "ok": true,
- "summary": "LOD0 99205 tris / 140 draws | LOD1 35500 tris / 102 draws | LOD2 7571 tris / 89 draws | all checks passed | 0 warning(s)",
+ "summary": "LOD0 99205 tris / 140 draws | LOD1 35500 tris / 102 draws | LOD2 7666 tris / 89 draws | all checks passed | 0 warning(s)",
  "settings": {
   "profile": "car",
   "levels": [
@@ -76,13 +76,13 @@
    "triangles": 35500,
    "primitives": 102,
    "materials": 21,
-   "bytes": 1392828,
+   "bytes": 1325236,
    "ratio": 0.3578,
    "boundsDriftPct": 0.09,
    "valid": true,
    "error": {
     "maxRel": 0.135168,
-    "meanRel": 0.010109,
+    "meanRel": 0.010107,
     "maxM": 0.043354
    },
    "fit": {
@@ -309,16 +309,23 @@
     }
    ],
    "normals": {
-    "maxDeg": 25,
+    "maxDeg": 45,
     "creaseDeg": 40,
-    "vertices": 36925,
-    "repaired": 12654,
-    "split": 5615,
+    "vertices": 28890,
+    "repaired": 717,
+    "split": 2953,
     "flipsRemoved": 1
    },
    "shading": {
     "normalOff60Pct": 0,
     "inverted": 0
+   },
+   "shadingDiff": {
+    "meanDeg": 0.32,
+    "over20Pct": 0.02,
+    "over35Pct": 0,
+    "seamPct": 0.01,
+    "worstParts": []
    },
    "protected": [
     "Door_FL_Mesh|Paint",
@@ -329,7 +336,31 @@
     "Door_FR_Mesh|Trim_SatinBlack"
    ],
    "mirrored": [
-    "Door_FR_Mesh|Mirror_Glass = Door_FL_Mesh|Mirror_Glass"
+    "Door_FR_Mesh|Mirror_Glass = Door_FL_Mesh|Mirror_Glass",
+    "Glass_Quarter_R|Glass_Laminated_Smoke = Glass_Quarter_L|Glass_Laminated_Smoke (near)",
+    "Lamp_Head_R_Lens|Lamp_Lens_Clear = Lamp_Head_L_Lens|Lamp_Lens_Clear (near)",
+    "Lamp_Head_R_Unit|Lamp_Projector_Lens = Lamp_Head_L_Unit|Lamp_Projector_Lens (near)",
+    "Lamp_Tail_R_Lens|Lamp_Lens_Red = Lamp_Tail_L_Lens|Lamp_Lens_Red (near)",
+    "Lamp_Tail_R_Lens|Lamp_Lens_Clear = Lamp_Tail_L_Lens|Lamp_Lens_Clear (near)",
+    "Lamp_Tail_R_Unit|Lamp_Housing_Black = Lamp_Tail_L_Unit|Lamp_Housing_Black (near)",
+    "Lamp_Tail_R_Unit|Chrome_LampReflector = Lamp_Tail_L_Unit|Chrome_LampReflector (near)",
+    "Door_FR_Mesh|Chrome_Bright = Door_FL_Mesh|Chrome_Bright (near)",
+    "Door_FR_Mesh|Cavity_Black = Door_FL_Mesh|Cavity_Black (near)",
+    "Door_FR_Mesh|Paint = Door_FL_Mesh|Paint (near)",
+    "Door_FR_Mesh|Trim_GlossBlack = Door_FL_Mesh|Trim_GlossBlack (near)",
+    "Door_FR_Mesh|Trim_SatinBlack = Door_FL_Mesh|Trim_SatinBlack (near)",
+    "Glass_Door_FR|Glass_Laminated_Smoke = Glass_Door_FL|Glass_Laminated_Smoke (near)",
+    "Door_RR_Mesh|Chrome_Bright = Door_RL_Mesh|Chrome_Bright (near)",
+    "Door_RR_Mesh|Cavity_Black = Door_RL_Mesh|Cavity_Black (near)",
+    "Door_RR_Mesh|Paint = Door_RL_Mesh|Paint (near)",
+    "Door_RR_Mesh|Trim_GlossBlack = Door_RL_Mesh|Trim_GlossBlack (near)",
+    "Glass_Door_RR|Glass_Laminated_Smoke = Glass_Door_RL|Glass_Laminated_Smoke (near)",
+    "Wheel_FR_Mesh|Trim_GlossBlack = Wheel_FL_Mesh|Trim_GlossBlack (near)",
+    "Wheel_FR_Mesh|Chrome_Bright = Wheel_FL_Mesh|Chrome_Bright (near)",
+    "Wheel_RR_Mesh|Trim_GlossBlack = Wheel_RL_Mesh|Trim_GlossBlack (near)",
+    "Wheel_RR_Mesh|Chrome_Bright = Wheel_RL_Mesh|Chrome_Bright (near)",
+    "Lamp_TailLid_R_Channel|Chrome_LampReflector = Lamp_TailLid_L_Channel|Chrome_LampReflector (near)",
+    "Lamp_TailLid_R_Lens|Lamp_Lens_Red = Lamp_TailLid_L_Lens|Lamp_Lens_Red (near)"
    ],
    "quantized": {
     "accessors": 169,
@@ -337,8 +368,8 @@
     "tangent": 16,
     "texcoord": 16,
     "floatTexcoords": 7,
-    "bytesBefore": 852420,
-    "bytesAfter": 426210
+    "bytesBefore": 808308,
+    "bytesAfter": 404154
    },
    "worstParts": [
     {
@@ -378,27 +409,27 @@
    "level": 2,
    "file": "linden/kit/linden_saloon_lod2.glb",
    "written": true,
-   "triangles": 7571,
+   "triangles": 7666,
    "primitives": 89,
    "materials": 21,
-   "bytes": 393944,
-   "ratio": 0.0763,
+   "bytes": 399048,
+   "ratio": 0.0773,
    "boundsDriftPct": 0.12,
    "valid": true,
    "error": {
     "maxRel": 0.267119,
-    "meanRel": 0.026646,
-    "maxM": 0.041193
+    "meanRel": 0.031029,
+    "maxM": 0.104513
    },
    "fit": {
-    "budget": 7692,
+    "budget": 7380,
     "phase": "error",
-    "ratioScale": 0.0125,
-    "errorScale": 0.303629,
+    "ratioScale": 0.008333,
+    "errorScale": 0.471846,
     "sloppy": false,
     "iterations": 12,
-    "triangles": 7639,
-    "reserved": 108,
+    "triangles": 7356,
+    "reserved": 420,
     "lamps": {
      "budget": 900,
      "phase": "none",
@@ -406,10 +437,11 @@
      "errorScale": 1,
      "sloppy": false,
      "iterations": 1,
-     "triangles": 392
+     "triangles": 390
     }
    },
    "dropped": [
+    "Body_Mesh/Trim_SatinBlack (6 islands, 486 triangles)",
     "Body_Mesh/Wiper_Rubber",
     "CargoVolume",
     "Door_FL_Mesh/Interior_Trim",
@@ -533,61 +565,94 @@
    ],
    "outlineChangePct": {
     "front34": {
-     "changePct": 0.99,
-     "iouPct": 99.01
+     "changePct": 0.82,
+     "iouPct": 99.18
     },
     "side": {
-     "changePct": 1.48,
-     "iouPct": 98.52
+     "changePct": 1.56,
+     "iouPct": 98.45
     },
     "rear34": {
-     "changePct": 1.23,
-     "iouPct": 98.77
+     "changePct": 0.96,
+     "iouPct": 99.04
     },
     "top": {
-     "changePct": 0.52,
-     "iouPct": 99.48
+     "changePct": 0.27,
+     "iouPct": 99.73
     }
    },
    "seeThrough": {
     "front34": {
-     "px": 136,
-     "pct": 0.0753,
-     "gaps": 7
+     "px": 142,
+     "pct": 0.0787,
+     "gaps": 5
     },
     "side": {
-     "px": 28,
-     "pct": 0.0184,
+     "px": 29,
+     "pct": 0.019,
      "gaps": 3
     },
     "rear34": {
-     "px": 125,
-     "pct": 0.0717,
-     "gaps": 6
+     "px": 151,
+     "pct": 0.0866,
+     "gaps": 4
     }
    },
    "backers": [
     {
      "name": "Backer_Cabin",
-     "boxes": 10,
-     "triangles": 120,
+     "boxes": 35,
+     "triangles": 420,
      "material": "Trim_GlossBlack",
-     "gaps": 49,
-     "cells": 627,
-     "rejected": 8
+     "gaps": 19,
+     "cells": 167,
+     "rejected": 438
     }
    ],
    "normals": {
-    "maxDeg": 25,
+    "maxDeg": 45,
     "creaseDeg": 40,
-    "vertices": 10378,
-    "repaired": 5594,
-    "split": 3061,
+    "vertices": 8073,
+    "repaired": 809,
+    "split": 2141,
     "flipsRemoved": 2
    },
    "shading": {
     "normalOff60Pct": 0,
     "inverted": 0
+   },
+   "shadingDiff": {
+    "meanDeg": 2.48,
+    "over20Pct": 0.25,
+    "over35Pct": 0.09,
+    "seamPct": 0.52,
+    "worstParts": [
+     {
+      "part": "Body_Mesh|Paint",
+      "over35Px": 0,
+      "seamPx": 76
+     },
+     {
+      "part": "Backer_Cabin|Trim_GlossBlack",
+      "over35Px": 26,
+      "seamPx": 26
+     },
+     {
+      "part": "Door_FL_Mesh|Paint",
+      "over35Px": 2,
+      "seamPx": 48
+     },
+     {
+      "part": "Door_FR_Mesh|Paint",
+      "over35Px": 2,
+      "seamPx": 48
+     },
+     {
+      "part": "Door_RL_Mesh|Paint",
+      "over35Px": 6,
+      "seamPx": 38
+     }
+    ]
    },
    "hidden": [
     "Hood_Mesh/Cavity_Black (0.019623% seen)",
@@ -603,7 +668,39 @@
    ],
    "mirrored": [
     "Lamp_Head_R_Emit|Chrome_LampReflector = Lamp_Head_L_Emit|Chrome_LampReflector",
-    "Door_FR_Mesh|Mirror_Glass = Door_FL_Mesh|Mirror_Glass"
+    "Door_FR_Mesh|Mirror_Glass = Door_FL_Mesh|Mirror_Glass",
+    "Glass_Quarter_R|Glass_Dark = Glass_Quarter_L|Glass_Dark (near)",
+    "Lamp_Brake_R_LED|Lamp_LED_Brake = Lamp_Brake_L_LED|Lamp_LED_Brake (near)",
+    "Lamp_DRL_R_Guide|Lamp_LED_DRL = Lamp_DRL_L_Guide|Lamp_LED_DRL (near)",
+    "Lamp_Head_R_Emit|Lamp_LED_White = Lamp_Head_L_Emit|Lamp_LED_White (near)",
+    "Lamp_Indicator_FR_LED|Lamp_LED_Amber = Lamp_Indicator_FL_LED|Lamp_LED_Amber (near)",
+    "Lamp_Indicator_RR_LED|Lamp_LED_Amber = Lamp_Indicator_RL_LED|Lamp_LED_Amber (near)",
+    "Lamp_Reverse_R_LED|Lamp_LED_Reverse = Lamp_Reverse_L_LED|Lamp_LED_Reverse (near)",
+    "Lamp_Tail_R_Guide|Lamp_LED_Red = Lamp_Tail_L_Guide|Lamp_LED_Red (near)",
+    "Lamp_Head_R_Lens|Lamp_Lens_Clear = Lamp_Head_L_Lens|Lamp_Lens_Clear (near)",
+    "Lamp_Head_R_Unit|Lamp_Projector_Lens = Lamp_Head_L_Unit|Lamp_Projector_Lens (near)",
+    "Lamp_Tail_R_Lens|Lamp_Lens_Red = Lamp_Tail_L_Lens|Lamp_Lens_Red (near)",
+    "Lamp_Tail_R_Lens|Lamp_Lens_Clear = Lamp_Tail_L_Lens|Lamp_Lens_Clear (near)",
+    "Lamp_Tail_R_Unit|Lamp_Housing_Black = Lamp_Tail_L_Unit|Lamp_Housing_Black (near)",
+    "Lamp_Tail_R_Unit|Chrome_LampReflector = Lamp_Tail_L_Unit|Chrome_LampReflector (near)",
+    "Door_FR_Mesh|Chrome_Bright = Door_FL_Mesh|Chrome_Bright (near)",
+    "Door_FR_Mesh|Cavity_Black = Door_FL_Mesh|Cavity_Black (near)",
+    "Door_FR_Mesh|Paint = Door_FL_Mesh|Paint (near)",
+    "Door_FR_Mesh|Trim_GlossBlack = Door_FL_Mesh|Trim_GlossBlack (near)",
+    "Door_FR_Mesh|Trim_SatinBlack = Door_FL_Mesh|Trim_SatinBlack (near)",
+    "Glass_Door_FR|Glass_Dark = Glass_Door_FL|Glass_Dark (near)",
+    "Door_RR_Mesh|Chrome_Bright = Door_RL_Mesh|Chrome_Bright (near)",
+    "Door_RR_Mesh|Cavity_Black = Door_RL_Mesh|Cavity_Black (near)",
+    "Door_RR_Mesh|Paint = Door_RL_Mesh|Paint (near)",
+    "Door_RR_Mesh|Trim_GlossBlack = Door_RL_Mesh|Trim_GlossBlack (near)",
+    "Glass_Door_RR|Glass_Dark = Glass_Door_RL|Glass_Dark (near)",
+    "Wheel_FR_Mesh|Trim_GlossBlack = Wheel_FL_Mesh|Trim_GlossBlack (near)",
+    "Wheel_FR_Mesh|Chrome_Bright = Wheel_FL_Mesh|Chrome_Bright (near)",
+    "Wheel_RR_Mesh|Trim_GlossBlack = Wheel_RL_Mesh|Trim_GlossBlack (near)",
+    "Wheel_RR_Mesh|Chrome_Bright = Wheel_RL_Mesh|Chrome_Bright (near)",
+    "Lamp_TailLid_R_Guide|Lamp_LED_Red = Lamp_TailLid_L_Guide|Lamp_LED_Red (near)",
+    "Lamp_TailLid_R_Channel|Chrome_LampReflector = Lamp_TailLid_L_Channel|Chrome_LampReflector (near)",
+    "Lamp_TailLid_R_Lens|Lamp_Lens_Red = Lamp_TailLid_L_Lens|Lamp_Lens_Red (near)"
    ],
    "quantized": {
     "accessors": 165,
@@ -611,40 +708,40 @@
     "tangent": 8,
     "texcoord": 16,
     "floatTexcoords": 10,
-    "bytesBefore": 276336,
-    "bytesAfter": 102228
+    "bytesBefore": 287316,
+    "bytesAfter": 107997
    },
    "worstParts": [
     {
-     "part": "Wheel_FL_Mesh",
-     "changePct": 15.33,
-     "areaPct": 3.38
-    },
-    {
      "part": "Wheel_FR_Mesh",
-     "changePct": 15.33,
+     "changePct": 22.26,
      "areaPct": 3.43
     },
     {
+     "part": "Wheel_FL_Mesh",
+     "changePct": 22.21,
+     "areaPct": 3.38
+    },
+    {
      "part": "Wheel_RR_Mesh",
-     "changePct": 13.25,
+     "changePct": 20.54,
      "areaPct": 3.36
     },
     {
      "part": "Wheel_RL_Mesh",
-     "changePct": 13.24,
+     "changePct": 20.48,
      "areaPct": 3.36
     },
     {
-     "part": "Lamp_Head_R_Lens",
-     "changePct": 12.66,
-     "areaPct": 0.57
+     "part": "Lamp_Tail_L_Unit",
+     "changePct": 15.34,
+     "areaPct": 0.42
     }
    ],
    "switch": {
     "distanceM": 70,
     "px": 84,
-    "popPct": 4.91
+    "popPct": 5.47
    },
    "budget": 7800
   }
@@ -655,5 +752,5 @@
  },
  "warnings": [],
  "sheet": "linden/kit/linden_saloon.lod-sheet.png",
- "ms": 61802
+ "ms": 32256
 }

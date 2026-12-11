@@ -9,6 +9,7 @@
 // turned the way the partner's own triangles run. Both halves then have the same triangles, the same error and the same
 // count.
 import { transformPoint } from './inspect.mjs';
+import { invert } from './math.mjs';
 
 const key = (x, y, z, q) => `${Math.round(x / q)},${Math.round(y / q)},${Math.round(z / q)}`;
 
@@ -39,9 +40,11 @@ const reflect = (v, axis, offset) => {
  * axis: unit vector across the mirror plane (the asset's side axis); center: a point near the plane (the model's centre);
  * tolerance in metres. Each pair is judged against its own mirror plane (half-way between the two parts across `axis`, which
  * must lie within `planeSlack` of the model's centre), so an asset whose bounds are a few millimetres off-centre still pairs.
- * Returns Map(follower -> { leader, map: Uint32Array (leader vertex -> follower vertex), reverse: boolean }).
+ * Returns Map(follower -> { leader, map: Uint32Array (leader vertex -> follower vertex), reverse: boolean }); with `near`, also
+ * near pairs (follower -> { leader, near: true, axis, plane }): same material, triangle counts within 3 %, and `nearShare` of
+ * each one's vertices with a mirror image in the other.
  */
-export function mirrorPairs(work, { axis, center, tolerance = 1e-3, planeSlack = 0.05 } = {}) {
+export function mirrorPairs(work, { axis, center, tolerance = 1e-3, planeSlack = 0.05, near = false, nearShare = 0.97 } = {}) {
   const l = Math.hypot(...axis) || 1;
   const a = axis.map(v => v / l);
   const offset = center[0] * a[0] + center[1] * a[1] + center[2] * a[2];
@@ -73,7 +76,120 @@ export function mirrorPairs(work, { axis, center, tolerance = 1e-3, planeSlack =
       }
     }
   }
+  // near pairs: no exact vertex map (a left door with four more triangles than the right, a pane meshed a little
+  // differently), but the same shape: nearly every vertex of each has an image in the other within the tolerance. The
+  // follower then takes the leader's whole simplified geometry, mirrored (applyMirror), not just its indices.
+  if (near) {
+    const free = candidates.filter(w => !pairs.has(w) && !leaders.has(w));
+    for (let i = 0; i < free.length; i++) {
+      const A = free[i];
+      if (pairs.has(A) || leaders.has(A)) continue;
+      const sideA = along(A), matA = A.prim.getMaterial()?.getName() ?? '';
+      for (let j = i + 1; j < free.length; j++) {
+        const B = free[j];
+        if (pairs.has(B) || leaders.has(B) || (B.prim.getMaterial()?.getName() ?? '') !== matA || Boolean(B.lamp) !== Boolean(A.lamp)) continue;
+        const ta = A.source.length, tb = B.source.length;
+        if (Math.abs(ta - tb) > 0.03 * Math.max(ta, tb)) continue;
+        if (A.prim.listSemantics().slice().sort().join() !== B.prim.listSemantics().slice().sort().join() || A.prim.listTargets().length || B.prim.listTargets().length) continue;
+        const sideB = along(B), plane = (sideA + sideB) / 2;
+        if (Math.abs(plane - offset) > planeSlack || Math.abs(sideA - sideB) < tolerance * 8) continue;
+        if (covered(worldOf(A).positions, worldOf(B).positions, a, plane, tolerance) < nearShare) continue;
+        if (covered(worldOf(B).positions, worldOf(A).positions, a, plane, tolerance) < nearShare) continue;
+        pairs.set(B, { leader: A, near: true, axis: a, plane: matchedPlane(worldOf(A).positions, worldOf(B).positions, a, plane, tolerance) });
+        leaders.add(A);
+        break;
+      }
+    }
+  }
   return pairs;
+}
+
+/**
+ * The mirror plane the matched points agree on: the median of the half-way points of each of `from`'s points and the
+ * point of `to` nearest its mirror image. The centroid plane leans towards the side with extra geometry (a clip only one
+ * door has); the median does not.
+ */
+function matchedPlane(from, to, axis, offset, tolerance) {
+  const cells = new Map();
+  for (let v = 0; v < to.length; v += 3) {
+    const k = key(to[v], to[v + 1], to[v + 2], tolerance);
+    if (!cells.has(k)) cells.set(k, []);
+    cells.get(k).push(v);
+  }
+  const mids = [];
+  for (let v = 0; v < from.length; v += 3) {
+    const m = reflect([from[v], from[v + 1], from[v + 2]], axis, offset);
+    const cx = Math.round(m[0] / tolerance), cy = Math.round(m[1] / tolerance), cz = Math.round(m[2] / tolerance);
+    let best = -1, bestD = Infinity;
+    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (let dz = -1; dz <= 1; dz++) {
+      for (const u of cells.get(`${cx + dx},${cy + dy},${cz + dz}`) ?? []) {
+        const d = (to[u] - m[0]) ** 2 + (to[u + 1] - m[1]) ** 2 + (to[u + 2] - m[2]) ** 2;
+        if (d < bestD) { bestD = d; best = u; }
+      }
+    }
+    if (best < 0) continue;
+    const pa = from[v] * axis[0] + from[v + 1] * axis[1] + from[v + 2] * axis[2], pb = to[best] * axis[0] + to[best + 1] * axis[1] + to[best + 2] * axis[2];
+    mids.push((pa + pb) / 2);
+  }
+  if (!mids.length) return offset;
+  mids.sort((x, y) => x - y);
+  return mids[mids.length >> 1];
+}
+
+/** Share of `from`'s points whose mirror image lies within `tolerance` of one of `to`'s points. */
+function covered(from, to, axis, offset, tolerance) {
+  const grid = new Set();
+  for (let v = 0; v < to.length; v += 3) grid.add(key(to[v], to[v + 1], to[v + 2], tolerance));
+  let hit = 0;
+  for (let v = 0; v < from.length; v += 3) {
+    const m = reflect([from[v], from[v + 1], from[v + 2]], axis, offset);
+    const cx = Math.round(m[0] / tolerance), cy = Math.round(m[1] / tolerance), cz = Math.round(m[2] / tolerance);
+    let found = false;
+    for (let dx = -1; dx <= 1 && !found; dx++) for (let dy = -1; dy <= 1 && !found; dy++) for (let dz = -1; dz <= 1 && !found; dz++) {
+      if (grid.has(`${cx + dx},${cy + dy},${cz + dz}`)) found = true;
+    }
+    if (found) hit++;
+  }
+  return from.length ? hit / (from.length / 3) : 0;
+}
+
+/**
+ * A near pair's follower takes the leader's final primitive (simplified, normals rebuilt) mirrored through the pair's plane
+ * into its own node space: positions and normals reflected, tangents reflected with the handedness flipped, every other
+ * attribute copied, each triangle's winding reversed (a reflection turns it inside out).
+ */
+export function applyMirror(doc, follower, leader, { axis, plane }) {
+  const from = leader.prim, to = follower.prim;
+  const lm = leader.users[0].getWorldMatrix(), fm = invert(follower.users[0].getWorldMatrix());
+  const buffer = doc.getRoot().listBuffers()[0];
+  const point = (x, y, z) => { const w = reflect(transformPoint(lm, x, y, z), axis, plane); return transformPoint(fm, w[0], w[1], w[2]); };
+  const direction = (x, y, z) => {
+    const w = [lm[0] * x + lm[4] * y + lm[8] * z, lm[1] * x + lm[5] * y + lm[9] * z, lm[2] * x + lm[6] * y + lm[10] * z];
+    const d = w[0] * axis[0] + w[1] * axis[1] + w[2] * axis[2];
+    const r = [w[0] - 2 * d * axis[0], w[1] - 2 * d * axis[1], w[2] - 2 * d * axis[2]];
+    const o = [fm[0] * r[0] + fm[4] * r[1] + fm[8] * r[2], fm[1] * r[0] + fm[5] * r[1] + fm[9] * r[2], fm[2] * r[0] + fm[6] * r[1] + fm[10] * r[2]];
+    const l = Math.hypot(o[0], o[1], o[2]) || 1;
+    return [o[0] / l, o[1] / l, o[2] / l];
+  };
+  for (const semantic of from.listSemantics()) {
+    const source = from.getAttribute(semantic), old = to.getAttribute(semantic);
+    const array = source.getArray().slice();
+    if (semantic === 'POSITION' || semantic === 'NORMAL' || semantic === 'TANGENT') {
+      const size = source.getElementSize(), f = semantic === 'POSITION' ? point : direction;
+      for (let i = 0; i < source.getCount(); i++) {
+        const o = f(array[i * size], array[i * size + 1], array[i * size + 2]);
+        array[i * size] = o[0]; array[i * size + 1] = o[1]; array[i * size + 2] = o[2];
+        if (semantic === 'TANGENT') array[i * size + 3] = -array[i * size + 3];
+      }
+    }
+    to.setAttribute(semantic, source.clone().setArray(array).setBuffer(buffer));
+    if (old && !old.listParents().some(p => p.propertyType !== 'Root')) old.dispose();
+  }
+  const indices = from.getIndices().getArray(), flipped = indices.slice();
+  for (let t = 0; t + 2 < flipped.length; t += 3) { flipped[t + 1] = indices[t + 2]; flipped[t + 2] = indices[t + 1]; }
+  const oldIndex = to.getIndices();
+  to.setIndices(from.getIndices().clone().setArray(flipped).setBuffer(buffer));
+  if (oldIndex && !oldIndex.listParents().some(p => p.propertyType !== 'Root')) oldIndex.dispose();
 }
 
 function matchMirror(wa, wb, A, B, axis, offset, tolerance) {

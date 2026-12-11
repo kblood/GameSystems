@@ -144,10 +144,27 @@
       "match": "/^Wheel_(FL|FR|RL|RR)(_Mesh)?$/",
       "keepMaterials": true,
       "minTriangles": 96,
+      "ratioScale": 0.6,
       "levels": [
         2
       ],
-      "note": "a wheel reads as alloy, gloss black and chrome: each keeps its own material (no merge-group recolour) and at least 96 triangles (the spokes), as carkit's hand-built LOD2 does"
+      "note": "a wheel reads as alloy, gloss black and chrome: each keeps its own material (no merge-group recolour) and at least 96 triangles (the spokes), as carkit's hand-built LOD2 does; past the floor the spokes give triangles to the paint (ratioScale 0.6)"
+    },
+    {
+      "material": "Paint*",
+      "ratioScale": 3,
+      "levels": [
+        2
+      ],
+      "note": "the paint is the largest, smoothest and most reflective surface: a third of the error bound, so long triangles do not cut across a curved door or haunch (wedges in the reflections); 0.5.0 gave the Skarv body 1,412 triangles and the wheels 2,228"
+    },
+    {
+      "match": "Glass_*",
+      "minTriangles": 24,
+      "levels": [
+        2
+      ],
+      "note": "a pane keeps its outline: never fewer than 24 triangles (0.5.0 cut the Skarv door glass to 3)"
     },
     {
       "material": [
@@ -155,6 +172,21 @@
       ],
       "dropFromLevel": 2,
       "note": "wiper blades carkit puts on the body mesh: at LOD2 they are dark lines across the windscreen base"
+    },
+    {
+      "material": [
+        "Trim_*",
+        "Cavity_*",
+        "Plastic_*",
+        "Chrome_*",
+        "Metal_*",
+        "Rubber_*"
+      ],
+      "near": {
+        "material": "Wiper_*"
+      },
+      "dropFromLevel": 2,
+      "note": "wiper arms and their pivot caps are islands in the body's trim next to the blades: they go with the blades (0.5.0 left the arms as two dark lines across the windscreen base)"
     },
     {
       "material": [

@@ -95,7 +95,7 @@ test('normals: a fold the simplifier left with one smooth normal is split by cre
   for (let z = 0; z < 4; z++) {
     positions.push(-1, h, z, 0, 0, z, 1, h, z);
     const l = Math.hypot(h, 1);
-    normals.push(-h / l, 1 / l, 0, 0, 1, 0, h / l, 1 / l, 0);
+    normals.push(h / l, 1 / l, 0, 0, 1, 0, -h / l, 1 / l, 0); // the outer edges carry their faces' normals
   }
   for (let z = 0; z < 3; z++) {
     const a = z * 3;
