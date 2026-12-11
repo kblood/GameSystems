@@ -96,7 +96,8 @@
     {
       "material": "Mirror_*",
       "prune": false,
-      "note": "door mirrors are small separate islands the simplifier would prune at LOD2; they stay in the outline"
+      "note": "door mirrors are small separate islands the simplifier would prune at LOD2; they stay in the outline, and so does the housing they are attached to (its primitive inherits the protection and the floor)",
+      "minTriangles": 48
     },
     {
       "match": [
@@ -138,6 +139,30 @@
       "material": "BrakeCaliper_*",
       "dropFromLevel": 2,
       "note": "calipers (carkit puts them on the Steer_* meshes) are not read at LOD2 distance"
+    },
+    {
+      "match": "/^Wheel_(FL|FR|RL|RR)(_Mesh)?$/",
+      "keepMaterials": true,
+      "minTriangles": 96,
+      "levels": [
+        2
+      ],
+      "note": "a wheel reads as alloy, gloss black and chrome: each keeps its own material (no merge-group recolour) and at least 96 triangles (the spokes), as carkit's hand-built LOD2 does"
+    },
+    {
+      "material": [
+        "Wiper_*"
+      ],
+      "dropFromLevel": 2,
+      "note": "wiper blades carkit puts on the body mesh: at LOD2 they are dark lines across the windscreen base"
+    },
+    {
+      "material": [
+        "*BrakeRotor*",
+        "*BrakeDisc*"
+      ],
+      "dropFromLevel": 2,
+      "note": "brake discs (on the wheel meshes) are hidden behind the alloy at LOD2 distance; carkit drops them too"
     }
   ],
   "merge": {

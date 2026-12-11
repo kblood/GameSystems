@@ -21,35 +21,19 @@ import sharp from 'sharp';
 import { simplifyTriangles } from '../../../extensions/lod/simplify.js';
 import { drawnNodes, floats, isEmissive, summarize, triangleCount } from './inspect.mjs';
 import { maxAxisScale } from './math.mjs';
-import { locked, matcher } from './hints.mjs';
+import { decide, locked, matcher } from './hints.mjs';
+export { decide };
 import { mergeGroups } from './merge.mjs';
 import { addBackers } from './backers.mjs';
 import { quantizeLevel } from './quantize.mjs';
-import { repairNormals } from './normals.mjs';
+import { countFlippedFaces, rebuildNormals, removeFlippedFaces, repairNormals, shadingStats } from './normals.mjs';
+import { mirrorIndices, mirrorPairs } from './symmetry.mjs';
+import { visibleParts } from './visibility.mjs';
+import { partsBounds } from './raster.mjs';
 
 /** Names a rule can match for a mesh: the mesh's own name and every node that draws it. */
 function meshNames(mesh, nodesByMesh) {
   return [mesh.getName(), ...(nodesByMesh.get(mesh) ?? []).map(n => n.getName())].filter(Boolean);
-}
-
-/** The rules that apply to (names, material) at `level`, folded in order (later rules win field by field). */
-export function decide(settings, level, names, materialName) {
-  const out = { keep: false, ratio: null, ratioScale: 1, error: null, dropFromLevel: null, sloppy: null, prune: null, rules: [] };
-  for (const rule of settings.rules) {
-    if (rule.levels && !rule.levels.includes(level)) continue;
-    const nameHit = rule.matchName ? names.some(rule.matchName) : true;
-    const materialHit = rule.matchMaterial ? rule.matchMaterial(materialName) : true;
-    if (!nameHit || !materialHit) continue;
-    out.rules.push(rule.index);
-    if (rule.keep !== undefined) out.keep = rule.keep;
-    if (rule.ratio !== undefined) { out.ratio = rule.ratio; out.ratioScale = 1; }
-    if (rule.ratioScale !== undefined) out.ratioScale = rule.ratioScale;
-    if (rule.error !== undefined) out.error = rule.error;
-    if (rule.dropFromLevel !== undefined) out.dropFromLevel = rule.dropFromLevel;
-    if (rule.sloppy !== undefined) out.sloppy = rule.sloppy;
-    if (rule.prune !== undefined) out.prune = rule.prune;
-  }
-  return out;
 }
 
 /** Vertex locks: vertices on edges sharper than `creaseAngleDeg`, and vertices on UV seams. Null when nothing is locked. */
@@ -148,12 +132,44 @@ function swapMaterials(doc, settings, levelSettings, log) {
  * `reference: { parts0, views }` (LOD0's scene parts and the review views) lets automatic backers find see-through gaps;
  * `reserve` triangles of the level budget are kept free for them.
  */
+/** Triangles (as indices) of the connected islands (vertices joined by position) with a vertex inside any of the boxes. */
+function islandsTouching(positions, indices, boxes) {
+  const count = positions.length / 3, parent = new Int32Array(count).map((_, i) => i);
+  const find = v => { while (parent[v] !== v) { parent[v] = parent[parent[v]]; v = parent[v]; } return v; };
+  const union = (a, b) => { a = find(a); b = find(b); if (a !== b) parent[a] = b; };
+  const byPosition = new Map();
+  for (let v = 0; v < count; v++) {
+    const key = `${positions[v * 3]},${positions[v * 3 + 1]},${positions[v * 3 + 2]}`;
+    const first = byPosition.get(key);
+    if (first === undefined) byPosition.set(key, v); else union(v, first);
+  }
+  for (let t = 0; t < indices.length; t += 3) { union(indices[t], indices[t + 1]); union(indices[t], indices[t + 2]); }
+  const hit = new Set();
+  for (let v = 0; v < count; v++) {
+    const x = positions[v * 3], y = positions[v * 3 + 1], z = positions[v * 3 + 2];
+    if (boxes.some(b => x >= b.min[0] && x <= b.max[0] && y >= b.min[1] && y <= b.max[1] && z >= b.min[2] && z <= b.max[2])) hit.add(find(v));
+  }
+  const out = [];
+  for (let t = 0; t < indices.length; t += 3) if (hit.has(find(indices[t]))) out.push(indices[t], indices[t + 1], indices[t + 2]);
+  return Uint32Array.from(out);
+}
+/** The triangles of `indices` that are not in `part` (a subset taken from it in order). */
+function without(indices, part) {
+  const out = [];
+  let j = 0;
+  for (let t = 0; t < indices.length; t += 3) {
+    if (j < part.length && indices[t] === part[j] && indices[t + 1] === part[j + 1] && indices[t + 2] === part[j + 2]) { j += 3; continue; }
+    out.push(indices[t], indices[t + 1], indices[t + 2]);
+  }
+  return Uint32Array.from(out);
+}
+
 export async function buildLevel(doc, settings, levelSettings, { beforeMerge = null, reference = null, reserve = 0 } = {}) {
   await MeshoptSimplifier.ready;
   const level = levelSettings.level;
   const root = doc.getRoot();
   const buffer = root.listBuffers()[0] ?? doc.createBuffer();
-  const log = { kept: [], dropped: [], collapsed: [], swapped: [], merged: [], conflicts: [], resistant: [], sloppy: [], rulesUsed: new Set() };
+  const log = { kept: [], dropped: [], collapsed: [], swapped: [], merged: [], conflicts: [], resistant: [], sloppy: [], protected: [], mirrored: [], rulesUsed: new Set() };
 
   // 0. material swaps
   swapMaterials(doc, settings, levelSettings, log);
@@ -163,6 +179,14 @@ export async function buildLevel(doc, settings, levelSettings, { beforeMerge = n
   for (const node of nodes) { const m = node.getMesh(); nodesByMesh.set(m, [...(nodesByMesh.get(m) ?? []), node]); }
 
   // 1. drop plan: node -> primitives it stops drawing (rules may name a material)
+  // dropHidden (levels[].dropHidden, % of a part's own area LOD0 shows from outside): layers nobody sees (the underside of
+  // a closed hood, a cavity shell behind a panel) are dropped, so they cannot poke through the simplified panel above them
+  let visible = null;
+  if (levelSettings.dropHidden > 0 && reference?.parts0) {
+    reference.visible ??= visibleParts(reference.parts0, partsBounds(reference.parts0), { up: settings.views.up });
+    visible = reference.visible;
+  }
+  log.hidden = [];
   const dropPlan = new Map();
   for (const node of nodes) {
     const mesh = node.getMesh();
@@ -174,6 +198,14 @@ export async function buildLevel(doc, settings, levelSettings, { beforeMerge = n
       const material = prim.getMaterial();
       const materialName = material?.getName() ?? '';
       const d = decide(settings, level, names, materialName);
+      const seen = visible?.get(`${node.getName() || mesh.getName() || '(unnamed)'}|${materialName}`);
+      if (seen && seen.area > 0 && 100 * seen.visible / seen.area < levelSettings.dropHidden && (d.dropFromLevel === null || level < d.dropFromLevel)
+        && !d.keep && !d.minTriangles && d.prune !== false && !lockedMesh && !isEmissive(material) && !locked(settings.lock.materials, materialName, level)
+        && !(lockedNode && mesh.listPrimitives().length === 1)) {
+        drop.add(prim);
+        log.hidden.push(`${names[0]}/${materialName || '(no material)'} (${round(100 * seen.visible / seen.area)}% seen)`);
+        continue;
+      }
       if (d.dropFromLevel === null || level < d.dropFromLevel) continue;
       d.rules.forEach(i => log.rulesUsed.add(i));
       const why = lockedMesh ? 'the mesh is locked'
@@ -197,6 +229,12 @@ export async function buildLevel(doc, settings, levelSettings, { beforeMerge = n
   const bounds = summarize(doc, { hidden: settings.hidden }).bounds;
   const modelScale = Math.max(1e-6, ...bounds.max.map((v, i) => v - bounds.min[i]));
   const work = [];
+  const setProtected = (w, on) => {
+    w.keepAlive = w.lamp || on;
+    w.sloppyAllowed = w.keepAlive ? false : w.d.sloppy ?? levelSettings.sloppy;
+    w.flags = w.keepAlive ? settings.simplify.flags.filter(f => f !== 'Prune')
+      : w.d.prune === true && !settings.simplify.flags.includes('Prune') ? [...settings.simplify.flags, 'Prune'] : settings.simplify.flags;
+  };
   for (const [mesh, users] of nodesByMesh) {
     const names = meshNames(mesh, nodesByMesh);
     const lockedMesh = names.some(n => locked(settings.lock.meshes, n, level));
@@ -226,16 +264,58 @@ export async function buildLevel(doc, settings, levelSettings, { beforeMerge = n
       const L = lamp ? levelSettings.lamps : null;
       const baseRatio = L?.ratio ?? levelSettings.ratio, baseError = L?.error ?? levelSettings.error, baseMax = L?.maxError ?? levelSettings.maxError;
       work.push({
-        prim, keep: false, lamp, triangles: source.length / 3, instances: drawnBy.length, users: drawnBy, names, label, source, positions,
+        prim, keep: false, lamp, d, triangles: source.length / 3, instances: drawnBy.length, users: drawnBy, names, label, source, positions,
         normals: floats(prim.getAttribute('NORMAL')), uvs, lock: vertexLocks(positions, source, uvs, settings.simplify),
         partScale, ratio: d.ratio ?? baseRatio * d.ratioScale,
         error: Math.min(1, (d.error ?? baseError / scaleBias) * space),
-        maxError: Math.min(1, (d.error ?? baseMax / scaleBias) * space), sloppyAllowed: lamp || d.prune === false ? false : d.sloppy ?? levelSettings.sloppy, cache: new Map(),
-        // a lamp, or a rule with prune: false (mirrors), keeps every island (no Prune) and is never simplified away
-        keepAlive: lamp || d.prune === false,
-        flags: lamp || d.prune === false ? settings.simplify.flags.filter(f => f !== 'Prune')
-          : d.prune === true && !settings.simplify.flags.includes('Prune') ? [...settings.simplify.flags, 'Prune'] : settings.simplify.flags,
+        maxError: Math.min(1, (d.error ?? baseMax / scaleBias) * space), cache: new Map(),
+        // a triangle floor (rules[].minTriangles: wheel spokes, mirror housings): never fewer than that, as a share of the source
+        minRatio: d.minTriangles > 0 ? Math.min(1, d.minTriangles / Math.max(1, source.length / 3)) : 0,
+        // a lamp, a rule with prune: false (mirrors) or a floor keeps every island (no Prune) and is never simplified away
+        protect: d.prune === false || d.minTriangles > 0,
       });
+      const w = work.at(-1);
+      setProtected(w, w.protect);
+    }
+  }
+  // prune: false reaches the islands attached to a protected primitive: a mirror's glass is one primitive, its housing
+  // sits in the door's trim primitive; pruning the trim would leave the glass floating
+  for (const [mesh, users] of nodesByMesh) {
+    const own = work.filter(w => !w.keep && w.prim.listParents().includes(mesh));
+    const shields = own.filter(w => w.protect && !w.lamp).map(w => ({ ...boxOf(w.positions), minTriangles: w.d.minTriangles }));
+    if (!shields.length) continue;
+    for (const w of own) {
+      if (w.keepAlive) continue;
+      const p = w.positions, hits = new Set();
+      let inside = 0;
+      for (let i = 0; i < p.length; i += 3) {
+        let any = false;
+        for (const b of shields) {
+          if (p[i] >= b.min[0] && p[i] <= b.max[0] && p[i + 1] >= b.min[1] && p[i + 1] <= b.max[1] && p[i + 2] >= b.min[2] && p[i + 2] <= b.max[2]) { hits.add(b); any = true; }
+        }
+        if (any) inside++;
+      }
+      if (inside < 3) continue;
+      setProtected(w, true);
+      const floor = Math.max(0, ...[...hits].map(b => b.minTriangles));
+      if (floor) w.minRatio = Math.max(w.minRatio, Math.min(1, floor / Math.max(1, w.triangles)));
+      // the islands that touch the protected part (a mirror housing in the door's trim primitive, beside a long sill strip)
+      // get the floor of their own: a floor on the whole primitive is met by the strip while the housing collapses
+      if (!w.protect && floor) {
+        const touching = islandsTouching(w.positions, w.source, [...hits]);
+        if (touching.length && touching.length < w.source.length) w.shield = { indices: touching, rest: without(w.source, touching), floor };
+      }
+      log.protected.push(w.label);
+    }
+  }
+  // mirrored pairs: the follower takes the leader's result, mirrored (lib/symmetry.mjs)
+  if (settings.simplify.symmetry) {
+    const pairs = mirrorPairs(work, { axis: settings.views.side, center: bounds.min.map((v, i) => (v + bounds.max[i]) / 2), tolerance: Math.max(2e-4, modelScale * 2e-3) });
+    for (const [follower, pair] of pairs) {
+      const L = pair.leader;
+      if (follower.ratio !== L.ratio || follower.minRatio !== L.minRatio || follower.keepAlive !== L.keepAlive || follower.flags.join() !== L.flags.join()) continue;
+      follower.follow = pair;
+      log.mirrored.push(`${follower.label} = ${L.label}`);
     }
   }
 
@@ -248,11 +328,18 @@ export async function buildLevel(doc, settings, levelSettings, { beforeMerge = n
     const key = `${ratio.toPrecision(4)}|${error.toPrecision(4)}|${sloppy}`;
     let hit = w.cache.get(key);
     if (hit) return hit;
-    const result = simplifyTriangles(MeshoptSimplifier, {
-      positions: w.positions, normals: w.normals, uvs: w.uvs, indices: w.source, ratio, error,
+    const reduce = (indices, r) => simplifyTriangles(MeshoptSimplifier, {
+      positions: w.positions, normals: w.normals, uvs: w.uvs, indices, ratio: r, error,
       normalWeight: s.normalWeight, uvWeight: s.uvWeight, lockBorder: s.lockBorder, keepBelow: s.keepBelow, flags: w.flags ?? s.flags,
       weldPositions: s.weldPositions, vertexLock: w.lock,
     });
+    let result;
+    if (w.shield) { // the shielded islands at their own floor, the rest at the ratio
+      const a = reduce(w.shield.rest, ratio), b = reduce(w.shield.indices, Math.max(ratio, Math.min(1, w.shield.floor / (w.shield.indices.length / 3))));
+      const indices = new Uint32Array(a.indices.length + b.indices.length);
+      indices.set(a.indices); indices.set(b.indices, a.indices.length);
+      result = { indices, error: Math.max(a.error, b.error) };
+    } else result = reduce(w.source, ratio);
     hit = { indices: result.indices, error: result.error, sloppy: false };
     if (w.keepAlive && hit.indices.length < 3) hit = { indices: w.source, error: 0, sloppy: false };
     const target = Math.max(1, Math.floor(w.triangles * ratio));
@@ -269,9 +356,21 @@ export async function buildLevel(doc, settings, levelSettings, { beforeMerge = n
     let total = fixed;
     for (const w of pool) {
       if (w.keep) { total += w.triangles * w.instances; continue; }
-      const ratio = Math.min(1, Math.max(FLOOR, w.ratio * scale));
+      if (w.follow) { // a mirror partner: the leader (earlier in the pool) already ran at this scale
+        const L = w.follow.leader;
+        w.result = L.result; w.resultError = L.resultError; w.usedSloppy = L.usedSloppy; w.target = L.target; w.out = L.out;
+        total += w.out * w.instances;
+        continue;
+      }
+      const ratio = Math.min(1, Math.max(FLOOR, w.ratio * scale, w.minRatio));
       const error = Math.min(w.maxError, w.error * errorScale);
-      const hit = simplifyOne(w, ratio, error, sloppy && w.sloppyAllowed !== false);
+      let hit = simplifyOne(w, ratio, error, sloppy && w.sloppyAllowed !== false);
+      // a floor is a floor: meshoptimizer may land a few triangles under its target, so ask for a little more
+      const least = Math.round(w.minRatio * w.triangles);
+      for (let r = ratio, k = 0; hit.indices.length / 3 < least && r < 1 && k < 4; k++) {
+        r = Math.min(1, r * 1.1 + 1 / w.triangles);
+        hit = simplifyOne(w, r, error, sloppy && w.sloppyAllowed !== false);
+      }
       w.result = hit.indices; w.resultError = hit.error; w.usedSloppy = hit.sloppy; w.target = Math.max(1, Math.floor(w.triangles * ratio));
       w.out = hit.indices.length / 3;
       total += w.out * w.instances;
@@ -282,8 +381,27 @@ export async function buildLevel(doc, settings, levelSettings, { beforeMerge = n
     let scale = 1, errorScale = 1, sloppy = false, iterations = 1, phase = 'none';
     let total = run(scale, errorScale, sloppy);
     if (budget && total > budget) {
-      // (a) the ratio scale: largest scale that fits, log-space bisection; the floor is where every ratio bottoms out
+      // the floor is where every ratio bottoms out
       const minScale = Math.min(1, FLOOR / Math.max(FLOOR, ...pool.filter(w => !w.keep).map(w => w.ratio)));
+      const maxScale = Math.max(1, ...pool.filter(w => !w.keep).map(w => w.maxError / Math.max(1e-9, w.error)));
+      if (levelSettings.fit !== 'ratio') {
+        // error-balanced: every ratio at the floor, one error bound for all parts (in model space the same distance in metres),
+        // the smallest that fits; a flat panel then gives up its triangles before a wheel's spokes or a mirror's housing
+        phase = 'error';
+        scale = minScale;
+        const fits = (e, sl) => { iterations++; return run(scale, e, sl) <= budget; };
+        let lo = Math.log(1e-3), hi = Math.log(maxScale);
+        if (!fits(maxScale, false)) {
+          sloppy = levelSettings.sloppy !== false; phase = sloppy ? 'error+sloppy' : 'error';
+          if (!sloppy || !fits(maxScale, true)) lo = hi;
+        }
+        if (fits(Math.exp(lo), sloppy)) hi = lo;
+        for (let k = 0; k < 12 && hi - lo > 0.02; k++) { const mid = (lo + hi) / 2; if (fits(Math.exp(mid), sloppy)) hi = mid; else lo = mid; }
+        errorScale = Math.exp(hi);
+        total = run(scale, errorScale, sloppy);
+        return { budget: budget ?? null, phase, ratioScale: round(scale), errorScale: round(errorScale), sloppy, iterations, triangles: total };
+      }
+      // (a) the ratio scale: largest scale that fits, log-space bisection
       let lo = Math.log(minScale), hi = 0;
       const atFloor = run(minScale, 1, false); iterations++;
       phase = 'ratio';
@@ -300,7 +418,6 @@ export async function buildLevel(doc, settings, levelSettings, { beforeMerge = n
           scale = Math.exp(lo2);
         } else {
           // (c) the error bound, up to maxError
-          const maxScale = Math.max(1, ...pool.filter(w => !w.keep).map(w => w.maxError / Math.max(1e-9, w.error)));
           phase = 'error';
           if (run(scale, maxScale, sloppy) <= budget) {
             let lo3 = 0, hi3 = Math.log(maxScale);
@@ -335,10 +452,11 @@ export async function buildLevel(doc, settings, levelSettings, { beforeMerge = n
 
   // 4. write the indices back; a primitive simplified to nothing is removed, never written empty
   let errWeighted = 0, errTris = 0, maxRel = 0, maxM = 0;
-  const normalsLog = { maxDeg: levelSettings.repairNormalsDeg ?? 0, vertices: 0, repaired: 0 };
+  const normalsLog = { maxDeg: levelSettings.repairNormalsDeg ?? 0, creaseDeg: levelSettings.creaseNormalsDeg ?? 0, vertices: 0, repaired: 0, split: 0, flipsRemoved: 0 };
   const emptied = new Set();
   for (const w of work) {
-    if (w.keep || !w.result || w.result === w.source) continue;
+    if (w.keep || !w.result || w.result === w.follow?.leader.source || w.result === w.source) continue;
+    if (w.follow) w.result = mirrorIndices(w.result, w.follow);
     const rel = w.resultError ?? 0;
     if (w.out === 0) {
       for (const mesh of w.prim.listParents().filter(p => p.propertyType === 'Mesh')) { mesh.removePrimitive(w.prim); emptied.add(mesh); }
@@ -349,10 +467,16 @@ export async function buildLevel(doc, settings, levelSettings, { beforeMerge = n
     const array = w.positions.length / 3 > 65535 ? Uint32Array.from(w.result) : Uint16Array.from(w.result);
     w.prim.setIndices(doc.createAccessor().setType('SCALAR').setArray(array).setBuffer(buffer));
     compactPrimitive(w.prim);
-    // kept vertices whose authored normal no longer matches the coarser faces round them (streaks across long triangles)
+    // faces a collapse folded over (they point against the smooth surface their corners came from) are removed
+    // (not where the source itself has them: normals authored against the winding)
+    if (!w.normals || countFlippedFaces(w.positions, w.normals, w.source) <= Math.max(1, 0.01 * w.triangles)) normalsLog.flipsRemoved += removeFlippedFaces(w.prim);
+    // kept vertices whose authored normal no longer matches the coarser faces round them (streaks across long triangles):
+    // regrouped by crease angle, split at folds (rebuildNormals); creaseNormalsDeg 0 keeps the older group-average repair
     if (levelSettings.repairNormalsDeg > 0) {
-      const fixed = repairNormals(w.prim, { maxDeg: levelSettings.repairNormalsDeg });
-      if (fixed) { normalsLog.vertices += fixed.vertices; normalsLog.repaired += fixed.repaired; }
+      const fixed = levelSettings.creaseNormalsDeg > 0
+        ? rebuildNormals(w.prim, { keepDeg: levelSettings.repairNormalsDeg, creaseDeg: levelSettings.creaseNormalsDeg }) ?? repairNormals(w.prim, { maxDeg: levelSettings.repairNormalsDeg })
+        : repairNormals(w.prim, { maxDeg: levelSettings.repairNormalsDeg });
+      if (fixed) { normalsLog.vertices += fixed.vertices; normalsLog.repaired += fixed.repaired; normalsLog.split += fixed.split ?? 0; }
     }
     // relative error x the primitive's world extent (largest world scale of the nodes drawing it) = metres
     const metres = rel * w.partScale;
@@ -360,6 +484,17 @@ export async function buildLevel(doc, settings, levelSettings, { beforeMerge = n
     errWeighted += rel * w.triangles; errTris += w.triangles;
   }
   log.normals = normalsLog;
+  // shading of what was simplified: area whose vertex normal is over 60 degrees off its face (streaks, crumpled panels)
+  // and faces turned against their own normals (dark flecks)
+  let area = 0, offArea = 0, inverted = 0;
+  for (const w of work) {
+    if (w.keep || !w.out || w.prim.isDisposed?.()) continue;
+    const normal = w.prim.getAttribute('NORMAL'), indices = w.prim.getIndices();
+    if (!normal || !indices || normal.getComponentType() !== 5126) continue;
+    const stats = shadingStats(floats(w.prim.getAttribute('POSITION')), normal.getArray(), indices.getArray());
+    area += stats.area; offArea += stats.offArea; inverted += stats.inverted;
+  }
+  log.shading = { normalOff60Pct: round(area ? 100 * offArea / area : 0), inverted };
   log.error = { maxRel: round(maxRel), meanRel: round(errTris ? errWeighted / errTris : 0), maxM: round(maxM) };
   log.fit = { ...mainFit, triangles: total, ...(reserve ? { reserved: reserve } : {}), ...(lampFit ? { lamps: lampFit } : {}) };
 
@@ -417,3 +552,11 @@ export async function buildLevel(doc, settings, levelSettings, { beforeMerge = n
 }
 
 const round = v => Math.round(v * 1e6) / 1e6;
+
+/** Local-space bounds of a position array, grown by 10 % of its size plus 5 mm (what counts as touching it). */
+function boxOf(p) {
+  const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < p.length; i += 3) for (let c = 0; c < 3; c++) { if (p[i + c] < min[c]) min[c] = p[i + c]; if (p[i + c] > max[c]) max[c] = p[i + c]; }
+  const pad = c => (max[c] - min[c]) * 0.1 + 0.005;
+  return { min: min.map((v, c) => v - pad(c)), max: max.map((v, c) => v + pad(c)) };
+}

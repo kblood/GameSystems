@@ -18,7 +18,7 @@
 // that covers the most triangles (so one preset group works across assets whose material sets differ).
 import { joinPrimitives, transformPrimitive } from '@gltf-transform/functions';
 import { drawnNodes, floats, isEmissive } from './inspect.mjs';
-import { locked } from './hints.mjs';
+import { decide, locked } from './hints.mjs';
 import { invert, multiply } from './math.mjs';
 
 const IDENTITY = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
@@ -100,22 +100,26 @@ export function mergeGroups(doc, settings, level, conflicts = []) {
       for (const prim of prims) {
         if (protectedMaterial(prim.getMaterial())) continue; // stays on its node, untouched
         if (prim.getMode() !== 4) continue;
-        items.push({ node, prim, pivot });
+        // rules[].keepMaterials: the part keeps its own materials (a wheel's alloy, gloss black and chrome stay three looks);
+        // it may still join other primitives of the same material
+        const own = decide(settings, level, names, prim.getMaterial()?.getName() ?? '').keepMaterials;
+        items.push({ node, prim, pivot, own });
       }
     }
     // '@largest': every part moves onto the matched material that covers the most triangles
     if (largest && items.length) {
       const weight = new Map();
-      for (const { prim } of items) {
+      for (const { prim, own } of items) {
+        if (own) continue;
         const count = (prim.getIndices() ?? prim.getAttribute('POSITION'))?.getCount() ?? 0;
         weight.set(prim.getMaterial(), (weight.get(prim.getMaterial()) ?? 0) + count);
       }
-      target = [...weight].sort((a, b) => b[1] - a[1])[0][0] ?? null;
+      target = [...weight].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
     }
     const buckets = new Map();
     const candidates = items.length;
-    for (const { node, prim, pivot } of items) {
-      const material = target ?? prim.getMaterial();
+    for (const { node, prim, pivot, own } of items) {
+      const material = own ? prim.getMaterial() : target ?? prim.getMaterial();
       const key = `${pivot ? root.listNodes().indexOf(pivot) : -1}|${root.listMaterials().indexOf(material)}|${layoutKey(prim)}`;
       if (!buckets.has(key)) buckets.set(key, { pivot, material, scene: sceneOf.get(node), items: [] });
       buckets.get(key).items.push({ node, prim });

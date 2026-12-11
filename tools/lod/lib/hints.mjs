@@ -39,17 +39,17 @@ export const DEFAULT_CHECKS = Object.freeze({
   seeThroughWarnPct: 0.1, // warn: inside LOD0's outline, this % of its area shows the background at a level (a door gap with the cabin gone)
 });
 
-const DEFAULT_SIMPLIFY = Object.freeze({ weldPositions: false, creaseAngleDeg: 0, lockUVSeams: false, keepEmissive: false });
+const DEFAULT_SIMPLIFY = Object.freeze({ weldPositions: 'compact', creaseAngleDeg: 0, lockUVSeams: false, keepEmissive: false });
 
 const KNOWN = {
   root: ['$schema', 'extends', 'profile', 'levels', 'simplify', 'lock', 'rules', 'merge', 'backers', 'hidden', 'checks', 'screen', 'views', 'output', 'notes'],
-  level: ['ratio', 'error', 'maxError', 'maxTriangles', 'maxPrimitives', 'textureSize', 'showFromM', 'sloppy', 'swapMaterials', 'lamps', 'quantize', 'repairNormalsDeg'],
+  level: ['ratio', 'error', 'maxError', 'maxTriangles', 'maxPrimitives', 'textureSize', 'showFromM', 'sloppy', 'swapMaterials', 'lamps', 'quantize', 'repairNormalsDeg', 'creaseNormalsDeg', 'fit', 'dropHidden'],
   lamps: ['maxTriangles', 'ratio', 'error', 'maxError', 'note'],
   quantize: ['normal', 'tangent', 'texcoord', 'note'],
   backer: ['name', 'fromLevel', 'auto', 'box', 'material', 'parent', 'margin', 'reach', 'minPx', 'region', 'note'],
-  simplify: ['normalWeight', 'uvWeight', 'lockBorder', 'flags', 'keepBelow', 'weldPositions', 'creaseAngleDeg', 'lockUVSeams', 'keepEmissive', 'errorSpace'],
+  simplify: ['normalWeight', 'uvWeight', 'lockBorder', 'flags', 'keepBelow', 'weldPositions', 'creaseAngleDeg', 'lockUVSeams', 'keepEmissive', 'errorSpace', 'symmetry'],
   lock: ['nodes', 'meshes', 'materials'],
-  rule: ['match', 'material', 'keep', 'ratio', 'ratioScale', 'error', 'dropFromLevel', 'sloppy', 'prune', 'levels', 'note'],
+  rule: ['match', 'material', 'keep', 'ratio', 'ratioScale', 'error', 'dropFromLevel', 'sloppy', 'prune', 'minTriangles', 'keepMaterials', 'levels', 'note'],
   merge: ['groups', 'never', 'blend'],
   group: ['name', 'match', 'materials', 'material', 'fromLevel', 'note'],
   swap: ['name', 'baseColorFactor', 'alphaMode', 'metallicFactor', 'roughnessFactor', 'emissiveFactor', 'dropTextures'],
@@ -99,6 +99,9 @@ export function validateHints(hints) {
       num(level.textureSize, `${path}.textureSize`, { min: 0, max: 16384, int: true });
       num(level.showFromM, `${path}.showFromM`, { min: 0 });
       bool(level.sloppy, `${path}.sloppy`);
+      num(level.repairNormalsDeg, `${path}.repairNormalsDeg`, { min: 0, max: 90 }); num(level.creaseNormalsDeg, `${path}.creaseNormalsDeg`, { min: 0, max: 90 });
+      num(level.dropHidden, `${path}.dropHidden`, { min: 0, max: 100 });
+      if (level.fit !== undefined && !['error', 'ratio'].includes(level.fit)) problems.push(`${path}.fit must be "error" or "ratio"`);
       if (level.swapMaterials !== undefined) {
         if (!level.swapMaterials || typeof level.swapMaterials !== 'object' || Array.isArray(level.swapMaterials)) at(`${path}.swapMaterials`, 'must be { "<material pattern>": "<material>" | { name, ... } }');
         else for (const [pattern, target] of Object.entries(level.swapMaterials)) {
@@ -130,7 +133,8 @@ export function validateHints(hints) {
     const s = hints.simplify;
     num(s.normalWeight, 'simplify.normalWeight', { min: 0, max: 100 }); num(s.uvWeight, 'simplify.uvWeight', { min: 0, max: 100 });
     num(s.keepBelow, 'simplify.keepBelow', { min: 0, int: true }); num(s.creaseAngleDeg, 'simplify.creaseAngleDeg', { min: 0, max: 180 });
-    for (const k of ['lockBorder', 'weldPositions', 'lockUVSeams', 'keepEmissive']) bool(s[k], `simplify.${k}`);
+    for (const k of ['lockBorder', 'lockUVSeams', 'keepEmissive', 'symmetry']) bool(s[k], `simplify.${k}`);
+    if (s.weldPositions !== undefined && ![true, false, 'compact'].includes(s.weldPositions)) problems.push('simplify.weldPositions must be true, false or "compact"');
     if (s.errorSpace !== undefined && !['model', 'part'].includes(s.errorSpace)) at('simplify.errorSpace', 'must be "model" or "part"');
     if (s.flags !== undefined && (!Array.isArray(s.flags) || s.flags.some(f => !FLAGS.has(f)))) at('simplify.flags', `must be a list of ${[...FLAGS].join(', ')}`);
   }
@@ -157,7 +161,8 @@ export function validateHints(hints) {
       bool(rule.keep, `${path}.keep`);
       num(rule.ratio, `${path}.ratio`, { min: 0.0001, max: 1 }); num(rule.ratioScale, `${path}.ratioScale`, { min: 0.01, max: 100 });
       num(rule.error, `${path}.error`, { min: 0, max: 1 }); num(rule.dropFromLevel, `${path}.dropFromLevel`, { min: 1, int: true });
-      bool(rule.sloppy, `${path}.sloppy`); bool(rule.prune, `${path}.prune`);
+      bool(rule.sloppy, `${path}.sloppy`); bool(rule.prune, `${path}.prune`); bool(rule.keepMaterials, `${path}.keepMaterials`);
+      num(rule.minTriangles, `${path}.minTriangles`, { min: 0, int: true });
       if (rule.levels !== undefined && !(Array.isArray(rule.levels) && rule.levels.every(l => Number.isInteger(l) && l >= 1))) at(`${path}.levels`, 'must be a list of levels >= 1');
     });
   }
@@ -278,6 +283,13 @@ export function resolveHints(raw = {}) {
       lamps: level.lamps ? { maxTriangles: level.lamps.maxTriangles, ratio: level.lamps.ratio ?? null, error: level.lamps.error ?? null, maxError: level.lamps.maxError ?? null } : null,
       // simplified vertices whose normal is this far off their new faces get those faces' normal (0: off)
       repairNormalsDeg: level.repairNormalsDeg ?? 25,
+      // ... and the corners that disagree are regrouped by this crease angle, splitting a vertex at a fold (0: repair only)
+      creaseNormalsDeg: level.creaseNormalsDeg ?? 40,
+      // over budget: 'error' spends one error bound on every part (triangles go where the shape needs them); 'ratio' scales
+      // every part's kept share alike (0.4 and older)
+      fit: level.fit ?? 'error',
+      // parts LOD0 shows less than this % of from outside are dropped (0: off); from LOD2 on by default
+      dropHidden: level.dropHidden ?? (i >= 1 ? 0.25 : 0),
       quantize: level.quantize ? { normal: level.quantize.normal ?? 8, tangent: level.quantize.tangent ?? level.quantize.normal ?? 8, texcoord: level.quantize.texcoord ?? 16 } : null,
     };
   });
@@ -292,6 +304,8 @@ export function resolveHints(raw = {}) {
       weldPositions: s.weldPositions ?? DEFAULT_SIMPLIFY.weldPositions, creaseAngleDeg: s.creaseAngleDeg ?? DEFAULT_SIMPLIFY.creaseAngleDeg,
       lockUVSeams: s.lockUVSeams ?? DEFAULT_SIMPLIFY.lockUVSeams, keepEmissive: s.keepEmissive ?? DEFAULT_SIMPLIFY.keepEmissive,
       errorSpace: s.errorSpace ?? 'model',
+      // mirrored part pairs (left / right doors, wheels, lamps) get one simplification, mirrored
+      symmetry: s.symmetry ?? true,
     },
     lock: { nodes: lockEntries(raw.lock?.nodes), meshes: lockEntries(raw.lock?.meshes), materials: lockEntries(raw.lock?.materials) },
     rules: (raw.rules ?? []).map((rule, index) => ({ ...rule, index, matchName: rule.match === undefined ? null : matcher(rule.match),
@@ -315,3 +329,25 @@ export function resolveHints(raw = {}) {
 
 /** True when a lock list holds `name` at `level`. */
 export const locked = (entries, name, level = 0) => entries.some(e => level <= e.toLevel && (e.test ?? matcher(e.match))(name));
+
+/** The rules that apply to (names, material) at `level`, folded in order (later rules win field by field). */
+export function decide(settings, level, names, materialName) {
+  const out = { keep: false, ratio: null, ratioScale: 1, error: null, dropFromLevel: null, sloppy: null, prune: null, minTriangles: 0, keepMaterials: false, rules: [] };
+  for (const rule of settings.rules) {
+    if (rule.levels && !rule.levels.includes(level)) continue;
+    const nameHit = rule.matchName ? names.some(rule.matchName) : true;
+    const materialHit = rule.matchMaterial ? rule.matchMaterial(materialName) : true;
+    if (!nameHit || !materialHit) continue;
+    out.rules.push(rule.index);
+    if (rule.keep !== undefined) out.keep = rule.keep;
+    if (rule.ratio !== undefined) { out.ratio = rule.ratio; out.ratioScale = 1; }
+    if (rule.ratioScale !== undefined) out.ratioScale = rule.ratioScale;
+    if (rule.error !== undefined) out.error = rule.error;
+    if (rule.dropFromLevel !== undefined) out.dropFromLevel = rule.dropFromLevel;
+    if (rule.sloppy !== undefined) out.sloppy = rule.sloppy;
+    if (rule.prune !== undefined) out.prune = rule.prune;
+    if (rule.minTriangles !== undefined) out.minTriangles = rule.minTriangles;
+    if (rule.keepMaterials !== undefined) out.keepMaterials = rule.keepMaterials;
+  }
+  return out;
+}

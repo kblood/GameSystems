@@ -14,7 +14,8 @@
 //      it lies inside the shell, never beside or above the car;
 //   4. kept cells joined into rectangles, each a box whose half width stops `margin` short of the nearest surface its
 //      cells' side rays hit, so the box never pokes through a door or the body;
-//   5. a cell whose box would show outside LOD0's outline in any review view (under the sills, between the tyres) is
+//   5. a cell whose box would show outside LOD0's outline in any review view (under the sills, between the tyres), or,
+//      seen from above, in front of a surface the level shares with LOD0 (poking out through the cowl or the hood), is
 //      left out before the cells are joined.
 // The boxes take an existing dark material (`"@darkest"`, default) or a named one, and the vertex layout of that
 // material's primitives, so a merge group at the same level can join them into a draw call that is there anyway.
@@ -185,17 +186,32 @@ export function addBackers(doc, settings, level, { parts0 = null, views = [] } =
       const mid = (lo + hi) / 2;
       const reach = spec.reach;
       // LOD0's outline per review view, grown by a pixel: a box may only fill what LOD0 already covers
-      const CHECK = 512;
+      const CHECK = 512, SKIN = 0.05;
       const outlines = views.filter(v => v.name !== 'top').map(view => ({ view, mask: dilate(render(parts0, view, CHECK, { shade: false }).mask, CHECK) }));
+      // from above, the level's and LOD0's nearest surfaces (glass included); where the two agree the level shows LOD0's own
+      // outer skin (hood, cowl, roof), and a box in front of it pokes out of the car. Only from above: from the side a box
+      // behind wheel spokes sits in front of the brake it stands in for, which is what it is for
+      const skins = views.filter(v => v.name === 'top').map(view => {
+        const near = render(levelParts, view, CHECK, { shade: false, depth: true }).depth, ref = render(parts0, view, CHECK, { shade: false, depth: true }).depth;
+        const skin = new Float32Array(near.length).fill(Infinity);
+        for (let i = 0; i < near.length; i++) if (near[i] > -Infinity && ref[i] > -Infinity && Math.abs(near[i] - ref[i]) <= SKIN) skin[i] = near[i];
+        return { view, skin };
+      });
       const showsOutside = corners => {
         const geoOne = { positions: [], normals: [], indices: [] };
         pushBox(geoOne, corners, corners.reduce((a, p) => a.map((v, c) => v + p[c] / 8), [0, 0, 0]));
         const flat = new Float32Array(geoOne.indices.length * 3);
         geoOne.indices.forEach((ix, i) => { for (let c = 0; c < 3; c++) flat[i * 3 + c] = geoOne.positions[ix * 3 + c]; });
-        return outlines.some(({ view, mask }) => {
+        if (outlines.some(({ view, mask }) => {
           const m = render([{ positions: flat }], view, CHECK, { shade: false }).mask;
           for (let i = 0; i < m.length; i++) if (m[i] && !mask[i]) return true;
           return false;
+        })) return true;
+        return skins.some(({ view, skin }) => {
+          const box = render([{ positions: flat }], view, CHECK, { shade: false, depth: true }).depth;
+          let front = 0;
+          for (let i = 0; i < box.length; i++) if (box[i] > skin[i] + 0.002) front++;
+          return front > 2;
         });
       };
       const cell = 0.04;

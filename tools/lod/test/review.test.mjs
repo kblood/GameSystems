@@ -156,11 +156,13 @@ test('a budget the attribute-aware pass cannot meet uses the sloppy fallback on 
   const { sub, input } = await car('sloppy', { grille: true });
   const free = await runKit({ input, hints: { levels: [{ ratio: 0.3 }] }, outDir: join(sub, 'a'), sheet: false });
   const budget = 1100; // below what the rest reaches at its ratio floor plus the grille as the attribute-aware pass leaves it
-  const report = await runKit({ input, hints: { levels: [{ maxTriangles: budget }] }, outDir: join(sub, 'b'), sheet: false });
+  // weldPositions false: the split vertices as they are, which the attribute-aware pass cannot reduce on the grille (the
+  // default 'compact' weld can, see the weld test)
+  const report = await runKit({ input, hints: { levels: [{ maxTriangles: budget }], simplify: { weldPositions: false } }, outDir: join(sub, 'b'), sheet: false });
   assert.equal(report.ok, true, JSON.stringify(report.checks.failed));
   assert.ok(report.levels[1].sloppy?.some(p => p.startsWith('Grille')), JSON.stringify(report.levels[1]));
   assert.ok(!report.levels[1].sloppy.some(p => p.startsWith('Body')), 'the smooth body keeps the attribute-aware result');
-  const off = await runKit({ input, hints: { levels: [{ maxTriangles: budget, sloppy: false }] }, outDir: join(sub, 'c'), sheet: false });
+  const off = await runKit({ input, hints: { levels: [{ maxTriangles: budget, sloppy: false }], simplify: { weldPositions: false } }, outDir: join(sub, 'c'), sheet: false });
   assert.ok(!off.levels[1].sloppy, 'sloppy: false keeps it off');
 });
 

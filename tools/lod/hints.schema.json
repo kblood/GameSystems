@@ -178,6 +178,22 @@
             "maximum": 180,
             "description": "a simplified vertex whose authored normal is more than this many degrees off the faces it now belongs to gets those faces' area-weighted normal (shared across a UV seam, never across a hard edge); default 25, 0 turns it off"
           },
+          "creaseNormalsDeg": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 90,
+            "description": "where a simplified vertex's corners are more than repairNormalsDeg off their faces, its faces are grouped by this crease angle and each group gets its own angle-weighted normal (the vertex is split at the fold, which then shades as a hard edge); faces wound against all their corner normals are removed. Default 40; 0 keeps the 0.4.1 group-average repair"
+          },
+          "fit": {
+            "enum": ["error", "ratio"],
+            "description": "how a level meets maxTriangles: \"error\" (default) takes every part to its ratio floor and searches one error scale for all of them, so the budget is spent where the shape needs it; \"ratio\" scales the ratios first (0.4)"
+          },
+          "dropHidden": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100,
+            "description": "drop primitives of which LOD0 shows less than this % of their own area from outside (an id-buffer pass over the upper hemisphere; see-through parts do not hide anything): cavity shells under a hood, layers behind a panel. Default 0.25 from LOD2, 0 at LOD1; parts with rules, locks, floors or emission are never dropped"
+          },
           "quantize": {
             "type": "object",
             "additionalProperties": false,
@@ -248,8 +264,8 @@
           }
         },
         "weldPositions": {
-          "type": "boolean",
-          "description": "simplify across hard-edge vertex splits, then restore the best-fitting split vertex"
+          "enum": [true, false, "compact"],
+          "description": "simplify across hard-edge vertex splits, then restore the best-fitting split vertex. \"compact\" (default) simplifies a one-vertex-per-position copy, which meshoptimizer can reduce across hard edges; true keeps the 0.4 shadow index (coincident copies still act as seams); false simplifies the split vertices as they are"
         },
         "creaseAngleDeg": {
           "type": "number",
@@ -264,6 +280,10 @@
         "keepEmissive": {
           "type": "boolean",
           "description": "leave every emissive primitive whole"
+        },
+        "symmetry": {
+          "type": "boolean",
+          "description": "default true: a primitive that is the exact mirror image of another across the side axis (same material and triangle count, every vertex mirrored) takes its partner's simplified result, mirrored, so left and right come out the same"
         },
         "errorSpace": {
           "enum": [
@@ -476,6 +496,15 @@
           "prune": {
             "type": "boolean",
             "description": "false keeps every island of these parts (no meshoptimizer Prune) and never simplifies them away: small separate pieces the outline needs, such as door mirrors"
+          },
+          "minTriangles": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "a floor per primitive: never fewer triangles than this (wheel spokes, mirror housings). Like prune false it keeps every island, and the islands of the same mesh that touch the part (the mirror housing in the door's trim primitive) get the floor of their own"
+          },
+          "keepMaterials": {
+            "type": "boolean",
+            "description": "these parts keep their own materials through merge groups (a wheel stays alloy, gloss black and chrome instead of one recoloured mesh)"
           }
         }
       }

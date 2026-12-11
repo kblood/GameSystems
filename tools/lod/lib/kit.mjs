@@ -17,7 +17,7 @@ import { makeViews, partsBounds, render, sceneParts } from './raster.mjs';
 import { erode, modelSilhouette, partSilhouettes, popAtDistance, seeThrough } from './silhouette.mjs';
 import { composeSheet } from './sheet.mjs';
 
-export const KIT_VERSION = '0.4.1';
+export const KIT_VERSION = '0.5.0';
 export const GENERATOR = `gamesystems-lod-kit@${KIT_VERSION}`;
 
 const QUIET = new Logger(Logger.Verbosity.WARN);
@@ -324,7 +324,7 @@ export async function runKit(options) {
       (options.dryRun ? ' | dry run: nothing written' : unwritten ? ' | LOD files NOT written (failed checks; --keep-failed writes them)' : ''),
     settings: { profile: settings.profile, levels: settings.levels.map(l => Object.fromEntries(Object.entries({
       ratio: round4(l.ratio), error: l.error, maxError: l.maxError, maxTriangles: l.maxTriangles, maxPrimitives: l.maxPrimitives, showFromM: l.showFromM,
-      swapMaterials: l.swapMaterials, lamps: l.lamps, quantize: l.quantize }).filter(([, v]) => v !== null && v !== undefined))) },
+      swapMaterials: l.swapMaterials, lamps: l.lamps, quantize: l.quantize, fit: l.fit, dropHidden: l.dropHidden }).filter(([, v]) => v !== null && v !== undefined))) },
     levels: levels.map(L => ({
       level: L.level, file: L.file, written: L.written, triangles: L.summary.triangles, primitives: L.summary.primitives, materials: L.summary.materials.length,
       bytes: L.bytes, ratio: L.level ? round4(L.summary.triangles / Math.max(1, levels[0].summary.triangles)) : 1,
@@ -340,6 +340,10 @@ export async function runKit(options) {
       ...(L.seeThrough ? { seeThrough: L.seeThrough } : {}),
       ...(L.log?.backers?.length ? { backers: L.log.backers } : {}),
       ...(L.log?.normals?.repaired ? { normals: L.log.normals } : {}),
+      ...(L.log?.shading ? { shading: L.log.shading } : {}),
+      ...(L.log?.hidden?.length ? { hidden: L.log.hidden } : {}),
+      ...(L.log?.protected?.length ? { protected: L.log.protected } : {}),
+      ...(L.log?.mirrored?.length ? { mirrored: L.log.mirrored } : {}),
       ...(L.log?.quantized ? { quantized: L.log.quantized } : {}),
       ...(L.partWorst ? { worstParts: L.partWorst } : {}),
       ...(L.switch ? { switch: L.switch } : {}),
