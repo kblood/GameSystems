@@ -77,5 +77,40 @@ namespace GameSystems.Crowd.Tests
             Assert.That(f.Walking, Is.False, "stopped");
             Assert.That(Math.Abs(f.Z - tz), Is.LessThan(f.StartBeyond + 0.05), $"stopped by the simulation ({f.Z:F2} against {tz:F2})");
         }
+
+        [Test]
+        public void ASlowWalkerTakesShorterStridesAndItsRootKeepsTheirPace()
+        {
+            var g = GaitCurve.Player();
+            double v0 = g.AnimatedSpeed(g.SlowestWalk);
+            foreach (double speed in new[] { 0.45, 0.7, 1.35 })
+            {
+                var f = new GaitFollower(g) { MinStrideWarp = 0.6 };
+                double dt = 1.0 / 60, phase = 0, tz = 0;
+                f.Reset(0, 0, 0, speed);
+                double warp = 0, rate = 0, root = 0;
+                int n = 0;
+                for (int i = 0; i < 60 * 10; i++)
+                {
+                    tz += speed * dt;
+                    double z0 = f.Z;
+                    f.Step(0, tz, 0, speed, 0, dt, phase);
+                    phase += f.Rate * dt / g.CycleDuration(Math.Max(f.Param, 0.02));
+                    phase -= Math.Floor(phase);
+                    if (i < 60 * 4) continue;
+                    warp += f.StrideWarp; rate += f.Rate; root += (f.Z - z0) / dt; n++;
+                    // Root-motion consistent: the root moves as the warped stride's feet do.
+                    Assert.That(f.Speed, Is.EqualTo(g.AnimatedSpeed(f.Param) * f.StrideWarp * f.Rate).Within(1e-9));
+                }
+                warp /= n; rate /= n; root /= n;
+                double want = speed >= v0 ? 1 : Math.Max(0.6, Math.Sqrt(speed / v0));
+                Assert.That(warp, Is.EqualTo(want).Within(0.02), $"{speed} m/s: stride share");
+                Assert.That(root, Is.EqualTo(speed).Within(0.03), $"{speed} m/s: the root keeps the walker's pace");
+                if (speed < v0) Assert.That(rate, Is.GreaterThan(speed / v0 + 0.05), $"{speed} m/s: the cadence slows less than the speed");
+                var off = new GaitFollower(g);
+                off.Reset(0, 0, 0, speed);
+                Assert.That(off.StrideWarp, Is.EqualTo(1), "unwarped by default");
+            }
+        }
     }
 }

@@ -76,6 +76,10 @@ namespace GameSystems.Crowd
     /// The blend tree's speed parameter (stride and pose) follows the walker's cruising speed slowly and never drops into the
     /// blend with the standing clip while walking, so a planted foot is not moved by a change of blend; the playback rate
     /// (cadence) makes up the rest at once: the simulation's speed plus a correction for how far the root is behind or ahead.
+    /// Slower than the slowest walking clip, the stride is warped shorter (<see cref="StrideWarp"/>, down to
+    /// <see cref="MinStrideWarp"/>; the rig scales its feet's distance along the walk by it, as FootIK's stride warp does) and the
+    /// cadence slows by the rest, so a slow walker takes short steps rather than slow-motion long ones; the root's speed is
+    /// the warped stride's, so it stays root-motion consistent.
     /// It starts and stops with the feet together (mid-stance, <see cref="MidStance"/>): a start asks the rig to begin the walk
     /// there (<see cref="Started"/>), a stop walks on at the slowest cadence until the clip gets there. A rig that knows its
     /// planted foot (from its foot IK) moves the root by that foot's drift with <see cref="Shift"/>. Standing, the root
@@ -109,10 +113,22 @@ namespace GameSystems.Crowd
         /// </summary>
         public double Settle = 0;
         public double MaxError = 0.8, Snap = 2.5;
+        /// <summary>
+        /// The shortest stride, as a share of the clip's, a walker slower than the slowest walking clip takes (1: the clip's
+        /// stride at a slower cadence only, as before 0.3.4). Below that clip's speed v0 the stride is sqrt(v / v0) of it (stride
+        /// and cadence each take half the slow-down, as people's do), no shorter than this.
+        /// </summary>
+        public double MinStrideWarp = 1;
+        /// <summary>How fast the warp may change (share of the stride per second): a planted foot slides by the change times
+        /// its distance from the root, so it changes about as slowly as the stride's blend does.</summary>
+        public double WarpRate = 0.6;
 
         public double X, Z, Yaw;
         /// <summary>The blend tree's speed parameter (m/s of the clips on the player's body) and playback rate.</summary>
         public double Param, Rate = 1;
+        /// <summary>The stride's share of the clip's (1 unwarped; see <see cref="MinStrideWarp"/>): the rig shortens its feet's
+        /// reach along the walk by it. <see cref="Speed"/> includes it.</summary>
+        public double StrideWarp = 1;
         /// <summary>Ground speed of the root (m/s, along its facing), the planted feet's speed.</summary>
         public double Speed;
         public bool Walking, Stopping;
@@ -131,7 +147,7 @@ namespace GameSystems.Crowd
         public bool HasPivot;
         public double PivotX, PivotZ;
 
-        private double vx, vz, cruise, lastPhase = double.NaN;
+        private double vx, vz, cruise, slow, lastPhase = double.NaN;
         private bool started;
 
         public GaitFollower(GaitCurve gaits) { Gaits = gaits ?? GaitCurve.Player(); }
@@ -147,12 +163,23 @@ namespace GameSystems.Crowd
             Walking = speed > 0.15;
             Stopping = Started = false;
             cruise = Walking ? Math.Max(speed, Gaits.SlowestWalk * Stride) : 0;
+            slow = Walking ? speed : 0;
             Param = cruise / Stride;
-            Rate = Param > 0.02 ? Gaits.Rate(Param) : 1;
-            Speed = Param > 0.02 ? Rate * Gaits.AnimatedSpeed(Param) * Stride : 0;
+            StrideWarp = Walking ? WarpFor(slow) : 1;
+            double animated = Param > 0.02 ? Gaits.AnimatedSpeed(Param) * Stride * StrideWarp : 0;
+            Rate = animated > 1e-4 ? Math.Min(Gaits.MaxRate, Math.Max(Gaits.MinRate, speed / animated)) : 1;
+            Speed = animated * Rate;
             Pulled = Error = Lateral = 0;
             lastPhase = double.NaN;
             started = true;
+        }
+
+        /// <summary>The stride's share of the slowest walking clip's for a walker going <paramref name="speed"/> m/s.</summary>
+        public double WarpFor(double speed)
+        {
+            if (MinStrideWarp >= 1) return 1;
+            double v0 = Gaits.AnimatedSpeed(Gaits.SlowestWalk) * Stride;
+            return v0 > 1e-4 && speed < v0 ? Math.Max(MinStrideWarp, Math.Sqrt(Math.Max(0, speed) / v0)) : 1;
         }
 
         /// <summary>The root moved by (<paramref name="dx"/>, <paramref name="dz"/>): its planted foot's drift taken back.</summary>
@@ -198,6 +225,8 @@ namespace GameSystems.Crowd
             {
                 Walking = true; Stopping = false; Started = true;
                 cruise = Math.Max(Math.Max(v, cruise), Gaits.SlowestWalk * Stride);
+                slow = Math.Max(v, Math.Min(0.8, Math.Max(0, Gain * along)));
+                StrideWarp = WarpFor(slow);
             }
             else if (Walking && !Stopping && v < 0.12 && (dist < StopWithin || along < 0.05 && dist < 0.6)) Stopping = true;
             else if (Stopping && (v > 0.3 || dist > 0.6)) Stopping = false;
@@ -236,12 +265,20 @@ namespace GameSystems.Crowd
             // (rate) for the speed wanted now.
             if (Walking)
             {
-                double cruiseWant = Math.Max(Gaits.SlowestWalk * Stride, Math.Max(v, Math.Min(wantSpeed, 0.8)));
-                if (!Stopping) cruise += (cruiseWant - cruise) * (1 - Math.Exp(-dt / (cruiseWant > cruise ? CruiseUp : CruiseDown)));
+                double slowWant = Math.Max(v, Math.Min(wantSpeed, 0.8));
+                double cruiseWant = Math.Max(Gaits.SlowestWalk * Stride, slowWant);
+                if (!Stopping)
+                {
+                    cruise += (cruiseWant - cruise) * (1 - Math.Exp(-dt / (cruiseWant > cruise ? CruiseUp : CruiseDown)));
+                    slow += (slowWant - slow) * (1 - Math.Exp(-dt / (slowWant > slow ? CruiseUp : CruiseDown)));
+                    double warp = WarpFor(slow), step = WarpRate * dt;
+                    StrideWarp = Math.Max(StrideWarp - step, Math.Min(StrideWarp + step, warp));
+                }
                 cruise = Math.Max(cruise, Gaits.SlowestWalk * Stride);
             }
             Param = Walking ? cruise / Stride : 0;
-            double animated = Param > 0.02 ? Gaits.AnimatedSpeed(Param) * Stride : 0;
+            if (!Walking) StrideWarp = 1;
+            double animated = Param > 0.02 ? Gaits.AnimatedSpeed(Param) * Stride * StrideWarp : 0;
             Rate = animated > 1e-4 ? Math.Min(Gaits.MaxRate, Math.Max(Gaits.MinRate, wantSpeed / animated)) : 1;
             Speed = animated > 1e-4 ? animated * Rate : 0;
             double yr = Yaw * Math.PI / 180;
