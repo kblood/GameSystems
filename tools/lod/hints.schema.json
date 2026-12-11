@@ -172,6 +172,12 @@
               }
             }
           },
+          "repairNormalsDeg": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 180,
+            "description": "a simplified vertex whose authored normal is more than this many degrees off the faces it now belongs to gets those faces' area-weighted normal (shared across a UV seam, never across a hard edge); default 25, 0 turns it off"
+          },
           "quantize": {
             "type": "object",
             "additionalProperties": false,

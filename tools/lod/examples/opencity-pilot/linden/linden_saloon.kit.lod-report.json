@@ -1,5 +1,5 @@
 {
- "tool": "gamesystems-lod-kit@0.4.0",
+ "tool": "gamesystems-lod-kit@0.4.1",
  "mode": "build",
  "asset": "linden/linden_saloon.glb",
  "hints": "linden/linden_saloon.lod.json",
@@ -405,7 +405,12 @@
     "px": 326,
     "popPct": 1.98
    },
-   "budget": 45000
+   "budget": 45000,
+   "normals": {
+    "maxDeg": 25,
+    "vertices": 47740,
+    "repaired": 4328
+   }
   },
   {
    "level": 2,
@@ -745,7 +750,12 @@
     "px": 84,
     "popPct": 8.52
    },
-   "budget": 7800
+   "budget": 7800,
+   "normals": {
+    "maxDeg": 25,
+    "vertices": 10901,
+    "repaired": 2050
+   }
   }
  ],
  "checks": {

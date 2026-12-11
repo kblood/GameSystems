@@ -43,7 +43,7 @@ const DEFAULT_SIMPLIFY = Object.freeze({ weldPositions: false, creaseAngleDeg: 0
 
 const KNOWN = {
   root: ['$schema', 'extends', 'profile', 'levels', 'simplify', 'lock', 'rules', 'merge', 'backers', 'hidden', 'checks', 'screen', 'views', 'output', 'notes'],
-  level: ['ratio', 'error', 'maxError', 'maxTriangles', 'maxPrimitives', 'textureSize', 'showFromM', 'sloppy', 'swapMaterials', 'lamps', 'quantize'],
+  level: ['ratio', 'error', 'maxError', 'maxTriangles', 'maxPrimitives', 'textureSize', 'showFromM', 'sloppy', 'swapMaterials', 'lamps', 'quantize', 'repairNormalsDeg'],
   lamps: ['maxTriangles', 'ratio', 'error', 'maxError', 'note'],
   quantize: ['normal', 'tangent', 'texcoord', 'note'],
   backer: ['name', 'fromLevel', 'auto', 'box', 'material', 'parent', 'margin', 'reach', 'minPx', 'region', 'note'],
@@ -276,6 +276,8 @@ export function resolveHints(raw = {}) {
       showFromM: level.showFromM ?? raw.screen?.distancesM?.[i] ?? null,
       sloppy: level.sloppy ?? true, swapMaterials: level.swapMaterials ?? null,
       lamps: level.lamps ? { maxTriangles: level.lamps.maxTriangles, ratio: level.lamps.ratio ?? null, error: level.lamps.error ?? null, maxError: level.lamps.maxError ?? null } : null,
+      // simplified vertices whose normal is this far off their new faces get those faces' normal (0: off)
+      repairNormalsDeg: level.repairNormalsDeg ?? 25,
       quantize: level.quantize ? { normal: level.quantize.normal ?? 8, tangent: level.quantize.tangent ?? level.quantize.normal ?? 8, texcoord: level.quantize.texcoord ?? 16 } : null,
     };
   });

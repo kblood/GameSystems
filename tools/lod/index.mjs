@@ -12,5 +12,6 @@ export { diffImage, makeViews, maskDiff, partsBounds, render, sceneParts } from 
 export { erode, modelSilhouette, partSilhouettes, popAtDistance, popFromImages, screenPixels, seeThrough } from './lib/silhouette.mjs';
 export { addBackers, gridRectangles } from './lib/backers.mjs';
 export { quantizeLevel } from './lib/quantize.mjs';
+export { repairNormals } from './lib/normals.mjs';
 export { composeSheet } from './lib/sheet.mjs';
 export { starterHints } from './lib/starter.mjs';

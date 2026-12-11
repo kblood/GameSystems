@@ -1,4 +1,4 @@
-# OpenCity pilot (LOD kit 0.4.0)
+# OpenCity pilot (LOD kit 0.4.1)
 
 Four OpenCity assets run through the kit from their vendored LOD0 files. Each folder holds the hints that were used, the kit
 report, the Blender Workbench contact sheet (rendered through OpenCity's `scripts/gpu-run.mjs`, one job each, then scaled down to a
@@ -13,7 +13,8 @@ node lod-kit.mjs render skarv_gt.lod-report.json --opencity <OpenCity> --farm-ar
 
 ## Results
 
-Kit 0.4.0 for the cars (lamp budget, quantization and backers, below); the tree rows are still the 0.3.0 run. Outline is the
+Kit 0.4.1 for the cars (lamp budget, quantization, backers and normal repair, below); the tree rows are still the 0.3.0 run. 0.4.1
+only rewrote normals, so the counts, bytes and CPU-sheet measures are those of the 0.4.0 run, and the car sheets are from that run. Outline is the
 largest outline change against LOD0 over the review views. Pop is the share of pixels that change at the switch distance, at true
 screen size (LOD1 at 18 m, LOD2 at 70 m for cars; 24 m and 40 m for trees). See-through is the largest share of LOD0's body, in
 any of the front 3/4, side and rear 3/4 views, where a level shows the background through a hole in its own outline (a door shut
@@ -47,6 +48,11 @@ fewer bytes, with less outline change and about a tenth of the see-through. Thre
   behind them with dark boxes inside the shell: 132 triangles in 11 boxes (Linden LOD2), 264 in 22 (Skarv). They take the darkest
   mergeable material, so a merge group absorbs them with no extra draw call. LOD1 gets a few too (36-144 triangles) where its
   simplified panels open hairline gaps.
+- **Normal repair** (`repairNormalsDeg: 25`, the default from 0.4.1): when a collapse moves a vertex, its authored normal no longer
+  fits the faces around it, and in game this showed as bright glints and streaks on the LOD2 doors and sills. After simplifying,
+  the kit replaces any normal more than 25 degrees off the area-weighted average of its smoothing group (same position, authored
+  normals within 45 degrees, so hard edges stay hard). 4,328 / 2,050 vertices on Linden LOD1 / LOD2, 4,118 / 2,186 on Skarv;
+  triangles, draws and bytes are unchanged. Some panel crumple at LOD2 is in the geometry itself and stays.
 
 The LOD2 budget dropped from 12,000 to 7,800, and door mirrors keep their islands (`prune: false` on `Mirror_*`). Linden's LOD2 pop is
 still 0.3 points above carkit's: its wheels lose the most at this budget.

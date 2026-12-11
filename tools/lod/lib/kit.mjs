@@ -17,7 +17,7 @@ import { makeViews, partsBounds, render, sceneParts } from './raster.mjs';
 import { erode, modelSilhouette, partSilhouettes, popAtDistance, seeThrough } from './silhouette.mjs';
 import { composeSheet } from './sheet.mjs';
 
-export const KIT_VERSION = '0.4.0';
+export const KIT_VERSION = '0.4.1';
 export const GENERATOR = `gamesystems-lod-kit@${KIT_VERSION}`;
 
 const QUIET = new Logger(Logger.Verbosity.WARN);
@@ -339,6 +339,7 @@ export async function runKit(options) {
       ...(L.silhouette ? { outlineChangePct: L.silhouette } : {}),
       ...(L.seeThrough ? { seeThrough: L.seeThrough } : {}),
       ...(L.log?.backers?.length ? { backers: L.log.backers } : {}),
+      ...(L.log?.normals?.repaired ? { normals: L.log.normals } : {}),
       ...(L.log?.quantized ? { quantized: L.log.quantized } : {}),
       ...(L.partWorst ? { worstParts: L.partWorst } : {}),
       ...(L.switch ? { switch: L.switch } : {}),

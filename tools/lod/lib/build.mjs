@@ -25,6 +25,7 @@ import { locked, matcher } from './hints.mjs';
 import { mergeGroups } from './merge.mjs';
 import { addBackers } from './backers.mjs';
 import { quantizeLevel } from './quantize.mjs';
+import { repairNormals } from './normals.mjs';
 
 /** Names a rule can match for a mesh: the mesh's own name and every node that draws it. */
 function meshNames(mesh, nodesByMesh) {
@@ -334,6 +335,7 @@ export async function buildLevel(doc, settings, levelSettings, { beforeMerge = n
 
   // 4. write the indices back; a primitive simplified to nothing is removed, never written empty
   let errWeighted = 0, errTris = 0, maxRel = 0, maxM = 0;
+  const normalsLog = { maxDeg: levelSettings.repairNormalsDeg ?? 0, vertices: 0, repaired: 0 };
   const emptied = new Set();
   for (const w of work) {
     if (w.keep || !w.result || w.result === w.source) continue;
@@ -347,11 +349,17 @@ export async function buildLevel(doc, settings, levelSettings, { beforeMerge = n
     const array = w.positions.length / 3 > 65535 ? Uint32Array.from(w.result) : Uint16Array.from(w.result);
     w.prim.setIndices(doc.createAccessor().setType('SCALAR').setArray(array).setBuffer(buffer));
     compactPrimitive(w.prim);
+    // kept vertices whose authored normal no longer matches the coarser faces round them (streaks across long triangles)
+    if (levelSettings.repairNormalsDeg > 0) {
+      const fixed = repairNormals(w.prim, { maxDeg: levelSettings.repairNormalsDeg });
+      if (fixed) { normalsLog.vertices += fixed.vertices; normalsLog.repaired += fixed.repaired; }
+    }
     // relative error x the primitive's world extent (largest world scale of the nodes drawing it) = metres
     const metres = rel * w.partScale;
     maxRel = Math.max(maxRel, rel); maxM = Math.max(maxM, metres);
     errWeighted += rel * w.triangles; errTris += w.triangles;
   }
+  log.normals = normalsLog;
   log.error = { maxRel: round(maxRel), meanRel: round(errTris ? errWeighted / errTris : 0), maxM: round(maxM) };
   log.fit = { ...mainFit, triangles: total, ...(reserve ? { reserved: reserve } : {}), ...(lampFit ? { lamps: lampFit } : {}) };
 

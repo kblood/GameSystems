@@ -1,5 +1,5 @@
 {
- "tool": "gamesystems-lod-kit@0.4.0",
+ "tool": "gamesystems-lod-kit@0.4.1",
  "mode": "build",
  "asset": "skarv/skarv_gt.glb",
  "hints": "skarv/skarv_gt.lod.json",
@@ -373,7 +373,12 @@
     "px": 272,
     "popPct": 1.07
    },
-   "budget": 45000
+   "budget": 45000,
+   "normals": {
+    "maxDeg": 25,
+    "vertices": 40199,
+    "repaired": 4118
+   }
   },
   {
    "level": 2,
@@ -668,7 +673,12 @@
     "px": 70,
     "popPct": 5.99
    },
-   "budget": 7800
+   "budget": 7800,
+   "normals": {
+    "maxDeg": 25,
+    "vertices": 9213,
+    "repaired": 2186
+   }
   }
  ],
  "checks": {
