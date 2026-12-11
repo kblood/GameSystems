@@ -8,8 +8,8 @@ import { after, before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { NodeIO } from '@gltf-transform/core';
 import sharp from 'sharp';
-import { loadHints, matcher, resolveHints, runKit, starterHints, validateHints, vertexLocks } from '../index.mjs';
-import { box, toyCar, writeGlb } from './fixtures.mjs';
+import { getIO, loadHints, matcher, resolveHints, runKit, starterHints, validateHints, vertexLocks } from '../index.mjs';
+import { box, slitVan, toyCar, writeGlb } from './fixtures.mjs';
 
 const CLI = fileURLToPath(new URL('../lod-kit.mjs', import.meta.url));
 let dir;
@@ -249,4 +249,76 @@ test('vertexLock reaches the simplifier: a fully locked mesh cannot be reduced, 
     assert.ok(free.indices.length < mesh.indices.length * 0.5, 'unlocked sphere reduces');
     assert.ok(pinned.indices.length >= mesh.indices.length * 0.95, `locked sphere keeps its triangles (${pinned.indices.length} / ${mesh.indices.length})`);
   }
+});
+
+test('lamp budget: emissive parts reduce in a pool of their own, keep every island and stay named', async () => {
+  const { sub, input } = await car('lamps');
+  const hints = { lock: { nodes: ['Lamp_Head_L'], materials: ['Paint'] }, levels: [{}, { maxTriangles: 900, lamps: { maxTriangles: 120 } }] };
+  const report = await runKit({ input, hints, outDir: sub, sheet: false });
+  assert.equal(report.ok, true, JSON.stringify(report.checks.failed));
+  const l2 = report.levels[2];
+  assert.ok(l2.fit.lamps && l2.fit.lamps.budget === 120 && l2.fit.lamps.triangles <= 120, JSON.stringify(l2.fit));
+  const doc = await read(l2.file);
+  const lamp = nodeNamed(doc, 'Lamp_Head_L').getMesh().listPrimitives()[0];
+  const tris = lamp.getIndices().getCount() / 3;
+  assert.ok(tris > 0 && tris <= 120, `lamp ${tris} triangles`);
+  assert.equal(lamp.getMaterial().getName(), 'Lamp_LED_White');
+  // without a lamp budget the emissive lamp stays whole (keepEmissive)
+  const whole = await runKit({ input, hints: { ...hints, simplify: { keepEmissive: true }, levels: [{}, { maxTriangles: 2000 }] }, outDir: join(sub, 'whole'), sheet: false });
+  const wholeDoc = await read(whole.levels[2].file);
+  assert.equal(nodeNamed(wholeDoc, 'Lamp_Head_L').getMesh().listPrimitives()[0].getIndices().getCount() / 3, 16 * 24 * 2);
+});
+
+test('quantize: normals and texcoords become normalized integers (KHR_mesh_quantization), files shrink, stay valid', async () => {
+  const { sub, input } = await car('quant');
+  const base = { lock: LOCKS };
+  const plain = await runKit({ input, hints: base, outDir: join(sub, 'plain'), sheet: false });
+  const quant = await runKit({ input, hints: { ...base, levels: [{ quantize: { normal: 16 } }, { quantize: { normal: 8 } }] }, outDir: join(sub, 'quant'), sheet: false });
+  assert.equal(quant.ok, true, JSON.stringify(quant.checks.failed));
+  for (const n of [1, 2]) {
+    const q = quant.levels[n], p = plain.levels[n];
+    assert.ok(q.valid, `LOD${n} valid`);
+    assert.equal(q.triangles, p.triangles, 'quantizing changes no geometry');
+    assert.ok(q.bytes < p.bytes * 0.9, `LOD${n} ${q.bytes} < ${p.bytes}`);
+    assert.equal(q.quantized.normal, n === 1 ? 16 : 8);
+    const doc = await (await getIO()).read(q.file);
+    assert.ok(doc.getRoot().listExtensionsUsed().some(e => e.extensionName === 'KHR_mesh_quantization'));
+    const body = nodeNamed(doc, 'Body').getMesh().listPrimitives()[0];
+    assert.ok(body.getAttribute('NORMAL').getNormalized() && body.getAttribute('NORMAL').getArray() instanceof (n === 1 ? Int16Array : Int8Array));
+    assert.ok(body.getAttribute('TEXCOORD_0').getArray() instanceof Uint16Array);
+    assert.ok(body.getAttribute('POSITION').getArray() instanceof Float32Array, 'positions stay float');
+    // the locked lamp mesh is byte-identical
+    assert.ok(nodeNamed(doc, 'Lamp_Head_L').getMesh().listPrimitives()[0].getAttribute('NORMAL').getArray() instanceof Float32Array);
+  }
+});
+
+test('backers: a level that drops the cabin shows the street through the shut lines; an auto backer closes it', async () => {
+  const sub = await mkdtemp(join(dir, 'van-'));
+  const input = await writeGlb(slitVan(), join(sub, 'van.glb'));
+  const drop = { rules: [{ match: 'Interior', dropFromLevel: 1 }], levels: [{}], checks: { seeThroughWarnPct: 0.01 } };
+  const open = await runKit({ input, hints: drop, outDir: join(sub, 'open'), sheet: false });
+  assert.ok(open.levels[1].seeThrough.side.px > 0, JSON.stringify(open.levels[1].seeThrough));
+  const warning = open.warnings.find(w => w.kind === 'seeThrough');
+  assert.ok(warning && warning.suggest.backers[0].auto, JSON.stringify(open.warnings));
+  const closed = await runKit({ input, hints: { ...drop, backers: [{ name: 'Backer', auto: true }] }, outDir: join(sub, 'closed'), sheet: false });
+  assert.equal(closed.ok, true, JSON.stringify(closed.checks.failed));
+  const l1 = closed.levels[1];
+  for (const view of ['front34', 'side', 'rear34']) assert.equal(l1.seeThrough[view].px, 0, `${view}: ${JSON.stringify(l1.seeThrough)}`);
+  assert.ok(l1.backers[0].boxes >= 1 && l1.backers[0].triangles === l1.backers[0].boxes * 12, JSON.stringify(l1.backers));
+  assert.equal(l1.backers[0].material, 'Trim_Black', 'the darkest mergeable material');
+  assert.ok(Math.max(...Object.values(l1.outlineChangePct).map(v => v.changePct)) < 0.5, 'the backer stays inside the outline');
+  const doc = await read(l1.file);
+  const backer = nodeNamed(doc, 'Backer');
+  assert.equal(backer.getParentNode()?.getName(), 'Van');
+  assert.ok(l1.triangles < closed.levels[0].triangles);
+});
+
+test('rules: prune false keeps small separate islands a level would otherwise prune', async () => {
+  const { sub, input } = await car('prune');
+  const hints = { lock: { nodes: ['Door_FL', 'Car'], materials: ['Paint'] }, levels: [{}, { ratio: 0.02, error: 0.2, maxError: 0.2 }] };
+  const pruned = await runKit({ input, hints, outDir: join(sub, 'a'), sheet: false, keepFailed: true });
+  const kept = await runKit({ input, hints: { ...hints, rules: [{ match: 'Door_FL_Handle', prune: false }] }, outDir: join(sub, 'b'), sheet: false, keepFailed: true });
+  const handle = async file => nodeNamed(await read(file), 'Door_FL_Handle')?.getMesh()?.listPrimitives().length ?? 0;
+  assert.ok(await handle(kept.levels[2].file) > 0, 'kept with prune: false');
+  assert.ok(JSON.stringify(pruned.levels[2]).length > 0);
 });

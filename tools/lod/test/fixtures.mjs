@@ -108,6 +108,32 @@ export function toyCar({ antenna = true, grille = false, marker = false } = {}) 
   return doc;
 }
 
+/**
+ * A boxy shell with a door shut line: side panels at x = +-0.9 split into front / rear doors with a 4 cm gap at z = 0,
+ * roof, floor, nose and tail, and a cabin (Interior) behind the gap. LOD0 shows the cabin through the shut lines; a
+ * level that drops the cabin shows the background there.
+ */
+export function slitVan() {
+  const doc = new Document();
+  const buffer = doc.createBuffer();
+  const paint = doc.createMaterial('Paint').setBaseColorFactor([0.1, 0.25, 0.5, 1]);
+  const trim = doc.createMaterial('Trim_Black').setBaseColorFactor([0.02, 0.02, 0.02, 1]);
+  const fabric = doc.createMaterial('Interior_Fabric').setBaseColorFactor([0.3, 0.2, 0.1, 1]);
+  const van = doc.createNode('Van');
+  const part = (name, size, at, material) => van.addChild(doc.createNode(name).setTranslation(at).setMesh(meshOf(doc, buffer, name, box(size), material)));
+  for (const [side, x] of [['L', -0.9], ['R', 0.9]]) {
+    part(`Door_F${side}`, [0.04, 1.0, 1.48], [x, 0.8, 0.76], paint);
+    part(`Door_R${side}`, [0.04, 1.0, 1.48], [x, 0.8, -0.76], paint);
+  }
+  part('Roof', [1.84, 0.04, 3.6], [0, 1.32, 0], paint);
+  part('Floor', [1.84, 0.04, 3.6], [0, 0.28, 0], trim);
+  part('Nose', [1.84, 1.08, 0.04], [0, 0.8, 1.52], paint);
+  part('Tail', [1.84, 1.08, 0.04], [0, 0.8, -1.52], paint);
+  van.addChild(doc.createNode('Interior').setTranslation([0, 0.8, 0]).setMesh(meshOf(doc, buffer, 'Interior', sphere(20, 28, [0.8, 0.49, 1.45]), fabric)));
+  doc.createScene('Scene').addChild(van);
+  return doc;
+}
+
 export async function writeGlb(doc, path) {
   await new NodeIO().write(path, doc);
   return path;

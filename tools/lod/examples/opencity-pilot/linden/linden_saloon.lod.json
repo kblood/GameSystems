@@ -1,8 +1,21 @@
 {
   "$schema": "https://raw.githubusercontent.com/kblood/GameSystems/main/tools/lod/hints.schema.json",
   "extends": "vehicle",
-  "notes": "OpenCity pilot: vehicle preset (static non-paint, non-emissive parts merged per pivot from LOD1, wider colour families from LOD2) plus the LOD2 fuel-flap fix the first report suggested.",
+  "notes": "OpenCity pilot: vehicle preset (static non-paint, non-emissive parts merged per pivot from LOD1, wider colour families from LOD2) plus two LOD2 fixes the reports suggested: the fuel flap and the tail-lid lamp housing stay whole.",
   "rules": [
-    { "match": "FuelFlap_Mesh", "keep": true, "levels": [2] }
+    {
+      "match": "FuelFlap_Mesh",
+      "keep": true,
+      "levels": [
+        2
+      ]
+    },
+    {
+      "match": "Lamp_TailLid_Housing",
+      "keep": true,
+      "levels": [
+        2
+      ]
+    }
   ]
 }

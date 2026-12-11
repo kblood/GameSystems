@@ -14,10 +14,10 @@ import { runChecks } from './checks.mjs';
 import { PRESET_DIR, hintsBeside, loadHints, locked, matcher, resolveHints } from './hints.mjs';
 import { getIO, meshDigests, readGlb, summarize, validateBytes, boundsDriftPct } from './inspect.mjs';
 import { makeViews, partsBounds, render, sceneParts } from './raster.mjs';
-import { modelSilhouette, partSilhouettes, popAtDistance } from './silhouette.mjs';
+import { erode, modelSilhouette, partSilhouettes, popAtDistance, seeThrough } from './silhouette.mjs';
 import { composeSheet } from './sheet.mjs';
 
-export const KIT_VERSION = '0.3.0';
+export const KIT_VERSION = '0.4.0';
 export const GENERATOR = `gamesystems-lod-kit@${KIT_VERSION}`;
 
 const QUIET = new Logger(Logger.Verbosity.WARN);
@@ -99,15 +99,26 @@ export async function runKit(options) {
     settings.levels = resolveHints({ ...raw, levels: Array.from({ length: count }, (_, i) => raw.levels?.[i] ?? {}) }).levels;
   }
 
+  // the review cameras, framed on LOD0 (automatic backers look for gaps through them while a level is built)
+  const bounds = partsBounds(parts0);
+  const views = makeViews(bounds, settings.views);
+
   for (let n = 1; n <= count; n++) {
     let bytes, file, log = null, partsPreMerge = null;
     if (mode === 'check') {
       file = files[n - 1];
       bytes = await readFile(file);
     } else {
-      const doc = await readGlb(io, sourceBytes, input);
-      doc.setLogger(QUIET);
-      log = await buildLevel(doc, settings, settings.levels[n - 1], { beforeMerge: d => { partsPreMerge = sceneParts(d, look); } });
+      // backers add triangles after the budget fit: when they push the level over, build it again with them reserved
+      let doc, reserve = 0;
+      for (let attempt = 0; attempt < 3; attempt++) {
+        doc = await readGlb(io, sourceBytes, input);
+        doc.setLogger(QUIET);
+        log = await buildLevel(doc, settings, settings.levels[n - 1], { beforeMerge: d => { partsPreMerge = sceneParts(d, look); }, reference: { parts0, views }, reserve });
+        const extra = log.backers.reduce((sum, b) => sum + b.triangles, 0), budget = settings.levels[n - 1].maxTriangles;
+        if (!extra || !budget || log.fit.triangles + extra <= budget) break;
+        reserve = Math.max(reserve, extra);
+      }
       doc.getRoot().getAsset().generator = GENERATOR;
       bytes = Buffer.from(await io.writeBinary(doc));
       file = join(outDir, settings.output.pattern.replace('{stem}', stem).replace('{n}', String(n)));
@@ -142,9 +153,7 @@ export async function runKit(options) {
     }
   }
 
-  // silhouettes, views, switches
-  const bounds = partsBounds(parts0);
-  const views = makeViews(bounds, settings.views);
+  // silhouettes, see-through, switches
   const tile = settings.views.tile;
   const warnings = [];
   const warn = (level, kind, message, suggest = null, extra = {}) => warnings.push({ level, kind, message, ...(suggest ? { suggest } : {}), ...extra });
@@ -194,6 +203,24 @@ export async function runKit(options) {
         warn(L.level, 'partOutline', `part ${p.part} changed ${p.changePct}% of its outline at LOD${L.level} -> keep it whole or raise its ratio`,
           partOutlineSuggest(p, L.level));
       }
+    }
+  }
+
+  // see-through: background showing inside LOD0's outline (a door gap whose cabin is gone, a pulled-back panel)
+  const SEE_SIZE = 1024;
+  const seeViews = views.filter(v => v.name !== 'top');
+  const innerMasks = seeViews.map(view => erode(render(parts0, view, SEE_SIZE, { shade: false }).mask, SEE_SIZE, 2));
+  for (const L of levels.slice(1)) {
+    const per = {};
+    seeViews.forEach((view, i) => { per[view.name] = seeThrough(parts0, L.parts, view, SEE_SIZE, { referenceMask: innerMasks[i], minPx: 3 }); });
+    L.seeThrough = Object.fromEntries(Object.entries(per).map(([name, r]) => [name, { px: r.px, pct: r.pct, gaps: r.components.length }]));
+    const [worstName, worst] = Object.entries(per).sort((a, b) => b[1].pct - a[1].pct)[0] ?? [];
+    if (worst && worst.pct > settings.checks.seeThroughWarnPct) {
+      const big = worst.components[0];
+      warn(L.level, 'seeThrough', `LOD${L.level} shows the background through ${worst.px} px (${worst.pct}% of the body) in the ${worstName} view` +
+        (big ? `; largest gap ${big.box[2] - big.box[0] + 1} x ${big.box[3] - big.box[1] + 1} px of ${SEE_SIZE}` : ''),
+      mode === 'check' ? { note: 'close the gap in the source (a dark backer behind the door gaps, or keep the cabin lining at this level)' }
+        : { backers: [{ name: 'Backer_Auto', auto: true, fromLevel: L.level }] });
     }
   }
 
@@ -297,7 +324,7 @@ export async function runKit(options) {
       (options.dryRun ? ' | dry run: nothing written' : unwritten ? ' | LOD files NOT written (failed checks; --keep-failed writes them)' : ''),
     settings: { profile: settings.profile, levels: settings.levels.map(l => Object.fromEntries(Object.entries({
       ratio: round4(l.ratio), error: l.error, maxError: l.maxError, maxTriangles: l.maxTriangles, maxPrimitives: l.maxPrimitives, showFromM: l.showFromM,
-      swapMaterials: l.swapMaterials }).filter(([, v]) => v !== null && v !== undefined))) },
+      swapMaterials: l.swapMaterials, lamps: l.lamps, quantize: l.quantize }).filter(([, v]) => v !== null && v !== undefined))) },
     levels: levels.map(L => ({
       level: L.level, file: L.file, written: L.written, triangles: L.summary.triangles, primitives: L.summary.primitives, materials: L.summary.materials.length,
       bytes: L.bytes, ratio: L.level ? round4(L.summary.triangles / Math.max(1, levels[0].summary.triangles)) : 1,
@@ -310,6 +337,9 @@ export async function runKit(options) {
         kept: L.log.kept.length > 12 ? [...L.log.kept.slice(0, 12), `+${L.log.kept.length - 12} more`] : L.log.kept,
       } : {}),
       ...(L.silhouette ? { outlineChangePct: L.silhouette } : {}),
+      ...(L.seeThrough ? { seeThrough: L.seeThrough } : {}),
+      ...(L.log?.backers?.length ? { backers: L.log.backers } : {}),
+      ...(L.log?.quantized ? { quantized: L.log.quantized } : {}),
       ...(L.partWorst ? { worstParts: L.partWorst } : {}),
       ...(L.switch ? { switch: L.switch } : {}),
       ...(L.level && settings.levels[L.level - 1]?.maxTriangles ? { budget: settings.levels[L.level - 1].maxTriangles } : {}),

@@ -139,6 +139,71 @@
                 }
               ]
             }
+          },
+          "lamps": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "maxTriangles"
+            ],
+            "description": "a triangle budget of their own for the emissive parts (lamps) at this level: they are reduced instead of kept whole (simplify.keepEmissive), every lit island survives (no Prune, never simplified away), and the rest of the level fits under maxTriangles minus what the lamps use",
+            "properties": {
+              "maxTriangles": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "ratio": {
+                "type": "number",
+                "exclusiveMinimum": 0,
+                "maximum": 1
+              },
+              "error": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "maxError": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "note": {
+                "type": "string"
+              }
+            }
+          },
+          "quantize": {
+            "type": "object",
+            "additionalProperties": false,
+            "description": "KHR_mesh_quantization for this level: normals / tangents as normalized 8- or 16-bit integers, texcoords in [0,1] as normalized 16-bit (positions stay float; locked meshes are left byte-identical)",
+            "properties": {
+              "normal": {
+                "enum": [
+                  8,
+                  16,
+                  false
+                ],
+                "description": "default 8"
+              },
+              "tangent": {
+                "enum": [
+                  8,
+                  16,
+                  false
+                ],
+                "description": "default: as normal"
+              },
+              "texcoord": {
+                "enum": [
+                  16,
+                  false
+                ],
+                "description": "default 16"
+              },
+              "note": {
+                "type": "string"
+              }
+            }
           }
         }
       }
@@ -401,6 +466,10 @@
           "sloppy": {
             "type": "boolean",
             "description": "false keeps this part out of the sloppy budget fallback"
+          },
+          "prune": {
+            "type": "boolean",
+            "description": "false keeps every island of these parts (no meshoptimizer Prune) and never simplifies them away: small separate pieces the outline needs, such as door mirrors"
           }
         }
       }
@@ -511,6 +580,150 @@
         }
       }
     },
+    "backers": {
+      "type": "array",
+      "description": "dark boxes inside the shell that close see-through gaps a reduced level opens (a door shut line whose cabin lining is dropped). auto: the kit finds the gaps (side view, against LOD0) and fills the space behind them between the panels; box: one box in model space",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name"
+        ],
+        "anyOf": [
+          {
+            "required": [
+              "auto"
+            ]
+          },
+          {
+            "required": [
+              "box"
+            ]
+          }
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "description": "node and mesh name of the backer"
+          },
+          "fromLevel": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "first level that gets it (default 1)"
+          },
+          "auto": {
+            "type": "boolean"
+          },
+          "box": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "min",
+              "max"
+            ],
+            "properties": {
+              "min": {
+                "$ref": "#/$defs/vec3"
+              },
+              "max": {
+                "$ref": "#/$defs/vec3"
+              }
+            }
+          },
+          "material": {
+            "oneOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "description": "an existing material, or @darkest (default): the darkest opaque mergeable material of the level"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "name"
+                ],
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "baseColorFactor": {
+                    "type": "array",
+                    "items": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    },
+                    "minItems": 4,
+                    "maxItems": 4
+                  },
+                  "metallicFactor": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  "roughnessFactor": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  "alphaMode": {
+                    "enum": [
+                      "OPAQUE",
+                      "MASK",
+                      "BLEND"
+                    ]
+                  }
+                },
+                "additionalProperties": false
+              }
+            ]
+          },
+          "parent": {
+            "type": "string",
+            "minLength": 1,
+            "description": "node to parent it to (default: the scene's single top node)"
+          },
+          "margin": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 10,
+            "description": "metres the box stays inside the surfaces around it (default 0.02)"
+          },
+          "reach": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 10,
+            "description": "metres each gap is widened along the forward axis (default 0.12)"
+          },
+          "minPx": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "smallest gap, in pixels of a 1536 px side view (default 8)"
+          },
+          "region": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "min",
+              "max"
+            ],
+            "properties": {
+              "min": {
+                "$ref": "#/$defs/vec3"
+              },
+              "max": {
+                "$ref": "#/$defs/vec3"
+              }
+            }
+          },
+          "note": {
+            "type": "string"
+          }
+        }
+      }
+    },
     "checks": {
       "type": "object",
       "additionalProperties": false,
@@ -551,6 +764,11 @@
           "type": "number",
           "minimum": 0,
           "description": "locked node TRS tolerance (default 0.0001)"
+        },
+        "seeThroughWarnPct": {
+          "type": "number",
+          "minimum": 0,
+          "description": "warn when a level shows the background through holes inside LOD0's outline over this % of its area (default 0.1)"
         }
       }
     },

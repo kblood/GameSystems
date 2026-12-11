@@ -1,10 +1,10 @@
 {
- "tool": "gamesystems-lod-kit@0.3.0",
+ "tool": "gamesystems-lod-kit@0.4.0",
  "mode": "check",
  "asset": "skarv/skarv_gt.glb",
- "hints": "skarv/base.lod.json",
+ "hints": "../../gs-lodkit2/tools/lod/presets/vehicle.lod.json",
  "ok": false,
- "summary": "LOD0 91179 tris / 116 draws | LOD1 44529 tris / 115 draws | LOD2 7913 tris / 83 draws | 4 check(s) FAILED | 15 warning(s)",
+ "summary": "LOD0 91179 tris / 116 draws | LOD1 44529 tris / 115 draws | LOD2 7913 tris / 83 draws | 4 check(s) FAILED | 17 warning(s)",
  "settings": {
   "profile": "car",
   "levels": [
@@ -13,13 +13,18 @@
     "error": 0.008,
     "maxError": 0.032,
     "maxTriangles": 45000,
-    "showFromM": 18
+    "showFromM": 18,
+    "quantize": {
+     "normal": 16,
+     "tangent": 16,
+     "texcoord": 16
+    }
    },
    {
     "ratio": 0.08,
     "error": 0.025,
     "maxError": 0.06,
-    "maxTriangles": 12000,
+    "maxTriangles": 7800,
     "showFromM": 70,
     "swapMaterials": {
      "Glass_*": {
@@ -32,6 +37,17 @@
       ],
       "roughnessFactor": 0.04
      }
+    },
+    "lamps": {
+     "maxTriangles": 900,
+     "ratio": null,
+     "error": null,
+     "maxError": null
+    },
+    "quantize": {
+     "normal": 8,
+     "tangent": 8,
+     "texcoord": 16
     }
    }
   ]
@@ -44,19 +60,19 @@
    "triangles": 91179,
    "primitives": 116,
    "materials": 33,
-   "bytes": 4732544,
+   "bytes": 4732548,
    "ratio": 1,
    "boundsDriftPct": 0,
    "valid": true
   },
   {
    "level": 1,
-   "file": "skarv/carkit/skarv_gt_lod1.glb",
+   "file": "skarv/skarv_gt_lod1.glb",
    "written": true,
    "triangles": 44529,
    "primitives": 115,
    "materials": 32,
-   "bytes": 2342852,
+   "bytes": 2342856,
    "ratio": 0.4884,
    "boundsDriftPct": 0.13,
    "valid": true,
@@ -76,6 +92,23 @@
     "top": {
      "changePct": 0.05,
      "iouPct": 99.95
+    }
+   },
+   "seeThrough": {
+    "front34": {
+     "px": 43,
+     "pct": 0.0223,
+     "gaps": 3
+    },
+    "side": {
+     "px": 473,
+     "pct": 0.3246,
+     "gaps": 10
+    },
+    "rear34": {
+     "px": 0,
+     "pct": 0,
+     "gaps": 0
     }
    },
    "worstParts": [
@@ -114,12 +147,12 @@
   },
   {
    "level": 2,
-   "file": "skarv/carkit/skarv_gt_lod2.glb",
+   "file": "skarv/skarv_gt_lod2.glb",
    "written": true,
    "triangles": 7913,
    "primitives": 83,
    "materials": 21,
-   "bytes": 547136,
+   "bytes": 547148,
    "ratio": 0.0868,
    "boundsDriftPct": 0.36,
    "valid": true,
@@ -139,6 +172,23 @@
     "top": {
      "changePct": 0.87,
      "iouPct": 99.13
+    }
+   },
+   "seeThrough": {
+    "front34": {
+     "px": 2102,
+     "pct": 1.0889,
+     "gaps": 28
+    },
+    "side": {
+     "px": 561,
+     "pct": 0.385,
+     "gaps": 22
+    },
+    "rear34": {
+     "px": 1393,
+     "pct": 0.8416,
+     "gaps": 17
     }
    },
    "worstParts": [
@@ -173,7 +223,7 @@
     "px": 70,
     "popPct": 7.83
    },
-   "budget": 12000
+   "budget": 7800
   }
  ],
  "checks": {
@@ -190,14 +240,14 @@
     "detail": "Lamp_Brake_L_LED geometry changed; Lamp_Brake_R_LED geometry changed; Lamp_DRL_L_Guide geometry changed; Lamp_DRL_R_Guide geometry changed; Lamp_Head_L_Emit geometry changed; Lamp_Head_R_Emit geometry changed; Lamp_Indicator_FL_LED geometry changed; Lamp_Indicator_FR_LED geometry changed; Lamp_Tail_L_Guide geometry changed; Lamp_Tail_R_Guide geometry changed; Lamp_TailLid_L_Guide geometry changed; Lamp_TailLid_R_Guide geometry changed"
    },
    {
+    "id": "triangleBudget",
+    "level": 2,
+    "detail": "7913 / 7800"
+   },
+   {
     "id": "lockedNodes",
     "level": 2,
     "detail": "Bumper_Front transform changed (moved 2.0 mm); Bumper_Rear transform changed (moved 1.5 mm); Glass_Door_FL transform changed (moved 2.5 mm); Door_FL transform changed (moved 2.5 mm); Glass_Door_FR transform changed (moved 2.5 mm); Door_FR transform changed (moved 2.5 mm); FuelFlap transform changed (moved 5.7 mm); Hood transform changed (moved 20.0 mm); Lamp_TailLid_L transform changed (moved 1.5 mm); Lamp_TailLid_R transform changed (moved 1.5 mm); Trunk transform changed (moved 1.5 mm)"
-   },
-   {
-    "id": "lockedMeshes",
-    "level": 2,
-    "detail": "Lamp_Brake_L_LED geometry changed; Lamp_Brake_R_LED geometry changed; Lamp_DRL_L_Guide geometry changed; Lamp_DRL_R_Guide geometry changed; Lamp_Head_L_Emit geometry changed; Lamp_Head_R_Emit geometry changed; Lamp_Indicator_FL_LED geometry changed; Lamp_Indicator_FR_LED geometry changed; Lamp_Tail_L_Guide geometry changed; Lamp_Tail_R_Guide geometry changed; Lamp_TailLid_L_Guide geometry changed; Lamp_TailLid_R_Guide geometry changed"
    }
   ]
  },
@@ -292,6 +342,22 @@
   },
   {
    "level": 1,
+   "kind": "seeThrough",
+   "message": "LOD1 shows the background through 473 px (0.3246% of the body) in the side view; largest gap 5 x 33 px of 1024",
+   "suggest": {
+    "note": "close the gap in the source (a dark backer behind the door gaps, or keep the cabin lining at this level)"
+   }
+  },
+  {
+   "level": 2,
+   "kind": "seeThrough",
+   "message": "LOD2 shows the background through 2102 px (1.0889% of the body) in the front34 view; largest gap 103 x 30 px of 1024",
+   "suggest": {
+    "note": "close the gap in the source (a dark backer behind the door gaps, or keep the cabin lining at this level)"
+   }
+  },
+  {
+   "level": 1,
    "kind": "lock",
    "message": "LOD1 lockedNodes: Bumper_Rear transform changed (moved 0.2 mm); Glass_Door_FL transform changed (moved 1.6 mm); Door_FL transform changed (moved 1.6 mm); Glass_Door_FR transform changed (moved 1.6 mm); Door_FR transform changed (moved 1.6 mm); FuelFlap transform changed (moved 0.6 mm); Hood transform changed (moved 5.3 mm); Lamp_TailLid_L transform changed (moved 0.6 mm); Lamp_TailLid_R transform changed (moved 0.6 mm); Trunk transform changed (moved 0.6 mm)",
    "suggest": {
@@ -311,6 +377,14 @@
   },
   {
    "level": 2,
+   "kind": "budget",
+   "message": "LOD2 7913 / 7800 triangles; biggest: Body_Mesh 2447, Door_FR_Mesh 395, Door_FL_Mesh 394, Wheel_FL_Mesh 329, Wheel_FR_Mesh 329",
+   "suggest": {
+    "note": "reduce the biggest parts in the source tool, or raise maxTriangles"
+   }
+  },
+  {
+   "level": 2,
    "kind": "lock",
    "message": "LOD2 lockedNodes: Bumper_Front transform changed (moved 2.0 mm); Bumper_Rear transform changed (moved 1.5 mm); Glass_Door_FL transform changed (moved 2.5 mm); Door_FL transform changed (moved 2.5 mm); Glass_Door_FR transform changed (moved 2.5 mm); Door_FR transform changed (moved 2.5 mm); FuelFlap transform changed (moved 5.7 mm); Hood transform changed (moved 20.0 mm); Lamp_TailLid_L transform changed (moved 1.5 mm); Lamp_TailLid_R transform changed (moved 1.5 mm); Trunk transform changed (moved 1.5 mm)",
    "suggest": {
@@ -319,16 +393,8 @@
      "transformTolerance": 0.023
     }
    }
-  },
-  {
-   "level": 2,
-   "kind": "lock",
-   "message": "LOD2 lockedMeshes: Lamp_Brake_L_LED geometry changed; Lamp_Brake_R_LED geometry changed; Lamp_DRL_L_Guide geometry changed; Lamp_DRL_R_Guide geometry changed; Lamp_Head_L_Emit geometry changed; Lamp_Head_R_Emit geometry changed; Lamp_Indicator_FL_LED geometry changed; Lamp_Indicator_FR_LED geometry changed; Lamp_Tail_L_Guide geometry changed; Lamp_Tail_R_Guide geometry changed; Lamp_TailLid_L_Guide geometry changed; Lamp_TailLid_R_Guide geometry changed",
-   "suggest": {
-    "note": "the level was exported without it (lock entries take { match, toLevel } to limit a lock)"
-   }
   }
  ],
  "sheet": "skarv/carkit-check/skarv_gt.lod-sheet.png",
- "ms": 1697
+ "ms": 10279
 }

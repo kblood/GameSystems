@@ -5,10 +5,13 @@
   "levels": [
     {
       "maxTriangles": 45000,
-      "showFromM": 18
+      "showFromM": 18,
+      "quantize": {
+        "normal": 16
+      }
     },
     {
-      "maxTriangles": 12000,
+      "maxTriangles": 7800,
       "maxError": 0.06,
       "showFromM": 70,
       "swapMaterials": {
@@ -22,6 +25,13 @@
           ],
           "roughnessFactor": 0.04
         }
+      },
+      "lamps": {
+        "maxTriangles": 900,
+        "note": "LOD2 lamps share their own budget: every lit island survives, at far fewer triangles than LOD0"
+      },
+      "quantize": {
+        "normal": 8
       }
     }
   ],
@@ -65,7 +75,10 @@
       }
     ],
     "meshes": [
-      "/^Lamp_.*_(LED|Emit|Guide)$/"
+      {
+        "match": "/^Lamp_.*_(LED|Emit|Guide)$/",
+        "toLevel": 1
+      }
     ]
   },
   "rules": [
@@ -79,6 +92,11 @@
       ],
       "ratioScale": 2,
       "note": "small high-contrast parts the eye reads first keep 2x (as tools/lod KEEP_MORE)"
+    },
+    {
+      "material": "Mirror_*",
+      "prune": false,
+      "note": "door mirrors are small separate islands the simplifier would prune at LOD2; they stay in the outline"
     },
     {
       "match": [
@@ -110,6 +128,11 @@
       "match": "CargoVolume",
       "dropFromLevel": 1,
       "note": "hidden cargo marker, LOD0 only (carkit runtime_markers)"
+    },
+    {
+      "material": "Interior_*",
+      "dropFromLevel": 2,
+      "note": "door cards and cabin lining on the door / body meshes: behind dark glass at LOD2 (the backer fills the shut lines they used to hide)"
     },
     {
       "material": "BrakeCaliper_*",
@@ -217,5 +240,13 @@
   "screen": {
     "fovDeg": 60,
     "viewportHeightPx": 1080
-  }
+  },
+  "backers": [
+    {
+      "name": "Backer_Cabin",
+      "auto": true,
+      "fromLevel": 1,
+      "note": "a dark box inside the shell wherever a level opens a gap LOD0 does not have (LOD2 drops the cabin lining, so the door shut lines would show the street behind)"
+    }
+  ]
 }

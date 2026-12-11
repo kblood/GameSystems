@@ -36,16 +36,20 @@ export const DEFAULT_CHECKS = Object.freeze({
   drawCallsNotHigher: true, // fail if a level draws more primitives than the level before
   animations: true, // fail if animation names or the skin count change
   transformTolerance: 0.0001, // locked node TRS may differ by this much (metres / quaternion units, relative above 1)
+  seeThroughWarnPct: 0.1, // warn: inside LOD0's outline, this % of its area shows the background at a level (a door gap with the cabin gone)
 });
 
 const DEFAULT_SIMPLIFY = Object.freeze({ weldPositions: false, creaseAngleDeg: 0, lockUVSeams: false, keepEmissive: false });
 
 const KNOWN = {
-  root: ['$schema', 'extends', 'profile', 'levels', 'simplify', 'lock', 'rules', 'merge', 'hidden', 'checks', 'screen', 'views', 'output', 'notes'],
-  level: ['ratio', 'error', 'maxError', 'maxTriangles', 'maxPrimitives', 'textureSize', 'showFromM', 'sloppy', 'swapMaterials'],
+  root: ['$schema', 'extends', 'profile', 'levels', 'simplify', 'lock', 'rules', 'merge', 'backers', 'hidden', 'checks', 'screen', 'views', 'output', 'notes'],
+  level: ['ratio', 'error', 'maxError', 'maxTriangles', 'maxPrimitives', 'textureSize', 'showFromM', 'sloppy', 'swapMaterials', 'lamps', 'quantize'],
+  lamps: ['maxTriangles', 'ratio', 'error', 'maxError', 'note'],
+  quantize: ['normal', 'tangent', 'texcoord', 'note'],
+  backer: ['name', 'fromLevel', 'auto', 'box', 'material', 'parent', 'margin', 'reach', 'minPx', 'region', 'note'],
   simplify: ['normalWeight', 'uvWeight', 'lockBorder', 'flags', 'keepBelow', 'weldPositions', 'creaseAngleDeg', 'lockUVSeams', 'keepEmissive', 'errorSpace'],
   lock: ['nodes', 'meshes', 'materials'],
-  rule: ['match', 'material', 'keep', 'ratio', 'ratioScale', 'error', 'dropFromLevel', 'sloppy', 'levels', 'note'],
+  rule: ['match', 'material', 'keep', 'ratio', 'ratioScale', 'error', 'dropFromLevel', 'sloppy', 'prune', 'levels', 'note'],
   merge: ['groups', 'never', 'blend'],
   group: ['name', 'match', 'materials', 'material', 'fromLevel', 'note'],
   swap: ['name', 'baseColorFactor', 'alphaMode', 'metallicFactor', 'roughnessFactor', 'emissiveFactor', 'dropTextures'],
@@ -110,6 +114,16 @@ export function validateHints(hints) {
           bool(target.dropTextures, `${where}.dropTextures`);
         }
       }
+      if (obj(level.lamps, `${path}.lamps`, KNOWN.lamps)) {
+        if (level.lamps.maxTriangles === undefined) at(`${path}.lamps.maxTriangles`, 'is required (the triangle budget of the emissive lamp parts)');
+        num(level.lamps.maxTriangles, `${path}.lamps.maxTriangles`, { min: 1, int: true });
+        num(level.lamps.ratio, `${path}.lamps.ratio`, { min: 0.0001, max: 1 });
+        num(level.lamps.error, `${path}.lamps.error`, { min: 0, max: 1 }); num(level.lamps.maxError, `${path}.lamps.maxError`, { min: 0, max: 1 });
+      }
+      if (level.quantize !== undefined && level.quantize !== false && obj(level.quantize, `${path}.quantize`, KNOWN.quantize)) {
+        for (const k of ['normal', 'tangent']) if (level.quantize[k] !== undefined && ![false, 8, 16].includes(level.quantize[k])) at(`${path}.quantize.${k}`, 'must be 8, 16 or false');
+        if (level.quantize.texcoord !== undefined && ![false, 16].includes(level.quantize.texcoord)) at(`${path}.quantize.texcoord`, 'must be 16 or false');
+      }
     });
   }
   if (obj(hints.simplify, 'simplify', KNOWN.simplify)) {
@@ -143,7 +157,7 @@ export function validateHints(hints) {
       bool(rule.keep, `${path}.keep`);
       num(rule.ratio, `${path}.ratio`, { min: 0.0001, max: 1 }); num(rule.ratioScale, `${path}.ratioScale`, { min: 0.01, max: 100 });
       num(rule.error, `${path}.error`, { min: 0, max: 1 }); num(rule.dropFromLevel, `${path}.dropFromLevel`, { min: 1, int: true });
-      bool(rule.sloppy, `${path}.sloppy`);
+      bool(rule.sloppy, `${path}.sloppy`); bool(rule.prune, `${path}.prune`);
       if (rule.levels !== undefined && !(Array.isArray(rule.levels) && rule.levels.every(l => Number.isInteger(l) && l >= 1))) at(`${path}.levels`, 'must be a list of levels >= 1');
     });
   }
@@ -161,6 +175,23 @@ export function validateHints(hints) {
         num(group.fromLevel, `${path}.fromLevel`, { min: 1, int: true });
       });
     }
+  }
+  if (hints.backers !== undefined) {
+    if (!Array.isArray(hints.backers)) at('backers', 'must be a list');
+    else hints.backers.forEach((backer, i) => {
+      const path = `backers[${i}]`;
+      if (!obj(backer, path, KNOWN.backer)) return;
+      if (typeof backer.name !== 'string' || !/^[\w.-]+$/.test(backer.name)) at(`${path}.name`, 'must be a node-safe name');
+      num(backer.fromLevel, `${path}.fromLevel`, { min: 1, int: true });
+      bool(backer.auto, `${path}.auto`);
+      if (!backer.auto && backer.box === undefined) at(path, 'needs "auto": true or a "box"');
+      const box = (v, where) => { if (v !== undefined && !(v && typeof v === 'object' && !Array.isArray(v) && Object.keys(v).every(k => k === 'min' || k === 'max'))) at(where, 'must be { min: [x, y, z], max: [x, y, z] }'); else if (v) { vec3(v.min, `${where}.min`); vec3(v.max, `${where}.max`); } };
+      box(backer.box, `${path}.box`); box(backer.region, `${path}.region`);
+      if (backer.material !== undefined && typeof backer.material !== 'string' && !(backer.material && typeof backer.material === 'object' && !Array.isArray(backer.material))) at(`${path}.material`, 'must be a material name, "@darkest" or { name, baseColorFactor, ... }');
+      if (backer.material && typeof backer.material === 'object' && obj(backer.material, `${path}.material`, KNOWN.swap) && (typeof backer.material.name !== 'string' || !backer.material.name)) at(`${path}.material.name`, 'is required');
+      if (backer.parent !== undefined && (typeof backer.parent !== 'string' || !backer.parent)) at(`${path}.parent`, 'must be a node name');
+      num(backer.margin, `${path}.margin`, { min: 0, max: 10 }); num(backer.reach, `${path}.reach`, { min: 0, max: 10 }); num(backer.minPx, `${path}.minPx`, { min: 1, int: true });
+    });
   }
   if (hints.hidden !== undefined) {
     if (!Array.isArray(hints.hidden)) at('hidden', 'must be a list of node / mesh / material patterns');
@@ -206,6 +237,7 @@ function mergeHints(base, over) {
       out[k] = { ...(base[k] ?? {}) };
       for (const [kk, vv] of Object.entries(v)) out[k][kk] = Array.isArray(vv) && Array.isArray(out[k][kk]) ? [...out[k][kk], ...vv] : vv;
     } else if ((k === 'rules' || k === 'hidden') && Array.isArray(base[k])) out[k] = [...base[k], ...v];
+    else if (k === 'backers' && Array.isArray(base[k])) out[k] = [...base[k].filter(b => !v.some(o => o.name === b.name)), ...v]; // same name replaces
     else if (v && typeof v === 'object' && !Array.isArray(v) && base[k] && typeof base[k] === 'object') out[k] = { ...base[k], ...v };
     else out[k] = v;
   }
@@ -243,6 +275,8 @@ export function resolveHints(raw = {}) {
       textureSize: level.textureSize ?? profile.textureSize?.[i + 1] ?? 0,
       showFromM: level.showFromM ?? raw.screen?.distancesM?.[i] ?? null,
       sloppy: level.sloppy ?? true, swapMaterials: level.swapMaterials ?? null,
+      lamps: level.lamps ? { maxTriangles: level.lamps.maxTriangles, ratio: level.lamps.ratio ?? null, error: level.lamps.error ?? null, maxError: level.lamps.maxError ?? null } : null,
+      quantize: level.quantize ? { normal: level.quantize.normal ?? 8, tangent: level.quantize.tangent ?? level.quantize.normal ?? 8, texcoord: level.quantize.texcoord ?? 16 } : null,
     };
   });
   const s = raw.simplify ?? {};
@@ -265,6 +299,9 @@ export function resolveHints(raw = {}) {
         materials: g.materials === undefined ? null : matcher(g.materials), material: g.material ?? null, fromLevel: g.fromLevel ?? 1 })),
       never: matcher(merge.never ?? []), blend: merge.blend ?? false,
     },
+    backers: (raw.backers ?? []).map(b => ({ name: b.name, fromLevel: b.fromLevel ?? 1, auto: Boolean(b.auto), box: b.box ?? null,
+      material: b.material ?? '@darkest', parent: b.parent ?? null, margin: b.margin ?? 0.02, reach: b.reach ?? 0.12, minPx: b.minPx ?? 8,
+      region: b.region ?? null })),
     // helper geometry the game never draws (carkit's __cargo_volume marker): left out of bounds, sheets and silhouettes
     hidden: matcher(['__*', ...(raw.hidden ?? [])]),
     checks: { ...DEFAULT_CHECKS, ...(raw.checks ?? {}) },

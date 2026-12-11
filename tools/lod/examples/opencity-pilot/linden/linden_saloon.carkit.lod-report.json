@@ -1,10 +1,10 @@
 {
- "tool": "gamesystems-lod-kit@0.3.0",
+ "tool": "gamesystems-lod-kit@0.4.0",
  "mode": "check",
  "asset": "linden/linden_saloon.glb",
- "hints": "linden/base.lod.json",
+ "hints": "../../gs-lodkit2/tools/lod/presets/vehicle.lod.json",
  "ok": false,
- "summary": "LOD0 99205 tris / 140 draws | LOD1 44519 tris / 139 draws | LOD2 7883 tris / 96 draws | 4 check(s) FAILED | 11 warning(s)",
+ "summary": "LOD0 99205 tris / 140 draws | LOD1 44519 tris / 139 draws | LOD2 7883 tris / 96 draws | 4 check(s) FAILED | 12 warning(s)",
  "settings": {
   "profile": "car",
   "levels": [
@@ -13,13 +13,18 @@
     "error": 0.008,
     "maxError": 0.032,
     "maxTriangles": 45000,
-    "showFromM": 18
+    "showFromM": 18,
+    "quantize": {
+     "normal": 16,
+     "tangent": 16,
+     "texcoord": 16
+    }
    },
    {
     "ratio": 0.08,
     "error": 0.025,
     "maxError": 0.06,
-    "maxTriangles": 12000,
+    "maxTriangles": 7800,
     "showFromM": 70,
     "swapMaterials": {
      "Glass_*": {
@@ -32,6 +37,17 @@
       ],
       "roughnessFactor": 0.04
      }
+    },
+    "lamps": {
+     "maxTriangles": 900,
+     "ratio": null,
+     "error": null,
+     "maxError": null
+    },
+    "quantize": {
+     "normal": 8,
+     "tangent": 8,
+     "texcoord": 16
     }
    }
   ]
@@ -44,19 +60,19 @@
    "triangles": 99205,
    "primitives": 140,
    "materials": 33,
-   "bytes": 5654224,
+   "bytes": 5654232,
    "ratio": 1,
    "boundsDriftPct": 0,
    "valid": true
   },
   {
    "level": 1,
-   "file": "linden/carkit/linden_saloon_lod1.glb",
+   "file": "linden/linden_saloon_lod1.glb",
    "written": true,
    "triangles": 44519,
    "primitives": 139,
    "materials": 32,
-   "bytes": 2383492,
+   "bytes": 2383504,
    "ratio": 0.4488,
    "boundsDriftPct": 0.02,
    "valid": true,
@@ -76,6 +92,23 @@
     "top": {
      "changePct": 0.06,
      "iouPct": 99.94
+    }
+   },
+   "seeThrough": {
+    "front34": {
+     "px": 14,
+     "pct": 0.0078,
+     "gaps": 2
+    },
+    "side": {
+     "px": 51,
+     "pct": 0.0334,
+     "gaps": 6
+    },
+    "rear34": {
+     "px": 6,
+     "pct": 0.0034,
+     "gaps": 2
     }
    },
    "worstParts": [
@@ -114,12 +147,12 @@
   },
   {
    "level": 2,
-   "file": "linden/carkit/linden_saloon_lod2.glb",
+   "file": "linden/linden_saloon_lod2.glb",
    "written": true,
    "triangles": 7883,
    "primitives": 96,
    "materials": 21,
-   "bytes": 579608,
+   "bytes": 579620,
    "ratio": 0.0795,
    "boundsDriftPct": 0.12,
    "valid": true,
@@ -139,6 +172,23 @@
     "top": {
      "changePct": 0.46,
      "iouPct": 99.54
+    }
+   },
+   "seeThrough": {
+    "front34": {
+     "px": 1132,
+     "pct": 0.6271,
+     "gaps": 20
+    },
+    "side": {
+     "px": 121,
+     "pct": 0.0794,
+     "gaps": 9
+    },
+    "rear34": {
+     "px": 290,
+     "pct": 0.1664,
+     "gaps": 9
     }
    },
    "worstParts": [
@@ -173,7 +223,7 @@
     "px": 84,
     "popPct": 8.18
    },
-   "budget": 12000
+   "budget": 7800
   }
  ],
  "checks": {
@@ -190,14 +240,14 @@
     "detail": "Lamp_Brake_L_LED geometry changed; Lamp_Brake_R_LED geometry changed; Lamp_DRL_L_Guide geometry changed; Lamp_DRL_R_Guide geometry changed; Lamp_Head_L_Emit geometry changed; Lamp_Head_R_Emit geometry changed; Lamp_Indicator_FL_LED geometry changed; Lamp_Indicator_FR_LED geometry changed; Lamp_Indicator_RL_LED geometry changed; Lamp_Indicator_RR_LED geometry changed; Lamp_Reverse_L_LED geometry changed; Lamp_Reverse_R_LED geometry changed"
    },
    {
+    "id": "triangleBudget",
+    "level": 2,
+    "detail": "7883 / 7800"
+   },
+   {
     "id": "lockedNodes",
     "level": 2,
     "detail": "Bumper_Front transform changed (moved 0.5 mm); Bumper_Rear transform changed (moved 1.9 mm); Glass_Door_FL transform changed (moved 1.8 mm); Door_FL transform changed (moved 1.8 mm); Glass_Door_FR transform changed (moved 1.8 mm); Door_FR transform changed (moved 1.8 mm); Glass_Door_RL transform changed (moved 16.3 mm); Door_RL transform changed (moved 16.3 mm); Glass_Door_RR transform changed (moved 16.3 mm); Door_RR transform changed (moved 16.3 mm); FuelFlap transform changed (moved 33.5 mm); Hood transform changed (moved 2.2 mm)"
-   },
-   {
-    "id": "lockedMeshes",
-    "level": 2,
-    "detail": "Lamp_Brake_L_LED geometry changed; Lamp_Brake_R_LED geometry changed; Lamp_DRL_L_Guide geometry changed; Lamp_DRL_R_Guide geometry changed; Lamp_Head_L_Emit geometry changed; Lamp_Head_R_Emit geometry changed; Lamp_Indicator_FL_LED geometry changed; Lamp_Indicator_FR_LED geometry changed; Lamp_Indicator_RL_LED geometry changed; Lamp_Indicator_RR_LED geometry changed; Lamp_Reverse_L_LED geometry changed; Lamp_Reverse_R_LED geometry changed"
    }
   ]
  },
@@ -259,6 +309,14 @@
    }
   },
   {
+   "level": 2,
+   "kind": "seeThrough",
+   "message": "LOD2 shows the background through 1132 px (0.6271% of the body) in the front34 view; largest gap 23 x 36 px of 1024",
+   "suggest": {
+    "note": "close the gap in the source (a dark backer behind the door gaps, or keep the cabin lining at this level)"
+   }
+  },
+  {
    "level": 1,
    "kind": "lock",
    "message": "LOD1 lockedNodes: Bumper_Front transform changed (moved 0.4 mm); Bumper_Rear transform changed (moved 1.9 mm); Glass_Door_FL transform changed (moved 3.2 mm); Door_FL transform changed (moved 3.2 mm); Glass_Door_FR transform changed (moved 3.2 mm); Door_FR transform changed (moved 3.2 mm); Glass_Door_RL transform changed (moved 3.4 mm); Door_RL transform changed (moved 3.4 mm); Glass_Door_RR transform changed (moved 3.4 mm); Door_RR transform changed (moved 3.4 mm); FuelFlap transform changed (moved 4.2 mm); Hood transform changed (moved 2.6 mm)",
@@ -279,6 +337,14 @@
   },
   {
    "level": 2,
+   "kind": "budget",
+   "message": "LOD2 7883 / 7800 triangles; biggest: Body_Mesh 1426, Door_FL_Mesh 467, Door_FR_Mesh 467, Bumper_Front_Mesh 363, Bumper_Rear_Mesh 358",
+   "suggest": {
+    "note": "reduce the biggest parts in the source tool, or raise maxTriangles"
+   }
+  },
+  {
+   "level": 2,
    "kind": "lock",
    "message": "LOD2 lockedNodes: Bumper_Front transform changed (moved 0.5 mm); Bumper_Rear transform changed (moved 1.9 mm); Glass_Door_FL transform changed (moved 1.8 mm); Door_FL transform changed (moved 1.8 mm); Glass_Door_FR transform changed (moved 1.8 mm); Door_FR transform changed (moved 1.8 mm); Glass_Door_RL transform changed (moved 16.3 mm); Door_RL transform changed (moved 16.3 mm); Glass_Door_RR transform changed (moved 16.3 mm); Door_RR transform changed (moved 16.3 mm); FuelFlap transform changed (moved 33.5 mm); Hood transform changed (moved 2.2 mm)",
    "suggest": {
@@ -287,16 +353,8 @@
      "transformTolerance": 0.037
     }
    }
-  },
-  {
-   "level": 2,
-   "kind": "lock",
-   "message": "LOD2 lockedMeshes: Lamp_Brake_L_LED geometry changed; Lamp_Brake_R_LED geometry changed; Lamp_DRL_L_Guide geometry changed; Lamp_DRL_R_Guide geometry changed; Lamp_Head_L_Emit geometry changed; Lamp_Head_R_Emit geometry changed; Lamp_Indicator_FL_LED geometry changed; Lamp_Indicator_FR_LED geometry changed; Lamp_Indicator_RL_LED geometry changed; Lamp_Indicator_RR_LED geometry changed; Lamp_Reverse_L_LED geometry changed; Lamp_Reverse_R_LED geometry changed",
-   "suggest": {
-    "note": "the level was exported without it (lock entries take { match, toLevel } to limit a lock)"
-   }
   }
  ],
  "sheet": "linden/carkit-check/linden_saloon.lod-sheet.png",
- "ms": 1801
+ "ms": 11389
 }

@@ -9,8 +9,10 @@
 //      attribute-aware simplifier cannot reduce ("resistant": cavities, many small pieces), (c) only then raising the
 //      error bound up to maxError; primitives already at the ratio floor are not pushed further;
 //   4. primitives simplified to nothing are removed (never written empty), drops are applied;
-//   5. merge groups join static parts that share (or are given) a material (lib/merge.mjs);
-//   6. unused materials / accessors are pruned, textures resized to the level's textureSize.
+//   5. backers (hints.backers) close see-through gaps the level opened, with dark boxes inside the shell (lib/backers.mjs);
+//   6. merge groups join static parts that share (or are given) a material (lib/merge.mjs);
+//   7. unused materials / accessors are pruned, textures resized to the level's textureSize;
+//   8. levels[].quantize stores normals / tangents / texcoords as normalized integers (lib/quantize.mjs).
 // The node hierarchy, names and transforms are never changed except by merging and drops (which only remove leaves).
 // Every level starts from LOD0, so errors do not accumulate.
 import { compactPrimitive, prune, textureCompress, weldPrimitive } from '@gltf-transform/functions';
@@ -21,6 +23,8 @@ import { drawnNodes, floats, isEmissive, summarize, triangleCount } from './insp
 import { maxAxisScale } from './math.mjs';
 import { locked, matcher } from './hints.mjs';
 import { mergeGroups } from './merge.mjs';
+import { addBackers } from './backers.mjs';
+import { quantizeLevel } from './quantize.mjs';
 
 /** Names a rule can match for a mesh: the mesh's own name and every node that draws it. */
 function meshNames(mesh, nodesByMesh) {
@@ -29,7 +33,7 @@ function meshNames(mesh, nodesByMesh) {
 
 /** The rules that apply to (names, material) at `level`, folded in order (later rules win field by field). */
 export function decide(settings, level, names, materialName) {
-  const out = { keep: false, ratio: null, ratioScale: 1, error: null, dropFromLevel: null, sloppy: null, rules: [] };
+  const out = { keep: false, ratio: null, ratioScale: 1, error: null, dropFromLevel: null, sloppy: null, prune: null, rules: [] };
   for (const rule of settings.rules) {
     if (rule.levels && !rule.levels.includes(level)) continue;
     const nameHit = rule.matchName ? names.some(rule.matchName) : true;
@@ -42,6 +46,7 @@ export function decide(settings, level, names, materialName) {
     if (rule.error !== undefined) out.error = rule.error;
     if (rule.dropFromLevel !== undefined) out.dropFromLevel = rule.dropFromLevel;
     if (rule.sloppy !== undefined) out.sloppy = rule.sloppy;
+    if (rule.prune !== undefined) out.prune = rule.prune;
   }
   return out;
 }
@@ -139,8 +144,10 @@ function swapMaterials(doc, settings, levelSettings, log) {
 /**
  * Simplify, drop and merge `doc` (a fresh read of LOD0) in place for `levelSettings.level`.
  * `beforeMerge(doc)` is called once the geometry is final but before merging (part silhouettes are measured there).
+ * `reference: { parts0, views }` (LOD0's scene parts and the review views) lets automatic backers find see-through gaps;
+ * `reserve` triangles of the level budget are kept free for them.
  */
-export async function buildLevel(doc, settings, levelSettings, { beforeMerge = null } = {}) {
+export async function buildLevel(doc, settings, levelSettings, { beforeMerge = null, reference = null, reserve = 0 } = {}) {
   await MeshoptSimplifier.ready;
   const level = levelSettings.level;
   const root = doc.getRoot();
@@ -201,7 +208,9 @@ export async function buildLevel(doc, settings, levelSettings, { beforeMerge = n
       const d = decide(settings, level, names, materialName);
       d.rules.forEach(i => log.rulesUsed.add(i));
       const triangles = triangleCount(prim);
-      const keep = lockedMesh || d.keep || (settings.simplify.keepEmissive && isEmissive(material)) || prim.getMode() !== 4 || !triangles;
+      // A level with a lamp budget (levels[].lamps) reduces the emissive parts in a pool of their own instead of keeping them whole.
+      const lamp = Boolean(levelSettings.lamps) && isEmissive(material);
+      const keep = lockedMesh || d.keep || (!lamp && settings.simplify.keepEmissive && isEmissive(material)) || prim.getMode() !== 4 || !triangles;
       if (lockedMesh && d.ratio !== null) log.conflicts.push(`${names[0]}: locked mesh also has a ratio rule; the lock wins (kept whole)`);
       if (keep) { log.kept.push(names[0] ?? '(unnamed)'); work.push({ prim, keep: true, triangles, instances: drawnBy.length, label }); continue; }
       weldPrimitive(prim);
@@ -213,12 +222,18 @@ export async function buildLevel(doc, settings, levelSettings, { beforeMerge = n
       const worldScale = Math.max(...drawnBy.map(u => maxAxisScale(u.getWorldMatrix())));
       const partScale = Math.max(1e-6, MeshoptSimplifier.getScale(positions, 3) * worldScale);
       const space = settings.simplify.errorSpace === 'part' ? 1 : modelScale / partScale;
+      const L = lamp ? levelSettings.lamps : null;
+      const baseRatio = L?.ratio ?? levelSettings.ratio, baseError = L?.error ?? levelSettings.error, baseMax = L?.maxError ?? levelSettings.maxError;
       work.push({
-        prim, keep: false, triangles: source.length / 3, instances: drawnBy.length, users: drawnBy, names, label, source, positions,
+        prim, keep: false, lamp, triangles: source.length / 3, instances: drawnBy.length, users: drawnBy, names, label, source, positions,
         normals: floats(prim.getAttribute('NORMAL')), uvs, lock: vertexLocks(positions, source, uvs, settings.simplify),
-        partScale, ratio: d.ratio ?? levelSettings.ratio * d.ratioScale,
-        error: Math.min(1, (d.error ?? levelSettings.error / scaleBias) * space),
-        maxError: Math.min(1, (d.error ?? levelSettings.maxError / scaleBias) * space), sloppyAllowed: d.sloppy ?? levelSettings.sloppy, cache: new Map(),
+        partScale, ratio: d.ratio ?? baseRatio * d.ratioScale,
+        error: Math.min(1, (d.error ?? baseError / scaleBias) * space),
+        maxError: Math.min(1, (d.error ?? baseMax / scaleBias) * space), sloppyAllowed: lamp || d.prune === false ? false : d.sloppy ?? levelSettings.sloppy, cache: new Map(),
+        // a lamp, or a rule with prune: false (mirrors), keeps every island (no Prune) and is never simplified away
+        keepAlive: lamp || d.prune === false,
+        flags: lamp || d.prune === false ? settings.simplify.flags.filter(f => f !== 'Prune')
+          : d.prune === true && !settings.simplify.flags.includes('Prune') ? [...settings.simplify.flags, 'Prune'] : settings.simplify.flags,
       });
     }
   }
@@ -234,10 +249,11 @@ export async function buildLevel(doc, settings, levelSettings, { beforeMerge = n
     if (hit) return hit;
     const result = simplifyTriangles(MeshoptSimplifier, {
       positions: w.positions, normals: w.normals, uvs: w.uvs, indices: w.source, ratio, error,
-      normalWeight: s.normalWeight, uvWeight: s.uvWeight, lockBorder: s.lockBorder, keepBelow: s.keepBelow, flags: s.flags,
+      normalWeight: s.normalWeight, uvWeight: s.uvWeight, lockBorder: s.lockBorder, keepBelow: s.keepBelow, flags: w.flags ?? s.flags,
       weldPositions: s.weldPositions, vertexLock: w.lock,
     });
     hit = { indices: result.indices, error: result.error, sloppy: false };
+    if (w.keepAlive && hit.indices.length < 3) hit = { indices: w.source, error: 0, sloppy: false };
     const target = Math.max(1, Math.floor(w.triangles * ratio));
     // sloppy fallback for primitives the attribute-aware pass cannot reduce: positions only, vertices kept (index-only)
     if (sloppy && resists(w, hit.indices.length / 3, target)) {
@@ -247,9 +263,10 @@ export async function buildLevel(doc, settings, levelSettings, { beforeMerge = n
     w.cache.set(key, hit);
     return hit;
   };
+  let pool = work, fixed = 0;
   const run = (scale, errorScale, sloppy) => {
-    let total = 0;
-    for (const w of work) {
+    let total = fixed;
+    for (const w of pool) {
       if (w.keep) { total += w.triangles * w.instances; continue; }
       const ratio = Math.min(1, Math.max(FLOOR, w.ratio * scale));
       const error = Math.min(w.maxError, w.error * errorScale);
@@ -260,39 +277,52 @@ export async function buildLevel(doc, settings, levelSettings, { beforeMerge = n
     }
     return total;
   };
-  const budget = levelSettings.maxTriangles;
-  let scale = 1, errorScale = 1, sloppy = false, iterations = 1, phase = 'none';
-  let total = run(scale, errorScale, sloppy);
-  if (budget && total > budget) {
-    // (a) the ratio scale: largest scale that fits, log-space bisection; the floor is where every ratio bottoms out
-    const minScale = Math.min(1, FLOOR / Math.max(FLOOR, ...work.filter(w => !w.keep).map(w => w.ratio)));
-    let lo = Math.log(minScale), hi = 0;
-    const atFloor = run(minScale, 1, false); iterations++;
-    phase = 'ratio';
-    if (atFloor <= budget) {
-      for (let k = 0; k < 9; k++, iterations++) { const mid = (lo + hi) / 2; if (run(Math.exp(mid), 1, false) <= budget) lo = mid; else hi = mid; }
-      scale = Math.exp(lo);
-    } else {
-      // (b) sloppy fallback on resistant primitives, at the ratio floor
-      scale = minScale; sloppy = levelSettings.sloppy !== false; phase = sloppy ? 'sloppy' : 'ratio';
-      if (sloppy && run(scale, 1, true) <= budget) {
-        // back the ratio scale off again as far as the budget allows
-        let lo2 = Math.log(minScale), hi2 = 0;
-        for (let k = 0; k < 9; k++, iterations++) { const mid = (lo2 + hi2) / 2; if (run(Math.exp(mid), 1, true) <= budget) lo2 = mid; else hi2 = mid; }
-        scale = Math.exp(lo2);
+  const fit = budget => {
+    let scale = 1, errorScale = 1, sloppy = false, iterations = 1, phase = 'none';
+    let total = run(scale, errorScale, sloppy);
+    if (budget && total > budget) {
+      // (a) the ratio scale: largest scale that fits, log-space bisection; the floor is where every ratio bottoms out
+      const minScale = Math.min(1, FLOOR / Math.max(FLOOR, ...pool.filter(w => !w.keep).map(w => w.ratio)));
+      let lo = Math.log(minScale), hi = 0;
+      const atFloor = run(minScale, 1, false); iterations++;
+      phase = 'ratio';
+      if (atFloor <= budget) {
+        for (let k = 0; k < 9; k++, iterations++) { const mid = (lo + hi) / 2; if (run(Math.exp(mid), 1, false) <= budget) lo = mid; else hi = mid; }
+        scale = Math.exp(lo);
       } else {
-        // (c) the error bound, up to maxError
-        const maxScale = Math.max(1, ...work.filter(w => !w.keep).map(w => w.maxError / Math.max(1e-9, w.error)));
-        phase = 'error';
-        if (run(scale, maxScale, sloppy) <= budget) {
-          let lo3 = 0, hi3 = Math.log(maxScale);
-          for (let k = 0; k < 8; k++, iterations++) { const mid = (lo3 + hi3) / 2; if (run(scale, Math.exp(mid), sloppy) <= budget) hi3 = mid; else lo3 = mid; }
-          errorScale = Math.exp(hi3);
-        } else errorScale = maxScale;
+        // (b) sloppy fallback on resistant primitives, at the ratio floor
+        scale = minScale; sloppy = levelSettings.sloppy !== false; phase = sloppy ? 'sloppy' : 'ratio';
+        if (sloppy && run(scale, 1, true) <= budget) {
+          // back the ratio scale off again as far as the budget allows
+          let lo2 = Math.log(minScale), hi2 = 0;
+          for (let k = 0; k < 9; k++, iterations++) { const mid = (lo2 + hi2) / 2; if (run(Math.exp(mid), 1, true) <= budget) lo2 = mid; else hi2 = mid; }
+          scale = Math.exp(lo2);
+        } else {
+          // (c) the error bound, up to maxError
+          const maxScale = Math.max(1, ...pool.filter(w => !w.keep).map(w => w.maxError / Math.max(1e-9, w.error)));
+          phase = 'error';
+          if (run(scale, maxScale, sloppy) <= budget) {
+            let lo3 = 0, hi3 = Math.log(maxScale);
+            for (let k = 0; k < 8; k++, iterations++) { const mid = (lo3 + hi3) / 2; if (run(scale, Math.exp(mid), sloppy) <= budget) hi3 = mid; else lo3 = mid; }
+            errorScale = Math.exp(hi3);
+          } else errorScale = maxScale;
+        }
       }
+      total = run(scale, errorScale, sloppy);
     }
-    total = run(scale, errorScale, sloppy);
+    return { budget: budget ?? null, phase, ratioScale: round(scale), errorScale: round(errorScale), sloppy, iterations, triangles: total };
+  };
+  // the lamp pool first (its own budget), then everything else under what is left of the level budget
+  let lampFit = null;
+  if (levelSettings.lamps) {
+    pool = work.filter(w => w.lamp); fixed = 0;
+    lampFit = fit(levelSettings.lamps.maxTriangles);
+    fixed = lampFit.triangles;
   }
+  pool = work.filter(w => !w.lamp);
+  const budget = levelSettings.maxTriangles ? Math.max(1, levelSettings.maxTriangles - reserve) : levelSettings.maxTriangles;
+  const mainFit = fit(budget);
+  const total = mainFit.triangles;
 
   // primitives the simplifier could not bring near their target (what a budget miss is made of)
   log.resistant = work.filter(w => !w.keep && !w.usedSloppy && resists(w, w.out, w.target))
@@ -323,7 +353,7 @@ export async function buildLevel(doc, settings, levelSettings, { beforeMerge = n
     errWeighted += rel * w.triangles; errTris += w.triangles;
   }
   log.error = { maxRel: round(maxRel), meanRel: round(errTris ? errWeighted / errTris : 0), maxM: round(maxM) };
-  log.fit = { budget: budget ?? null, phase, ratioScale: round(scale), errorScale: round(errorScale), sloppy, iterations, triangles: total };
+  log.fit = { ...mainFit, triangles: total, ...(reserve ? { reserved: reserve } : {}), ...(lampFit ? { lamps: lampFit } : {}) };
 
   // 5. drops, then nodes left with nothing to draw
   const disposeIfEmpty = node => {
@@ -358,6 +388,9 @@ export async function buildLevel(doc, settings, levelSettings, { beforeMerge = n
     }
   }
 
+  // 5b. backers, inside the shell, behind the gaps this level opened
+  log.backers = settings.backers?.length ? addBackers(doc, settings, level, reference ?? {}) : [];
+
   if (beforeMerge) await beforeMerge(doc);
 
   // 6. merge
@@ -368,6 +401,8 @@ export async function buildLevel(doc, settings, levelSettings, { beforeMerge = n
   if (levelSettings.textureSize > 0 && root.listTextures().length) {
     await doc.transform(textureCompress({ encoder: sharp, resize: [levelSettings.textureSize, levelSettings.textureSize] }));
   }
+  // 8. quantize (last: merging and pruning work on float attributes)
+  log.quantized = levelSettings.quantize ? quantizeLevel(doc, settings, level, levelSettings.quantize) : null;
   log.rulesUsed = [...log.rulesUsed].sort((a, b) => a - b);
   log.kept = [...new Set(log.kept)];
   return log;
