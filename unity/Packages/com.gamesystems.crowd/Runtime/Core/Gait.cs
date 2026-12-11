@@ -119,8 +119,11 @@ namespace GameSystems.Crowd
         /// and cadence each take half the slow-down, as people's do), no shorter than this.
         /// </summary>
         public double MinStrideWarp = 1;
-        /// <summary>How fast the warp may change (share of the stride per second): a planted foot slides by the change times
-        /// its distance from the root, so it changes about as slowly as the stride's blend does.</summary>
+        /// <summary>
+        /// How fast the warp may change (share of the stride per second) when the clip's phase is unknown. With the phase, it
+        /// changes only with the feet together (mid-stance, <see cref="MidStance"/>), where both feet are under the root and a
+        /// shorter or longer reach moves neither: a planted foot slides by the change times its distance from the root.
+        /// </summary>
         public double WarpRate = 0.6;
 
         public double X, Z, Yaw;
@@ -231,7 +234,8 @@ namespace GameSystems.Crowd
             else if (Walking && !Stopping && v < 0.12 && (dist < StopWithin || along < 0.05 && dist < 0.6)) Stopping = true;
             else if (Stopping && (v > 0.3 || dist > 0.6)) Stopping = false;
             // The stop: the clip comes to its feet together.
-            if (Stopping && FeetTogether(lastPhase, phase)) { Walking = Stopping = false; cruise = 0; }
+            bool together = FeetTogether(lastPhase, phase), phased = !double.IsNaN(lastPhase) && !double.IsNaN(phase);
+            if (Stopping && together) { Walking = Stopping = false; cruise = 0; }
             lastPhase = phase;
 
             double want = Yaw, wantSpeed = 0, turnRate = TurnStanding;
@@ -272,7 +276,8 @@ namespace GameSystems.Crowd
                     cruise += (cruiseWant - cruise) * (1 - Math.Exp(-dt / (cruiseWant > cruise ? CruiseUp : CruiseDown)));
                     slow += (slowWant - slow) * (1 - Math.Exp(-dt / (slowWant > slow ? CruiseUp : CruiseDown)));
                     double warp = WarpFor(slow), step = WarpRate * dt;
-                    StrideWarp = Math.Max(StrideWarp - step, Math.Min(StrideWarp + step, warp));
+                    if (!phased) StrideWarp = Math.Max(StrideWarp - step, Math.Min(StrideWarp + step, warp));
+                    else if (together) StrideWarp = warp;
                 }
                 cruise = Math.Max(cruise, Gaits.SlowestWalk * Stride);
             }
