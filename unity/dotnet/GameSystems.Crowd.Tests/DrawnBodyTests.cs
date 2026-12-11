@@ -115,6 +115,20 @@ namespace GameSystems.Crowd.Tests
             Assert.That(soft.pushes, Is.LessThan(hard.pushes * 0.25), "the steer leaves little to push");
             Assert.That(soft.minGap, Is.GreaterThanOrEqualTo(2 * 0.25 - 1e-6), "and the two never overlap");
             Assert.That(soft.maxOffset, Is.LessThanOrEqualTo(0.4 + 1e-9), "within SteerMax");
+            // A walker its simulation has standing takes no steer and keeps its offset (it stands where it stopped); one walking
+            // past it takes the pair's whole steer. Two standing walkers close together are left alone.
+            var w = new DrawnSpacing { SteerReach = 0.4 };
+            int still = w.Add(0, 0, false, 0, 0, 0, true), passer = w.Add(0.6, 0, false, 0, 0.6, 0);
+            w.Steer(0.1, false, 0, 0);
+            Assert.That(w.SX[still] == 0 && w.SZ[still] == 0, "a standing walker takes no steer");
+            Assert.That(w.SX[passer], Is.EqualTo(16 * 0.1 * (0.91 - 0.6)).Within(1e-9), "the passer takes all of it");
+            double sx = 0.2, sz = 0.1;
+            w.Carry(still, ref sx, ref sz, 0.5);
+            Assert.That(sx == 0.2 && sz == 0.1, "and the standing walker keeps its offset");
+            var pair = new DrawnSpacing { SteerReach = 0.4 };
+            pair.Add(0, 0, false, 0, 0, 0, true); pair.Add(0.7, 0, false, 0, 0.7, 0, true);
+            pair.Steer(0.1, false, 0, 0);
+            Assert.That(pair.SX[0] == 0 && pair.SX[1] == 0, "two standing walkers are left alone");
             // The steer never aims a walker onto ground it may not be on: a walker by the kerb (x = 1) steered toward it keeps
             // its offset off the carriageway.
             var k = new DrawnSpacing { SteerReach = 0.4, Off = (x, z) => x > 1.0 };

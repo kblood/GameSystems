@@ -36,6 +36,9 @@ namespace GameSystems.Crowd
         /// <summary>This frame's steer of each walker from <see cref="Steer"/> (m), for <see cref="Carry"/>.</summary>
         public double[] SX = new double[64], SZ = new double[64];
         public bool[] Fixed = new bool[64], HasHome = new bool[64];
+        /// <summary>Walkers their simulation has standing (<see cref="Add"/>): they take no steer and keep their offset (see
+        /// <see cref="Carry"/>), and a walker passing one takes the pair's whole steer.</summary>
+        public bool[] Still = new bool[64];
         public int Count;
         /// <summary>Walkers moved back off <see cref="Off"/> this frame and in all.</summary>
         public int FrameKeptOff;
@@ -53,19 +56,19 @@ namespace GameSystems.Crowd
         public int Add(double x, double z, bool isFixed, double y = 0) => Add(x, z, isFixed, y, double.NaN, double.NaN);
 
         /// <summary>Adds a drawn walker whose simulated place is (<paramref name="homeX"/>, <paramref name="homeZ"/>) (NaN: none),
-        /// for <see cref="Off"/>.</summary>
-        public int Add(double x, double z, bool isFixed, double y, double homeX, double homeZ)
+        /// for <see cref="Off"/>; <paramref name="still"/>: its simulation has it standing (<see cref="Still"/>).</summary>
+        public int Add(double x, double z, bool isFixed, double y, double homeX, double homeZ, bool still = false)
         {
             if (Count == X.Length)
             {
                 int n = X.Length * 2;
                 Array.Resize(ref X, n); Array.Resize(ref Z, n); Array.Resize(ref Y, n); Array.Resize(ref DX, n); Array.Resize(ref DZ, n);
                 Array.Resize(ref HX, n); Array.Resize(ref HZ, n); Array.Resize(ref Fixed, n); Array.Resize(ref HasHome, n);
-                Array.Resize(ref SX, n); Array.Resize(ref SZ, n);
+                Array.Resize(ref SX, n); Array.Resize(ref SZ, n); Array.Resize(ref Still, n);
             }
             X[Count] = x; Z[Count] = z; Y[Count] = y; DX[Count] = DZ[Count] = SX[Count] = SZ[Count] = 0; Fixed[Count] = isFixed;
             HasHome[Count] = !double.IsNaN(homeX) && !double.IsNaN(homeZ);
-            HX[Count] = homeX; HZ[Count] = homeZ;
+            HX[Count] = homeX; HZ[Count] = homeZ; Still[Count] = still;
             return Count++;
         }
 
@@ -89,14 +92,15 @@ namespace GameSystems.Crowd
             double need = 2 * Radius + Margin + SteerReach, needP = Radius + PlayerRadius + Margin + SteerReach, k0 = SteerGain * dt;
             for (int i = 0; i < Count; i++)
             {
-                bool fi = Fixed[i];
+                bool fi = Fixed[i] || Still[i];
                 for (int j = i + 1; j < Count; j++)
                 {
-                    if (fi && Fixed[j]) continue;
+                    bool fj = Fixed[j] || Still[j];
+                    if (fi && fj) continue;
                     double ex = X[j] - X[i], ez = Z[j] - Z[i], d2 = ex * ex + ez * ez;
                     if (d2 >= need * need || d2 < 1e-12) continue;
                     double d = Math.Sqrt(d2), k = k0 * (need - d) / d;
-                    double wi = fi ? 0 : Fixed[j] ? 1 : 0.5, wj = 1 - wi;
+                    double wi = fi ? 0 : fj ? 1 : 0.5, wj = 1 - wi;
                     SX[i] -= ex * k * wi; SZ[i] -= ez * k * wi;
                     SX[j] += ex * k * wj; SZ[j] += ez * k * wj;
                 }
@@ -112,10 +116,13 @@ namespace GameSystems.Crowd
         /// Walker <paramref name="i"/>'s steering offset (<paramref name="ox"/>, <paramref name="oz"/>), kept by the game from
         /// frame to frame: it fades with time constant <see cref="SteerHold"/> (s), takes this frame's <see cref="Steer"/>, and
         /// stays within <see cref="SteerMax"/>. An offset that would aim a walker with a home onto <see cref="Off"/> ground (its
-        /// home off it) is halved instead, so the steer never leads a walker onto the carriageway to be put back.
+        /// home off it) is halved instead, so the steer never leads a walker onto the carriageway to be put back. A
+        /// <see cref="Still"/> walker keeps its offset: it stands where it stopped rather than stepping back to its place (and
+        /// fading as it walks on).
         /// </summary>
         public void Carry(int i, ref double ox, ref double oz, double dt)
         {
+            if (Still[i]) return;
             double fade = SteerHold > 0 ? Math.Exp(-dt / SteerHold) : 0;
             double nx = ox * fade + SX[i], nz = oz * fade + SZ[i], m = Math.Sqrt(nx * nx + nz * nz);
             if (m > SteerMax) { nx *= SteerMax / m; nz *= SteerMax / m; }
