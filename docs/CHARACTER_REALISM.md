@@ -31,7 +31,7 @@ upper-case names, so a game passes its quality tier straight through.
 | Hair: Kajiya-Kay on crown-derived strand directions | 2 shifted lobes | 2 lobes | 1 lobe | no |
 | Hair: alpha-to-coverage, mip alpha boost, root-tip tone | yes | yes | yes | A2C only |
 | Hair collision (CharacterCreator) | yes | no | no | no |
-| Eyes: lid occlusion, darker pinker sclera; thinner lower lashes | yes | yes | yes | no |
+| Eyes: lid occlusion, darker pinker sclera; thinner lower lashes; matte brows | yes | yes | yes | no |
 | Fabric: weave normal + thread shading + dye heather | yes | yes | no | no |
 | Fabric: fibre sheen + wrap diffuse | yes | yes | yes | no |
 | Casts / receives shadows | yes / yes | yes / yes | no / yes | no / no |

@@ -527,6 +527,10 @@ export function upgradeRealism(material, { role, tier, geometry, maps, regions, 
   if (role === 'skin') return realismSkin(material, { tier, maps, regions, variation });
   if (role === 'hair') return realismHair(material, geometry, { tier, rootTip: !material.userData?.pluginUniforms?.ccRootTone });
   if (role === 'lashes') return realismLashes(material, { tier });
+  if (role === 'brows') {   // no program change: matte, little sky reflection (grey brows turned blue under the sky)
+    material.roughness = Math.max(material.roughness ?? 0, 0.8); material.envMapIntensity = 0.3;
+    return material;
+  }
   if (role === 'eyes' || material.name === 'Eye') return realismEye(material, { tier });
   if (/^Cloth_/.test(material.name || '')) return realismFabric(material, { tier });
   return material;

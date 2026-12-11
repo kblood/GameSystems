@@ -320,7 +320,7 @@ async function upgradeMaterials(root, template, quality, lifetime, owner, variat
         // Realism tier: own skin/eye/lash shading; hair keeps the CharacterCreator collision upgrade where it is on.
         if (role === 'skin') jobs.push(regionsTexture().then(regions => swap(upgradeRealism(material, { role, tier, maps, regions, variation: variation() }))));
         else if (role === 'hair') swap(upgradeRealism(quality.hairCollision ? upgradeHair(material, mesh.geometry) : material, { role, tier, geometry: mesh.geometry }));
-        else if (role === 'lashes' || role === 'eyes' || material?.name === 'Eye') swap(upgradeRealism(material, { role, tier }));
+        else if (role === 'lashes' || role === 'brows' || role === 'eyes' || material?.name === 'Eye') swap(upgradeRealism(material, { role, tier }));
         else if (material?.name === 'Cornea') upgradeCornea(material);
         return;
       }
