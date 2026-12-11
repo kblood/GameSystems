@@ -35,6 +35,16 @@ namespace GameSystems.Crowd
         public string Crossing;
         public double? CrossingWait;
 
+        /// <summary>
+        /// With bodies (<see cref="BodyOptions"/>): a spot the walker stands in (or walks to) instead of its corner: waiting for a
+        /// crossing beside its mouth, standing aside at a destination, or queueing (<see cref="Bodies.WaitSpot"/>, ...).
+        /// </summary>
+        public bool HasSpot;
+        public int SpotKind;
+        public double SpotX, SpotZ, SpotYaw;
+        /// <summary>With bodies: seconds the walker has been held up by others (steps cut short or not taken).</summary>
+        public double BodyBlocked;
+
         public double Pace = 1;
         public double Yaw;
         public bool Expired = true;

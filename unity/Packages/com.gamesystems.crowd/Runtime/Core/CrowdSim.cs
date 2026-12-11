@@ -77,12 +77,16 @@ namespace GameSystems.Crowd
         public bool StaggerMoves;
         /// <summary>Ambient conversations started at once (0: none; the browser's social layer: 1 / 1 / 2 / 3 by tier).</summary>
         public int Conversations;
+        /// <summary>Walkers with bodies (<see cref="BodyOptions"/>); null: points, as in the browser.</summary>
+        public BodyOptions Bodies;
     }
 
     /// <summary>Counters for telemetry and the acceptance checks (pedestrians.js debug stats, population stats).</summary>
     public sealed class CrowdStats
     {
         public int Records, Statistical, Recycled, Crossings, StallEvents, DestinationsReached, Jaywalks, Expired, Seeded, Conversations, Reseeds;
+        /// <summary>With bodies: walkers that gave up on a way blocked for good (a jam on a narrow path) and turned back.</summary>
+        public int TurnBacks;
         public double HiddenDistance;
         public long Moves, Ticks;
     }
@@ -109,6 +113,8 @@ namespace GameSystems.Crowd
         public readonly List<CrowdActor> Simulated = new List<CrowdActor>();
         public readonly CrowdStats Stats = new CrowdStats();
         public readonly NeighbourGrid Neighbours = new NeighbourGrid();
+        /// <summary>The body rules (<see cref="CrowdOptions.Bodies"/>), or null.</summary>
+        public readonly Bodies Body;
 
         public event Action<CrowdActor> Recycled;
         public event Action<CrowdActor> Expired;
@@ -171,6 +177,17 @@ namespace GameSystems.Crowd
             var clear = Options.SpawnClear;
             spawnEligible = clear == null ? eligible : eligible == null ? clear : (x, y, z) => eligible(x, y, z) && clear(x, y, z);
             conversations = new ConversationDirector(this, CrowdRng.Create(JsMath.ToUint32(Options.Seed) ^ 0x50c1a1u));
+            if (Options.Bodies != null) Body = new Bodies(this, Options.Bodies);
+        }
+
+        /// <summary>
+        /// Where the player stands and how it moves (with bodies: walkers steer round it, never step into it, and are shouldered
+        /// aside by it). Without bodies the browser's walkers ignore the player and this does nothing.
+        /// </summary>
+        public void SetPlayer(bool active, double x, double z, double vx = 0, double vz = 0)
+        {
+            if (Body == null) return;
+            Body.PlayerActive = active; Body.PlayerX = x; Body.PlayerZ = z; Body.PlayerVX = vx; Body.PlayerVZ = vz;
         }
 
         private static IEnumerable<(T, int)> Indexed<T>(List<T> list) { for (int i = 0; i < list.Count; i++) yield return (list[i], i); }
@@ -289,6 +306,8 @@ namespace GameSystems.Crowd
             actor.Mode = "wander"; actor.Protected = false; actor.Crossing = null; actor.Fixture = null; actor.ReportUntil = 0; actor.FightUntil = 0;
             actor.HasPanicSource = false; actor.Escape.Clear(); actor.HasSample = false;
             actor.TravelAttempted = false; actor.GroundSpeed = 0; actor.DistanceTravelled = 0; actor.LackProgress = 0;
+            actor.HasSpot = false; actor.SpotKind = 0; actor.BodyBlocked = 0;
+            if (Body?.Options.GroundAt != null) actor.Y = y = Body.Options.GroundAt(x, y, z);
             actor.Generation++;
             actor.Look = Looks.LookFor(actor.Id, actor.Generation, Looks.PedestrianCast[actor.CastIndex], Options.Seed);
             Plan(actor);
@@ -509,8 +528,9 @@ namespace GameSystems.Crowd
                 if (first && Options.StaggerMoves) actor.NextMove = now + 1 / hz * (actor.Index * 0.6180339887498949 % 1) - 0.002;
                 double bx = actor.X, bz = actor.Z;
                 actor.Present(now);
-                bool attempted = elapsed > 0 && moving && Move(actor, elapsed, now);
+                bool attempted = elapsed > 0 && moving && (Body != null ? MoveBody(actor, elapsed, now) : Move(actor, elapsed, now));
                 if (attempted) Neighbours.Moved(actor);
+                if (Body != null && moving) Body.Shove(actor);
                 actor.TravelAttempted = attempted;
                 Stats.Moves++;
                 SidewalkMotion.PedestrianMotion(bx, bz, actor.X, actor.Z, elapsed, actor.Yaw, out double speed, out bool motionMoving, out double yaw);
@@ -678,6 +698,174 @@ namespace GameSystems.Crowd
             return true;
         }
 
+        /// <summary>
+        /// <see cref="Move"/> with bodies (<see cref="BodyOptions"/>): the same walk, but every step made legal, arrival within
+        /// <see cref="BodyOptions.Reach"/> of a corner, waiting for a crossing in a spot beside its mouth (taken on the approach),
+        /// a long stand at a destination aside from the line, a queue when every spot is taken, and a crossing walked at
+        /// <see cref="BodyOptions.CrossPace"/> times the walker's pace.
+        /// </summary>
+        private bool MoveBody(CrowdActor actor, double dt, double now)
+        {
+            var body = Body;
+            var o = body.Options;
+            if (!actor.Edge.IsCrossing && actor.ReportUntil > now && actor.ReportUntil - now < 0.55)
+            {
+                actor.Mode = "report";
+                return false;
+            }
+            if (actor.FightUntil > now)
+            {
+                actor.Mode = "fight";
+                return false;
+            }
+            bool panic = actor.FleeUntil > now;
+            if (panic && actor.HasSpot) Bodies.Leave(actor);
+            if (!panic && actor.ActivityUntil > now && actor.ReportUntil <= now)
+            {
+                actor.Mode = actor.Activity;
+                return false;
+            }
+            if (actor.HasEntry)
+            {
+                double d = WalkGraph.Flat(actor.X, actor.Z, actor.EntryX, actor.EntryZ);
+                // On the way until on the strip (or at the entry, and a nudge onto the strip is free).
+                double sx = actor.X, sy = actor.Y, sz = actor.Z;
+                bool onStrip = !body.ClampStrip(actor.Edge, ref sx, ref sy, ref sz);
+                if (!onStrip && (d > 0.06 || !body.Nudge(actor, sx, sz)))
+                {
+                    actor.Mode = panic ? "flee" : "wander";
+                    body.PushToward(actor, actor.EntryX, actor.EntryZ, panic ? 3.35 : JsMath.Max(1.2, actor.Pace));
+                    double step = JsMath.Min(dt, d / JsMath.Max(0.01, actor.IntentSpeed));
+                    Advance(actor, null, actor.X + actor.VelX * step, actor.Y, actor.Z + actor.VelZ * step, dt, actor.Edge);
+                    return true;
+                }
+                actor.HasEntry = false;
+            }
+            WalkNode corner = actor.Goal;
+            double toCorner = WalkGraph.Flat(actor.X, actor.Z, corner.X, corner.Z);
+            WalkLink ahead = actor.Route.Count > 0 && actor.Route[0].From == corner ? actor.Route[0] : null;
+            if (!panic && !actor.HasSpot && !actor.OnCrossing && ahead != null && ahead.IsCrossing && toCorner < 2.5 && !CanCross(ahead.Crossing, false))
+            {
+                actor.CrossingWait ??= now;
+                if (!body.TakeWaitSpot(actor, ahead) && actor.BodyBlocked > 0.5 && toCorner < 1.6)
+                    body.Queue(actor, Math.Atan2(ahead.To.X - ahead.From.X, ahead.To.Z - ahead.From.Z));
+            }
+            // Arrived: at the corner, in a spot, or held up close to it by the people already there.
+            if (toCorner < o.Reach || actor.HasSpot || actor.BodyBlocked > 0.25 && toCorner < 1.5 && (!actor.OnCrossing || body.Walkable(actor.X, actor.Y, actor.Z)))
+            {
+                if (actor.OnCrossing)
+                {
+                    Stats.Crossings++;
+                    actor.Crossing = null;
+                }
+                WalkLink link = NextLink(actor, panic, now);
+                if (link == null)
+                {
+                    actor.Mode = actor.Activity ?? "idle";
+                    if (!actor.HasSpot && actor.IdleUntil - now > 1.5) body.TakeAsideSpot(actor, actor.Goal);
+                    return actor.HasSpot && body.GoToSpot(actor, dt, actor.Pace);
+                }
+                if (link.IsCrossing && !CanCross(link.Crossing, false))
+                {
+                    actor.CrossingWait ??= now;
+                    bool jaywalk = quality.People >= 24 && now >= nextJaywalk && now - actor.CrossingWait.Value > 5 &&
+                        actor.Fixture == null && !actor.Reserved && !actor.HiddenSimulated && CanCross(link.Crossing, true);
+                    if (!jaywalk)
+                    {
+                        actor.Mode = "wait-crossing";
+                        if (!actor.HasSpot && !body.TakeWaitSpot(actor, link))
+                            body.Queue(actor, Math.Atan2(link.To.X - link.From.X, link.To.Z - link.From.Z));
+                        return body.GoToSpot(actor, dt, actor.Pace);
+                    }
+                    nextJaywalk = now + 55;
+                    Stats.Jaywalks++;
+                    Jaywalked?.Invoke(actor, link.Crossing);
+                }
+                actor.CrossingWait = null;
+                Bodies.Leave(actor);
+                if (actor.Route.Count > 0 && actor.Route[0] == link) actor.Route.RemoveAt(0);
+                if (actor.Escape.Count > 0 && actor.Escape[0] == link) actor.Escape.RemoveAt(0);
+                actor.Edge = link;
+                actor.Crossing = link.Crossing;
+                actor.Goal = link.To;
+                {
+                    // Off the new line's strip (a spot, a queue behind the corner, held up short of it): walk onto it first; a
+                    // hair off it, step onto it.
+                    double sx = actor.X, sy = actor.Y, sz = actor.Z;
+                    bool off = body.ClampStrip(link, ref sx, ref sy, ref sz);
+                    if (off && (WalkGraph.Flat(sx, sz, actor.X, actor.Z) > 0.02 || !body.Nudge(actor, sx, sz)))
+                    {
+                        // Onto the strip a little ahead of the nearest point of it, keeping that point's offset from the line (so a
+                        // queue spreads onto the strip instead of meeting at one point of it).
+                        double ux = (link.To.X - link.From.X) / link.Length, uz = (link.To.Z - link.From.Z) / link.Length;
+                        double sAlong = (sx - link.From.X) * ux + (sz - link.From.Z) * uz, sLateral = (sz - link.From.Z) * ux - (sx - link.From.X) * uz;
+                        double along = JsMath.Clamp(sAlong + 0.6, JsMath.Min(0.3, link.Length * 0.5), link.Length * 0.5);
+                        double ex = link.From.X + ux * along - uz * sLateral, ey = link.From.Y, ez = link.From.Z + uz * along + ux * sLateral;
+                        body.ClampStrip(link, ref ex, ref ey, ref ez);
+                        actor.HasEntry = true;
+                        actor.EntryX = ex; actor.EntryY = link.From.Y; actor.EntryZ = ez;
+                        actor.Mode = panic ? "flee" : "wander";
+                        body.PushToward(actor, actor.EntryX, actor.EntryZ, panic ? 3.35 : JsMath.Max(1.2, actor.Pace));
+                        Advance(actor, null, actor.X + actor.VelX * dt, actor.Y, actor.Z + actor.VelZ * dt, dt, link);
+                        return true;
+                    }
+                }
+            }
+            if (actor.BodyBlocked > 2.5 && !actor.HasSpot && !actor.OnCrossing && !actor.HasEntry && actor.Fixture == null)
+            {
+                // Held up for good (a jam on a narrow path): turn back and go another way.
+                var back = actor.Edge.Twin;
+                actor.Edge = back;
+                actor.Goal = back.To;
+                actor.Escape.Clear();
+                actor.Route.Clear();
+                actor.IdleUntil = 0;
+                if (!panic) Plan(actor);
+                actor.BodyBlocked = 0;
+                Stats.TurnBacks++;
+            }
+            WalkNode goal = actor.Goal;
+            WalkLink edge = actor.Edge;
+            bool hiding = panic && actor.FleeUntil - now < 1.4 && !actor.OnCrossing;
+            if (hiding)
+            {
+                actor.Mode = "cower";
+                return false;
+            }
+            actor.Mode = panic ? "flee" : actor.OnCrossing ? "cross" : actor.ReportUntil > now ? "report" : "wander";
+            double hurry = actor.HasSocial && actor.HurryUntil > now ? actor.Hurry : 1;
+            double speed = panic ? 3.35 : actor.Pace * hurry * (actor.OnCrossing ? o.CrossPace : 1 + 0.18 * rain);
+            double gx = goal.X, gz = goal.Z;
+            if (actor.OnCrossing && o.CrossKeepRight > 0)
+            {
+                // Keep right across (two files, one each way), back to the line over the last two metres to the kerb.
+                double ex = goal.X - edge.From.X, ez = goal.Z - edge.From.Z, len = JsMath.Max(1e-6, edge.Length);
+                double keep = o.CrossKeepRight * JsMath.Clamp((toCorner - 0.5) / 2, 0, 1);
+                gx += -ez / len * keep; gz += ex / len * keep;
+            }
+            body.PushToward(actor, gx, gz, speed, edge);
+            double vx = actor.VelX, vz = actor.VelZ;
+            SidewalkMotion.ApproachCorner(actor.X, actor.Z, ref vx, ref vz, goal.X, goal.Z, dt, speed);
+            SidewalkMotion.KeepWalkProgress(actor.X, actor.Z, ref vx, ref vz, edge, speed);
+            Advance(actor, edge, actor.X + vx * dt, actor.Y, actor.Z + vz * dt, dt);
+            return true;
+        }
+
+        /// <summary>Takes the legal part of a step toward (nx, nz) (on <paramref name="strip"/>, or anywhere when null).</summary>
+        private void Advance(CrowdActor actor, WalkLink strip, double nx, double ny, double nz, double dt, WalkLink corridor = null)
+        {
+            double wanted = WalkGraph.Flat(actor.X, actor.Z, nx, nz);
+            if (strip != null) Body.ClampStrip(strip, ref nx, ref ny, ref nz);
+            if (Body.Constrain(actor, strip, ref nx, ref ny, ref nz, corridor))
+            {
+                double got = WalkGraph.Flat(actor.X, actor.Z, nx, nz);
+                actor.BodyBlocked = wanted > 1e-3 && got < wanted * 0.3 ? actor.BodyBlocked + dt : 0;
+                actor.X = nx; actor.Y = ny; actor.Z = nz;
+            }
+            else if (wanted > 1e-3) actor.BodyBlocked += dt;
+            if (actor.BodyBlocked > 0.5) Body.MakeWay(actor);
+        }
+
         // ---- the social layer's nudges (pedestrians.js `social`) -----------------------------------------------------------------------
 
         /// <summary>social.hold: stand still for <paramref name="seconds"/> (0 lets them walk on), facing a point, in <paramref name="mode"/>.</summary>
@@ -741,6 +929,7 @@ namespace GameSystems.Crowd
             actor.ActivityUntil = 0;
             actor.HasPanicSource = true; actor.PanicX = fx; actor.PanicY = fy; actor.PanicZ = fz;
             actor.FleeUntil = now + 5.2;
+            Bodies.Leave(actor);
         }
 
         private void EndConversation(CrowdActor actor)

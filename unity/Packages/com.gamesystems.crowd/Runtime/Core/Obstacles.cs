@@ -12,12 +12,23 @@ namespace GameSystems.Crowd
         bool Blocked(double ax, double ay, double az, double bx, double by, double bz);
     }
 
+    /// <summary>How far a point is from the solids (walkers with bodies, <see cref="BodyOptions"/>, keep their capsule out).</summary>
+    public interface IObstacleClearance
+    {
+        /// <summary>
+        /// The flat distance from (x, z) to the nearest solid spanning any height in [y0, y1] (negative inside one), capped at
+        /// <paramref name="reach"/>, with the unit direction (gx, gz) that leads away from it (zero when none is in reach).
+        /// Read only: safe beside a running walker.
+        /// </summary>
+        double Clearance(double x, double z, double y0, double y1, double reach, out double gx, out double gz);
+    }
+
     /// <summary>
     /// The street's solids as flat shapes with a height range: upright circles (lamp and signal poles, tree trunks, hydrants,
     /// bollards) and yawed boxes (shelter walls, kiosks, benches, bins, building footprints). Kept on a uniform grid; a segment
     /// test against each shape the segment's cells touch. Engine-free, so the dotnet soak checks the same field the game uses.
     /// </summary>
-    public sealed class ObstacleField : IObstacleQuery
+    public sealed class ObstacleField : IObstacleQuery, IObstacleClearance
     {
         private struct Shape
         {
@@ -130,6 +141,55 @@ namespace GameSystems.Crowd
                 if (inside) { tag = Tags[s.Tag]; return true; }
             }
             return false;
+        }
+
+        public double Clearance(double x, double z, double y0, double y1, double reach, out double gx, out double gz)
+        {
+            gx = 0; gz = 0;
+            double best = reach;
+            int x0 = CellOf(x - reach), x1 = CellOf(x + reach), z0 = CellOf(z - reach), z1 = CellOf(z + reach);
+            for (int cx = x0; cx <= x1; cx++)
+            {
+                for (int cz = z0; cz <= z1; cz++)
+                {
+                    if (!grid.TryGetValue(Key(cx, cz), out var list)) continue;
+                    // A shape in several cells is visited once per cell: harmless for a minimum.
+                    foreach (int index in list)
+                    {
+                        var s = shapes[index];
+                        if (y1 < s.MinY || y0 > s.MaxY) continue;
+                        double d, nx, nz;
+                        double dx = x - s.X, dz = z - s.Z;
+                        if (s.Box)
+                        {
+                            double lx = dx * s.Cos - dz * s.Sin, lz = dx * s.Sin + dz * s.Cos;
+                            double qx = Math.Abs(lx) - s.HalfWidth, qz = Math.Abs(lz) - s.HalfDepth;
+                            double lnx, lnz;
+                            if (qx > 0 || qz > 0)
+                            {
+                                double ox = Math.Max(qx, 0), oz = Math.Max(qz, 0);
+                                d = Math.Sqrt(ox * ox + oz * oz);
+                                lnx = ox * Math.Sign(lx); lnz = oz * Math.Sign(lz);
+                                double l = Math.Sqrt(lnx * lnx + lnz * lnz);
+                                if (l > 0) { lnx /= l; lnz /= l; }
+                            }
+                            else if (qx > qz) { d = qx; lnx = lx < 0 ? -1 : 1; lnz = 0; }
+                            else { d = qz; lnx = 0; lnz = lz < 0 ? -1 : 1; }
+                            // Back to the world: dx = lx cos + lz sin, dz = -lx sin + lz cos.
+                            nx = lnx * s.Cos + lnz * s.Sin;
+                            nz = -lnx * s.Sin + lnz * s.Cos;
+                        }
+                        else
+                        {
+                            double r = Math.Sqrt(dx * dx + dz * dz);
+                            d = r - s.Radius;
+                            if (r > 1e-9) { nx = dx / r; nz = dz / r; } else { nx = 1; nz = 0; }
+                        }
+                        if (d < best) { best = d; gx = nx; gz = nz; }
+                    }
+                }
+            }
+            return best;
         }
 
         private static bool SegmentCircle(in Shape s, double ax, double az, double bx, double bz)

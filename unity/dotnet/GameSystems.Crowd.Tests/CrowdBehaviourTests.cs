@@ -143,6 +143,73 @@ namespace GameSystems.Crowd.Tests
             Assert.That(mean, Is.LessThan(3), "mean crowd tick, ms");
         }
 
+        /// <summary>
+        /// Bodies (<see cref="BodyOptions"/>) on the Unity HIGH tier with posts and shelters, a player walking through the crowd as
+        /// a body (<see cref="Bodies.ClipPlayer"/>): no two capsules overlap (walker and walker, walker and player, walker and
+        /// solid), every walker on its strip (its portal included) or walking onto it, and the step within budget.
+        /// </summary>
+        [Test]
+        public void BodiesKeepWalkersApartFromEachOtherThePlayerAndSolids()
+        {
+            var solids = Solids();
+            var options = new CrowdOptions
+            {
+                Seed = 1704, Ambient = 1860, OriginX = 120, OriginZ = 120, Districts = Golden.Districts("units.json"), Obstacles = solids,
+                RefillPerTick = 24, StaggerMoves = true, PlazaSpots = new List<PlazaSpot>(), Bodies = new BodyOptions(),
+                Eligible = (x, y, z) => Math.Abs(x) < 520 && Math.Abs(z) < 520,
+                SpawnClear = (x, y, z) => !solids.Inside(x, y + 0.65, z, -0.3, out _),
+            };
+            var sim = new CrowdSim(Graph, options);
+            sim.SetQuality(new CrowdQuality("TEST", 1860, 60, 330, 24));
+            var audit = new BodyAudit();
+            var failures = new List<string>();
+            var walkers = new List<CrowdActor>();
+            var clock = new Stopwatch();
+            var times = new List<double>();
+            int strip = 0;
+            // The player walks the sidewalk at z 117.4 (x 50.85 to 121.55) against and with its walkers.
+            const double Line = 117.4;
+            double px = 60, pz = Line, portal = sim.Body.Options.Portal;
+            for (int frame = 0; frame <= 60 * 60; frame++)
+            {
+                double now = frame / 60.0, ox = 60 + now * 1.4, oz = 120;
+                double dx = ox - px, dz = Line - pz;
+                sim.Body.ClipPlayer(px, pz, ref dx, ref dz);
+                px += dx; pz += dz;
+                if (WalkGraph.Flat(px, pz, ox, Line) > 3) { px = ox; pz = Line; }
+                sim.SetPlayer(true, px, pz, 1.4, 0);
+                clock.Restart();
+                sim.Tick(now, ox, Graph.Curb, oz, true);
+                clock.Stop();
+                if (frame > 120) times.Add(clock.Elapsed.TotalMilliseconds);
+                if (frame % 15 != 0) continue;
+                walkers.Clear();
+                walkers.AddRange(sim.Simulated.Where(a => !a.Reserved));
+                audit.Add(Bodies.Audit(walkers, sim.Neighbours, solids, sim.Body.Options.Radius - 0.03, 0.5, true, px, pz, sim.Body.Options.PlayerRadius, failures, 10));
+                foreach (var a in sim.Ambient)
+                {
+                    if (a.Expired || a.HasEntry || a.HasSpot) continue;
+                    var e = a.Edge;
+                    double ux = (e.To.X - e.From.X) / e.Length, uz = (e.To.Z - e.From.Z) / e.Length;
+                    double x = a.X - e.From.X, z = a.Z - e.From.Z;
+                    double along = x * ux + z * uz, lateral = Math.Abs(z * ux - x * uz);
+                    if (lateral > Math.Max(e.Width, portal) + 1e-6 || along < -portal - 1e-6 || along > e.Length + portal + 1e-6)
+                    {
+                        strip++;
+                        if (failures.Count < 10) failures.Add($"{now:F2}s {a} off {e} (along {along:F3} of {e.Length:F2}, lateral {lateral:F3})");
+                    }
+                }
+            }
+            times.Sort();
+            double mean = times.Average();
+            TestContext.Progress.WriteLine($"HIGH 1860 with bodies: tick mean {mean:F3} ms, p99 {times[(int)(times.Count * 0.99)]:F3} ms; {sim.Stats.Crossings} crossings, " +
+                $"{sim.Stats.StallEvents} stalls, {sim.Stats.TurnBacks} turned back; {audit}");
+            Assert.That(failures, Is.Empty, $"{strip} off-strip; {audit}");
+            Assert.That(audit.WalkerOverlaps + audit.PlayerOverlaps + audit.SolidOverlaps, Is.Zero, audit.ToString());
+            Assert.That(audit.Walkers, Is.GreaterThan(1860 * 200));
+            Assert.That(mean, Is.LessThan(3), "mean crowd tick, ms");
+        }
+
         [Test]
         public void MoreRefillKeepsAMovingObserversCrowdFuller()
         {
