@@ -64,7 +64,11 @@ try {
     const t0 = Date.now();
     await page.goto('about:blank');
     await page.goto(url, { waitUntil: 'load', timeout: 300000 });
-    await page.waitForFunction(() => window.__lab?.ready, { timeout: 600000, polling: 500 });
+    // a page error before ready (e.g. no WebGL context) fails the run now, not after the 10-minute ready timeout
+    let onError;
+    const failed = new Promise((_, reject) => page.once('pageerror', onError = e => reject(e)));
+    try { await Promise.race([page.waitForFunction(() => window.__lab?.ready, { timeout: 600000, polling: 500 }), failed]); }
+    finally { page.off('pageerror', onError); failed.catch(() => {}); }
     await page.addStyleTag({ content: 'aside{display:none!important}' });
     renderer ??= await page.evaluate(() => {
       const gl = window.__lab.renderer.getContext(); const info = gl.getExtension('WEBGL_debug_renderer_info');
