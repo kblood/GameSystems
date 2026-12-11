@@ -35,9 +35,9 @@ function upgradeCloth(material, mask) {
 /**
  * loader.template(file) resolves to a shared template (share.js loadTemplate); each garment is instanced on `body`, baked at
  * bake(templateMesh) (influences, or null for live morphs). templateBody: the template body mesh the garment templates
- * are remapped to once.
+ * are remapped to once. upgrade(material): an optional further material upgrade per garment material (realism fabric).
  */
-export function createClothing({ loader, body, templateBody = body, bake = () => null, parts, lifetime, owner, getSex, onChange }) {
+export function createClothing({ loader, body, templateBody = body, bake = () => null, parts, lifetime, owner, getSex, onChange, upgrade = null }) {
   const cache = new Map(), pending = new Map(), colors = {};
   let catalog = null, worn = [], token = 0;
   const bodyIndex = body.userData.ccBaseIndex ?? body.geometry.index?.array.slice();
@@ -62,6 +62,7 @@ export function createClothing({ loader, body, templateBody = body, bake = () =>
         const mask = mi !== undefined ? await lifetime.accept(g.texture(mi), () => {}) : null;
         if (mask) owner.own(mask);
         upgradeCloth(mat, mask);
+        upgrade?.(mat);
         owner.refresh();
         lifetime.assertAlive();
       }

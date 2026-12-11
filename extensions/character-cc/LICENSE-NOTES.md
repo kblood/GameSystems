@@ -4,6 +4,12 @@
   2026 Kasper Olesen) via the Contracts character plugin (`packages/character-plugin/src`). Headers and import paths changed.
 - `sync_cc.mjs`: from the Contracts asset sync (`tools/sync_assets.mjs`, MIT, Copyright (c) 2026 Kasper Olesen).
 - `index.js`: GameSystems, MIT (see `GameSystems/LICENSE`).
+- `realism.js`, `realism-data.js`, `tools/bake_skin_maps.mjs`, `tools/bake_skin_ao.py`, `tools/export_engine_maps.mjs`,
+  `tools/glb.mjs`: GameSystems, MIT, own code (no CharacterCreator code).
+- `data/skin_maps.png`: **CC0-1.0**, baked by `tools/bake_skin_maps.mjs` (Blender Cycles AO/thickness + analytic masks) from
+  the CharacterCreator body `base_body.glb`, whose mesh and UVs are the MakeHuman hm08 base mesh (CC0-1.0). No texture of
+  any other source is used. `data/realism.json`: CC0-1.0, generated from `realism-data.js`.
+- `export/characters/realism/` (repository root): CC0-1.0 PNGs for other engines, listed with hashes in its `licences.json`.
 
 ## Generated folders (never edit, never commit)
 

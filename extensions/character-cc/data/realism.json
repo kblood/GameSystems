@@ -1,0 +1,246 @@
+{
+  "schema": "gamesystems.character-realism/1",
+  "note": "Engine-neutral character realism parameters, generated from GameSystems extensions/character-cc/realism-data.js by tools/export_engine_maps.mjs. Linear colour values, metres. Mapping to Unity URP/HDRP: docs/CHARACTER_REALISM.md.",
+  "tiers": {
+    "HIGH": {
+      "realism": "HIGH",
+      "castShadows": true,
+      "receiveShadows": true,
+      "hairCollision": true,
+      "faceDetailDistance": 12,
+      "shadowDistance": 35,
+      "level": 3
+    },
+    "MEDIUM": {
+      "realism": "MEDIUM",
+      "castShadows": true,
+      "receiveShadows": true,
+      "hairCollision": false,
+      "faceDetailDistance": 8,
+      "shadowDistance": 18,
+      "level": 2
+    },
+    "LOW": {
+      "realism": "LOW",
+      "castShadows": false,
+      "receiveShadows": true,
+      "hairCollision": false,
+      "faceDetailDistance": 5,
+      "shadowDistance": 0,
+      "level": 1
+    },
+    "MINIMAL": {
+      "realism": null,
+      "castShadows": false,
+      "receiveShadows": false,
+      "hairCollision": false,
+      "skinUpgrade": false,
+      "hairUpgrade": false,
+      "faceDetailDistance": 3,
+      "shadowDistance": 0,
+      "level": 0
+    }
+  },
+  "lod": {
+    "faceDetailMaterials": [
+      "Eyelash",
+      "Cornea",
+      "Teeth",
+      "Tongue"
+    ],
+    "note": "beyond tiers.*.faceDetailDistance (m) hide the face detail meshes; beyond shadowDistance (m) stop casting shadows"
+  },
+  "textures": {
+    "skinMaps": {
+      "file": "skin_maps.png",
+      "size": 1024,
+      "uv": "TEXCOORD_0 of the CharacterCreator body (MakeHuman hm08 UVs), glTF image convention (first row = v 0)",
+      "colorSpace": "linear",
+      "channels": {
+        "r": "ambient occlusion x cavity (1 = open); also the glTF occlusion map",
+        "g": "thinness (1 = thin: ears, nostrils, fingers) for transmission / SSS strength",
+        "b": "blood flow (redness) mask",
+        "a": "oiliness / wetness mask (T-zone, lips, inner eye corners)"
+      }
+    },
+    "skinDetail": {
+      "files": [
+        "skin_detail_normal.png",
+        "skin_detail_masks.png",
+        "skin_detail_hdrp.png"
+      ],
+      "size": 256,
+      "tiling": "params.skin.detailRepeat over the body UVs",
+      "colorSpace": "linear",
+      "runtime": "RG detail normal slope, B mottling (0.5 neutral), A speckles with random levels (threshold by density)"
+    },
+    "fabricWeave": {
+      "files": [
+        "fabric_twill_normal.png",
+        "fabric_knit_normal.png",
+        "fabric_fleece_normal.png",
+        "fabric_plain_normal.png",
+        "fabric_leather_normal.png"
+      ],
+      "size": 64,
+      "tiling": "fabrics.*.repeat over the garment UVs",
+      "colorSpace": "linear"
+    }
+  },
+  "params": {
+    "skin": {
+      "roughness": 0.52,
+      "roughnessOily": 0.3,
+      "specularF0": 0.028,
+      "envIntensity": 0.8,
+      "wrap": [
+        0.42,
+        0.16,
+        0.08
+      ],
+      "scatter": [
+        0.95,
+        0.32,
+        0.16
+      ],
+      "albedoMaxLuminance": 0.42,
+      "detailRepeat": 46,
+      "detailStrength": 0.42,
+      "detailFadeNear": 0.6,
+      "detailFadeFar": 3,
+      "aoDirect": 0.4,
+      "aoSpecular": 0.5,
+      "dualLobe": {
+        "near": 0.8,
+        "far": 1.6,
+        "mix": 0.35
+      },
+      "fuzz": 0.35
+    },
+    "hair": {
+      "roughness": 0.7,
+      "envIntensity": 0.25,
+      "wrap": 0.45,
+      "primary": {
+        "strength": 0.05,
+        "exponent": 160,
+        "shift": 0.08
+      },
+      "secondary": {
+        "strength": 0.2,
+        "exponent": 36,
+        "shift": -0.12
+      },
+      "strandContrast": 1,
+      "jitterShift": 0.25,
+      "curly": {
+        "strength": 0.3,
+        "exponent": 0.3,
+        "shift": 0.3
+      },
+      "rootTone": 0.72,
+      "tipTone": 1.1,
+      "gradientLength": 0.2,
+      "mipAlpha": 0.3
+    },
+    "eyes": {
+      "scleraTone": 0.82,
+      "lidTop": 0.6,
+      "lidBottom": 0.3,
+      "corner": 0.35,
+      "scleraRoughness": 0.12
+    },
+    "lashes": {
+      "lowerAlpha": 0.55,
+      "lowerFromV": 0.56
+    }
+  },
+  "fabrics": {
+    "denim": {
+      "weave": "twill",
+      "repeat": 110,
+      "normal": 0.55,
+      "sheen": 0.12,
+      "wrap": 0.18,
+      "heather": 0.07
+    },
+    "twill": {
+      "weave": "twill",
+      "repeat": 150,
+      "normal": 0.4,
+      "sheen": 0.18,
+      "wrap": 0.2,
+      "heather": 0.04
+    },
+    "jersey": {
+      "weave": "knit",
+      "repeat": 150,
+      "normal": 0.45,
+      "sheen": 0.28,
+      "wrap": 0.25,
+      "heather": 0.05
+    },
+    "fleece": {
+      "weave": "fleece",
+      "repeat": 60,
+      "normal": 0.5,
+      "sheen": 0.45,
+      "wrap": 0.3,
+      "heather": 0.06
+    },
+    "poplin": {
+      "weave": "plain",
+      "repeat": 170,
+      "normal": 0.3,
+      "sheen": 0.16,
+      "wrap": 0.22,
+      "heather": 0.03
+    },
+    "wool": {
+      "weave": "twill",
+      "repeat": 90,
+      "normal": 0.45,
+      "sheen": 0.32,
+      "wrap": 0.25,
+      "heather": 0.08
+    },
+    "leather": {
+      "weave": "leather",
+      "repeat": 30,
+      "normal": 0.35,
+      "sheen": 0,
+      "wrap": 0.05,
+      "heather": 0.05
+    },
+    "satin": {
+      "weave": "plain",
+      "repeat": 220,
+      "normal": 0.15,
+      "sheen": 0.4,
+      "wrap": 0.2,
+      "heather": 0.02
+    }
+  },
+  "garmentFabric": {
+    "jeans": "denim",
+    "tshirt": "jersey",
+    "dress": "jersey",
+    "shorts": "twill",
+    "skirt": "wool",
+    "shirt": "poplin",
+    "hoodie": "fleece",
+    "jacket": "twill",
+    "trenchcoat": "twill",
+    "shoes": "leather",
+    "boots": "leather",
+    "bra": "satin",
+    "panties": "jersey",
+    "briefs": "jersey",
+    "lingerie": "satin"
+  },
+  "curlyHairPattern": {
+    "regex": "afro|curl|coil|kink|dread|locs?(?![a-z])",
+    "flags": "i",
+    "appliesTo": "hair material name; params.hair.curly scales both lobes"
+  }
+}
