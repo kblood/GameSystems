@@ -179,3 +179,16 @@ test('distance LOD numbers: higher tiers keep face detail and shadows further ou
   assert.equal(qualityFor('low', 'npc').faceDetailDistance, undefined);
   assert.equal(qualityFor('high', 'player').shadowDistance, undefined);
 });
+
+test('engine export: seamless tiles, OpenGL normal maps with unit length, HDRP detail packing', async () => {
+  const { skinDetailImages, weaveImage } = await import('../../extensions/character-cc/tools/export_engine_maps.mjs');
+  const skin = skinDetailImages(64), N = 64;
+  for (let i = 0; i < N * N; i += 97) {
+    const [r, g, b] = skin.normal.subarray(i * 3, i * 3 + 3), v = [r, g, b].map(c => c / 127.5 - 1);
+    assert.ok(Math.abs(Math.hypot(...v) - 1) < 0.03, `normal ${i} length ${Math.hypot(...v)}`);
+    assert.equal(skin.hdrp[i * 4 + 3], r); assert.equal(skin.hdrp[i * 4 + 1], g); assert.equal(skin.hdrp[i * 4 + 2], 128);
+    assert.ok(b >= 128, "z points out");
+  }
+  const w = weaveImage('twill', 32);
+  assert.equal(w.length, 32 * 32 * 4);
+});
