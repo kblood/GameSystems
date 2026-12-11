@@ -122,14 +122,21 @@
       "envIntensity": 0.25,
       "wrap": 0.45,
       "primary": {
-        "strength": 0.16,
+        "strength": 0.05,
         "exponent": 160,
         "shift": 0.08
       },
       "secondary": {
-        "strength": 0.32,
+        "strength": 0.2,
         "exponent": 36,
         "shift": -0.12
+      },
+      "strandContrast": 1,
+      "jitterShift": 0.25,
+      "curly": {
+        "strength": 0.3,
+        "exponent": 0.3,
+        "shift": 0.3
       },
       "rootTone": 0.72,
       "tipTone": 1.1,
@@ -230,5 +237,10 @@
     "panties": "jersey",
     "briefs": "jersey",
     "lingerie": "satin"
+  },
+  "curlyHairPattern": {
+    "regex": "afro|curl|coil|kink|dread|locs?(?![a-z])",
+    "flags": "i",
+    "appliesTo": "hair material name; params.hair.curly scales both lobes"
   }
 }

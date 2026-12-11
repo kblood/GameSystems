@@ -125,8 +125,10 @@ glTF-imported body in any engine):
 | skin | aoDirect / aoSpecular | 0.4 / 0.5 | how much of the baked AO darkens direct diffuse / specular |
 | skin | dualLobe {near, far, mix} | 0.8, 1.6, 0.35 | HIGH: second GGX lobe at roughness x far, mixed in by `mix` |
 | skin | fuzz | 0.35 | HIGH: peach-fuzz rim strength |
-| hair | primary {strength, exponent, shift} | 0.16, 160, +0.08 | Kajiya-Kay white lobe, shifted towards the tip |
-| hair | secondary | 0.32, 36, -0.12 | coloured lobe shifted towards the root (MEDIUM/HIGH) |
+| hair | primary {strength, exponent, shift} | 0.05, 160, +0.08 | Kajiya-Kay white lobe, shifted towards the tip (~ Marschner R: Fresnel 0.046, 5 degree width) |
+| hair | secondary | 0.2, 36, -0.12 | coloured lobe shifted towards the root (MEDIUM/HIGH) |
+| hair | strandContrast / jitterShift | 1.0 / 0.25 | lobes broken up and shifted by the texture's strand light/dark relative to its mean (last mip) |
+| hair | curly {strength, exponent, shift} | 0.3, 0.3, 0.3 | lobe multipliers for coily styles (`CURLY_HAIR` on the material name: afro, curls, locs): a dim broad sheen, no band |
 | hair | wrap / roughness / envIntensity | 0.45 / 0.7 / 0.25 | diffuse wrap, IBL roughness and strength |
 | hair | rootTone / tipTone / gradientLength | 0.72 / 1.1 / 0.2 | albedo factor at the root and tip, gradient length (UV) |
 | hair | mipAlpha | 0.3 | alpha boost per mip level, keeps hair from thinning with distance |

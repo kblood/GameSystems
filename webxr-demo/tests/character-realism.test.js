@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import {
   qualityFor, CHARACTER_TIERS, CHARACTER_QUALITY, TIER_FEATURES, REALISM_PARAMS, tierLevel, skinVariation, makeSkinDetailData,
-  realismSkin, realismHair, realismEye, realismLashes, setSkinVariation, hairCrown, upgradeRealism,
+  realismSkin, realismHair, realismEye, realismLashes, setSkinVariation, hairCrown, upgradeRealism, CURLY_HAIR,
 } from '../src/vendor/extensions/character-cc/index.js';
 import { skinMasks, SKIN_MASKS, rasterise, dilate, encodePNG } from '../../extensions/character-cc/tools/bake_skin_maps.mjs';
 import { inflateSync } from 'node:zlib';
@@ -98,6 +98,22 @@ test('a chained hair patch keeps the previous upgrade and its program key', () =
   m.onBeforeCompile(physicalShader());
   assert.equal(previous, 1);
   assert.match(m.customProgramCacheKey(), /^ccHair1\|rzHair2/);
+});
+
+test('coily hair gets a dim broad sheen instead of the band, with the same program', () => {
+  const straight = realismHair(new THREE.MeshStandardMaterial({ name: 'Hair_short02' }), null, { tier: 'HIGH' });
+  const afro = realismHair(new THREE.MeshStandardMaterial({ name: 'Hair_afro01' }), null, { tier: 'HIGH' });
+  const A = m => m.userData.pluginUniforms.rzHairA.value;
+  assert.equal(straight.userData.rzCurly, false);
+  assert.equal(afro.userData.rzCurly, true);
+  assert.ok(A(afro).x < A(straight).x && A(afro).y < A(straight).y, 'weaker, broader primary lobe');
+  assert.equal(afro.customProgramCacheKey(), straight.customProgramCacheKey());
+  for (const name of ['Hair_curly02', 'Hair_locs01', 'Hair_dreadlocks']) assert.match(name, CURLY_HAIR);
+  for (const name of ['Hair_long01', 'Hair_bob02', 'Hair_ponytail01', 'Hair_braid01']) assert.doesNotMatch(name, CURLY_HAIR);
+  const hs = physicalShader();
+  afro.onBeforeCompile(hs);
+  assert.match(hs.fragmentShader, /textureLod\( map, vMapUv, 16\.0 \)/);
+  assert.ok(hs.uniforms.rzHairC, 'strand contrast uniform bound');
 });
 
 test('skin variation uniforms follow the tint (melanin) and per-character values', () => {

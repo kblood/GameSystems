@@ -16,7 +16,7 @@ import { writeFileSync, mkdirSync, copyFileSync, existsSync, readFileSync } from
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
-import { makeSkinDetailData, weaveHeight, TIER_FEATURES, tierLevel, REALISM_PARAMS, FABRICS, GARMENT_FABRIC, FACE_DETAIL_MATERIALS } from '../realism-data.js';
+import { makeSkinDetailData, weaveHeight, TIER_FEATURES, tierLevel, REALISM_PARAMS, FABRICS, GARMENT_FABRIC, FACE_DETAIL_MATERIALS, CURLY_HAIR } from '../realism-data.js';
 import { encodePNG } from './bake_skin_maps.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url)), extension = resolve(here, '..');
@@ -77,6 +77,7 @@ export function realismJSON() {
     params: REALISM_PARAMS,
     fabrics: FABRICS,
     garmentFabric: GARMENT_FABRIC,
+    curlyHairPattern: { regex: CURLY_HAIR.source, flags: CURLY_HAIR.flags, appliesTo: 'hair material name; params.hair.curly scales both lobes' },
   };
 }
 

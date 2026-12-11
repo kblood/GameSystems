@@ -19,10 +19,10 @@
 import * as THREE from 'three';
 import { markShared } from './share.js';
 import { mulberry32, makeSkinDetailData, hashSeed, weaveHeight, CHARACTER_TIERS, tierLevel, TIER_FEATURES, FACE_DETAIL_MATERIALS,
-  REALISM_PARAMS, FABRICS, GARMENT_FABRIC } from './realism-data.js';
+  REALISM_PARAMS, FABRICS, GARMENT_FABRIC, CURLY_HAIR } from './realism-data.js';
 
 export { makeSkinDetailData, hashSeed, weaveHeight, CHARACTER_TIERS, tierLevel, TIER_FEATURES, FACE_DETAIL_MATERIALS, REALISM_PARAMS,
-  FABRICS, GARMENT_FABRIC };
+  FABRICS, GARMENT_FABRIC, CURLY_HAIR };
 
 const SKIN_MAPS_URL = new URL('./data/skin_maps.png', import.meta.url);
 let skinMapsPromise = null, detailTexture = null, fallbackMaps = null;
@@ -299,6 +299,7 @@ const HAIR_PARS = /* glsl */`
 uniform vec4 rzHairA;   // primary strength, primary exponent, primary shift, wrap
 uniform vec4 rzHairB;   // secondary strength, secondary exponent, secondary shift, mip alpha boost
 uniform vec3 rzRootTip; // root tone, tip tone, gradient length (m)
+uniform vec2 rzHairC;   // strand contrast, shift jitter
 varying vec3 vRzStrand; varying float vRzLen;
 vec3 rzHairT = vec3( 0.0, 1.0, 0.0 ); float rzJitter = 0.0; vec3 rzHairAlbedo = vec3( 0.5 );
 `;
@@ -308,7 +309,9 @@ diffuseColor.rgb *= mix( rzRootTip.x, rzRootTip.y, smoothstep( 0.0, rzRootTip.z,
 #endif
 #ifdef USE_MAP
 {
-  rzJitter = dot( sampledDiffuseColor.rgb, vec3( 0.3333 ) ) - 0.5;
+  // strand light/dark relative to the texture's mean (its smallest mip): the same breakup for black and blond hair
+  float rzMean = dot( textureLod( map, vMapUv, 16.0 ).rgb, vec3( 0.3333 ) );
+  rzJitter = clamp( dot( sampledDiffuseColor.rgb, vec3( 0.3333 ) ) / max( rzMean, 0.02 ) - 1.0, -0.5, 0.5 );
   // keep alpha coverage in the smaller mips: averaged alpha would thin hair out with distance
   vec2 rzTs = vec2( textureSize( map, 0 ) );
   vec2 rzDx = dFdx( vMapUv * rzTs ), rzDy = dFdy( vMapUv * rzTs );
@@ -326,13 +329,14 @@ const HAIR_DIRECT = /* glsl */`
   reflectedLight.directDiffuse += clamp( ( rzNL + rzHairA.w ) / ( 1.0 + rzHairA.w ), 0.0, 1.0 ) * directLight.color * BRDF_Lambert( material.diffuseColor );
   vec3 H = normalize( L + V );
   float rzVis = smoothstep( -0.15, 0.25, rzNL );
-  vec3 rzT1 = normalize( rzHairT + N * ( rzHairA.z + rzJitter * 0.35 ) );
+  float rzBreak = clamp( 1.0 + 2.0 * rzJitter * rzHairC.x, 0.0, 2.0 );
+  vec3 rzT1 = normalize( rzHairT + N * ( rzHairA.z + rzJitter * rzHairC.y ) );
   float rzTH1 = dot( rzT1, H );
-  vec3 rzSpecular = vec3( pow( sqrt( max( 0.0, 1.0 - rzTH1 * rzTH1 ) ), rzHairA.y ) * rzHairA.x );
+  vec3 rzSpecular = vec3( pow( sqrt( max( 0.0, 1.0 - rzTH1 * rzTH1 ) ), rzHairA.y ) * rzHairA.x * rzBreak );
   #if RZ_LEVEL >= 2
-  vec3 rzT2 = normalize( rzHairT + N * ( rzHairB.z + rzJitter * 0.35 ) );
+  vec3 rzT2 = normalize( rzHairT + N * ( rzHairB.z + rzJitter * rzHairC.y ) );
   float rzTH2 = dot( rzT2, H );
-  rzSpecular += pow( sqrt( max( 0.0, 1.0 - rzTH2 * rzTH2 ) ), rzHairB.y ) * rzHairB.x * sqrt( rzHairAlbedo ) * ( 0.6 + rzJitter );
+  rzSpecular += pow( sqrt( max( 0.0, 1.0 - rzTH2 * rzTH2 ) ), rzHairB.y ) * rzHairB.x * sqrt( rzHairAlbedo ) * rzBreak;
   #endif
   reflectedLight.directSpecular += rzSpecular * rzVis * directLight.color;
 `;
@@ -354,21 +358,24 @@ export function hairCrown(geometry) {
 /**
  * Realism hair for one hair material (after the CharacterCreator hair upgrade, if any: its collision and root-to-tip
  * gradient stay; without it this adds its own gradient from the _cchair attribute). Kajiya-Kay highlights along strand
- * directions derived from the crown (no tangent data in the GLBs), wrap diffuse, mip-level alpha boost for
- * alpha-to-coverage.
+ * directions derived from the crown (no tangent data in the GLBs), broken up along the texture's strands, wrap diffuse,
+ * mip-level alpha boost for alpha-to-coverage. curly (default: CURLY_HAIR on the material name) swaps the band for a dim
+ * broad sheen; uniforms only, same program.
  */
-export function realismHair(material, geometry, { tier = 'MEDIUM', rootTip = true } = {}) {
+export function realismHair(material, geometry, { tier = 'MEDIUM', rootTip = true, curly } = {}) {
   const level = tierLevel(tier);
   if (!level) return material;
   const P = REALISM_PARAMS.hair, hasLen = !!geometry?.attributes?._cchair;
+  const C = (curly ?? CURLY_HAIR.test(material.name || '')) ? P.curly : { strength: 1, exponent: 1, shift: 1 };
   material.roughness = Math.max(material.roughness ?? 0, P.roughness); material.envMapIntensity = P.envIntensity;
   const uniforms = ownUniforms(material, {
     rzCrown: { value: hairCrown(geometry) },
-    rzHairA: { value: new THREE.Vector4(P.primary.strength, P.primary.exponent, P.primary.shift, P.wrap) },
-    rzHairB: { value: new THREE.Vector4(P.secondary.strength, P.secondary.exponent, P.secondary.shift, P.mipAlpha) },
+    rzHairA: { value: new THREE.Vector4(P.primary.strength * C.strength, P.primary.exponent * C.exponent, P.primary.shift, P.wrap) },
+    rzHairB: { value: new THREE.Vector4(P.secondary.strength * C.strength, P.secondary.exponent * C.exponent, P.secondary.shift, P.mipAlpha) },
     rzRootTip: { value: new THREE.Vector3(P.rootTone, P.tipTone, P.gradientLength) },
+    rzHairC: { value: new THREE.Vector2(P.strandContrast, P.jitterShift * C.shift) },
   });
-  material.userData.rzTier = tier;
+  material.userData.rzTier = tier; material.userData.rzCurly = C === P.curly;
   return chain(material, shader => {
     Object.assign(shader.uniforms, uniforms);
     shader.defines = { ...shader.defines, RZ_LEVEL: level, RZ_ROOT_TIP: rootTip ? 1 : 0 };

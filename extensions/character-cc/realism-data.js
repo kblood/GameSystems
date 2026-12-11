@@ -32,13 +32,21 @@ export const REALISM_PARAMS = Object.freeze({
   }),
   hair: Object.freeze({
     roughness: 0.7, envIntensity: 0.25, wrap: 0.45,
-    primary: Object.freeze({ strength: 0.16, exponent: 160, shift: 0.08 }),
-    secondary: Object.freeze({ strength: 0.32, exponent: 36, shift: -0.12 }),
+    // primary ~ Marschner R lobe: Fresnel 0.046 x a 5 degree longitudinal width, so dim; it was 0.16 and read as white
+    // smears on black hair. strandContrast breaks the lobe up along the texture's strands (relative to its mean).
+    primary: Object.freeze({ strength: 0.05, exponent: 160, shift: 0.08 }),
+    secondary: Object.freeze({ strength: 0.2, exponent: 36, shift: -0.12 }),
+    strandContrast: 1.0, jitterShift: 0.25,
+    // coily styles (afro, curls, locs): strands point every way, so no crown-aligned band; a dim broad sheen instead
+    curly: Object.freeze({ strength: 0.3, exponent: 0.3, shift: 0.3 }),
     rootTone: 0.72, tipTone: 1.1, gradientLength: 0.2, mipAlpha: 0.3,
   }),
   eyes: Object.freeze({ scleraTone: 0.82, lidTop: 0.6, lidBottom: 0.3, corner: 0.35, scleraRoughness: 0.12 }),
   lashes: Object.freeze({ lowerAlpha: 0.55, lowerFromV: 0.56 }),
 });
+
+/** Hair material names of coily styles: no crown-aligned highlight band (REALISM_PARAMS.hair.curly scales the lobes). */
+export const CURLY_HAIR = /afro|curl|coil|kink|dread|locs?(?![a-z])/i;
 
 /** Fabric per CharacterCreator garment id (material 'Cloth_<id>'): weave pattern, its tiling over the garment UVs, sheen. */
 export const FABRICS = Object.freeze({
