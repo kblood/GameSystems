@@ -294,6 +294,62 @@ namespace GameSystems.Crowd.Tests
             Assert.That(longest, Is.LessThan(1.5), "the longest the player stood held");
         }
 
+        /// <summary>
+        /// The player walks a busy sidewalk at a brisk 1.95 m/s with the crowd ticking at 8 Hz (the MINIMAL tier), with and
+        /// against its walkers, both ways. Walkers in its path step aside (Bodies.YieldToPlayer) and one it presses on is pushed
+        /// as far as the player comes on in a tick: the player is never held long, no capsules meet, and the pass that parts
+        /// capsules found too close after a tick (Bodies.Untangle) finds none. Before crowd 0.3.11 a walker was only shoved to
+        /// the player's gap, a centimetre a tick, and the OpenCity MINIMAL route stood held behind one for 4 s.
+        /// </summary>
+        [Test]
+        public void ThePlayerWalksABusySidewalkAtALowTickRateWithoutBeingHeld()
+        {
+            var solids = Solids();
+            var options = new CrowdOptions
+            {
+                Seed = 1704, Ambient = 1860, OriginX = 120, OriginZ = 120, Districts = Golden.Districts("units.json"), Obstacles = solids,
+                RefillPerTick = 24, StaggerMoves = true, PlazaSpots = new List<PlazaSpot>(), Bodies = new BodyOptions(),
+                Eligible = (x, y, z) => Math.Abs(x) < 520 && Math.Abs(z) < 520,
+                SpawnClear = (x, y, z) => !solids.Inside(x, y + 0.65, z, -0.3, out _),
+            };
+            var sim = new CrowdSim(Graph, options);
+            sim.SetQuality(new CrowdQuality("TEST", 1860, 30, 150, 8));
+            const double Dt = 1 / 60.0, Line = 117.4, Speed = 1.95;
+            double now = 0;
+            for (; now < 60; now += Dt) sim.Tick(now, 86, Graph.Curb, 120, true);
+            var audit = new BodyAudit();
+            var walkers = new List<CrowdActor>();
+            double px = 52, pz = Line, held = 0, longest = 0, walked = 0;
+            for (int leg = 0; leg < 4; leg++)
+            {
+                double tx = leg % 2 == 0 ? 120 : 52;
+                for (double end = now + 60; now < end; now += Dt)
+                {
+                    double ex = tx - px, ez = Line - pz, left = Math.Sqrt(ex * ex + ez * ez);
+                    if (left < 0.2) break;
+                    double v = Math.Min(Speed, left / Dt), dx = ex / left * v * Dt, dz = ez / left * v * Dt;
+                    sim.Body.ClipPlayer(px, pz, ref dx, ref dz);
+                    double got = Math.Sqrt(dx * dx + dz * dz);
+                    // Held: under a fifth of the walk's pace (sliding round someone at an angle is not held).
+                    held = got < 0.2 * v * Dt ? held + Dt : 0;
+                    longest = Math.Max(longest, held);
+                    walked += got;
+                    px += dx; pz += dz;
+                    sim.SetPlayer(true, px, pz, ex / left * Speed, ez / left * Speed);
+                    sim.Tick(now, px, Graph.Curb, pz, true);
+                    walkers.Clear();
+                    walkers.AddRange(sim.Simulated.Where(a => !a.Reserved && WalkGraph.Flat(a.X, a.Z, px, pz) < 8));
+                    audit.Add(Bodies.Audit(walkers, sim.Neighbours, solids, sim.Body.Options.Radius - 0.03, 0.5, true, px, pz, sim.Body.Options.PlayerRadius));
+                }
+            }
+            TestContext.Progress.WriteLine($"8 Hz sidewalk at {Speed} m/s: walked {walked:F1} m, longest hold {longest:F2} s, {sim.Stats.PlayerYields} yields, " +
+                $"{sim.Stats.Untangled} untangled; {audit}");
+            Assert.That(audit.WalkerOverlaps + audit.PlayerOverlaps, Is.Zero, audit.ToString());
+            Assert.That(longest, Is.LessThan(1.0), "the longest the player stood held");
+            Assert.That(walked, Is.GreaterThan(4 * 60), "metres walked");
+            Assert.That(sim.Stats.PlayerYields, Is.GreaterThan(0));
+        }
+
         [Test]
         public void TheGlideKeepsAWalkersSpeedWhenFramesAreLongerThanItsTick()
         {
