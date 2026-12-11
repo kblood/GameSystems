@@ -15,14 +15,21 @@
 //                 makeup, wetness) over the character; fit.js measures where rigid accessories sit, shell.js builds the
 //                 skinned facial-hair/makeup shells, face.js holds the hm08 face regions
 //   look.js       the saved form of a look (versioned, tolerant normalisation, create options); pure, no three.js
+//   realism.js    realism tiers HIGH/MEDIUM/LOW/MINIMAL: skin, hair, eye, lash and fabric shader upgrades, distance LOD;
+//                 realism-data.js its tiers, engine-neutral parameters and procedural textures (no three.js); data/ the
+//                 baked skin maps and realism.json; tools/ the bake and engine-export scripts (docs/CHARACTER_REALISM.md)
 //   sync_cc.mjs   node only: generates ./vendor/cc (CharacterCreator web modules) and ./assets (GLBs, manifests) from the
 //                 CharacterCreator repo. Both folders are generated: never edit them, re-run the game's sync instead.
 // Depends on: humanoid (public API). Source of truth: GameSystems/extensions/character-cc; games get synced copies of the
 // top-level files (never edit them) and generate vendor/ + assets/ next to them.
 import * as THREE from 'three';
 import { createAvatar, assetBaseURL, DEFAULT_ASSETS_URL, CHARACTER_QUALITY, LAYERS } from './avatar.js';
+import { tierLevel, TIER_FEATURES } from './realism.js';
 
 export { createAvatar, assetBaseURL, DEFAULT_ASSETS_URL, CHARACTER_QUALITY, LAYERS };
+export { CHARACTER_TIERS, TIER_FEATURES, REALISM_PARAMS, tierLevel, skinVariation, setSkinVariation, hashSeed, loadSkinMaps,
+  makeSkinDetailData, realismSkin, realismHair, realismEye, realismLashes, realismFabric, FABRICS, GARMENT_FABRIC, weaveHeight,
+  upgradeRealism, hairCrown, CURLY_HAIR } from './realism.js';
 export { createLifetime, createResourceOwner, frameDelta } from './lifecycle.js';
 export { cloneUniforms, upgradeSkin, upgradeHair, upgradeCornea, setSkinParams, createHairCollider } from './materials.js';
 export { bakeMorphs, loadTemplate, clearTemplates, instanceGeometry, disposeInstanceGeometry, isBaked, sharedUsers } from './share.js';
@@ -32,19 +39,29 @@ export { REGIONS as FACE_REGIONS, MAKEUP_REGIONS, BEARD_REGIONS, faceRegionWeigh
 export { strandPixels } from './shell.js';
 
 const isPlainObject = value => typeof value === 'object' && value !== null && !Array.isArray(value);
+/** Tier features (realism.js TIER_FEATURES) for a value that names a tier, else {}. */
+const tierFeatures = value => (tierLevel(value) !== null ? TIER_FEATURES[value] : {});
 /**
- * Rendering features per kind ('player' | 'npc') from a quality preset: 'low' | 'high' (= defaults) | { ...features,
- * player: {...}, npc: {...} }, plus per-character overrides. Features: cloth, skinUpgrade, hairUpgrade, shadows, hairCollision,
- * morphs ('live': morph targets for the slider UI, the player's default; 'baked': sliders baked into the character's own
- * geometry, no morph targets or morph textures, the NPC default; setSlider still works, it re-bakes).
+ * Rendering features per kind ('player' | 'npc') from a quality preset, plus per-character overrides:
+ *   - a realism tier, the ONE setting for looks and cost: 'HIGH' (close-ups, VR) | 'MEDIUM' | 'LOW' (crowds) | 'MINIMAL'
+ *     (the plain glTF materials); see realism.js. Also { tier: 'LOW', player: { tier: 'HIGH' } } per kind.
+ *   - the legacy presets (lower case): 'low' (no shader upgrades, no shadows) | 'high' (= defaults: the CharacterCreator
+ *     skin/hair upgrade for the player, none for NPCs) | { ...features, player: {...}, npc: {...} }.
+ * Features: realism (tier name or null), cloth, skinUpgrade, hairUpgrade, shadows (castShadows / receiveShadows override it
+ * per direction), hairCollision, morphs ('live': morph targets for the slider UI, the player's default; 'baked': sliders
+ * baked into the character's own geometry, no morph targets or morph textures, the NPC default; setSlider still works,
+ * it re-bakes).
  */
 export function qualityFor(quality, kind, overrides) {
   const defaults = kind === 'npc'
-    ? { cloth: false, skinUpgrade: false, shadows: false, hairCollision: false, morphs: 'baked' }
-    : { cloth: false, skinUpgrade: true, shadows: true, hairCollision: true, morphs: 'live' };
+    ? { cloth: false, skinUpgrade: false, shadows: false, hairCollision: false, morphs: 'baked', realism: null }
+    : { cloth: false, skinUpgrade: true, shadows: true, hairCollision: true, morphs: 'live', realism: null };
   const common = isPlainObject(quality) ? quality : {};
   const low = quality === 'low' ? { cloth: false, skinUpgrade: false, hairUpgrade: false, shadows: false, hairCollision: false } : {};
-  return { ...defaults, ...low, ...common, ...common[kind], ...overrides };
+  const tier = tierFeatures(quality), commonTier = tierFeatures(common.tier), kindTier = tierFeatures(common[kind]?.tier);
+  const overrideTier = typeof overrides === 'string' ? tierFeatures(overrides) : tierFeatures(overrides?.tier);
+  return { ...defaults, ...low, ...tier, ...commonTier, ...common, ...kindTier, ...common[kind], ...overrideTier,
+    ...(isPlainObject(overrides) ? overrides : {}) };
 }
 
 /**

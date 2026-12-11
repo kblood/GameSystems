@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Character look-dev lab</title><link rel="icon" href="data:,">
+<style>
+body{margin:0;background:#1b2229;color:#eef2f4;font:14px system-ui;overflow:hidden}
+aside{position:absolute;z-index:1;top:0;left:0;max-height:100vh;overflow:auto;padding:12px 14px;background:#141a20d9;width:240px;box-sizing:border-box}
+h1{font-size:16px;margin:0 0 8px}label{display:flex;justify-content:space-between;align-items:center;gap:6px;margin:4px 0}
+select,input,button{font:inherit}button{margin:2px 2px 2px 0;padding:4px 8px}
+#status{font:12px ui-monospace,monospace;white-space:pre-wrap;color:#b8c4cc}canvas{display:block}
+</style>
+<aside>
+<h1>Character look-dev</h1>
+<label>Look <select id="look"><option value="realism">realism (tiers)</option><option value="cc">cc high (old upgrade)</option><option value="baseline">baseline (game today)</option></select></label>
+<label>Tier <select id="tier"><option>HIGH</option><option>MEDIUM</option><option>LOW</option><option>MINIMAL</option></select></label>
+<label>Light <select id="light"><option>day</option><option>evening</option><option>overcast</option></select></label>
+<label>Scene <select id="scene"><option>lineup</option><option>crowd</option></select></label>
+<label>Camera <select id="camera"><option>face</option><option>face34</option><option>bust</option><option>full</option><option>group</option><option>gta</option><option>street</option></select></label>
+<label>Person <input id="person" type="number" min="0" max="7" value="0" style="width:4em"></label>
+<button id="reload">Reload with these settings</button>
+<p id="status" role="status">Loading</p>
+</aside>
+<script type="module" src="./src/character-lookdev-lab.js"></script></html>

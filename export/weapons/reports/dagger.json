@@ -3,11 +3,11 @@
   "name": "Dagger",
   "kind": "melee",
   "source": "scripts/bpy/weapons/designs/blades.py",
-  "blend": "src/weapons/dagger.blend",
+  "blend": null,
   "lod0": {
     "file": "dagger.glb",
-    "bytes": 699076,
-    "sha256": "4a4e73ab3feded19581264d270fe82b5f771c0318eb4de17ba9bd95cd3e44665",
+    "bytes": 699080,
+    "sha256": "8585e5d3184d4b401ea61cc143f575e179a6f6f3038d96bbf40bc6d3149aa324",
     "triangles": 8824,
     "budget": 16000,
     "nodes": 8,
@@ -109,6 +109,52 @@
       "length": 0.4638,
       "height": 0.105,
       "width": 0.0307
+    },
+    "markers": [
+      "attach_contact_base",
+      "attach_contact_edge",
+      "attach_contact_tip",
+      "attach_grip_primary",
+      "attach_grip_reverse",
+      "attach_holster"
+    ],
+    "rotations": {
+      "attach_grip_reverse": [
+        1.0,
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "parts": []
+  },
+  "lod2": {
+    "file": "dagger_lod2.glb",
+    "bytes": 38192,
+    "sha256": "37d1c076eb266f269bd7cca7b9f276256edad0232b6b5f64586153dd791f5ea3",
+    "triangles": 302,
+    "budget": null,
+    "nodes": 8,
+    "meshes": 1,
+    "materials": [
+      "dagger_blade"
+    ],
+    "images": 2,
+    "problems": [],
+    "bounds": {
+      "min": [
+        -0.01531,
+        -0.0525,
+        -0.40033
+      ],
+      "max": [
+        0.01531,
+        0.0525,
+        0.06348
+      ],
+      "length": 0.4638,
+      "height": 0.105,
+      "width": 0.0306
     },
     "markers": [
       "attach_contact_base",

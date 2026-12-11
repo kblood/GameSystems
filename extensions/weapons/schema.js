@@ -110,6 +110,14 @@ function checkMelee(weapon, label, errors) {
   const m = weapon.melee;
   if (!['blade', 'blunt'].includes(m.kind)) errors.push(`${label}: melee.kind must be blade or blunt`);
   for (const key of ['length', 'mass', 'damage', 'reach', 'speed']) if (!inRange(m[key], 0, 3)) errors.push(`${label}: melee.${key} must be 0 to 3`);
+  if (m.parry !== undefined) {
+    // BladeArena's parry profile (extensions/weapons/manifest.js parryProfile): seconds, multipliers, stamina 0..1
+    const ranges = { window: [0.08, 0.4], speed: [0.6, 1.8], recovery: [0.15, 0.8], strength: [0.4, 2], skill: [0.3, 2], cost: [0.05, 0.6],
+      vsCut: [0.3, 1.5], riposteWindow: [0.2, 1.2], riposteDamage: [1, 2] };
+    for (const [key, [lo, hi]] of Object.entries(ranges)) if (!inRange(m.parry[key], lo, hi)) errors.push(`${label}: melee.parry.${key} must be ${lo} to ${hi}`);
+    if (!['beat', 'low'].includes(m.parry.thrustParry)) errors.push(`${label}: melee.parry.thrustParry must be beat or low`);
+  }
+  if (weapon.model?.lod2 !== undefined && !/\.glb$/.test(weapon.model.lod2)) errors.push(`${label}: model.lod2 must be a .glb file`);
 }
 
 /** Validate a catalog object. Returns { ok, errors } and never throws on malformed input. */

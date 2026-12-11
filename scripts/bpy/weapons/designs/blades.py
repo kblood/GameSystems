@@ -1,7 +1,8 @@
 """BladeArena's eight one-handed blades, ported into the shared weapon library.
 
-Source (the owner's own project, MIT): BladeArena assets/weapons/<id>_high.glb -> LOD0 and <id>_low.glb -> LOD1, generated
-by tools/blender/make_weapons.py + make_short_sword.py. Each GLB is one mesh with one baked, textured material (base colour,
+Source: the blade generator ported upstream from the owner's BladeArena project, tools/blender/weapons/blades/ (make_blade.py
+driven by build_blades.py), which writes <id>_high.glb -> LOD0, <id>_low.glb -> LOD1 and <id>_lod2.glb -> LOD2 into
+build/blades (or $GS_BLADES_SRC). Run build_blades.py first. The blades are released CC0-1.0. Each GLB is one mesh with one baked, textured material (base colour,
 ORM and normal maps) and UVs. The mesh is imported untouched except for three things:
 
 1. It is turned from BladeArena's axes into W1's blade axes (OpenCity docs/W1_WEAPON_ANIMATION_NOTES.md section 3.1):
@@ -16,12 +17,13 @@ Everything else is authored here: the W1 sockets, measured from the mesh (the ed
 BladeArena numbers used for the sockets (weapons.json): guardTopY = 0.10 m for every blade (blade base), tipY, bladeLength.
 """
 import math
+import os
 from pathlib import Path
 
 import bpy
 from mathutils import Matrix
 
-SRC = Path("C:/Devstuff/GameDev/BladeArena/assets/weapons")
+SRC = Path(os.environ.get("GS_BLADES_SRC") or Path(__file__).resolve().parents[4] / "build" / "blades")
 GUARD_TOP = .10          # BladeArena guardTopY: blade base, identical for every blade
 
 # id: (name, tipY, main-hand grip centre y, support-hand grip centre y or None)
@@ -30,7 +32,7 @@ GUARD_TOP = .10          # BladeArena guardTopY: blade base, identical for every
 BLADES = {
     "dagger": ("Dagger", .400, .022, None),
     "gladius": ("Gladius", .650, .012, None),
-    "short_sword": ("Short Sword", 1.100, .008, None),
+    "short_sword": ("Short Sword", .780, .006, None),     # a real 0.68 m short sword since the upstream port
     "arming_sword": ("Arming Sword", 1.100, .008, None),
     # Hand-and-a-half: the grip is 16.5 cm, so the main hand takes the guard side and the support hand the pommel side.
     "longsword": ("Longsword", 1.000, .020, -.065),
@@ -40,7 +42,7 @@ BLADES = {
 }
 HOLSTER_ON_BACK = {"longsword"}
 
-SPECS = [{"id": key, "name": value[0], "kind": "melee", "budget": 16000, "hands": 1, "magazine": False}
+SPECS = [{"id": key, "name": value[0], "kind": "melee", "budget": 16000, "hands": 1, "magazine": False, "licence": "CC0-1.0"}
          for key, value in BLADES.items()]
 
 # BladeArena (x, y, z) -> game (x', y', z') = (z, -x, -y), as a Blender-space matrix: Blender = (gx, -gz, gy).
@@ -113,8 +115,8 @@ _CACHE = {}
 
 
 def _sockets(L, weapon_id, verts, quality):
-    """LOD1 reuses the LOD0 sockets, so both files carry identical contact points."""
-    if quality == "low" and weapon_id in _CACHE:
+    """LOD1 and LOD2 reuse the LOD0 sockets, so every file carries identical contact points."""
+    if quality != "high" and weapon_id in _CACHE:
         L.sockets(_CACHE[weapon_id])
         return
     _, tip_y, grip, support = BLADES[weapon_id]
@@ -149,10 +151,15 @@ def _factory(weapon_id):
         verts = _import(L, weapon_id, "low")
         _sockets(L, weapon_id, verts, "low")
 
+    def build_lod2(L):
+        verts = _import(L, weapon_id, "lod2")
+        _sockets(L, weapon_id, verts, "lod2")
+
     build.__name__ = "build_" + weapon_id
     build_lod1.__name__ = "build_lod1_" + weapon_id
-    return build, build_lod1
+    build_lod2.__name__ = "build_lod2_" + weapon_id
+    return build, build_lod1, build_lod2
 
 
 for _id in BLADES:
-    globals()["build_" + _id], globals()["build_lod1_" + _id] = _factory(_id)
+    globals()["build_" + _id], globals()["build_lod1_" + _id], globals()["build_lod2_" + _id] = _factory(_id)
