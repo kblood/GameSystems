@@ -14,8 +14,11 @@
 //      it lies inside the shell, never beside or above the car;
 //   4. kept cells joined into rectangles, each a box whose half width stops `margin` short of the nearest surface its
 //      cells' side rays hit, so the box never pokes through a door or the body;
-//   5. a cell whose box would show outside LOD0's outline in any review view (under the sills, between the tyres) is
-//      left out before the cells are joined.
+//   5. a cell whose box would show outside LOD0's outline in any review view (under the sills, between the tyres), or,
+//      seen from above, in front of a surface the level shares with LOD0 (poking out through the cowl or the hood), is
+//      left out before the cells are joined; so is a cell whose box would show through the level's glass (a dark slab behind
+//      the windscreen where LOD0 shows the cabin), unless it sits right behind a gap (its side-view footprint covers one:
+//      closing the gap comes first) or the backer sets `"throughGlass": true`.
 // The boxes take an existing dark material (`"@darkest"`, default) or a named one, and the vertex layout of that
 // material's primitives, so a merge group at the same level can join them into a draw call that is there anyway.
 import { drawnNodes, isEmissive } from './inspect.mjs';
@@ -174,8 +177,15 @@ export function addBackers(doc, settings, level, { parts0 = null, views = [] } =
     if (spec.auto && side) {
       const axes = [side.right, side.up, side.back];
       const size = 1536;
-      const gaps = seeThrough(parts0, levelParts, side, size, { minPx: spec.minPx }).components;
+      const { components: gaps, lost } = seeThrough(parts0, levelParts, side, size, { minPx: spec.minPx });
       const k = size / (2 * side.halfSize);
+      // does the side-view footprint of the cell at (r, u) cover a gap pixel?
+      const nearGap = (r, u, half) => {
+        const x0 = Math.max(0, Math.floor((r - half) * k + size / 2)), x1 = Math.min(size - 1, Math.ceil((r + half) * k + size / 2));
+        const y0 = Math.max(0, Math.floor(size / 2 - (u + half) * k)), y1 = Math.min(size - 1, Math.ceil(size / 2 - (u - half) * k));
+        for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (lost[y * size + x]) return true;
+        return false;
+      };
       // the shell's half width across the side axis (LOD0), for the default reach
       let lo = Infinity, hi = -Infinity;
       for (const part of parts0) for (let i = 0; i < part.positions.length; i += 3) {
@@ -185,17 +195,43 @@ export function addBackers(doc, settings, level, { parts0 = null, views = [] } =
       const mid = (lo + hi) / 2;
       const reach = spec.reach;
       // LOD0's outline per review view, grown by a pixel: a box may only fill what LOD0 already covers
-      const CHECK = 512;
+      const CHECK = 512, SKIN = 0.05;
       const outlines = views.filter(v => v.name !== 'top').map(view => ({ view, mask: dilate(render(parts0, view, CHECK, { shade: false }).mask, CHECK) }));
-      const showsOutside = corners => {
+      // from above, the level's and LOD0's nearest surfaces (glass included); where the two agree the level shows LOD0's own
+      // outer skin (hood, cowl, roof), and a box in front of it pokes out of the car. Only from above: from the side a box
+      // behind wheel spokes sits in front of the brake it stands in for, which is what it is for
+      const skins = views.filter(v => v.name === 'top').map(view => {
+        const near = render(levelParts, view, CHECK, { shade: false, depth: true }).depth, ref = render(parts0, view, CHECK, { shade: false, depth: true }).depth;
+        const skin = new Float32Array(near.length).fill(Infinity);
+        for (let i = 0; i < near.length; i++) if (near[i] > -Infinity && ref[i] > -Infinity && Math.abs(near[i] - ref[i]) <= SKIN) skin[i] = near[i];
+        return { view, skin };
+      });
+      // through the level's glass, per review view: a box seen through a window reads as a dark slab where LOD0 shows the
+      // cabin, so a cell whose box shows through glass is left out (unless the backer allows it with "throughGlass")
+      const glass = levelParts.filter(p => p.blend), solid = levelParts.filter(p => !p.blend);
+      const panes = spec.throughGlass || !glass.length ? [] : views.map(view => ({ view,
+        glass: render(glass, view, CHECK, { shade: false, depth: true }).depth, solid: render(solid, view, CHECK, { shade: false, depth: true }).depth }));
+      const showsOutside = (corners, glassOk = false) => {
         const geoOne = { positions: [], normals: [], indices: [] };
         pushBox(geoOne, corners, corners.reduce((a, p) => a.map((v, c) => v + p[c] / 8), [0, 0, 0]));
         const flat = new Float32Array(geoOne.indices.length * 3);
         geoOne.indices.forEach((ix, i) => { for (let c = 0; c < 3; c++) flat[i * 3 + c] = geoOne.positions[ix * 3 + c]; });
-        return outlines.some(({ view, mask }) => {
+        if (outlines.some(({ view, mask }) => {
           const m = render([{ positions: flat }], view, CHECK, { shade: false }).mask;
           for (let i = 0; i < m.length; i++) if (m[i] && !mask[i]) return true;
           return false;
+        })) return true;
+        if (!glassOk && panes.some(({ view, glass: g, solid: o }) => {
+          const box = render([{ positions: flat }], view, CHECK, { shade: false, depth: true }).depth;
+          let seen = 0;
+          for (let i = 0; i < box.length; i++) if (box[i] > -Infinity && box[i] > o[i] + 0.002 && g[i] > box[i]) seen++;
+          return seen > 2;
+        })) return true;
+        return skins.some(({ view, skin }) => {
+          const box = render([{ positions: flat }], view, CHECK, { shade: false, depth: true }).depth;
+          let front = 0;
+          for (let i = 0; i < box.length; i++) if (box[i] > skin[i] + 0.002) front++;
+          return front > 2;
         });
       };
       const cell = 0.04;
@@ -257,7 +293,9 @@ export function addBackers(doc, settings, level, { parts0 = null, views = [] } =
           if (half < cell) continue;
           // the cell's own box must stay inside LOD0's outline from every review view; a rectangle of such cells (at
           // their smallest depth) is then inside the union of their boxes, so it stays inside too
-          if (showsOutside(boxCorners(origin(r, c), axes, [cell / 2, cell / 2, half]))) { entry.rejected = (entry.rejected ?? 0) + 1; continue; }
+          // a cell right behind a gap may show through glass from some angle: closing the gap comes first
+          const glassOk = nearGap(rect.r0 + (c + 0.5) * cell, rect.u0 + (r + 0.5) * cell, cell / 2);
+          if (showsOutside(boxCorners(origin(r, c), axes, [cell / 2, cell / 2, half]), glassOk)) { entry.rejected = (entry.rejected ?? 0) + 1; continue; }
           grid[i] = 1; halfAt[i] = half;
         }
         for (const q of gridRectangles(grid, rows, cols)) {

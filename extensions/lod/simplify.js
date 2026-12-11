@@ -49,17 +49,46 @@ export function simplifyTriangles(simplifier, options) {
     groups.get(rep).push(v);
   }
   if (first.size === count) return simplifyIndexed(simplifier, options);
-  const shadow = new Uint32Array(indices.length);
-  for (let i = 0; i < indices.length; i++) shadow[i] = remap[indices[i]];
-  // A locked vertex locks every vertex at its position (the shadow index only references the first of them).
-  let vertexLock = options.vertexLock ?? null;
-  if (vertexLock) {
-    const merged = new Uint8Array(count);
-    for (let v = 0; v < count; v++) if (vertexLock[v]) merged[remap[v]] = 1;
-    vertexLock = merged;
+  let result, shadowLength = indices.length;
+  if (weldPositions === 'compact') {
+    // 'compact': simplify a copy holding one vertex per position (normals averaged, no UVs). meshoptimizer treats any two
+    // vertices at one position as a seam, referenced or not, so the shadow index below (true) still leaves every hard edge
+    // and its whole panel in place; the compact copy is what lets a flat-shaded panel lose its triangles.
+    const id = new Int32Array(count).fill(-1);
+    let n = 0;
+    for (const rep of groups.keys()) id[rep] = n++;
+    const reps = new Uint32Array(n);
+    for (const [rep] of groups) reps[id[rep]] = rep;
+    const cp = new Float32Array(n * 3), cn = normals ? new Float32Array(n * 3) : null, lock = options.vertexLock ? new Uint8Array(n) : null;
+    for (const [rep, members] of groups) {
+      const c = id[rep];
+      cp[c * 3] = positions[rep * 3]; cp[c * 3 + 1] = positions[rep * 3 + 1]; cp[c * 3 + 2] = positions[rep * 3 + 2];
+      if (cn) {
+        let x = 0, y = 0, z = 0;
+        for (const v of members) { x += normals[v * 3]; y += normals[v * 3 + 1]; z += normals[v * 3 + 2]; }
+        const l = Math.hypot(x, y, z);
+        if (l > 1e-6) { cn[c * 3] = x / l; cn[c * 3 + 1] = y / l; cn[c * 3 + 2] = z / l; }
+        else { cn[c * 3] = normals[rep * 3]; cn[c * 3 + 1] = normals[rep * 3 + 1]; cn[c * 3 + 2] = normals[rep * 3 + 2]; }
+      }
+      if (lock) for (const v of members) lock[c] = Math.max(lock[c], options.vertexLock[v]);
+    }
+    const compact = new Uint32Array(indices.length);
+    for (let i = 0; i < indices.length; i++) compact[i] = id[remap[indices[i]]];
+    const r = simplifyIndexed(simplifier, { ...options, positions: cp, normals: cn, uvs: null, indices: compact, vertexLock: lock });
+    result = { indices: r.indices.map(c => reps[c]), error: r.error };
+  } else {
+    const shadow = new Uint32Array(indices.length);
+    for (let i = 0; i < indices.length; i++) shadow[i] = remap[indices[i]];
+    // A locked vertex locks every vertex at its position (the shadow index only references the first of them).
+    let vertexLock = options.vertexLock ?? null;
+    if (vertexLock) {
+      const merged = new Uint8Array(count);
+      for (let v = 0; v < count; v++) if (vertexLock[v]) merged[remap[v]] = 1;
+      vertexLock = merged;
+    }
+    result = simplifyIndexed(simplifier, { ...options, indices: shadow, vertexLock });
   }
-  const result = simplifyIndexed(simplifier, { ...options, indices: shadow, vertexLock });
-  if (result.indices.length === shadow.length) return { indices, error: 0 };
+  if (result.indices.length === shadowLength) return { indices, error: 0 };
   const uvs = options.uvs;
   const out = new (indices.constructor)(result.indices.length);
   const p = i => [positions[i * 3], positions[i * 3 + 1], positions[i * 3 + 2]];

@@ -110,7 +110,7 @@ export function seeThrough(referenceParts, levelParts, view, size, { erodePx = 3
   }
   components.sort((a, b) => b.n - a.n);
   const px = components.reduce((sum, c) => sum + c.n, 0);
-  return { px, pct: area ? Math.round((px / area) * 1e6) / 1e4 : 0, components };
+  return { px, pct: area ? Math.round((px / area) * 1e6) / 1e4 : 0, components, lost };
 }
 
 /** Pixel height of an object of `diameterM` at `distanceM` on a `viewportHeightPx` screen with vertical `fovDeg`. */

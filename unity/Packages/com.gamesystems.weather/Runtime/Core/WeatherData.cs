@@ -169,5 +169,15 @@ namespace GameSystems.Weather
                 default: throw new ArgumentOutOfRangeException(nameof(tier), $"Unknown quality: {tier}");
             }
         }
+
+        /// <summary>
+        /// The precipitation streaks drawn for a budget and an intensity (three-precip.js update): budget x min(1, intensity / 0.9)^0.85,
+        /// rounded as JS Math.round (half up). Snow takes the same curve with its own budget.
+        /// </summary>
+        public static int PrecipitationCount(int budget, double intensity)
+        {
+            if (budget <= 0 || !(intensity > 0)) return 0;
+            return (int)Math.Floor(budget * Math.Pow(Math.Min(1.0, intensity / 0.9), 0.85) + 0.5);
+        }
     }
 }

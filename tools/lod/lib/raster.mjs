@@ -83,7 +83,7 @@ export const fitView = (view, bounds) => ({ ...view, center: bounds.center, half
  * Rasterize parts through an orthographic view at size x size.
  * Returns { rgba (Uint8ClampedArray, transparent background), mask (Uint8Array 0/1) }. `shade: false` = mask only.
  */
-export function render(parts, view, size, { shade = true } = {}) {
+export function render(parts, view, size, { shade = true, depth: wantDepth = false } = {}) {
   const n = size * size;
   const depth = new Float32Array(n).fill(-Infinity);
   const mask = new Uint8Array(n);
@@ -125,7 +125,11 @@ export function render(parts, view, size, { shade = true } = {}) {
             if (w0 < 0 || w1 < 0 || w2 < 0) continue;
             const i = y * size + x;
             mask[i] = 1;
-            if (!shade) continue;
+            if (!shade) {
+              // depth only (shade: false, depth: true): the nearest surface of any part, see-through or not (larger = nearer)
+              if (wantDepth) { const z = w0 * a[2] + w1 * b[2] + w2 * c[2]; if (z > depth[i]) depth[i] = z; }
+              continue;
+            }
             const z = w0 * a[2] + w1 * b[2] + w2 * c[2];
             if (blendPass) {
               if (z < depth[i]) continue;
@@ -145,7 +149,7 @@ export function render(parts, view, size, { shade = true } = {}) {
   };
   pass(false);
   if (shade) pass(true);
-  return { rgba, mask, size };
+  return { rgba, mask, size, ...(wantDepth ? { depth } : {}) };
 }
 
 export const maskArea = mask => { let a = 0; for (let i = 0; i < mask.length; i++) a += mask[i]; return a; };

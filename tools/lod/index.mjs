@@ -12,5 +12,9 @@ export { diffImage, makeViews, maskDiff, partsBounds, render, sceneParts } from 
 export { erode, modelSilhouette, partSilhouettes, popAtDistance, popFromImages, screenPixels, seeThrough } from './lib/silhouette.mjs';
 export { addBackers, gridRectangles } from './lib/backers.mjs';
 export { quantizeLevel } from './lib/quantize.mjs';
+export { countFlippedFaces, rebuildNormals, removeFlippedFaces, repairNormals, shadingStats } from './lib/normals.mjs';
+export { applyMirror, mirrorIndices, mirrorPairs } from './lib/symmetry.mjs';
+export { normalParts, renderNormals, shadingDiff, shadingViews } from './lib/shading.mjs';
+export { viewDirections, visibleParts } from './lib/visibility.mjs';
 export { composeSheet } from './lib/sheet.mjs';
 export { starterHints } from './lib/starter.mjs';

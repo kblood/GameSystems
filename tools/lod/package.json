@@ -1,6 +1,6 @@
 {
   "name": "@gamesystems/lod",
-  "version": "0.4.0",
+  "version": "0.5.1",
   "private": true,
   "type": "module",
   "description": "LOD kit: LOD0 GLB + small hints file -> LOD1..N GLBs, one JSON report, one contact sheet; hard checks (exit 2). meshoptimizer attribute-aware simplification, material merging, locked nodes. Port of IWSDK assetctl lod/optimize.",

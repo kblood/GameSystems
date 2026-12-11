@@ -1,18 +1,11 @@
 {
   "$schema": "https://raw.githubusercontent.com/kblood/GameSystems/main/tools/lod/hints.schema.json",
   "extends": "vehicle",
-  "notes": "OpenCity pilot: vehicle preset (static non-paint, non-emissive parts merged per pivot from LOD1, wider colour families from LOD2) plus the three LOD2 outline fixes the first report suggested. The lens is a thin curved shell: ratioScale 2 and 4 barely moved it (6 and 12 triangles), 8 keeps 313.",
+  "notes": "OpenCity pilot: vehicle preset (static non-paint, non-emissive parts merged per pivot from LOD1, wider colour families from LOD2) plus two LOD2 outline fixes the first report suggested (the 0.4 tyre ratioScale 2 is gone in 0.5.1: the paint needs the triangles more). The lens is a thin curved shell: ratioScale 2 and 4 barely moved it (6 and 12 triangles), 8 keeps 313.",
   "rules": [
     {
       "match": "Lamp_TailLid_Housing",
       "keep": true,
-      "levels": [
-        2
-      ]
-    },
-    {
-      "match": "Tire_*",
-      "ratioScale": 2,
       "levels": [
         2
       ]

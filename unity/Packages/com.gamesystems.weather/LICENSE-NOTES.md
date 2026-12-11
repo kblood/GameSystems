@@ -5,4 +5,6 @@
   sun/moon maths, lifted from OpenCity's MIT `src/game/time-weather.js`) and `extensions/sky/core.js` (`skyLighting`).
 - `WeatherRng` ports the public-domain mulberry32 generator (Tommy Ettinger) and an FNV-1a sub-seed hash, as in
   `extensions/weather/rng.js`.
+- `Runtime/Unity` (`PrecipitationLayer`, `Shaders/GSPrecipitation.hlsl`, `Shaders/SG_Precipitation.shadergraph`) ports the rain
+  streaks of GameSystems' own MIT `extensions/weather/three-precip.js`, by way of OpenCityUnity's MIT `RainLayer`.
 - No assets.

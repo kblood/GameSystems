@@ -1,8 +1,8 @@
 {
- "tool": "gamesystems-lod-kit@0.4.0",
+ "tool": "gamesystems-lod-kit@0.5.1",
  "mode": "check",
  "asset": "linden/linden_saloon.glb",
- "hints": "../../gs-lodkit2/tools/lod/presets/vehicle.lod.json",
+ "hints": "tools/lod/presets/vehicle.lod.json",
  "ok": false,
  "summary": "LOD0 99205 tris / 140 draws | LOD1 44519 tris / 139 draws | LOD2 7883 tris / 96 draws | 4 check(s) FAILED | 12 warning(s)",
  "settings": {
@@ -18,7 +18,9 @@
      "normal": 16,
      "tangent": 16,
      "texcoord": 16
-    }
+    },
+    "fit": "error",
+    "dropHidden": 0
    },
    {
     "ratio": 0.08,
@@ -48,7 +50,9 @@
      "normal": 8,
      "tangent": 8,
      "texcoord": 16
-    }
+    },
+    "fit": "error",
+    "dropHidden": 0.25
    }
   ]
  },
@@ -110,6 +114,19 @@
      "pct": 0.0034,
      "gaps": 2
     }
+   },
+   "shadingDiff": {
+    "meanDeg": 1.78,
+    "over20Pct": 0.13,
+    "over35Pct": 0.01,
+    "seamPct": 0.15,
+    "worstParts": [
+     {
+      "part": "Body_Mesh|Paint",
+      "over35Px": 0,
+      "seamPx": 52
+     }
+    ]
    },
    "worstParts": [
     {
@@ -190,6 +207,19 @@
      "pct": 0.1664,
      "gaps": 9
     }
+   },
+   "shadingDiff": {
+    "meanDeg": 3.71,
+    "over20Pct": 0.24,
+    "over35Pct": 0.11,
+    "seamPct": 0.13,
+    "worstParts": [
+     {
+      "part": "Door_FL_Mesh|Paint",
+      "over35Px": 0,
+      "seamPx": 25
+     }
+    ]
    },
    "worstParts": [
     {
@@ -356,5 +386,5 @@
   }
  ],
  "sheet": "linden/carkit-check/linden_saloon.lod-sheet.png",
- "ms": 11389
+ "ms": 6705
 }

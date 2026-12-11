@@ -172,6 +172,32 @@
               }
             }
           },
+          "repairNormalsDeg": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 180,
+            "description": "a simplified vertex whose authored normal is more than this many degrees off the faces it now belongs to gets those faces' area-weighted normal (shared across a UV seam, never across a hard edge); default 45 with normals \"clamp\", 25 with \"crease\", 0 turns it off"
+          },
+          "normals": {
+            "enum": ["clamp", "crease"],
+            "description": "how off-face normals are rebuilt after simplification: \"clamp\" (default, 0.5.1) keeps the authored LOD0 normal wherever it is within repairNormalsDeg of its faces and turns the others only as far as it takes to come within it, so a panel shades like LOD0 without hard steps; \"crease\" (0.5.0) gives every fold group its face-based normal, which can leave high-contrast wedges on a curved door"
+          },
+          "creaseNormalsDeg": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 90,
+            "description": "where a simplified vertex's corners are more than repairNormalsDeg off their faces, its faces are grouped by this crease angle and each group gets its own angle-weighted normal (the vertex is split at the fold, which then shades as a hard edge); faces wound against all their corner normals are removed. Default 40; 0 keeps the 0.4.1 group-average repair"
+          },
+          "fit": {
+            "enum": ["error", "ratio"],
+            "description": "how a level meets maxTriangles: \"error\" (default) takes every part to its ratio floor and searches one error scale for all of them, so the budget is spent where the shape needs it; \"ratio\" scales the ratios first (0.4)"
+          },
+          "dropHidden": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100,
+            "description": "drop primitives of which LOD0 shows less than this % of their own area from outside (an id-buffer pass over the upper hemisphere; see-through parts do not hide anything): cavity shells under a hood, layers behind a panel. Default 0.25 from LOD2, 0 at LOD1; parts with rules, locks, floors or emission are never dropped"
+          },
           "quantize": {
             "type": "object",
             "additionalProperties": false,
@@ -242,8 +268,8 @@
           }
         },
         "weldPositions": {
-          "type": "boolean",
-          "description": "simplify across hard-edge vertex splits, then restore the best-fitting split vertex"
+          "enum": [true, false, "compact"],
+          "description": "simplify across hard-edge vertex splits, then restore the best-fitting split vertex. \"compact\" (default) simplifies a one-vertex-per-position copy, which meshoptimizer can reduce across hard edges; true keeps the 0.4 shadow index (coincident copies still act as seams); false simplifies the split vertices as they are"
         },
         "creaseAngleDeg": {
           "type": "number",
@@ -258,6 +284,10 @@
         "keepEmissive": {
           "type": "boolean",
           "description": "leave every emissive primitive whole"
+        },
+        "symmetry": {
+          "enum": [true, false, "exact"],
+          "description": "default true: a primitive that is the exact mirror image of another across the side axis (same material and triangle count, every vertex mirrored) takes its partner's simplified result, mirrored; so does a near mirror image (same material, triangle counts within 3 %, 97 % of the vertices of each mirrored in the other: a door meshed a little differently), which takes the partner's whole simplified geometry, mirrored. \"exact\" pairs exact images only (0.5.0)"
         },
         "errorSpace": {
           "enum": [
@@ -470,6 +500,29 @@
           "prune": {
             "type": "boolean",
             "description": "false keeps every island of these parts (no meshoptimizer Prune) and never simplifies them away: small separate pieces the outline needs, such as door mirrors"
+          },
+          "minTriangles": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "a floor per primitive: never fewer triangles than this (wheel spokes, mirror housings). Like prune false it keeps every island, and the islands of the same mesh that touch the part (the mirror housing in the door's trim primitive) get the floor of their own"
+          },
+          "keepMaterials": {
+            "type": "boolean",
+            "description": "these parts keep their own materials through merge groups (a wheel stays alloy, gloss black and chrome instead of one recoloured mesh)"
+          },
+          "near": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["material"],
+            "description": "with dropFromLevel: drop only the islands of the matched primitives that lie next to another primitive of the same mesh whose material matches near.material (wiper arms in the body's trim beside the Wiper_* blades), followed from island to island; islands larger than maxSize x the largest anchor island stay",
+            "properties": {
+              "material": {
+                "anyOf": [{ "type": "string" }, { "type": "array", "items": { "type": "string" } }],
+                "description": "the anchor primitives' material pattern(s)"
+              },
+              "within": { "type": "number", "minimum": 0, "description": "metres an island's box may be from an anchor's (default 0.01)" },
+              "maxSize": { "type": "number", "minimum": 0, "description": "largest island taken, as a multiple of the largest anchor island's box diagonal (default 1.5)" }
+            }
           }
         }
       }
@@ -702,6 +755,10 @@
             "minimum": 1,
             "description": "smallest gap, in pixels of a 1536 px side view (default 8)"
           },
+          "throughGlass": {
+            "type": "boolean",
+            "description": "keep cells whose box shows through the level's glass in a review view (default false: such a cell is left out unless it sits right behind a gap, so no dark slab shows behind the windscreen where LOD0 shows the cabin)"
+          },
           "region": {
             "type": "object",
             "additionalProperties": false,
@@ -769,6 +826,11 @@
           "type": "number",
           "minimum": 0,
           "description": "warn when a level shows the background through holes inside LOD0's outline over this % of its area (default 0.1)"
+        },
+        "shadingSeamWarnPct": {
+          "type": "number",
+          "minimum": 0,
+          "description": "warn when a level adds hard shading steps (wedges) on over this % of the surface LOD0 shades smoothly, measured on rendered normals (default 1)"
         }
       }
     },
