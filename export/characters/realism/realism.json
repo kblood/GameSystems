@@ -1,6 +1,6 @@
 {
   "schema": "gamesystems.character-realism/1",
-  "note": "Engine-neutral character realism parameters, mirrored from GameSystems extensions/character-cc/realism.js REALISM_PARAMS (tests keep them equal). Linear colour values, metres. Mapping to Unity URP/HDRP: docs/CHARACTER_REALISM.md.",
+  "note": "Engine-neutral character realism parameters, generated from GameSystems extensions/character-cc/realism-data.js by tools/export_engine_maps.mjs. Linear colour values, metres. Mapping to Unity URP/HDRP: docs/CHARACTER_REALISM.md.",
   "tiers": {
     "HIGH": {
       "realism": "HIGH",
@@ -41,11 +41,20 @@
       "level": 0
     }
   },
+  "lod": {
+    "faceDetailMaterials": [
+      "Eyelash",
+      "Cornea",
+      "Teeth",
+      "Tongue"
+    ],
+    "note": "beyond tiers.*.faceDetailDistance (m) hide the face detail meshes; beyond shadowDistance (m) stop casting shadows"
+  },
   "textures": {
     "skinMaps": {
       "file": "skin_maps.png",
       "size": 1024,
-      "uv": "TEXCOORD_0 of the CharacterCreator body (MakeHuman hm08 UVs), glTF convention (v down, no flip)",
+      "uv": "TEXCOORD_0 of the CharacterCreator body (MakeHuman hm08 UVs), glTF image convention (first row = v 0)",
       "colorSpace": "linear",
       "channels": {
         "r": "ambient occlusion x cavity (1 = open); also the glTF occlusion map",
@@ -55,14 +64,27 @@
       }
     },
     "skinDetail": {
-      "generated": "makeSkinDetailData(256, 7) at runtime (deterministic)",
-      "tiling": "repeat skin.detailRepeat over the body UVs",
+      "files": [
+        "skin_detail_normal.png",
+        "skin_detail_masks.png",
+        "skin_detail_hdrp.png"
+      ],
+      "size": 256,
+      "tiling": "params.skin.detailRepeat over the body UVs",
       "colorSpace": "linear",
-      "channels": {
-        "rg": "detail normal XY (tangent space, 0.5 = flat)",
-        "b": "low-frequency mottling noise (0.5 = neutral)",
-        "a": "speckles with random levels (freckles / age spots: threshold by density)"
-      }
+      "runtime": "RG detail normal slope, B mottling (0.5 neutral), A speckles with random levels (threshold by density)"
+    },
+    "fabricWeave": {
+      "files": [
+        "fabric_twill_normal.png",
+        "fabric_knit_normal.png",
+        "fabric_fleece_normal.png",
+        "fabric_plain_normal.png",
+        "fabric_leather_normal.png"
+      ],
+      "size": 64,
+      "tiling": "fabrics.*.repeat over the garment UVs",
+      "colorSpace": "linear"
     }
   },
   "params": {
@@ -126,13 +148,87 @@
       "lowerFromV": 0.56
     }
   },
-  "lod": {
-    "faceDetailMaterials": [
-      "Eyelash",
-      "Cornea",
-      "Teeth",
-      "Tongue"
-    ],
-    "note": "beyond tiers.*.faceDetailDistance (m) hide the face detail meshes; beyond shadowDistance (m) stop casting shadows"
+  "fabrics": {
+    "denim": {
+      "weave": "twill",
+      "repeat": 110,
+      "normal": 0.55,
+      "sheen": 0.12,
+      "wrap": 0.18,
+      "heather": 0.07
+    },
+    "twill": {
+      "weave": "twill",
+      "repeat": 150,
+      "normal": 0.4,
+      "sheen": 0.18,
+      "wrap": 0.2,
+      "heather": 0.04
+    },
+    "jersey": {
+      "weave": "knit",
+      "repeat": 150,
+      "normal": 0.45,
+      "sheen": 0.28,
+      "wrap": 0.25,
+      "heather": 0.05
+    },
+    "fleece": {
+      "weave": "fleece",
+      "repeat": 60,
+      "normal": 0.5,
+      "sheen": 0.45,
+      "wrap": 0.3,
+      "heather": 0.06
+    },
+    "poplin": {
+      "weave": "plain",
+      "repeat": 170,
+      "normal": 0.3,
+      "sheen": 0.16,
+      "wrap": 0.22,
+      "heather": 0.03
+    },
+    "wool": {
+      "weave": "twill",
+      "repeat": 90,
+      "normal": 0.45,
+      "sheen": 0.32,
+      "wrap": 0.25,
+      "heather": 0.08
+    },
+    "leather": {
+      "weave": "leather",
+      "repeat": 30,
+      "normal": 0.35,
+      "sheen": 0,
+      "wrap": 0.05,
+      "heather": 0.05
+    },
+    "satin": {
+      "weave": "plain",
+      "repeat": 220,
+      "normal": 0.15,
+      "sheen": 0.4,
+      "wrap": 0.2,
+      "heather": 0.02
+    }
+  },
+  "garmentFabric": {
+    "jeans": "denim",
+    "tshirt": "jersey",
+    "dress": "jersey",
+    "shorts": "twill",
+    "skirt": "wool",
+    "shirt": "poplin",
+    "hoodie": "fleece",
+    "jacket": "twill",
+    "trenchcoat": "twill",
+    "shoes": "leather",
+    "boots": "leather",
+    "bra": "satin",
+    "panties": "jersey",
+    "briefs": "jersey",
+    "lingerie": "satin"
   }
 }

@@ -92,9 +92,9 @@
   },
   {
    "file": "realism.json",
-   "bytes": 3634,
-   "sha256": "bb4ba90f461a66adf46b67b9124a000f6a8151b7f2e95a5c949fc15ff3085224",
-   "note": "copy of extensions/character-cc/data/realism.json",
+   "bytes": 5528,
+   "sha256": "90d807330ab0fcdae26ebcab7bad69ea3fbf4f0afbfd0144da86019bfc27d5c5",
+   "note": "engine-neutral parameters (same as extensions/character-cc/data/realism.json)",
    "licence": "CC0-1.0",
    "author": "GameSystems contributors",
    "sources": [

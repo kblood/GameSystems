@@ -140,8 +140,10 @@ test('the committed skin maps are 1024² RGBA PNG (when present)', { skip: !exis
   assert.equal(png.readUInt32BE(16), 1024); assert.equal(png.readUInt32BE(20), 1024); assert.equal(png[25], 6);
 });
 
-test('data/realism.json mirrors REALISM_PARAMS and the tier features (engine-neutral copy for Unity)', () => {
+test('data/realism.json is the generated engine-neutral copy (tools/export_engine_maps.mjs; rerun it after a change)', async () => {
+  const { realismJSON } = await import('../../extensions/character-cc/tools/export_engine_maps.mjs');
   const doc = JSON.parse(readFileSync(new URL('../../extensions/character-cc/data/realism.json', import.meta.url), 'utf8'));
+  assert.deepEqual(doc, JSON.parse(JSON.stringify(realismJSON())));
   assert.deepEqual(doc.params, JSON.parse(JSON.stringify(REALISM_PARAMS)));
   for (const [tier, features] of Object.entries(TIER_FEATURES)) {
     const { level, ...rest } = doc.tiers[tier];

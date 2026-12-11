@@ -1,7 +1,61 @@
-// GameSystems character-cc: the realism tiers' procedural data (MIT, GameSystems). No three.js, no DOM: the runtime
-// (realism.js) turns these into textures, the node tools (tools/export_unity_maps.mjs) into PNGs for other engines.
+// GameSystems character-cc: the realism tiers' data (MIT, GameSystems): tiers, engine-neutral parameters, fabrics and
+// the procedural texture generators. No three.js, no DOM: the runtime (realism.js) turns these into textures and shader
+// uniforms, the node tools (tools/export_engine_maps.mjs) into PNGs and data/realism.json for other engines.
 // Deterministic: the same arguments give the same bytes everywhere.
 
+export const CHARACTER_TIERS = Object.freeze(['HIGH', 'MEDIUM', 'LOW', 'MINIMAL']);
+const LEVEL = Object.freeze({ HIGH: 3, MEDIUM: 2, LOW: 1, MINIMAL: 0 });
+/** 3 (HIGH) .. 0 (MINIMAL) for an upper-case tier name, else null. Lower-case 'low' / 'high' are the legacy presets. */
+export const tierLevel = tier => (typeof tier === 'string' && tier === tier.toUpperCase() ? LEVEL[tier] ?? null : null);
+
+/** Character features per tier (merged into qualityFor()'s feature set). */
+// Distance LOD (character.setViewDistance(metres)): beyond faceDetailDistance the eyelashes, cornea, teeth and tongue are
+// hidden (4 draw calls and ~8.9k of a body's ~37k triangles: the teeth alone are 7.1k); beyond shadowDistance the
+// character stops casting shadows.
+export const TIER_FEATURES = Object.freeze({
+  HIGH: Object.freeze({ realism: 'HIGH', castShadows: true, receiveShadows: true, hairCollision: true, faceDetailDistance: 12, shadowDistance: 35 }),
+  MEDIUM: Object.freeze({ realism: 'MEDIUM', castShadows: true, receiveShadows: true, hairCollision: false, faceDetailDistance: 8, shadowDistance: 18 }),
+  LOW: Object.freeze({ realism: 'LOW', castShadows: false, receiveShadows: true, hairCollision: false, faceDetailDistance: 5, shadowDistance: 0 }),
+  MINIMAL: Object.freeze({ realism: null, castShadows: false, receiveShadows: false, hairCollision: false, skinUpgrade: false, hairUpgrade: false,
+    faceDetailDistance: 3, shadowDistance: 0 }),
+});
+/** Materials of the body GLB that the distance LOD hides beyond faceDetailDistance. */
+export const FACE_DETAIL_MATERIALS = Object.freeze(['Eyelash', 'Cornea', 'Teeth', 'Tongue']);
+
+/** Engine-neutral material parameters (linear values, metres). data/realism.json mirrors them for other engines. */
+export const REALISM_PARAMS = Object.freeze({
+  skin: Object.freeze({
+    roughness: 0.52, roughnessOily: 0.3, specularF0: 0.028, envIntensity: 0.8,
+    wrap: Object.freeze([0.42, 0.16, 0.08]), scatter: Object.freeze([0.95, 0.32, 0.16]),
+    albedoMaxLuminance: 0.42, detailRepeat: 46, detailStrength: 0.42, detailFadeNear: 0.6, detailFadeFar: 3.0,
+    aoDirect: 0.4, aoSpecular: 0.5, dualLobe: Object.freeze({ near: 0.8, far: 1.6, mix: 0.35 }), fuzz: 0.35,
+  }),
+  hair: Object.freeze({
+    roughness: 0.7, envIntensity: 0.25, wrap: 0.45,
+    primary: Object.freeze({ strength: 0.16, exponent: 160, shift: 0.08 }),
+    secondary: Object.freeze({ strength: 0.32, exponent: 36, shift: -0.12 }),
+    rootTone: 0.72, tipTone: 1.1, gradientLength: 0.2, mipAlpha: 0.3,
+  }),
+  eyes: Object.freeze({ scleraTone: 0.82, lidTop: 0.6, lidBottom: 0.3, corner: 0.35, scleraRoughness: 0.12 }),
+  lashes: Object.freeze({ lowerAlpha: 0.55, lowerFromV: 0.56 }),
+});
+
+/** Fabric per CharacterCreator garment id (material 'Cloth_<id>'): weave pattern, its tiling over the garment UVs, sheen. */
+export const FABRICS = Object.freeze({
+  denim: Object.freeze({ weave: 'twill', repeat: 110, normal: 0.55, sheen: 0.12, wrap: 0.18, heather: 0.07 }),
+  twill: Object.freeze({ weave: 'twill', repeat: 150, normal: 0.4, sheen: 0.18, wrap: 0.2, heather: 0.04 }),
+  jersey: Object.freeze({ weave: 'knit', repeat: 150, normal: 0.45, sheen: 0.28, wrap: 0.25, heather: 0.05 }),
+  fleece: Object.freeze({ weave: 'fleece', repeat: 60, normal: 0.5, sheen: 0.45, wrap: 0.3, heather: 0.06 }),
+  poplin: Object.freeze({ weave: 'plain', repeat: 170, normal: 0.3, sheen: 0.16, wrap: 0.22, heather: 0.03 }),
+  wool: Object.freeze({ weave: 'twill', repeat: 90, normal: 0.45, sheen: 0.32, wrap: 0.25, heather: 0.08 }),
+  leather: Object.freeze({ weave: 'leather', repeat: 30, normal: 0.35, sheen: 0, wrap: 0.05, heather: 0.05 }),
+  satin: Object.freeze({ weave: 'plain', repeat: 220, normal: 0.15, sheen: 0.4, wrap: 0.2, heather: 0.02 }),
+});
+export const GARMENT_FABRIC = Object.freeze({
+  jeans: 'denim', tshirt: 'jersey', dress: 'jersey', shorts: 'twill', skirt: 'wool', shirt: 'poplin', hoodie: 'fleece',
+  jacket: 'twill', trenchcoat: 'twill', shoes: 'leather', boots: 'leather', bra: 'satin', panties: 'jersey', briefs: 'jersey',
+  lingerie: 'satin',
+});
 export function mulberry32(seed) {
   return () => {
     seed = (seed + 0x6d2b79f5) | 0;

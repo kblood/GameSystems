@@ -15,6 +15,9 @@
 //                 makeup, wetness) over the character; fit.js measures where rigid accessories sit, shell.js builds the
 //                 skinned facial-hair/makeup shells, face.js holds the hm08 face regions
 //   look.js       the saved form of a look (versioned, tolerant normalisation, create options); pure, no three.js
+//   realism.js    realism tiers HIGH/MEDIUM/LOW/MINIMAL: skin, hair, eye, lash and fabric shader upgrades, distance LOD;
+//                 realism-data.js its tiers, engine-neutral parameters and procedural textures (no three.js); data/ the
+//                 baked skin maps and realism.json; tools/ the bake and engine-export scripts (docs/CHARACTER_REALISM.md)
 //   sync_cc.mjs   node only: generates ./vendor/cc (CharacterCreator web modules) and ./assets (GLBs, manifests) from the
 //                 CharacterCreator repo. Both folders are generated: never edit them, re-run the game's sync instead.
 // Depends on: humanoid (public API). Source of truth: GameSystems/extensions/character-cc; games get synced copies of the
