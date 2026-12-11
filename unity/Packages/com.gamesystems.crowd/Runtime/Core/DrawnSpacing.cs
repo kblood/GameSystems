@@ -22,10 +22,22 @@ namespace GameSystems.Crowd
         /// <summary>Solids the movable walkers are kept out of (null: none), and the capsule's height range above the feet.</summary>
         public IObstacleClearance Solids;
         public double Bottom = 0.1, Top = 1.75;
+        /// <summary>
+        /// Ground a movable walker may not be drawn on (a carriageway), or null. A walker the simulation has there itself (its
+        /// home, from <see cref="Add"/>: on a crossing) is left alone; one pushed or led onto it (a near rig a little off its
+        /// simulated place, shouldered aside by the player or round a pole by the kerb) is moved back toward its home until it is
+        /// off it. <see cref="HomeOff"/> tests the home (null: <see cref="Off"/>), so the drawn test may keep a body's width
+        /// from the kerb while the simulation's own test is its centre.
+        /// </summary>
+        public Func<double, double, bool> Off, HomeOff;
 
         public double[] X = new double[64], Z = new double[64], Y = new double[64], DX = new double[64], DZ = new double[64];
-        public bool[] Fixed = new bool[64];
+        public double[] HX = new double[64], HZ = new double[64];
+        public bool[] Fixed = new bool[64], HasHome = new bool[64];
         public int Count;
+        /// <summary>Walkers moved back off <see cref="Off"/> this frame and in all.</summary>
+        public int FrameKeptOff;
+        public long KeptOff;
 
         /// <summary>Pushes this frame and in all, the total and largest push (m).</summary>
         public int FramePushes;
@@ -36,15 +48,21 @@ namespace GameSystems.Crowd
 
         /// <summary>Adds a drawn walker (its feet at height <paramref name="y"/>); its index. A fixed one is never pushed (a
         /// figure, a walker without a rig).</summary>
-        public int Add(double x, double z, bool isFixed, double y = 0)
+        public int Add(double x, double z, bool isFixed, double y = 0) => Add(x, z, isFixed, y, double.NaN, double.NaN);
+
+        /// <summary>Adds a drawn walker whose simulated place is (<paramref name="homeX"/>, <paramref name="homeZ"/>) (NaN: none),
+        /// for <see cref="Off"/>.</summary>
+        public int Add(double x, double z, bool isFixed, double y, double homeX, double homeZ)
         {
             if (Count == X.Length)
             {
                 int n = X.Length * 2;
                 Array.Resize(ref X, n); Array.Resize(ref Z, n); Array.Resize(ref Y, n); Array.Resize(ref DX, n); Array.Resize(ref DZ, n);
-                Array.Resize(ref Fixed, n);
+                Array.Resize(ref HX, n); Array.Resize(ref HZ, n); Array.Resize(ref Fixed, n); Array.Resize(ref HasHome, n);
             }
             X[Count] = x; Z[Count] = z; Y[Count] = y; DX[Count] = DZ[Count] = 0; Fixed[Count] = isFixed;
+            HasHome[Count] = !double.IsNaN(homeX) && !double.IsNaN(homeZ);
+            HX[Count] = homeX; HZ[Count] = homeZ;
             return Count++;
         }
 
@@ -57,7 +75,8 @@ namespace GameSystems.Crowd
         public void Separate(bool player, double px, double pz)
         {
             double need = 2 * Radius + Margin, need2 = need * need, needP = Radius + PlayerRadius + Margin;
-            FramePushes = 0;
+            FramePushes = FrameKeptOff = 0;
+            var keptOff = Off != null ? new bool[Count] : null;
             for (int iter = 0; iter < Iterations; iter++)
             {
                 bool moved = false;
@@ -77,19 +96,11 @@ namespace GameSystems.Crowd
                         moved = true;
                     }
                 }
-                if (player)
+                if (player && OffPlayer(px, pz, needP)) moved = true;
+                // Off the carriageway before the solids: back toward the simulation's place, which is off it and clear of them.
+                if (Off != null)
                     for (int i = 0; i < Count; i++)
-                    {
-                        if (Fixed[i]) continue;
-                        double ex = X[i] - px, ez = Z[i] - pz, d2 = ex * ex + ez * ez;
-                        if (d2 < needP * needP)
-                        {
-                            double d = Math.Sqrt(d2), gap = needP - d;
-                            if (d < 1e-6) Move(i, gap, 0);
-                            else Move(i, ex / d * gap, ez / d * gap);
-                            moved = true;
-                        }
-                    }
+                        if (!Fixed[i] && HasHome[i] && KeepOff(i)) { keptOff[i] = true; moved = true; }
                 // Out of the solids last, so a push never leaves a capsule in a pole (a walker pressed between the two keeps the
                 // solid's side: the next pass parts the pair again along it).
                 if (Solids != null)
@@ -104,6 +115,15 @@ namespace GameSystems.Crowd
                     }
                 if (!moved) break;
             }
+            // A last word for the ground (a pass that ran out of iterations may have left a walker on it), and then for the
+            // player: a walker pressed between the player and the kerb stands a little on the road rather than in the player.
+            if (Off != null)
+                for (int i = 0; i < Count; i++)
+                    if (!Fixed[i] && HasHome[i] && KeepOff(i)) keptOff[i] = true;
+            if (player && Off != null) OffPlayer(px, pz, needP);
+            if (keptOff != null)
+                foreach (bool k in keptOff)
+                    if (k) { FrameKeptOff++; KeptOff++; }
             for (int i = 0; i < Count; i++)
             {
                 double m = Math.Sqrt(DX[i] * DX[i] + DZ[i] * DZ[i]);
@@ -113,6 +133,46 @@ namespace GameSystems.Crowd
                 PushSum += m;
                 PushMax = Math.Max(PushMax, m);
             }
+        }
+
+        /// <summary>Pushes every movable walker out of the player's capsule; whether any moved.</summary>
+        private bool OffPlayer(double px, double pz, double needP)
+        {
+            bool moved = false;
+            for (int i = 0; i < Count; i++)
+            {
+                if (Fixed[i]) continue;
+                double ex = X[i] - px, ez = Z[i] - pz, d2 = ex * ex + ez * ez;
+                if (d2 >= needP * needP) continue;
+                double d = Math.Sqrt(d2), gap = needP - d;
+                if (d < 1e-6) Move(i, gap, 0);
+                else Move(i, ex / d * gap, ez / d * gap);
+                moved = true;
+            }
+            return moved;
+        }
+
+        /// <summary>Walker <paramref name="i"/> on <see cref="Off"/> ground its home is not on: moved toward the home to the first
+        /// point off it (by halving, to 1 cm), or to the home. Whether it moved.</summary>
+        private bool KeepOff(int i)
+        {
+            if (!Off(X[i], Z[i])) return false;
+            double hx = HX[i], hz = HZ[i];
+            if ((HomeOff ?? Off)(hx, hz)) return false; // the simulation has it there (a crossing)
+            double ex = hx - X[i], ez = hz - Z[i], len = Math.Sqrt(ex * ex + ez * ez);
+            double t = 1;
+            if (!Off(hx, hz) && len > 0.01)
+            {
+                double lo = 0, hi = 1; // Off at lo, not at hi
+                while ((hi - lo) * len > 0.01)
+                {
+                    double mid = (lo + hi) * 0.5;
+                    if (Off(X[i] + ex * mid, Z[i] + ez * mid)) lo = mid; else hi = mid;
+                }
+                t = hi;
+            }
+            Move(i, ex * t, ez * t);
+            return true;
         }
 
         private void Move(int i, double dx, double dz)

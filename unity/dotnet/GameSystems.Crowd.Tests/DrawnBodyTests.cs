@@ -50,6 +50,31 @@ namespace GameSystems.Crowd.Tests
         }
 
         [Test]
+        public void SpacingKeepsAWalkerOffTheCarriagewayUnlessItsSimulationIsThere()
+        {
+            // The kerb at x = 1: the carriageway beyond it.
+            static bool Road(double x, double z) => x > 1.0;
+            var s = new DrawnSpacing { Off = Road };
+            int led = s.Add(1.2, 3, false, 0, 0.8, 3.1);     // drawn 40 cm off its place, over the kerb
+            int shoved = s.Add(0.9, 5, false, 0, 0.9, 5);    // a walker pushed by another toward the kerb
+            int other = s.Add(0.5, 5, false, 0, 0.5, 5);
+            int crossing = s.Add(2.5, 8, false, 0, 2.4, 8);  // on a crossing: the simulation has it on the road
+            s.Separate(false, 0, 0);
+            Assert.That(Road(s.X[led], s.Z[led]), Is.False, $"led walker back on the pavement (x {s.X[led]:F3})");
+            Assert.That(s.X[led], Is.GreaterThan(0.95), "moved only as far as the kerb, not all the way home");
+            Assert.That(Road(s.X[shoved], s.Z[shoved]), Is.False, $"shoved walker on the pavement (x {s.X[shoved]:F3})");
+            Assert.That(Math.Abs(s.X[shoved] - s.X[other]), Is.GreaterThanOrEqualTo(2 * s.Radius), "and the pair still apart");
+            Assert.That(s.DX[crossing] == 0 && s.DZ[crossing] == 0, "a walker on a crossing is left where it is");
+            Assert.That(s.FrameKeptOff, Is.GreaterThanOrEqualTo(1));
+            // Pressed between the player and the kerb, the player wins: never inside the player's capsule.
+            var p = new DrawnSpacing { Off = Road };
+            int pressed = p.Add(0.8, 0, false, 0, 0.8, 0);
+            p.Separate(true, 0.5, 0);
+            double gap = Math.Sqrt((p.X[pressed] - 0.5) * (p.X[pressed] - 0.5) + p.Z[pressed] * p.Z[pressed]);
+            Assert.That(gap, Is.GreaterThanOrEqualTo(p.Radius + p.PlayerRadius - 1e-9), $"out of the player ({gap:F3} m)");
+        }
+
+        [Test]
         public void FollowerWalksAGlideByItsFeetAndStopsFeetTogether()
         {
             var g = GaitCurve.Player();
