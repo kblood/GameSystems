@@ -248,7 +248,15 @@ environment.
 - grenades should use the `pip` GLB and catalog blast numbers;
 - melee should use weapon-pose swing and block with parry from the manifest;
 - LOD2 for NPC weapons at a distance via `pickLod`;
-- `tools/sync.mjs` should also copy `export/weapons/manifest.json` and `CREDITS.json` (it copies `*.glb` only).
+- `tools/sync.mjs` syncs from GameSystems **main**, so nothing reaches OpenCity until `feature/weapons-upgrade` is
+  merged. After the merge, a plain sync brings:
+  - the rebuilt knife, bat, crowbar, pipe and short sword;
+  - `three-models.js` with LOD2 support;
+  - the 25 `*_lod2.glb` files. The sync filter skips only `_lod1`; that is about 1 MB that OpenCity does not load yet.
+
+  Its weapons filter should also copy `manifest.json` and `CREDITS.json` (today it copies `*.glb` and `validation.json`).
+  The held placement does not move, because the socket positions are unchanged except the knife's `contact_edge` and
+  `contact_tip`, which now sit on the real edge and tip.
 
 **Unity.** A `com.gamesystems.weapons` package with a manifest importer (`WeaponDefinition` ScriptableObjects, a
 `LODGroup` from the tiers, anchors, URP material mapping). Docs: `docs/WEAPONS.md` section 5. This lane did not start
