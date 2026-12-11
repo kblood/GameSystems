@@ -104,6 +104,22 @@ namespace GameSystems.Weather.Tests
             Assert.That(lit.Sun, Is.GreaterThan(3.5));
             Assert.Throws<ArgumentException>(() => LightingPreset.Get("neon"));
         }
+
+        [Test]
+        public void PrecipitationCountFollowsThreePrecip()
+        {
+            // three-precip.js update: Math.round(budget * Math.pow(Math.min(1, rain / 0.9), 0.85)).
+            int[] budgets = WeatherBudget.Tiers.Select(t => WeatherBudget.ForTier(t).Rain).ToArray();
+            Assert.That(budgets, Is.EqualTo(new[] { 0, 520, 1100, 2000 }));
+            Assert.That(budgets.Select(b => WeatherBudget.PrecipitationCount(b, 0.55)), Is.EqualTo(new[] { 0, 342, 724, 1316 }));
+            Assert.That(budgets.Select(b => WeatherBudget.PrecipitationCount(b, 1.0)), Is.EqualTo(budgets));
+            Assert.That(WeatherBudget.PrecipitationCount(2000, 0.9), Is.EqualTo(2000));
+            Assert.That(WeatherBudget.PrecipitationCount(2000, 0), Is.EqualTo(0));
+            Assert.That(WeatherBudget.PrecipitationCount(2000, -1), Is.EqualTo(0));
+            Assert.That(WeatherBudget.PrecipitationCount(2000, double.NaN), Is.EqualTo(0));
+            // Half rounds up as in JS: 2 * (0.45 / 0.9)^0.85 = 1.11 -> 1; 1 * 1 = 1.
+            Assert.That(WeatherBudget.PrecipitationCount(2, 0.45), Is.EqualTo((int)Math.Floor(2 * Math.Pow(0.5, 0.85) + 0.5)));
+        }
     }
 
     static class JsGolden
