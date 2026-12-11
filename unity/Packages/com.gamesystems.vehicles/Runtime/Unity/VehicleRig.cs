@@ -1,0 +1,196 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace GameSystems.Vehicles.Unity
+{
+    /// <summary>
+    /// A car on PhysX driven by the ported chassis solver (extensions/vehicle-dynamics). This GameObject is the rigid body: its
+    /// origin is the centre of mass (model root + rotate(q, CenterM)), its colliders are <see cref="ChassisShape.Boxes"/>, its
+    /// inertia is set from the same boxes. The host owns the clock: each tick it calls <see cref="Step"/> (the solver applies the
+    /// suspension and tyre forces), then steps the PhysX scene once, then calls <see cref="AfterSimulate"/> (crash bookkeeping, the
+    /// pose for interpolation). <see cref="ModelPose"/> gives the model root pose interpolated between the last two ticks.
+    /// Contacts are reported through OnCollisionEnter/Stay as in index.js onContact.
+    /// </summary>
+    [DisallowMultipleComponent]
+    public sealed class VehicleRig : MonoBehaviour
+    {
+        public DynamicsTuning Tuning { get; private set; }
+        public VehicleChassis Chassis { get; private set; }
+        public Rigidbody Body { get; private set; }
+        public PhysxVehiclePhysics Physics { get; private set; }
+        public readonly CrashTracker Crashes = new CrashTracker();
+        public readonly DamageState Damage = new DamageState();
+        /// <summary>The crumples of the last tick (filled by <see cref="AfterSimulate"/>).</summary>
+        public readonly List<CrumpleEvent> Crumples = new List<CrumpleEvent>();
+        public readonly List<BoxCollider> Colliders = new List<BoxCollider>();
+
+        /// <summary>Wheel spin angle (radians) about the axle, as the vehicle core's wheelAngle.</summary>
+        public double WheelAngle { get; private set; }
+        /// <summary>Static spring sag (m): the compression at rest, which the wheel visuals subtract.</summary>
+        public double StaticSagM { get; private set; }
+        public double DistanceM { get; private set; }
+        public long Ticks { get; private set; }
+        /// <summary>The deepest a chassis collider has been inside something (m), from contact separations (negative = overlap).</summary>
+        public float WorstPenetrationM { get; private set; }
+
+        Vector3 previousPosition, currentPosition;
+        Quaternion previousRotation, currentRotation;
+        long tick;
+
+        /// <summary>Builds the body on this GameObject. <paramref name="layer"/> is the chassis layer; wheel rays should not hit it.</summary>
+        public void Build(DynamicsTuning tuning, PhysxVehiclePhysics physics, DynamicsTier tier, PhysicsMaterial material, int layer)
+        {
+            Tuning = tuning.Clone().Validate();
+            Physics = physics;
+            Chassis = new VehicleChassis(Tuning, tier) { MassKg = Tuning.MassKg };
+            gameObject.layer = layer;
+            Body = gameObject.GetComponent<Rigidbody>() ?? gameObject.AddComponent<Rigidbody>();
+            foreach (ChassisBox box in ChassisShape.Boxes(Tuning))
+            {
+                var c = gameObject.AddComponent<BoxCollider>();
+                c.size = new Vector3((float)box.Size.X, (float)box.Size.Y, (float)box.Size.Z);
+                c.center = JsMirror.ToUnity(box.Offset);
+                c.sharedMaterial = material;
+                Colliders.Add(c);
+            }
+            Body.mass = (float)Tuning.MassKg;
+            Body.linearDamping = 0;
+            Body.angularDamping = 0.25f;
+            Body.useGravity = true;
+            Body.interpolation = RigidbodyInterpolation.None; // the host interpolates the model from ModelPose
+            Body.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
+            Body.maxDepenetrationVelocity = 3f;
+            Body.automaticCenterOfMass = false;
+            Body.centerOfMass = Vector3.zero;
+            var principal = ChassisShape.Principal(Tuning, Tuning.MassKg);
+            Body.automaticInertiaTensor = false;
+            Body.inertiaTensor = new Vector3((float)principal.x, (float)principal.y, (float)principal.z);
+            Body.inertiaTensorRotation = Quaternion.AngleAxis((float)(principal.angle * Mathf.Rad2Deg), Vector3.right);
+            Body.sleepThreshold = 0.005f;
+            Chassis.Body = physics.Register(Body);
+            Chassis.WheelRay = new RayFilter { Mask = ~(1 << layer), Ignore = Chassis.Body };
+            Chassis.ImpactRay = new RayFilter { Mask = ~(1 << layer), Ignore = Chassis.Body };
+            StaticSagM = Tuning.MassKg * 9.81 / (4 * Tuning.SpringNPerM);
+            SnapPose();
+        }
+
+        /// <summary>Puts the car with its model root at <paramref name="root"/>, at rest.</summary>
+        public void Place(Vector3 root, Quaternion rotation)
+        {
+            Vector3 center = root + rotation * JsMirror.ToUnity(Tuning.CenterM);
+            Body.position = center;
+            Body.rotation = rotation;
+            transform.SetPositionAndRotation(center, rotation);
+            Body.linearVelocity = Vector3.zero;
+            Body.angularVelocity = Vector3.zero;
+            Crashes.Clear();
+            UnityEngine.Physics.SyncTransforms();
+            SnapPose();
+        }
+
+        /// <summary>The origin moved (floating origin): carry the interpolation poses along.</summary>
+        public void Shift(Vector3 delta)
+        {
+            previousPosition += delta;
+            currentPosition += delta;
+        }
+
+        public void SnapPose()
+        {
+            previousPosition = currentPosition = Body.position;
+            previousRotation = currentRotation = Body.rotation;
+        }
+
+        /// <summary>Signed speed along the car's heading (m/s).</summary>
+        public double SignedSpeed => VehicleDynamics.LongitudinalSpeed(JsMirror.ToJs(Body.linearVelocity), JsMirror.ToJs(Body.rotation));
+
+        /// <summary>One solver tick before the physics step: suspension, gearbox, tyres (forces for the coming step).</summary>
+        public void Step(VehicleControls controls, bool running, double powerScale, double dt, double surfaceGrip = 1)
+        {
+            var pose = new BodyPose(JsMirror.ToJs(Body.position), JsMirror.ToJs(Body.rotation));
+            var velocity = new BodyVelocity(JsMirror.ToJs(Body.linearVelocity), JsMirror.AxialToJs(Body.angularVelocity));
+            Chassis.SignedSpeed = VehicleDynamics.LongitudinalSpeed(velocity.Linear, pose.Rotation);
+            double throttle = controls.Throttle * controls.Gear * powerScale;
+            ChassisSolver.StepChassis(Chassis, pose, velocity, Physics, controls, running, throttle, dt, tick, surfaceGrip);
+        }
+
+        /// <summary>After the physics step: crashes of this tick, odometer, wheel spin, the poses for interpolation.</summary>
+        public void AfterSimulate(double dt)
+        {
+            Crumples.Clear();
+            Crashes.EndTick(tick, Tuning.MassKg, Tuning, Crumples);
+            foreach (CrumpleEvent e in Crumples)
+            {
+                if (e.Damage <= 0 || Damage.Health <= 0) continue;
+                Vec3 local = LocalModelPoint(JsMirror.ToUnity(e.Point));
+                Vec3 normal = JsMirror.ToJs(Quaternion.Inverse(Body.rotation) * JsMirror.ToUnity(e.Normal));
+                VehicleDamage.Accumulate(Damage, e.Damage, local, normal, Tuning.ChassisSizeM);
+            }
+            previousPosition = currentPosition;
+            previousRotation = currentRotation;
+            currentPosition = Body.position;
+            currentRotation = Body.rotation;
+            double signed = SignedSpeed;
+            WheelAngle += signed * dt / Tuning.RadiusM;
+            Vector3 moved = currentPosition - previousPosition;
+            DistanceM += Mathf.Sqrt(moved.x * moved.x + moved.z * moved.z);
+            tick++;
+            Ticks = tick;
+        }
+
+        /// <summary>A world point in the model frame (JS frame, origin at the model root), as damage and crumple use.</summary>
+        public Vec3 LocalModelPoint(Vector3 world) =>
+            JsMirror.ToJs(Quaternion.Inverse(Body.rotation) * (world - Body.position)) + Tuning.CenterM;
+
+        /// <summary>The model root pose between the last two ticks (<paramref name="alpha"/> 0 = previous tick, 1 = latest).</summary>
+        public void ModelPose(float alpha, out Vector3 position, out Quaternion rotation)
+        {
+            Vector3 center = Vector3.LerpUnclamped(previousPosition, currentPosition, alpha);
+            rotation = Quaternion.SlerpUnclamped(previousRotation, currentRotation, alpha);
+            position = center - rotation * JsMirror.ToUnity(Tuning.CenterM);
+        }
+
+        public void ResetPenetration() => WorstPenetrationM = 0;
+
+        readonly List<ContactPoint> contactBuffer = new List<ContactPoint>(16);
+
+        void OnCollisionEnter(Collision collision) => Contact(collision, false);
+        void OnCollisionStay(Collision collision) => Contact(collision, true);
+
+        void Contact(Collision collision, bool continuation)
+        {
+            int n = collision.GetContacts(contactBuffer);
+            if (n == 0) return;
+            Vector3 point = Vector3.zero, normal = Vector3.zero;
+            float deepest = float.MaxValue;
+            for (int i = 0; i < n; i++)
+            {
+                ContactPoint c = contactBuffer[i];
+                point += c.point;
+                normal += c.normal;
+                if (c.separation < deepest) deepest = c.separation;
+            }
+            point /= n;
+            if (deepest < -WorstPenetrationM && deepest < 0) WorstPenetrationM = -deepest;
+            // ContactPoint.normal points from the other collider towards this body; the crash normal points out of the car.
+            Vector3 outward = -normal.normalized;
+            float speed = Mathf.Abs(Vector3.Dot(collision.relativeVelocity, outward));
+            Rigidbody other = collision.rigidbody;
+            Crashes.Report(new CrashContact
+            {
+                Other = other,
+                Point = JsMirror.ToJs(point),
+                Normal = JsMirror.ToJs(outward),
+                Speed = speed,
+                Impulse = collision.impulse.magnitude,
+                OtherMass = other == null || other.isKinematic ? (double?)null : other.mass,
+                Continuation = continuation,
+            }, Tuning.MassKg);
+        }
+
+        void OnDestroy()
+        {
+            Physics?.Unregister(Body);
+        }
+    }
+}

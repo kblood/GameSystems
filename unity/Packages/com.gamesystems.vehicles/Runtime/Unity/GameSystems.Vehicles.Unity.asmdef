@@ -1,0 +1,16 @@
+{
+    "name": "GameSystems.Vehicles.Unity",
+    "rootNamespace": "GameSystems.Vehicles.Unity",
+    "references": [
+        "GameSystems.Vehicles"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}
