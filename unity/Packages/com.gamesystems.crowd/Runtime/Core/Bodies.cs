@@ -26,6 +26,15 @@ namespace GameSystems.Crowd
         public double SpaceGain = 1.6;
         /// <summary>How far ahead a walker looks for someone to sidestep, and how soon a meeting must be (seconds) to matter.</summary>
         public double Lookahead = 2.4, Horizon = 2.2, AvoidGain = 0.9;
+        /// <summary>
+        /// Seconds the steering offset (separation, sidesteps, veering round solids) eases over: a swerve builds and fades, it never
+        /// flips from one tick to the next. 0: none (the offset of each tick as it is).
+        /// </summary>
+        public double SteerEase = 0.3;
+        /// <summary>Seconds a walker keeps the side it chose to pass someone on (a sidestep, a slide round a body).</summary>
+        public double SideHold = 1.2;
+        /// <summary>A walker moving slower than this (m/s: shoved, nudged, shuffling into a spot) keeps the way it faces.</summary>
+        public double TurnSpeed = 0.25;
         public double PlayerRadius = 0.34;
         /// <summary>Walkers steer to pass the player no closer than this (centre to centre).</summary>
         public double PlayerSpace = 1.3;
@@ -36,7 +45,7 @@ namespace GameSystems.Crowd
         /// <summary>Crossing speed as a multiple of the walker's pace (the browser crosses at 2.2 m/s, a trot).</summary>
         public double CrossPace = 1.25;
         /// <summary>Wait spots at a crossing: rows along its mouth and the lateral offsets of each row.</summary>
-        public double[] WaitRows = { 1.05, 0.45, 1.55 };
+        public double[] WaitRows = { 1.05, 0.4, 1.7 };
         /// <summary>Lateral offsets (+: right of the way across) of the wait spots; the left is kept for people coming off it.</summary>
         public double[] WaitLanes = { 0.55 };
         /// <summary>Where a walker may stand (wait spots, aside spots, a shove): off the carriageway, clear of solids. Null: anywhere.</summary>
@@ -91,6 +100,8 @@ namespace GameSystems.Crowd
 
         public bool PlayerActive;
         public double PlayerX, PlayerZ, PlayerVX, PlayerVZ;
+        /// <summary>The tick being stepped and its length (the sim sets them per walker step).</summary>
+        internal double Now, Dt;
 
         public const int WaitSpot = 1, AsideSpot = 2, QueueSpot = 3;
 
@@ -157,8 +168,24 @@ namespace GameSystems.Crowd
                     sz += hx * side * o.AvoidGain * urgency;
                 }
             }
+            // Eased: a swerve builds and fades over SteerEase (two walkers abreast, a sidestep's side, a solid's face no longer
+            // flip it from one tick to the next).
+            if (o.SteerEase > 0 && Dt > 0)
+            {
+                double ease = 1 - Math.Exp(-Dt / o.SteerEase);
+                agent.SteerX += (sx - agent.SteerX) * ease; agent.SteerZ += (sz - agent.SteerZ) * ease;
+                sx = agent.SteerX; sz = agent.SteerZ;
+            }
+            double wx = vx, wz = vz;
             vx += sx * JsMath.Max(0.3, maxSpeed);
             vz += sz * JsMath.Max(0.3, maxSpeed);
+            if (sp > 1e-6)
+            {
+                // Never backwards: someone close ahead slows a walker to a stand while the sidestep takes it round; people do not
+                // back away from a stranger's shoulder.
+                double along = (vx * wx + vz * wz) / sp;
+                if (along < 0) { vx -= along * wx / sp; vz -= along * wz / sp; }
+            }
             double speed = JsMath.Hypot(vx, vz), cap = maxSpeed * 1.15;
             if (speed > cap) { vx *= cap / speed; vz *= cap / speed; }
             agent.VelX = vx; agent.VelZ = vz;
@@ -189,6 +216,9 @@ namespace GameSystems.Crowd
             double side = Math.Abs(lateral) > 0.05 ? -Math.Sign(lateral) : -1;
             int room = RoomSide(strip, ox, oz, gap);
             if (room != 0) side = -room * RightOfLateral(strip, hx, hz);
+            // The side already chosen (this one or someone just before): kept, or the sidestep flips as the lateral offset does.
+            else if (agent.PassUntil > Now && agent.PassSide != 0) side = agent.PassSide;
+            agent.PassSide = (int)side; agent.PassUntil = Now + o.SideHold;
             double urgency = (1 - t / o.Horizon) * (1 - miss / want);
             sx += hz * side * o.AvoidGain * urgency * 2;
             sz += -hx * side * o.AvoidGain * urgency * 2;
@@ -326,6 +356,7 @@ namespace GameSystems.Crowd
             ground = strip == null && Walkable(cx, a.Y, cz) ? a.Y : double.NaN;
             this.corridor = corridor;
             gap = a.BodyBlocked > Options.SqueezeAfter ? Math.Min(Options.Gap, Options.Squeeze) : Options.Gap;
+            bool slid = false;
             for (int iter = 0; iter < 4; iter++)
             {
                 bool moved = false;
@@ -337,15 +368,27 @@ namespace GameSystems.Crowd
                     if (d1 >= gap) continue;
                     double d0 = WalkGraph.Flat(cx, cz, other.X, other.Z);
                     if (d0 < 1e-6) continue;
-                    moved |= Slide(cx, cz, ref nx, ref nz, (cx - other.X) / d0, (cz - other.Z) / d0, d1, Math.Min(gap, d0), hx, hz, step, other.X, other.Z,
-                        Prefer(strip, other.X, other.Z, gap, (cx - other.X) / d0, (cz - other.Z) / d0));
+                    double ux = (cx - other.X) / d0, uz = (cz - other.Z) / d0;
+                    if (iter == 0 && Following(other, ux, uz, hx, hz))
+                    {
+                        // Someone just ahead walking the same way: follow (the step is cut short), do not weave round them.
+                        moved |= Cut(cx, cz, ref nx, ref nz, other.X, other.Z, Math.Min(gap, d0));
+                        continue;
+                    }
+                    moved |= Slide(cx, cz, ref nx, ref nz, ux, uz, d1, Math.Min(gap, d0), hx, hz, step, other.X, other.Z,
+                        Prefer(a, strip, other.X, other.Z, gap, ux, uz, hx, hz));
+                    slid = true;
                 }
                 if (PlayerActive)
                 {
                     double d1 = WalkGraph.Flat(nx, nz, PlayerX, PlayerZ), d0 = WalkGraph.Flat(cx, cz, PlayerX, PlayerZ);
                     if (d1 < PlayerGap && d0 > 1e-6)
-                        moved |= Slide(cx, cz, ref nx, ref nz, (cx - PlayerX) / d0, (cz - PlayerZ) / d0, d1, Math.Min(PlayerGap, d0), hx, hz, step, PlayerX, PlayerZ,
-                            Prefer(strip, PlayerX, PlayerZ, PlayerGap, (cx - PlayerX) / d0, (cz - PlayerZ) / d0));
+                    {
+                        double ux = (cx - PlayerX) / d0, uz = (cz - PlayerZ) / d0;
+                        moved |= Slide(cx, cz, ref nx, ref nz, ux, uz, d1, Math.Min(PlayerGap, d0), hx, hz, step, PlayerX, PlayerZ,
+                            Prefer(a, strip, PlayerX, PlayerZ, PlayerGap, ux, uz, hx, hz));
+                        slid = true;
+                    }
                 }
                 if (solids != null)
                 {
@@ -361,7 +404,9 @@ namespace GameSystems.Crowd
                         if (Math.Abs(along) < 0.5 * step || prefer != 0 && Math.Sign(along) != prefer)
                         {
                             double side = prefer != 0 ? prefer : Math.Abs(along) > 0.1 * step ? Math.Sign(along) : tx * -hz + tz * hx >= 0 ? 1 : -1;
-                            mx = tx * side * step * 0.8; mz = tz * side * step * 0.8;
+                            // Never back the way the walker came (see Slide).
+                            if ((tx * hx + tz * hz) * side > -0.2) { mx = tx * side * step * 0.8; mz = tz * side * step * 0.8; }
+                            else if (mx * hx + mz * hz < 0) { mx = 0; mz = 0; }
                         }
                         nx = cx + mx; nz = cz + mz;
                         c1 = Clearance(nx, a.Y, nz, out gx, out gz);
@@ -387,6 +432,12 @@ namespace GameSystems.Crowd
                 if ((strip == null || !ClampStrip(strip, ref bx, ref ny, ref bz)) && Legal(a, cx, cz, c0, bx, bz)) { nx = bx; nz = bz; }
             }
             if (WalkGraph.Flat(cx, cz, nx, nz) < 1e-9) { nx = cx; nz = cz; ny = a.Y; return false; }
+            if (slid)
+            {
+                // The side the slide took the walker round on: kept (the next tick's slide, a sidestep) for SideHold.
+                double lateral = (nx - cx) * hz - (nz - cz) * hx;
+                if (Math.Abs(lateral) > 0.2 * step) { a.PassSide = Math.Sign(lateral); a.PassUntil = Now + Options.SideHold; }
+            }
             if (strip == null) ny = a.Y;
             if (Options.GroundAt != null) ny = Options.GroundAt(nx, ny, nz);
             return true;
@@ -407,12 +458,49 @@ namespace GameSystems.Crowd
             if (Math.Abs(along) < 0.5 * step || prefer != 0 && Math.Sign(along) != prefer)
             {
                 double side = prefer != 0 ? prefer : Math.Abs(along) > 0.1 * step ? Math.Sign(along) : tx * -hz + tz * hx >= 0 ? 1 : -1;
-                mx = tx * side * step * 0.8; mz = tz * side * step * 0.8;
+                // Round it, but never back the way the walker came (a body beside it, passed on the far side): then only what
+                // is left of the step, if that still goes on.
+                if ((tx * hx + tz * hz) * side > -0.2) { mx = tx * side * step * 0.8; mz = tz * side * step * 0.8; }
+                else if (mx * hx + mz * hz < 0) { mx = 0; mz = 0; }
             }
             nx = cx + mx; nz = cz + mz;
             double dx = nx - ox, dz = nz - oz, d = Math.Sqrt(dx * dx + dz * dz);
             if (d < need && d > 1e-6) { nx = ox + dx / d * need; nz = oz + dz / d * need; }
             return true;
+        }
+
+        /// <summary>Whether <paramref name="other"/> (at -(ux, uz) from the walker) is ahead of it, walking its way (heading (hx, hz)).</summary>
+        private static bool Following(CrowdActor other, double ux, double uz, double hx, double hz)
+        {
+            if (ux * hx + uz * hz > -0.5) return false;
+            double v = JsMath.Hypot(other.VelX, other.VelZ);
+            return v > 0.25 && other.VelX * hx + other.VelZ * hz > 0.7 * v;
+        }
+
+        /// <summary>Cuts the step from (cx, cz) to (nx, nz) short where it would come within <paramref name="need"/> of (ox, oz).</summary>
+        private static bool Cut(double cx, double cz, ref double nx, ref double nz, double ox, double oz, double need)
+        {
+            double px = cx - ox, pz = cz - oz, mx = nx - cx, mz = nz - cz;
+            double a = mx * mx + mz * mz, b = 2 * (px * mx + pz * mz), c = px * px + pz * pz - need * need;
+            if (a < 1e-12) return false;
+            double disc = b * b - 4 * a * c;
+            double t = disc <= 0 ? 0 : (-b - Math.Sqrt(disc)) / (2 * a);
+            t = JsMath.Clamp(t - 1e-6, 0, 1);
+            nx = cx + mx * t; nz = cz + mz * t;
+            return true;
+        }
+
+        /// <summary>
+        /// <see cref="Prefer(WalkLink, double, double, double, double, double)"/>, else the side the walker <paramref name="a"/>
+        /// (heading (hx, hz)) already passes on (<see cref="CrowdActor.PassSide"/>), as a tangent sign round the thing.
+        /// </summary>
+        private int Prefer(CrowdActor a, WalkLink strip, double ox, double oz, double need, double ux, double uz, double hx, double hz)
+        {
+            int prefer = Prefer(strip, ox, oz, need, ux, uz);
+            if (prefer != 0 || a.PassSide == 0 || a.PassUntil <= Now) return prefer;
+            // The tangent (-uz, ux) against the side (hz, -hx) x PassSide.
+            double t = -(ux * hx + uz * hz) * a.PassSide;
+            return Math.Abs(t) < 0.2 ? 0 : t > 0 ? 1 : -1;
         }
 
         /// <summary>
@@ -760,9 +848,13 @@ namespace GameSystems.Crowd
         {
             if (!a.HasSpot) { Steering.Stand(a); return false; }
             double d = WalkGraph.Flat(a.X, a.Z, a.SpotX, a.SpotZ);
-            if (d < 0.05)
+            // There, or held up a step short of it by the ones standing round it: stand where it is (no shuffling at a spot
+            // someone's shoulder keeps it from).
+            if (d < 0.05 || a.BodyBlocked > 0.4 && d < 0.45)
             {
                 Steering.Stand(a);
+                if (d >= 0.05) { a.SpotX = a.X; a.SpotZ = a.Z; }
+                a.BodyBlocked = 0;
                 a.Yaw = a.Face = a.SpotYaw;
                 return false;
             }
@@ -770,7 +862,9 @@ namespace GameSystems.Crowd
             PushToward(a, a.SpotX, a.SpotZ, speed);
             double step = JsMath.Min(dt, d / JsMath.Max(0.01, a.IntentSpeed));
             double nx = a.X + a.VelX * step, ny = a.Y, nz = a.Z + a.VelZ * step;
-            if (Constrain(a, null, ref nx, ref ny, ref nz)) { a.X = nx; a.Y = ny; a.Z = nz; }
+            double wanted = WalkGraph.Flat(a.X, a.Z, nx, nz), got = 0;
+            if (Constrain(a, null, ref nx, ref ny, ref nz)) { got = WalkGraph.Flat(a.X, a.Z, nx, nz); a.X = nx; a.Y = ny; a.Z = nz; }
+            a.BodyBlocked = wanted > 1e-3 && got < wanted * 0.3 ? a.BodyBlocked + dt : 0;
             return true;
         }
 

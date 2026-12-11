@@ -44,6 +44,13 @@ namespace GameSystems.Crowd
         public double SpotX, SpotZ, SpotYaw;
         /// <summary>With bodies: seconds the walker has been held up by others (steps cut short or not taken).</summary>
         public double BodyBlocked;
+        /// <summary>
+        /// With bodies: the eased steering offset (separation, sidesteps), and the side (+1: the heading's (z, -x)) the walker passes
+        /// someone on, kept until <see cref="PassUntil"/> so a sidestep or a slide round a body never flips from tick to tick.
+        /// </summary>
+        public double SteerX, SteerZ;
+        public int PassSide;
+        public double PassUntil;
 
         public double Pace = 1;
         public double Yaw;

@@ -307,6 +307,7 @@ namespace GameSystems.Crowd
             actor.HasPanicSource = false; actor.Escape.Clear(); actor.HasSample = false;
             actor.TravelAttempted = false; actor.GroundSpeed = 0; actor.DistanceTravelled = 0; actor.LackProgress = 0;
             actor.HasSpot = false; actor.SpotKind = 0; actor.BodyBlocked = 0;
+            actor.SteerX = 0; actor.SteerZ = 0; actor.PassSide = 0; actor.PassUntil = 0;
             if (Body?.Options.GroundAt != null) actor.Y = y = Body.Options.GroundAt(x, y, z);
             actor.Generation++;
             actor.Look = Looks.LookFor(actor.Id, actor.Generation, Looks.PedestrianCast[actor.CastIndex], Options.Seed);
@@ -534,6 +535,8 @@ namespace GameSystems.Crowd
                 actor.TravelAttempted = attempted;
                 Stats.Moves++;
                 SidewalkMotion.PedestrianMotion(bx, bz, actor.X, actor.Z, elapsed, actor.Yaw, out double speed, out bool motionMoving, out double yaw);
+                // With bodies a shove, a nudge or a shuffle into place does not turn the walker round.
+                if (Body != null && speed < Body.Options.TurnSpeed) yaw = actor.Yaw;
                 actor.Yaw = yaw;
                 actor.GroundSpeed = speed;
                 actor.DistanceTravelled += elapsed * speed;
@@ -708,6 +711,7 @@ namespace GameSystems.Crowd
         {
             var body = Body;
             var o = body.Options;
+            body.Now = now; body.Dt = dt;
             if (!actor.Edge.IsCrossing && actor.ReportUntil > now && actor.ReportUntil - now < 0.55)
             {
                 actor.Mode = "report";

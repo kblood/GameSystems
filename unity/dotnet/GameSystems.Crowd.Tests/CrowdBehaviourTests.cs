@@ -166,7 +166,9 @@ namespace GameSystems.Crowd.Tests
             var walkers = new List<CrowdActor>();
             var clock = new Stopwatch();
             var times = new List<double>();
-            int strip = 0;
+            int strip = 0, steps = 0, reversals = 0;
+            // Each walker's last position and step: a near walker's steps must not flip back and forth (steering jitter).
+            var last = new Dictionary<CrowdActor, (int gen, double x, double z, double dx, double dz)>();
             // The player walks the sidewalk at z 117.4 (x 50.85 to 121.55) against and with its walkers.
             const double Line = 117.4;
             double px = 60, pz = Line, portal = sim.Body.Options.Portal;
@@ -182,6 +184,19 @@ namespace GameSystems.Crowd.Tests
                 sim.Tick(now, ox, Graph.Curb, oz, true);
                 clock.Stop();
                 if (frame > 120) times.Add(clock.Elapsed.TotalMilliseconds);
+                foreach (var a in sim.Simulated)
+                {
+                    if (a.Reserved || WalkGraph.Flat(a.X, a.Z, ox, oz) > 60) continue;
+                    if (!last.TryGetValue(a, out var l) || l.gen != a.Generation) { last[a] = (a.Generation, a.X, a.Z, 0, 0); continue; }
+                    double sx = a.X - l.x, sz = a.Z - l.z, s1 = Math.Sqrt(sx * sx + sz * sz), s0 = Math.Sqrt(l.dx * l.dx + l.dz * l.dz);
+                    if (s1 < 1e-4) continue;
+                    if (s0 > 0.015 && s1 > 0.015 && frame > 600)
+                    {
+                        steps++;
+                        if ((l.dx * sx + l.dz * sz) / (s0 * s1) < -0.5) reversals++;
+                    }
+                    last[a] = (a.Generation, a.X, a.Z, sx, sz);
+                }
                 if (frame % 15 != 0) continue;
                 walkers.Clear();
                 walkers.AddRange(sim.Simulated.Where(a => !a.Reserved));
@@ -203,11 +218,13 @@ namespace GameSystems.Crowd.Tests
             times.Sort();
             double mean = times.Average();
             TestContext.Progress.WriteLine($"HIGH 1860 with bodies: tick mean {mean:F3} ms, p99 {times[(int)(times.Count * 0.99)]:F3} ms; {sim.Stats.Crossings} crossings, " +
-                $"{sim.Stats.StallEvents} stalls, {sim.Stats.TurnBacks} turned back; {audit}");
+                $"{sim.Stats.StallEvents} stalls, {sim.Stats.TurnBacks} turned back; {audit}; near steps {steps}, reversed {reversals} ({100.0 * reversals / Math.Max(1, steps):F2}%)");
             Assert.That(failures, Is.Empty, $"{strip} off-strip; {audit}");
             Assert.That(audit.WalkerOverlaps + audit.PlayerOverlaps + audit.SolidOverlaps, Is.Zero, audit.ToString());
             Assert.That(audit.Walkers, Is.GreaterThan(1860 * 200));
             Assert.That(mean, Is.LessThan(3), "mean crowd tick, ms");
+            Assert.That(steps, Is.GreaterThan(10000));
+            Assert.That(reversals, Is.LessThan(steps / 100), "near walkers' steps turned back (over 120 deg) from one tick to the next");
         }
 
         [Test]
