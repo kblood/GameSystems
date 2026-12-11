@@ -166,9 +166,18 @@ convention, as Unity expects; no green flip). `skin_maps.png` needs no flip with
 
 ## OpenCity
 
-OpenCity draws every character with `ccCharacters({ quality: 'low' })` today (MINIMAL). After a GameSystems sync in an
-OpenCity worktree: pass the game's tier (`QUALITY_NAMES[level]`) in `src/game/combat/pedestrians.js`, `city/life-view.js`
-(crowds: at most MEDIUM) and `player.js` (the player: the game tier), and call
-`actor.character.setViewDistance(distance)` where `pedestrians.js` already computes the distance per actor. A quality change
-at runtime needs the characters to be rebuilt (the tier picks the programs at creation). `npm run sync` copies
-`character-cc/data/` along with the modules.
+OpenCity draws every character with `ccCharacters({ quality: 'low' })` today (= MINIMAL without the LOD). The hookup
+needs this branch merged into GameSystems `main` first, because OpenCity's `vendor.lock.json` only locks pushed `main`
+commits. Then, in an OpenCity worktree:
+
+1. `npm run sync` (copies the character-cc modules and `character-cc/data/`, including `skin_maps.png`).
+2. `src/game/combat/pedestrians.js` (`createPedestrians`, `ccCharacters({ assetsURL, quality: 'low' })`): pass the
+   pedestrian tier. Suggested: `{ tier: QUALITY_NAMES[level] === 'HIGH' ? 'MEDIUM' : QUALITY_NAMES[level] }`, so rigs in
+   a crowd never take HIGH.
+3. In its `chooseLOD()`, which already has `distance` per actor: `actor.character?.setViewDistance?.(distance)`.
+4. `src/game/city/life-view.js` (drivers): the same tier as pedestrians.
+5. `src/game/player.js` (`createPlayer`): the game tier as it is (`'HIGH'` gives the player hair collision and the dual
+   lobe).
+6. The tier picks the shader programs when a character is created. A quality change at runtime (auto-step) keeps the
+   existing characters until they are rebuilt. New rigs take the new tier.
+7. Verify as the player on all four tiers (chase camera, day and evening, a crowd) before promoting.
