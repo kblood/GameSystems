@@ -49,7 +49,8 @@ let browser;
 const errors = [], report = { gpu, size: [width, height], pages: [] };
 const started = Date.now();
 try {
-  browser = await puppeteer.launch({ executablePath, headless: true, defaultViewport: { width, height }, protocolTimeout: 900000,
+  // a hung GPU page fails in 3 minutes instead of holding the shared lock for 15 (SwiftShader frames are slow: 15)
+  browser = await puppeteer.launch({ executablePath, headless: true, defaultViewport: { width, height }, protocolTimeout: gpu ? 180000 : 900000,
     args: gpu ? ['--enable-webgl', '--ignore-gpu-blocklist', '--enable-gpu', '--use-angle=d3d11', '--disable-frame-rate-limit', '--disable-gpu-vsync']
       : ['--enable-webgl', '--ignore-gpu-blocklist', '--enable-unsafe-swiftshader', '--use-angle=swiftshader'] });
   const page = await browser.newPage();
