@@ -67,6 +67,11 @@ namespace GameSystems.Vehicles.Unity
             Body.inertiaTensor = new Vector3((float)principal.x, (float)principal.y, (float)principal.z);
             Body.inertiaTensorRotation = Quaternion.AngleAxis((float)(principal.angle * Mathf.Rad2Deg), Vector3.right);
             Body.sleepThreshold = 0.005f;
+            foreach (BoxCollider c in Colliders)
+            {
+                float r = (c.center + c.size * 0.5f).magnitude;
+                if (r > cornerRadius) cornerRadius = r;
+            }
             Chassis.Body = physics.Register(Body);
             Chassis.WheelRay = new RayFilter { Mask = ~(1 << layer), Ignore = Chassis.Body };
             Chassis.ImpactRay = new RayFilter { Mask = ~(1 << layer), Ignore = Chassis.Body };
@@ -84,6 +89,7 @@ namespace GameSystems.Vehicles.Unity
             Body.linearVelocity = Vector3.zero;
             Body.angularVelocity = Vector3.zero;
             Crashes.Clear();
+            touching.Clear();
             UnityEngine.Physics.SyncTransforms();
             SnapPose();
         }
@@ -112,7 +118,29 @@ namespace GameSystems.Vehicles.Unity
             Chassis.SignedSpeed = VehicleDynamics.LongitudinalSpeed(velocity.Linear, pose.Rotation);
             double throttle = controls.Throttle * controls.Gear * powerScale;
             ChassisSolver.StepChassis(Chassis, pose, velocity, Physics, controls, running, throttle, dt, tick, surfaceGrip);
+            ScaleContactOffset(dt);
         }
+
+        /// <summary>Chassis contact offset floor and cap (m); PhysX's default is 1 cm.</summary>
+        public const float MinContactOffsetM = 0.02f, MaxContactOffsetM = 0.3f;
+        float contactOffset = -1f;
+
+        /// <summary>
+        /// Grows the chassis boxes' contact offset with this tick's travel (linear plus the swing of the farthest corner), so PhysX
+        /// makes the wall contact before the box crosses the face rather than pushing it back out afterwards. Linear CCD alone
+        /// misses the corner that swings in as the car yaws and pitches on impact. Contacts inside the offset that carry no impulse
+        /// are not reported as crashes (see Contact).
+        /// </summary>
+        void ScaleContactOffset(double dt)
+        {
+            float travel = (Body.linearVelocity.magnitude + Body.angularVelocity.magnitude * cornerRadius) * (float)dt;
+            float wanted = Mathf.Clamp(travel * 1.25f + 0.01f, MinContactOffsetM, MaxContactOffsetM);
+            if (Mathf.Abs(wanted - contactOffset) < 0.005f) return;
+            contactOffset = wanted;
+            foreach (BoxCollider c in Colliders) c.contactOffset = wanted;
+        }
+
+        float cornerRadius;
 
         /// <summary>After the physics step: crashes of this tick, odometer, wheel spin, the poses for interpolation.</summary>
         public void AfterSimulate(double dt)
@@ -156,6 +184,10 @@ namespace GameSystems.Vehicles.Unity
 
         void OnCollisionEnter(Collision collision) => Contact(collision, false);
         void OnCollisionStay(Collision collision) => Contact(collision, true);
+        void OnCollisionExit(Collision collision) => touching.Remove(collision.collider);
+
+        /// <summary>Colliders this body has reported a pushing contact with since they last separated.</summary>
+        readonly HashSet<Collider> touching = new HashSet<Collider>();
 
         void Contact(Collision collision, bool continuation)
         {
@@ -172,6 +204,11 @@ namespace GameSystems.Vehicles.Unity
             }
             point /= n;
             if (deepest < -WorstPenetrationM && deepest < 0) WorstPenetrationM = -deepest;
+            // a contact still inside the (speed-scaled) offset that pushed nothing is not a crash yet; the first one that pushes is
+            // the onset even when PhysX already reported the pair (OnCollisionEnter) while it was only near
+            if (deepest > 0f && collision.impulse.sqrMagnitude == 0f) return;
+            continuation = continuation && touching.Contains(collision.collider);
+            touching.Add(collision.collider);
             // ContactPoint.normal points from the other collider towards this body; the crash normal points out of the car.
             Vector3 outward = -normal.normalized;
             float speed = Mathf.Abs(Vector3.Dot(collision.relativeVelocity, outward));
