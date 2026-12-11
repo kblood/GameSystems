@@ -47,3 +47,6 @@ tools/lod/node_modules/
 
 # facade atlas download cache (tools/facades/build_atlas.py)
 tools/facades/cache/
+
+# weapon generator intermediates (tools/blender/weapons/*; rebuilt from the scripts, converted by scripts/bpy/weapons)
+/build/
