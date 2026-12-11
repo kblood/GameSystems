@@ -169,3 +169,13 @@ test('fabric: garment ids map to fabrics, the patch chains after the tint-mask u
     assert.ok(edge < inner * 3 + 1, `${weave} wraps (${edge.toFixed(2)} vs ${inner.toFixed(2)})`);
   }
 });
+
+test('distance LOD numbers: higher tiers keep face detail and shadows further out; legacy presets never hide', () => {
+  const order = ['MINIMAL', 'LOW', 'MEDIUM', 'HIGH'].map(t => qualityFor(t, 'npc'));
+  for (let i = 1; i < order.length; i++) {
+    assert.ok(order[i].faceDetailDistance > order[i - 1].faceDetailDistance);
+    assert.ok(order[i].shadowDistance >= order[i - 1].shadowDistance);
+  }
+  assert.equal(qualityFor('low', 'npc').faceDetailDistance, undefined);
+  assert.equal(qualityFor('high', 'player').shadowDistance, undefined);
+});

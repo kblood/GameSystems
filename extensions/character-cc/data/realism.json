@@ -7,6 +7,8 @@
       "castShadows": true,
       "receiveShadows": true,
       "hairCollision": true,
+      "faceDetailDistance": 12,
+      "shadowDistance": 35,
       "level": 3
     },
     "MEDIUM": {
@@ -14,6 +16,8 @@
       "castShadows": true,
       "receiveShadows": true,
       "hairCollision": false,
+      "faceDetailDistance": 8,
+      "shadowDistance": 18,
       "level": 2
     },
     "LOW": {
@@ -21,6 +25,8 @@
       "castShadows": false,
       "receiveShadows": true,
       "hairCollision": false,
+      "faceDetailDistance": 5,
+      "shadowDistance": 0,
       "level": 1
     },
     "MINIMAL": {
@@ -30,6 +36,8 @@
       "hairCollision": false,
       "skinUpgrade": false,
       "hairUpgrade": false,
+      "faceDetailDistance": 3,
+      "shadowDistance": 0,
       "level": 0
     }
   },
@@ -117,5 +125,14 @@
       "lowerAlpha": 0.55,
       "lowerFromV": 0.56
     }
+  },
+  "lod": {
+    "faceDetailMaterials": [
+      "Eyelash",
+      "Cornea",
+      "Teeth",
+      "Tongue"
+    ],
+    "note": "beyond tiers.*.faceDetailDistance (m) hide the face detail meshes; beyond shadowDistance (m) stop casting shadows"
   }
 }

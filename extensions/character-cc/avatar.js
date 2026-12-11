@@ -11,7 +11,7 @@ import { createEyeLife, applyMorphWeights } from './vendor/cc/eyelife.js';
 import { createClothRuntime } from './vendor/cc/cloth/runtime.js';
 import { createHumanoid, applyPose, resetPose, restHeads, MPFB_GAME_ENGINE, LAYERS } from '../humanoid/index.js';
 import { upgradeSkin, upgradeHair, upgradeCornea, setSkinParams, createHairCollider } from './materials.js';
-import { CHARACTER_TIERS, tierLevel, upgradeRealism, loadSkinMaps, skinVariation, setSkinVariation, hashSeed } from './realism.js';
+import { CHARACTER_TIERS, tierLevel, upgradeRealism, loadSkinMaps, skinVariation, setSkinVariation, hashSeed, FACE_DETAIL_MATERIALS } from './realism.js';
 import { createClothing } from './clothing.js';
 import { createLifetime, createResourceOwner, frameDelta } from './lifecycle.js';
 import { loadTemplate, prepareParts, instanceScene, instanceMesh, influencesFor, isBaked, rebake, templateMesh } from './share.js';
@@ -156,11 +156,14 @@ export async function createAvatar({ scene, physicsScene = scene, assetsURL, set
     update();
     humanoid = createHumanoid(body, { root, map: MPFB_GAME_ENGINE });
     await upgradeMaterials(root, g, quality, lifetime, owner, realismSkin);
+    let viewDistance = 0, lodBand = '';
+    const lodBandOf = d => `${d > (quality.faceDetailDistance ?? Infinity)}${d > (quality.shadowDistance ?? Infinity)}`;
+    const relod = () => { lodBand = lodBandOf(viewDistance); applyViewDistance(root, quality, viewDistance); };
     setupMaterials(root, quality); update();
     const eyeLife = createEyeLife({ blink: true });
     clothing = createClothing({ loader, body, templateBody, bake: bakeFor, parts, lifetime, owner, getSex: () => CC.sexOf(values),
       upgrade: realism ? material => upgradeRealism(material, { role: null, tier: realism }) : null, onChange: () => {
-      setupMaterials(root, quality); update(); cloth?.reset();
+      setupMaterials(root, quality); relod(); update(); cloth?.reset();
     } });
     if (quality.cloth) {
       cloth = createClothRuntime({ THREE, scene: physicsScene, colliders: colliderManifest, getBody: () => body,
@@ -184,7 +187,7 @@ export async function createAvatar({ scene, physicsScene = scene, assetsURL, set
         owner.track(group);
         await upgradeMaterials(group, hg, quality, lifetime, owner, realismSkin);
         lifetime.assertAlive();
-        setupMaterials(group, quality);
+        setupMaterials(group, quality); applyViewDistance(group, quality, viewDistance);
         CC.applyTints(group, { hair: values.hairColor });
         for (const mesh of hairMeshes) {
           mesh.removeFromParent();
@@ -239,6 +242,15 @@ export async function createAvatar({ scene, physicsScene = scene, assetsURL, set
       preloadHair: ids => Promise.all((ids ?? []).filter(id => id && id !== 'none').map(loadHair)),
       /** Hides the worn hair without changing the style (under a helmet). */
       setHairHidden(on) { if (hairHidden !== !!on) { hairHidden = !!on; showHair(); } },
+      /**
+       * Distance LOD, metres from the camera (call per frame or when it changes; only a band change touches the meshes):
+       * beyond quality.faceDetailDistance lashes/cornea/teeth/tongue are hidden, beyond quality.shadowDistance no shadows.
+       */
+      setViewDistance(d) {
+        viewDistance = Number(d) || 0;
+        if (!lifetime.disposed && lodBandOf(viewDistance) !== lodBand) relod();
+      },
+      get viewDistance() { return viewDistance; },
       /** Re-applies first-person/head layers after the caller added head meshes (wardrobe shells). */
       refreshHeads: () => markHeads(),
       /** callback() when the character is disposed (immediately if it already is). */
@@ -335,7 +347,19 @@ function setupMaterials(root, quality) {
         // A thin clear shell: three's two-pass draw for double-sided transparents re-picks the shader program on every draw.
         material.forceSinglePass = true;
       }
-      if (['Eye', 'Iris'].includes(material?.name)) mesh.castShadow = false;
+      if (['Eye', 'Iris', 'Teeth', 'Tongue'].includes(material?.name)) mesh.castShadow = false;
+      if (FACE_DETAIL_MATERIALS.includes(material?.name)) mesh.userData.rzFaceDetail = true;
     }
+    mesh.userData.rzCastShadow = mesh.castShadow;
+  });
+}
+
+/** Distance LOD: face detail hidden beyond quality.faceDetailDistance, no shadow casting beyond quality.shadowDistance. */
+function applyViewDistance(root, quality, distance) {
+  const face = !(distance > (quality.faceDetailDistance ?? Infinity)), cast = !(distance > (quality.shadowDistance ?? Infinity));
+  root.traverse(mesh => {
+    if (!mesh.isMesh) return;
+    if (mesh.userData.rzFaceDetail) mesh.visible = face;
+    mesh.castShadow = !!mesh.userData.rzCastShadow && cast;
   });
 }

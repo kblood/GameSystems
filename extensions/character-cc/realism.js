@@ -23,12 +23,18 @@ const LEVEL = Object.freeze({ HIGH: 3, MEDIUM: 2, LOW: 1, MINIMAL: 0 });
 export const tierLevel = tier => (typeof tier === 'string' && tier === tier.toUpperCase() ? LEVEL[tier] ?? null : null);
 
 /** Character features per tier (merged into qualityFor()'s feature set). */
+// Distance LOD (character.setViewDistance(metres)): beyond faceDetailDistance the eyelashes, cornea, teeth and tongue are
+// hidden (4 draw calls and ~8.9k of a body's ~37k triangles: the teeth alone are 7.1k); beyond shadowDistance the
+// character stops casting shadows.
 export const TIER_FEATURES = Object.freeze({
-  HIGH: Object.freeze({ realism: 'HIGH', castShadows: true, receiveShadows: true, hairCollision: true }),
-  MEDIUM: Object.freeze({ realism: 'MEDIUM', castShadows: true, receiveShadows: true, hairCollision: false }),
-  LOW: Object.freeze({ realism: 'LOW', castShadows: false, receiveShadows: true, hairCollision: false }),
-  MINIMAL: Object.freeze({ realism: null, castShadows: false, receiveShadows: false, hairCollision: false, skinUpgrade: false, hairUpgrade: false }),
+  HIGH: Object.freeze({ realism: 'HIGH', castShadows: true, receiveShadows: true, hairCollision: true, faceDetailDistance: 12, shadowDistance: 35 }),
+  MEDIUM: Object.freeze({ realism: 'MEDIUM', castShadows: true, receiveShadows: true, hairCollision: false, faceDetailDistance: 8, shadowDistance: 18 }),
+  LOW: Object.freeze({ realism: 'LOW', castShadows: false, receiveShadows: true, hairCollision: false, faceDetailDistance: 5, shadowDistance: 0 }),
+  MINIMAL: Object.freeze({ realism: null, castShadows: false, receiveShadows: false, hairCollision: false, skinUpgrade: false, hairUpgrade: false,
+    faceDetailDistance: 3, shadowDistance: 0 }),
 });
+/** Materials of the body GLB that the distance LOD hides beyond faceDetailDistance. */
+export const FACE_DETAIL_MATERIALS = Object.freeze(['Eyelash', 'Cornea', 'Teeth', 'Tongue']);
 
 /** Engine-neutral material parameters (linear values, metres). data/realism.json mirrors them for other engines. */
 export const REALISM_PARAMS = Object.freeze({

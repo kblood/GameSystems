@@ -179,7 +179,12 @@ function tick(dt) {
   time += dt;
   for (const p of people) p.entity.updateNPC({ state: 'idle', moving: false, speed: 0, attentionPoint: camera.position.toArray() }, dt);
 }
-function render() { renderer.info.reset(); renderer.render(scene, camera); }
+const _lod = new THREE.Vector3();
+function render() {
+  // distance LOD (realism tiers): what a game calls per character per frame
+  for (const p of people) p.entity.character.setViewDistance?.(p.entity.root.getWorldPosition(_lod).distanceTo(camera.position));
+  renderer.info.reset(); renderer.render(scene, camera);
+}
 function step(n = 1, dt = 1 / 60) { for (let k = 0; k < n; k++) tick(dt); render(); }
 
 // ---- measurements
