@@ -485,7 +485,7 @@ def design_shear():
         for z in (-0.031, 0.029):
             cylinder_x('Pin', (z, 0.001), 0.0026, x0 if side < 0 else 0.0080, 0.0091 if side > 0 else -0.0080, m_pin, 18)
     cylinder_x('Lanyard_tube', (0.051, 0.0035), 0.0034, -0.0092, 0.0092, m_tube, 20)
-    return dict(ray=0.0016, extrusion=0.0006, low_tris=1100, lod2_tris=320)
+    return dict(ray=0.0016, extrusion=0.0006, low_tris=1100, lod2_tris=460)
 
 
 def design_bat():
@@ -680,7 +680,10 @@ def main():
     # LOD1 and LOD2, baked from the LOD0 look (selected to active)
     low = decimated_copy(geo, pid + '_low', cfg['low_tris']); low.data.materials.clear()
     tmp1 = image_material(pid + '_low_tmp', bi, oi); low.data.materials.append(tmp1); smart_uv(low, 0.006)
-    lb, lo, ln = bake_set(low, high, A.low_tex, pid + '_lo', bake_ao=False, ray=cfg['ray'], extrusion=cfg['extrusion'])
+    # Rays must cover the decimation error, or the texels whose ray misses stay black (seen on the first build of the pipe
+    # tape and the knife's LOD2): LOD1 at least 8 mm / 3 mm cage, LOD2 at least 20 mm / 8 mm.
+    lb, lo, ln = bake_set(low, high, A.low_tex, pid + '_lo', bake_ao=False, ray=max(cfg['ray'] * 3, 0.008),
+                          extrusion=max(cfg['extrusion'] * 3, 0.003))
     lbi = byte_image(pid + '_low_basecolor', to_srgb(lb), True, os.path.join(SRC, pid + '_low_basecolor.png'))
     loi = byte_image(pid + '_low_orm', lo, False, os.path.join(SRC, pid + '_low_orm.png'))
     lni = byte_image(pid + '_low_normal', ln, False, os.path.join(SRC, pid + '_low_normal.png'))
@@ -688,8 +691,8 @@ def main():
 
     l2 = decimated_copy(geo, pid + '_lod2', cfg['lod2_tris']); l2.data.materials.clear()
     l2.data.materials.append(image_material(pid + '_lod2_tmp', bi, oi)); smart_uv(l2, 0.01)
-    b2, o2, _ = bake_set(l2, high, A.lod2_tex, pid + '_l2', normal=False, bake_ao=False, ray=cfg['ray'] * 1.5,
-                         extrusion=cfg['extrusion'] * 1.5)
+    b2, o2, _ = bake_set(l2, high, A.lod2_tex, pid + '_l2', normal=False, bake_ao=False, ray=max(cfg['ray'] * 6, 0.02),
+                         extrusion=max(cfg['extrusion'] * 6, 0.008))
     b2i = byte_image(pid + '_lod2_basecolor', to_srgb(b2), True, os.path.join(SRC, pid + '_lod2_basecolor.png'))
     o2i = byte_image(pid + '_lod2_orm', o2, False, os.path.join(SRC, pid + '_lod2_orm.png'))
     l2.data.materials.clear(); l2.data.materials.append(image_material(pid + '_lod2_mat', b2i, o2i))

@@ -84,8 +84,8 @@
   },
   "lod1": {
     "file": "shear_lod1.glb",
-    "bytes": 196812,
-    "sha256": "2f5f4049e4bfcdad6164b3a72a9cb02c6d856898e38500c73f0026fe936496e4",
+    "bytes": 202556,
+    "sha256": "f07d20395bad10b9378a3d58d9d7c048fc906e376c05441e927a095c3a65e643",
     "triangles": 1100,
     "budget": null,
     "nodes": 8,
@@ -130,9 +130,9 @@
   },
   "lod2": {
     "file": "shear_lod2.glb",
-    "bytes": 56528,
-    "sha256": "a665988792cb08eb96607fdc331b16a14ba67e32db9fbf7d8b173a97483b2a23",
-    "triangles": 319,
+    "bytes": 64768,
+    "sha256": "ede858f6811137c840c22436cebfa8535483348bb279d0b96f80c88aef7c8ff5",
+    "triangles": 458,
     "budget": null,
     "nodes": 8,
     "meshes": 1,
@@ -143,18 +143,18 @@
     "problems": [],
     "bounds": {
       "min": [
-        -0.01054,
-        -0.03123,
-        -0.23217
+        -0.0093,
+        -0.02806,
+        -0.21729
       ],
       "max": [
-        0.00992,
-        0.02047,
-        0.0595
+        0.00938,
+        0.01993,
+        0.06102
       ],
-      "length": 0.2917,
-      "height": 0.0517,
-      "width": 0.0205
+      "length": 0.2783,
+      "height": 0.048,
+      "width": 0.0187
     },
     "markers": [
       "attach_contact_base",

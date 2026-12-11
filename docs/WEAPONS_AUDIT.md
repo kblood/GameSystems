@@ -48,13 +48,13 @@ texture-free role materials.
 | heron | sniper | 9,324 (13) | 2,937 (13) | roles | Flat |
 | auk | lmg | 22,220 (14) | 6,663 (14) | roles | Heaviest held asset; flat |
 | pip | grenade | 2,916 (5) | 800 (5) | roles | OK. In OpenCity the thrown grenade is an olive cylinder, not this GLB |
-| shear | knife | 3,172 (5) | 1,268 (5) | roles | **Worst asset**: blocky handle, a flat slab blade with no grind or edge, no texture |
-| bat | blunt | 2,722 (2) | 540 (2) | 2 roles | Plastic-looking lathe body; tape is a flat band |
-| crowbar | blunt | 1,628 (2) | 208 (2) | roles | Coarse; an odd white tape band |
-| pipe | blunt | 3,008 (3) | 744 (3) | roles | Odd white tape band |
+| shear | knife | 3,172 (5) | 1,268 (5) | roles | **Worst asset**: blocky handle, a flat slab blade with no grind or edge, no texture. **Rebuilt** |
+| bat | blunt | 2,722 (2) | 540 (2) | 2 roles | Plastic-looking lathe body; tape is a flat band. **Rebuilt** |
+| crowbar | blunt | 1,628 (2) | 208 (2) | roles | Good hex-bar geometry, but the shaft is white `Paint_ivory`. **Re-surfaced** |
+| pipe | blunt | 3,008 (3) | 744 (3) | roles | Good geometry (bore, threads, elbow), but the tape is white `Paint_ivory`. **Re-surfaced** |
 | dagger | blade | 8,824 (1) | 944 (1) | 1 baked material | Good (BladeArena pipeline) |
 | gladius | blade | 8,568 (1) | 788 (1) | 1 baked material | Good |
-| short_sword | blade | 10,672 (1) | 932 (1) | 1 baked material | **A duplicate of the arming sword** (identical mesh, 1.22 m); BladeArena kept it as an alias |
+| short_sword | blade | 10,672 (1) | 932 (1) | 1 baked material | **A duplicate of the arming sword** (identical mesh, 1.22 m); BladeArena kept it as an alias. **Fixed** |
 | arming_sword | blade | 10,672 (1) | 932 (1) | 1 baked material | Good |
 | longsword | blade | 10,512 (1) | 904 (1) | 1 baked material | Good |
 | saber | blade | 11,528 (1) | 1,064 (1) | 1 baked material | Good |
@@ -73,8 +73,8 @@ texture-free role materials.
 **LODs.**
 
 - Firearm LOD1 is a 30% collapse that keeps every primitive, so the draw calls stay the same (10-21).
-- No weapon had a far LOD. A crowd of ten armed NPCs at 60 m cost about 98,000 triangles and 81 draw calls on the HIGH
-  settings.
+- No weapon had a far LOD, and nothing was culled. A crowd of ten armed NPCs cost about 98,500 triangles and 81 draw
+  calls close up. At 60 m and beyond they still cost 22,945 triangles and 80 draw calls.
 
 **Animation and grip.**
 
@@ -121,8 +121,11 @@ See `docs/WEAPONS.md` for formats and use.
 2. **BladeArena sword pipeline ported upstream** (`tools/blender/weapons/blades`). It is CC0, keeps BladeArena's
    conventions, adds a 300-triangle LOD2, makes the short sword a real 0.68 m sword, and puts the parry and duel profiles
    in the catalog.
-3. **Knife and bat rebuilt** with `tools/blender/weapons/props/make_melee_prop.py`: baked PBR, three LODs, one draw call
-   per LOD, and the same socket positions as before.
+3. **Knife and bat rebuilt; crowbar and pipe re-surfaced** with `tools/blender/weapons/props/make_melee_prop.py`:
+   - The knife and bat are new geometry.
+   - The crowbar and pipe keep the W2 geometry from `src/weapons/props/*_geometry.glb`.
+   - All four have baked PBR, three LODs, one draw call per LOD, and the same socket positions as before. The white
+     `Paint_ivory` tape and shaft are gone.
 4. **LOD2 for every weapon.** Authored for the blades and props; generated for the rest by `make_lod2.py` (palette atlas,
    one draw call).
 5. **Tiers** HIGH, MEDIUM, LOW and MINIMAL, with numbers (section 4).
@@ -131,9 +134,78 @@ See `docs/WEAPONS.md` for formats and use.
 
 ## 4. Numbers and screenshots
 
-The numbers and the contact sheets after the upgrade are filled in from the final build (see below).
+### Rebuilt melee weapons (triangles / draw calls / bytes per LOD)
 
-<!-- NUMBERS -->
+| Weapon | Before: LOD0 / LOD1 | After: LOD0 | LOD1 | LOD2 | Textures |
+| --- | --- | --- | --- | --- | --- |
+| shear (knife) | 3,172 (5) / 1,268 (5), no textures | 6,302 / 1 / 605 KB | 1,100 / 1 / 198 KB | 458 / 1 / 63 KB | 1024 / 512 / 256 px: base colour, ORM, normal (no normal at LOD2) |
+| bat | 2,722 (2) / 540 (2) | 10,576 / 1 / 475 KB | 850 / 1 / 92 KB | 260 / 1 / 28 KB | same |
+| crowbar | 1,628 (2) / 208 (2) | 1,628 / 1 / 336 KB (same geometry) | 700 / 1 / 136 KB | 200 / 1 / 40 KB | same |
+| pipe | 3,008 (3) / 744 (3) | 3,008 / 1 / 498 KB (same geometry) | 1,000 / 1 / 290 KB | 280 / 1 / 72 KB | same |
+| short_sword | duplicate of arming_sword, 1.22 m | 10,672 / 1, 0.87 m | 932 / 1 | 298 / 1 | 2048 / 512 / 256 px |
+
+The LOD1 of the bat and the crowbar have more triangles than before, by design: they were 540 and 208, too coarse for a
+held weapon at mid range. All the props have one draw call per LOD (before: 2-5).
+
+### LOD2 for all 25 weapons
+
+- The blades and props have authored LOD2s of 200-460 triangles.
+- The firearms and the grenade have generated LOD2s of 239-1,960 triangles (auk 1,960, kestrel 675). Each is **one draw
+  call** instead of 10-21.
+- All three LODs of every weapon total 10.3 MB, 3.1 MB and 0.95 MB.
+
+### Tiers: measured cost on this library
+
+The crowd column is ten random library weapons on NPCs at a distance; triangles / draw calls.
+
+| Tier | Held LOD | Held tris median / max | Held draws max | 10 at 10 m | 10 at 40 m | 10 at 100 m |
+| --- | --- | --- | --- | --- | --- | --- |
+| HIGH | 0 | 10,512 / 22,220 | 21 | 102,948 / 78 | 23,301 / 77 | 6,887 / **10** |
+| MEDIUM | 0 | 10,512 / 22,220 | 21 | 23,301 / 77 | 6,887 / **10** | culled |
+| LOW | 0 | 10,512 / 22,220 | 21 | 23,301 / 77 | 6,887 / **10** | culled |
+| MINIMAL | 1 | 1,248 / 6,663 | 21 | 6,887 / **10** | culled | culled |
+
+Before this work there was no LOD2 and no culling distance in the library. Ten weapons at 60-100 m cost 22,945
+triangles and 80 draw calls; now they cost 6,887 triangles and 10 draw calls on HIGH.
+
+MEDIUM and LOW cost the same triangles at these sample distances. They differ in:
+
+| | MEDIUM | LOW |
+| --- | --- | --- |
+| Weapon shadows | held only | none |
+| Texture cap | 1024 | 512 |
+| Casing pool | 12 | 4 |
+| Attachments drawn | yes | no |
+
+The held draw-call maximum stays at 21 on every tier. Held firearms need fewer primitives at LOD0 and LOD1 (next steps).
+
+### Screenshots looked at
+
+The renders are from `tools/blender/weapons/contact_sheet.py` (Cycles CPU, through OpenCity `gpu-run.mjs`):
+
+- `docs/evidence/weapons/props_detail.jpg`: knife, bat, crowbar and pipe, 3/4 view, LOD0, LOD1 and LOD2.
+  - **Knife:** dark laminate scales with visible layers, pins, a lanyard hole, a satin blade with a visible grind line
+    and edge bevel, and a finger guard. LOD1 holds up, with a faint streak in the blade's normal map. LOD2 is boxy but
+    keeps the silhouette.
+  - **Bat:** ash grain, lacquer, black spiral tape; good on all LODs.
+  - **Crowbar:** chipped red enamel and forged steel ends; good. LOD2 has a soft highlight smear on the shaft.
+  - **Pipe:** LOD0 is good (galvanised steel, cloth tape). LOD1 has some smearing on the tape. **LOD2 is poor**: the
+    elbow is crumpled and the tape helix becomes texture noise. That is acceptable only because LOD2 starts at 45 m
+    (HIGH) or 30 m (MEDIUM).
+- `docs/evidence/weapons/lods_side.jpg`: Kestrel, Corvid and Brant (firearms, unchanged LOD0 and LOD1, new LOD2), and the
+  short sword, arming sword and rapier.
+  - The firearms are still flat grey blocks.
+  - Their **existing** LOD1 has smeared shading from the decimation (dark reflective patches on slide and receiver); the
+    generated LOD2 inherits it.
+  - The swords are consistent across all three LODs, and the short sword is now clearly shorter than the arming sword.
+  - The pistol cells are cropped at the top. The renderer framed by length only, which has since been fixed in
+    `contact_sheet.py`; the sheet was not re-rendered.
+- `docs/evidence/weapons/lods_side_first_build.jpg`: the first build, kept as evidence of two bugs that were found and
+  fixed:
+  - The knife's LOD2 bake was black where rays missed, and the pipe tape's LOD1 was noise. The bake rays and cage now
+    scale with the decimation error.
+  - The renderer was over-exposed: a 0.04-albedo polymer rendered light grey. The lights were reduced.
+
 
 ## 5. Next steps (not done in this lane)
 
@@ -151,7 +223,15 @@ LOW and MINIMAL drop them.
 **Firearm draw calls.** LOD0 and LOD1 have 10-21 primitives. Merging the static parts per material at LOD1 (the moving
 parts stay separate) would bring LOD1 to about 5-8 draw calls.
 
-**Crowbar and pipe.** Port them to `make_melee_prop.py` (the steel and tape materials exist). Remove the white tape.
+**Pipe LOD2 and the firearm LOD1 shading.**
+
+- Give the pipe's LOD2 its own simplified mesh (straight tube, elbow and a tape sleeve) instead of a collapse of the helix.
+- Recompute the normals of the firearm LOD1s after decimation (or rebuild them per part), so the shading smears go away.
+
+**Envmap-black metals.** The firearm role `Steel_bead_blast` is base 0.19 with metallic 0.88, and `Steel_machined` is
+0.38 with 0.95. Without an environment map these render nearly black in three.js. The props and blades follow the
+BladeArena rule (base 0.5-0.7, metallic 0.82 or lower). Raise the role values, or give OpenCity a small PMREM
+environment.
 
 **Corvid and Osprey look-alike** (W2 section 7). Give them a distinct handguard, stock and magazine.
 
@@ -177,5 +257,6 @@ Unity work on purpose.
 **ZombieGame flamethrower and molotov.** Undocumented licences. Rebuild them as CC0 library entries if OpenCity needs
 them.
 
-**Design sources.** Push `build/props/src/*.blend` and `build/blades/src/*.blend` to the private asset-source repository
-(`$OPENCITY_ASSET_REMOTE`, `weapons/<id>/`).
+**Design sources.** The `.blend` files and texture sources of the 8 blades and 4 props are in the private asset-source
+repository (`$OPENCITY_ASSET_REMOTE`, `weapons/<id>/` with `ASSET.json`). The public repository keeps the GLB exports,
+the generators and the two W2 geometry sources.

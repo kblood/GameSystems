@@ -58,10 +58,10 @@ def setup():
     sc.view_settings.view_transform = 'AgX' if 'AgX' in [v.identifier for v in type(sc.view_settings).bl_rna.properties['view_transform'].enum_items] else 'Filmic'
     world = bpy.data.worlds.new('w'); sc.world = world
     world.use_nodes = True
-    bg = world.node_tree.nodes.get('Background'); bg.inputs['Color'].default_value = (0.23, 0.235, 0.24, 1); bg.inputs['Strength'].default_value = 1.0
+    bg = world.node_tree.nodes.get('Background'); bg.inputs['Color'].default_value = (0.18, 0.185, 0.19, 1); bg.inputs['Strength'].default_value = 1.0
     cam = bpy.data.objects.new('cam', bpy.data.cameras.new('cam')); sc.collection.objects.link(cam); sc.camera = cam
     cam.data.type = 'ORTHO'
-    for name, loc, energy, size in (('key', (1.2, -1.0, 1.6), 260, 1.2), ('rim', (-1.4, 1.2, 0.8), 160, 1.0), ('fill', (1.5, 1.6, -0.6), 60, 2.0)):
+    for name, loc, energy, size in (('key', (1.2, -1.0, 1.6), 45, 1.2), ('rim', (-1.4, 1.2, 0.8), 30, 1.0), ('fill', (1.5, 1.6, -0.6), 10, 2.0)):
         light = bpy.data.objects.new(name, bpy.data.lights.new(name, 'AREA')); light.data.energy = energy; light.data.size = size
         light.location = loc; sc.collection.objects.link(light)
         d = Vector((0, 0, 0)) - Vector(loc); light.rotation_euler = d.to_track_quat('-Z', 'Y').to_euler()
@@ -78,7 +78,10 @@ def render_cell(sc, cam, path, view, out):
     else:
         d = Vector((1.0, -0.55, 0.65)).normalized() * 2.0
         cam.location = d; cam.rotation_euler = (-d).to_track_quat('-Z', 'Y').to_euler()
-    cam.data.ortho_scale = span * 1.08
+    # cells are 2:1, so a tall weapon (a pistol seen from the side) is fitted by its height as well
+    cam.data.sensor_fit = 'HORIZONTAL'
+    tall = max(ext.z, ext.x if view == 'side' else 0.0)
+    cam.data.ortho_scale = max(span, 2.0 * tall) * 1.08
     sc.render.filepath = out
     bpy.ops.render.render(write_still=True)
     for o in objs: bpy.data.objects.remove(o, do_unlink=True)

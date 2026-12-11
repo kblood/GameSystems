@@ -68,7 +68,7 @@
             "drawCalls": 77
           },
           "100m": {
-            "triangles": 6831,
+            "triangles": 6887,
             "drawCalls": 10
           }
         }
@@ -99,7 +99,7 @@
             "drawCalls": 77
           },
           "40m": {
-            "triangles": 6831,
+            "triangles": 6887,
             "drawCalls": 10
           },
           "100m": {
@@ -134,7 +134,7 @@
             "drawCalls": 77
           },
           "40m": {
-            "triangles": 6831,
+            "triangles": 6887,
             "drawCalls": 10
           },
           "100m": {
@@ -165,7 +165,7 @@
         },
         "tenWeaponsAt": {
           "10m": {
-            "triangles": 6831,
+            "triangles": 6887,
             "drawCalls": 10
           },
           "40m": {
@@ -3210,16 +3210,16 @@
           "drawCalls": 1,
           "materials": 1,
           "textures": 3,
-          "bytes": 196812
+          "bytes": 202556
         },
         {
           "level": 2,
           "file": "shear_lod2.glb",
-          "triangles": 319,
+          "triangles": 458,
           "drawCalls": 1,
           "materials": 1,
           "textures": 2,
-          "bytes": 56528
+          "bytes": 64768
         }
       ],
       "bounds": {
@@ -3363,7 +3363,7 @@
           "drawCalls": 1,
           "materials": 1,
           "textures": 3,
-          "bytes": 94300
+          "bytes": 94340
         },
         {
           "level": 2,
@@ -3372,7 +3372,7 @@
           "drawCalls": 1,
           "materials": 1,
           "textures": 2,
-          "bytes": 29428
+          "bytes": 28784
         }
       ],
       "bounds": {
@@ -3503,7 +3503,7 @@
           "drawCalls": 1,
           "materials": 1,
           "textures": 3,
-          "bytes": 138448
+          "bytes": 139472
         },
         {
           "level": 2,
@@ -3512,7 +3512,7 @@
           "drawCalls": 1,
           "materials": 1,
           "textures": 2,
-          "bytes": 41540
+          "bytes": 41228
         }
       ],
       "bounds": {
@@ -3636,7 +3636,7 @@
           "drawCalls": 1,
           "materials": 1,
           "textures": 3,
-          "bytes": 328640
+          "bytes": 296604
         },
         {
           "level": 2,
@@ -3645,7 +3645,7 @@
           "drawCalls": 1,
           "materials": 1,
           "textures": 2,
-          "bytes": 84600
+          "bytes": 73920
         }
       ],
       "bounds": {

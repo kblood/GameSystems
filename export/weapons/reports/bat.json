@@ -71,8 +71,8 @@
   },
   "lod1": {
     "file": "bat_lod1.glb",
-    "bytes": 94300,
-    "sha256": "501f121100644d3a05d1fe86ba2fc6c08f3d73460224ea94ac9a009f0a4db473",
+    "bytes": 94340,
+    "sha256": "46b0c9737c1401bbb4bd606527b6e6b089a4177b3e3b81253a4527a6ab65cb95",
     "triangles": 850,
     "budget": null,
     "nodes": 7,
@@ -109,8 +109,8 @@
   },
   "lod2": {
     "file": "bat_lod2.glb",
-    "bytes": 29428,
-    "sha256": "f0007939d6cf71117116a9a376cfeb8552e1ca36b13d1ddf6cb3a17dc7e9e44b",
+    "bytes": 28784,
+    "sha256": "32940ce8436d73a66009c8d8bf8063c1949554c7cef6e5c5f0a5b133e274c34a",
     "triangles": 260,
     "budget": null,
     "nodes": 7,

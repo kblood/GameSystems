@@ -65,8 +65,8 @@
   },
   "lod1": {
     "file": "crowbar_lod1.glb",
-    "bytes": 138448,
-    "sha256": "09cdbc4835039400eebc0079cdd63319a8fba79daac5a2bd4b26367d94de5fdf",
+    "bytes": 139472,
+    "sha256": "935b7cfd2e13d4cf4c9edf24ee93d6822e152c9fcebf88187139898c85853296",
     "triangles": 700,
     "budget": null,
     "nodes": 6,
@@ -102,8 +102,8 @@
   },
   "lod2": {
     "file": "crowbar_lod2.glb",
-    "bytes": 41540,
-    "sha256": "467005ded5f0a9276cd8c621d2ec54376e2ea2219859c5996676adcfbd97b0e9",
+    "bytes": 41228,
+    "sha256": "4d81cf6158b422f77135a29161e5c2ab36f2b5c2bd298b207e879a8be72bb00a",
     "triangles": 200,
     "budget": null,
     "nodes": 6,

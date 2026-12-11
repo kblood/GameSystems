@@ -71,8 +71,8 @@
   },
   "lod1": {
     "file": "pipe_lod1.glb",
-    "bytes": 328640,
-    "sha256": "9577193fe745fd36a44004c428a29ec8a93ed48d7ebe166f0625eb6ba3dd606a",
+    "bytes": 296604,
+    "sha256": "0158940395f566f2e869df3775f7f933078400516bf8dc9336acd6f24aa46518",
     "triangles": 1000,
     "budget": null,
     "nodes": 7,
@@ -109,8 +109,8 @@
   },
   "lod2": {
     "file": "pipe_lod2.glb",
-    "bytes": 84600,
-    "sha256": "5587f6bef8cef91cdd189d44d0a7372085133e1e91be4975b7e1a43e508e924d",
+    "bytes": 73920,
+    "sha256": "a43d72983c3c3a00444acbcbf0e3dd63d66789c3760eb29c8ce99a732b15c097",
     "triangles": 280,
     "budget": null,
     "nodes": 7,
