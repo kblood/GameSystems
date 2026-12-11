@@ -1,5 +1,5 @@
 {
- "tool": "gamesystems-lod-kit@0.5.1",
+ "tool": "gamesystems-lod-kit@0.5.2",
  "mode": "check",
  "asset": "linden/linden_saloon.glb",
  "hints": "tools/lod/presets/vehicle.lod.json",
@@ -386,5 +386,5 @@
   }
  ],
  "sheet": "linden/carkit-check/linden_saloon.lod-sheet.png",
- "ms": 6705
+ "ms": 2847
 }

@@ -17,14 +17,20 @@
 //   5. a cell whose box would show outside LOD0's outline in any review view (under the sills, between the tyres), or,
 //      seen from above, in front of a surface the level shares with LOD0 (poking out through the cowl or the hood), is
 //      left out before the cells are joined; so is a cell whose box would show through the level's glass (a dark slab behind
-//      the windscreen where LOD0 shows the cabin), unless it sits right behind a gap (its side-view footprint covers one:
-//      closing the gap comes first) or the backer sets `"throughGlass": true`.
+//      the windscreen where LOD0 shows the cabin), seen from any of the review and shading views but the top (front, rear,
+//      both sides and all four 3/4 views, plus higher front and rear views) where LOD0 has nothing nearer than the box,
+//      unless the backer sets `"throughGlass": true`;
+//   6. a cell right behind a gap (its side-view footprint covers one) whose full-width box shows through glass is closed
+//      with plugs instead: a short box 1 cm inside each side's shell (`reach` deep, then a half, a quarter, an eighth), kept
+//      only where it does not show through glass either. Since 0.5.2 nothing a backer adds is visible through glass (0.5.1 let
+//      such cells through whole, which left a full-width slab at roof height behind Linden's windscreen).
 // The boxes take an existing dark material (`"@darkest"`, default) or a named one, and the vertex layout of that
 // material's primitives, so a merge group at the same level can join them into a draw call that is there anyway.
 import { drawnNodes, isEmissive } from './inspect.mjs';
 import { locked } from './hints.mjs';
 import { invert } from './math.mjs';
-import { render, sceneParts } from './raster.mjs';
+import { partsBounds, render, sceneParts } from './raster.mjs';
+import { shadingViews } from './shading.mjs';
 import { seeThrough } from './silhouette.mjs';
 
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -106,6 +112,36 @@ function dilate(mask, size) {
   return out;
 }
 
+/**
+ * The pixels a closed box (8 corners) covers through an orthographic view at size x size, with the nearest depth of the box
+ * there (larger = nearer): { x0, y0, w, h, depth } over the box's screen rectangle only (-Infinity = not covered).
+ */
+function rasterBox(corners, view, size) {
+  const k = size / (2 * view.halfSize), { center, right, up, back } = view;
+  const pr = corners.map(p => {
+    const x = p[0] - center[0], y = p[1] - center[1], z = p[2] - center[2];
+    return [(x * right[0] + y * right[1] + z * right[2]) * k + size / 2, size / 2 - (x * up[0] + y * up[1] + z * up[2]) * k, x * back[0] + y * back[1] + z * back[2]];
+  });
+  const x0 = Math.max(0, Math.floor(Math.min(...pr.map(q => q[0])))), x1 = Math.min(size - 1, Math.ceil(Math.max(...pr.map(q => q[0]))));
+  const y0 = Math.max(0, Math.floor(Math.min(...pr.map(q => q[1])))), y1 = Math.min(size - 1, Math.ceil(Math.max(...pr.map(q => q[1]))));
+  const w = Math.max(0, x1 - x0 + 1), h = Math.max(0, y1 - y0 + 1), depth = new Float32Array(w * h).fill(-Infinity);
+  for (const face of BOX_FACES) for (const [i, j, l] of [[face[0], face[1], face[2]], [face[0], face[2], face[3]]]) {
+    const a = pr[i], b = pr[j], c = pr[l];
+    const area = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+    if (!area) continue;
+    const minX = Math.max(x0, Math.floor(Math.min(a[0], b[0], c[0]))), maxX = Math.min(x1, Math.ceil(Math.max(a[0], b[0], c[0])));
+    const minY = Math.max(y0, Math.floor(Math.min(a[1], b[1], c[1]))), maxY = Math.min(y1, Math.ceil(Math.max(a[1], b[1], c[1])));
+    for (let y = minY; y <= maxY; y++) for (let x = minX; x <= maxX; x++) {
+      const px = x + 0.5, py = y + 0.5;
+      const w0 = ((b[0] - px) * (c[1] - py) - (b[1] - py) * (c[0] - px)) / area, w1 = ((c[0] - px) * (a[1] - py) - (c[1] - py) * (a[0] - px)) / area;
+      if (w0 < 0 || w1 < 0 || w0 + w1 > 1) continue;
+      const z = w0 * a[2] + w1 * b[2] + (1 - w0 - w1) * c[2], o = (y - y0) * w + (x - x0);
+      if (z > depth[o]) depth[o] = z;
+    }
+  }
+  return { x0, y0, w, h, depth };
+}
+
 /** Greedy rectangles over a boolean grid (rows x cols): [{ r0, r1, c0, c1 }] inclusive. */
 export function gridRectangles(grid, rows, cols) {
   const used = new Uint8Array(rows * cols), out = [];
@@ -137,9 +173,9 @@ function boxCorners(o, axes, half) {
 }
 
 /** Append one box (8 corners, model space) to `geo` as 6 flat faces, outward winding. */
+const BOX_FACES = [[0, 2, 3, 1], [4, 5, 7, 6], [0, 1, 5, 4], [2, 6, 7, 3], [0, 4, 6, 2], [1, 3, 7, 5]];
 function pushBox(geo, corners, center) {
-  const faces = [[0, 2, 3, 1], [4, 5, 7, 6], [0, 1, 5, 4], [2, 6, 7, 3], [0, 4, 6, 2], [1, 3, 7, 5]];
-  for (const face of faces) {
+  for (const face of BOX_FACES) {
     const q = face.map(i => corners[i]);
     const e1 = [0, 1, 2].map(c => q[1][c] - q[0][c]), e2 = [0, 1, 2].map(c => q[2][c] - q[0][c]);
     let n = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
@@ -206,33 +242,58 @@ export function addBackers(doc, settings, level, { parts0 = null, views = [] } =
         for (let i = 0; i < near.length; i++) if (near[i] > -Infinity && ref[i] > -Infinity && Math.abs(near[i] - ref[i]) <= SKIN) skin[i] = near[i];
         return { view, skin };
       });
-      // through the level's glass, per review view: a box seen through a window reads as a dark slab where LOD0 shows the
-      // cabin, so a cell whose box shows through glass is left out (unless the backer allows it with "throughGlass")
+      // through the level's glass: a box seen through a window reads as a dark slab where LOD0 shows the cabin. Checked from
+      // the review views and the shading views (both sides, front, rear, all four 3/4s, top) plus a high front and rear
+      // view (a chase camera looks down through the windscreen and the rear window)
       const glass = levelParts.filter(p => p.blend), solid = levelParts.filter(p => !p.blend);
-      const panes = spec.throughGlass || !glass.length ? [] : views.map(view => ({ view,
-        glass: render(glass, view, CHECK, { shade: false, depth: true }).depth, solid: render(solid, view, CHECK, { shade: false, depth: true }).depth }));
-      const showsOutside = (corners, glassOk = false) => {
-        const geoOne = { positions: [], normals: [], indices: [] };
-        pushBox(geoOne, corners, corners.reduce((a, p) => a.map((v, c) => v + p[c] / 8), [0, 0, 0]));
-        const flat = new Float32Array(geoOne.indices.length * 3);
-        geoOne.indices.forEach((ix, i) => { for (let c = 0; c < 3; c++) flat[i * 3 + c] = geoOne.positions[ix * 3 + c]; });
-        if (outlines.some(({ view, mask }) => {
-          const m = render([{ positions: flat }], view, CHECK, { shade: false }).mask;
-          for (let i = 0; i < m.length; i++) if (m[i] && !mask[i]) return true;
-          return false;
-        })) return true;
-        if (!glassOk && panes.some(({ view, glass: g, solid: o }) => {
-          const box = render([{ positions: flat }], view, CHECK, { shade: false, depth: true }).depth;
+      // (not from straight above: no game camera looks down through a rear window to the road under the car)
+      const glassViews = views.filter(v => v.name !== 'top');
+      if (!spec.throughGlass && glass.length) {
+        const sv = shadingViews(partsBounds(parts0), settings.views ?? {});
+        glassViews.push(...sv.filter(v => v.name !== 'top' && !views.some(r => r.name === v.name)));
+        const f = sv.find(v => v.name === 'front'), r = sv.find(v => v.name === 'rear');
+        const steep = (name, from) => {
+          const u = settings.views?.up ?? [0, 1, 0], ul = Math.hypot(...u), b = from.back.map((v, c) => v + 0.6 * u[c] / ul), bl = Math.hypot(...b);
+          const back = b.map(v => v / bl), cr = (x, y) => [x[1] * y[2] - x[2] * y[1], x[2] * y[0] - x[0] * y[2], x[0] * y[1] - x[1] * y[0]];
+          const right = cr(u, back), rl = Math.hypot(...right);
+          return { name, center: from.center, back, right: right.map(v => v / rl), up: cr(back, right.map(v => v / rl)), halfSize: from.halfSize };
+        };
+        if (f) glassViews.push(steep('frontHigh', f));
+        if (r) glassViews.push(steep('rearHigh', r));
+      }
+      // A box counts as seen through the glass where it is behind the level's glass, in front of the level's opaque surfaces,
+      // and in front of LOD0's opaque surfaces too: where LOD0 has a seat or a pillar trim nearer than the box, the box only
+      // stands in for what LOD0 shows there; where LOD0 shows the cabin beyond it (the headlining, the rear window), it is a
+      // dark slab that was never there.
+      // (a box within LOD0_TOL of LOD0's surface reads as that surface: the plug just inside a pillar, in front of its lining)
+      const opaque0 = parts0.filter(p => !p.blend), LOD0_TOL = 0.04;
+      const panes = spec.throughGlass || !glass.length ? [] : glassViews.map(view => ({ view,
+        glass: render(glass, view, CHECK, { shade: false, depth: true }).depth, solid: render(solid, view, CHECK, { shade: false, depth: true }).depth,
+        reference: render(opaque0, view, CHECK, { shade: false, depth: true }).depth }));
+      // why a box may not stay: 'outline' (outside LOD0's outline), 'glass' (seen through the glass), 'skin' (in front of the
+      // outer skin from above), or null
+      const showsOutside = corners => {
+        for (const { view, mask } of outlines) {
+          const b = rasterBox(corners, view, CHECK);
+          for (let y = 0; y < b.h; y++) for (let x = 0; x < b.w; x++) if (b.depth[y * b.w + x] > -Infinity && !mask[(b.y0 + y) * CHECK + b.x0 + x]) return 'outline';
+        }
+        for (const { view, glass: g, solid: o, reference: ref } of panes) {
+          const b = rasterBox(corners, view, CHECK);
           let seen = 0;
-          for (let i = 0; i < box.length; i++) if (box[i] > -Infinity && box[i] > o[i] + 0.002 && g[i] > box[i]) seen++;
-          return seen > 2;
-        })) return true;
-        return skins.some(({ view, skin }) => {
-          const box = render([{ positions: flat }], view, CHECK, { shade: false, depth: true }).depth;
+          for (let y = 0; y < b.h; y++) for (let x = 0; x < b.w; x++) {
+            const z = b.depth[y * b.w + x], i = (b.y0 + y) * CHECK + b.x0 + x;
+            if (z > -Infinity && z > o[i] + 0.002 && g[i] > z && z > ref[i] + LOD0_TOL && ++seen > 2) return 'glass';
+          }
+        }
+        for (const { view, skin } of skins) {
+          const b = rasterBox(corners, view, CHECK);
           let front = 0;
-          for (let i = 0; i < box.length; i++) if (box[i] > skin[i] + 0.002) front++;
-          return front > 2;
-        });
+          for (let y = 0; y < b.h; y++) for (let x = 0; x < b.w; x++) {
+            const z = b.depth[y * b.w + x];
+            if (z > -Infinity && z > skin[(b.y0 + y) * CHECK + b.x0 + x] + 0.002 && ++front > 2) return 'skin';
+          }
+        }
+        return null;
       };
       const cell = 0.04;
       // gap rectangles in (right, up) model units, widened; overlapping ones joined
@@ -267,6 +328,7 @@ export function addBackers(doc, settings, level, { parts0 = null, views = [] } =
         const far = side.halfSize * 4;
         const origin = (r, c) => at(rect.r0 + (c + 0.5) * cell, rect.u0 + (r + 0.5) * cell, mid);
         const sideAt = new Float32Array(rows * cols).fill(-1), shell = new Uint8Array(rows * cols);
+        const reachAt = [new Float32Array(rows * cols), new Float32Array(rows * cols)]; // per side: mid-plane to the shell, less the margin
         for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
           const o = origin(r, c);
           if (nearestHit(tris, o, side.up, far) >= far && nearestHit(tris, o, side.up.map(v => -v), far) >= far) continue;
@@ -277,6 +339,7 @@ export function addBackers(doc, settings, level, { parts0 = null, views = [] } =
           if (out >= far && back >= far) continue;
           if (out >= far) out = back; if (back >= far) back = out;
           sideAt[r * cols + c] = Math.min(out, back) - spec.margin;
+          reachAt[0][r * cols + c] = out - spec.margin; reachAt[1][r * cols + c] = back - spec.margin;
         }
         // a cell inside the shell whose side rays all leave through a wide gap borrows the depth of the cells either side
         for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
@@ -285,18 +348,38 @@ export function addBackers(doc, settings, level, { parts0 = null, views = [] } =
           let left = -1, right = -1;
           for (let k = 1; k <= 6 && left < 0; k++) if (c - k >= 0 && sideAt[i - k] >= 0) left = sideAt[i - k];
           for (let k = 1; k <= 6 && right < 0; k++) if (c + k < cols && sideAt[i + k] >= 0) right = sideAt[i + k];
-          if (left >= 0 && right >= 0) sideAt[i] = -2 - Math.min(left, right); // borrowed (decoded below)
+          if (left >= 0 && right >= 0) { sideAt[i] = -2 - Math.min(left, right); reachAt[0][i] = reachAt[1][i] = Math.min(left, right); } // borrowed (decoded below)
         }
+        // plugs: per side, the depth tier (index into PLUG) of each cell closed by a plug instead of a full-width box
+        const PLUG = [spec.reach, spec.reach / 2, spec.reach / 4, spec.reach / 8].filter(d => d >= 0.01);
+        // a plug sits 1 cm inside the shell's inner face (not `margin` inside, as a full box does): flush behind the panel it
+        // reads as the panel's own thickness through the glass, where LOD0 shows that panel's inside too
+        const flush = Math.max(0, spec.margin - 0.01);
+        const plugAt = [new Int8Array(rows * cols).fill(-1), new Int8Array(rows * cols).fill(-1)];
+        const plugCorners = (r, c, sideIndex, outer, d) => {
+          const sign = sideIndex ? -1 : 1, o = origin(r, c), shift = sign * (outer + flush - d / 2);
+          return boxCorners(o.map((v, k) => v + side.back[k] * shift), axes, [cell / 2, cell / 2, d / 2]);
+        };
         for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
           const i = r * cols + c;
           const half = sideAt[i] <= -2 ? -2 - sideAt[i] : sideAt[i];
           if (half < cell) continue;
           // the cell's own box must stay inside LOD0's outline from every review view; a rectangle of such cells (at
           // their smallest depth) is then inside the union of their boxes, so it stays inside too
-          // a cell right behind a gap may show through glass from some angle: closing the gap comes first
-          const glassOk = nearGap(rect.r0 + (c + 0.5) * cell, rect.u0 + (r + 0.5) * cell, cell / 2);
-          if (showsOutside(boxCorners(origin(r, c), axes, [cell / 2, cell / 2, half]), glassOk)) { entry.rejected = (entry.rejected ?? 0) + 1; continue; }
-          grid[i] = 1; halfAt[i] = half;
+          const why = showsOutside(boxCorners(origin(r, c), axes, [cell / 2, cell / 2, half]));
+          if (!why) { grid[i] = 1; halfAt[i] = half; continue; }
+          // a cell right behind a gap whose full-width box shows through the glass: a plug just inside each side's shell,
+          // as deep as it can be without showing through the glass either
+          let plugged = false;
+          if (why === 'glass' && nearGap(rect.r0 + (c + 0.5) * cell, rect.u0 + (r + 0.5) * cell, cell / 2)) {
+            for (const sideIndex of [0, 1]) {
+              const outer = reachAt[sideIndex][i];
+              if (!(outer > cell)) continue;
+              const tier = PLUG.findIndex(d => d < outer && !showsOutside(plugCorners(r, c, sideIndex, outer, d)));
+              if (tier >= 0) { plugAt[sideIndex][i] = tier; plugged = true; }
+            }
+          }
+          if (!plugged) entry.rejected = (entry.rejected ?? 0) + 1;
         }
         for (const q of gridRectangles(grid, rows, cols)) {
           let half = Infinity;
@@ -306,6 +389,30 @@ export function addBackers(doc, settings, level, { parts0 = null, views = [] } =
           pushBox(geo, boxCorners(center, axes, [(r1 - r0) / 2, (u1 - u0) / 2, half]), center);
           entry.boxes++;
           entry.cells += (q.r1 - q.r0 + 1) * (q.c1 - q.c0 + 1);
+        }
+        // the plugs, joined per side and depth tier; a joined plug that shows through the glass (it sits at its cells'
+        // shallowest reach) falls back to one plug per cell, each of which passed on its own
+        for (const sideIndex of [0, 1]) for (let tier = 0; tier < PLUG.length; tier++) {
+          const g = plugAt[sideIndex].map(v => (v === tier ? 1 : 0));
+          for (const q of gridRectangles(g, rows, cols)) {
+            let outer = Infinity;
+            for (let r = q.r0; r <= q.r1; r++) for (let c = q.c0; c <= q.c1; c++) outer = Math.min(outer, reachAt[sideIndex][r * cols + c]);
+            const d = PLUG[tier], sign = sideIndex ? -1 : 1;
+            const r0 = rect.r0 + q.c0 * cell, r1 = rect.r0 + (q.c1 + 1) * cell, u0 = rect.u0 + q.r0 * cell, u1 = rect.u0 + (q.r1 + 1) * cell;
+            const center = at((r0 + r1) / 2, (u0 + u1) / 2, mid + sign * (outer + flush - d / 2));
+            const joined = boxCorners(center, axes, [(r1 - r0) / 2, (u1 - u0) / 2, d / 2]);
+            const cellsIn = (q.r1 - q.r0 + 1) * (q.c1 - q.c0 + 1);
+            if (cellsIn === 1 || !showsOutside(joined)) {
+              pushBox(geo, joined, center);
+              entry.boxes++; entry.plugs = (entry.plugs ?? 0) + 1; entry.cells += cellsIn;
+              continue;
+            }
+            for (let r = q.r0; r <= q.r1; r++) for (let c = q.c0; c <= q.c1; c++) {
+              const corners = plugCorners(r, c, sideIndex, reachAt[sideIndex][r * cols + c], d);
+              pushBox(geo, corners, corners.reduce((a, p) => a.map((v, k) => v + p[k] / 8), [0, 0, 0]));
+              entry.boxes++; entry.plugs = (entry.plugs ?? 0) + 1; entry.cells++;
+            }
+          }
         }
       }
     }

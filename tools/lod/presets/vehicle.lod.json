@@ -32,7 +32,8 @@
       },
       "quantize": {
         "normal": 8
-      }
+      },
+      "creaseNormalsDeg": 60
     }
   ],
   "simplify": {
@@ -106,7 +107,6 @@
         "Seat_*_Mesh",
         "Wheel_Steering_*",
         "Engine*",
-        "ArchLiner*",
         "*_Inner*",
         "*BrakeCaliper*",
         "*BrakeDisc*",
@@ -133,7 +133,16 @@
     {
       "material": "Interior_*",
       "dropFromLevel": 2,
-      "note": "door cards and cabin lining on the door / body meshes: behind dark glass at LOD2 (the backer fills the shut lines they used to hide)"
+      "note": "cabin lining on the body / interior meshes: behind dark glass at LOD2 (the door cards stay: see the next rule)"
+    },
+    {
+      "match": "Door_*",
+      "material": "Interior_*",
+      "dropFromLevel": 9,
+      "levels": [
+        2
+      ],
+      "note": "the door's inner window frame and card stay at LOD2 (0.5.2): they close the shut line between the window frame and the pillar from the side. 0.5.1 dropped them and let Backer_Cabin fill the gap, which then showed through the windscreen as a dark slab"
     },
     {
       "material": "BrakeCaliper_*",
@@ -143,12 +152,23 @@
     {
       "match": "/^Wheel_(FL|FR|RL|RR)(_Mesh)?$/",
       "keepMaterials": true,
-      "minTriangles": 96,
-      "ratioScale": 0.6,
+      "minTriangles": 24,
       "levels": [
         2
       ],
-      "note": "a wheel reads as alloy, gloss black and chrome: each keeps its own material (no merge-group recolour) and at least 96 triangles (the spokes), as carkit's hand-built LOD2 does; past the floor the spokes give triangles to the paint (ratioScale 0.6)"
+      "note": "a wheel reads as alloy, gloss black and chrome: each keeps its own material (no merge-group recolour); the small caps and bolts keep at least 24 triangles"
+    },
+    {
+      "match": "/^Wheel_(FL|FR|RL|RR)(_Mesh)?$/",
+      "material": [
+        "*Alloy*",
+        "Metal_Wheel*"
+      ],
+      "minTriangles": 300,
+      "levels": [
+        2
+      ],
+      "note": "the alloy keeps its spokes: at least 300 triangles (carkit 206; 0.5.0 384 / 368; 0.5.1 cut the Linden alloy to 120 with ratioScale 0.6 and lost the spokes)"
     },
     {
       "material": "Paint*",
@@ -157,6 +177,24 @@
         2
       ],
       "note": "the paint is the largest, smoothest and most reflective surface: a third of the error bound, so long triangles do not cut across a curved door or haunch (wedges in the reflections); 0.5.0 gave the Skarv body 1,412 triangles and the wheels 2,228"
+    },
+    {
+      "match": "ArchLiner*",
+      "dropFromLevel": 9,
+      "minTriangles": 96,
+      "levels": [
+        2
+      ],
+      "note": "arch liners stay at LOD2 (0.5.2): without them the road shows through the arch above the wheel and the body's arch lip hangs as dark slivers (0.5.1 Skarv)"
+    },
+    {
+      "match": "/^Body(_Mesh)?$/",
+      "material": "Chrome_*",
+      "minTriangles": 160,
+      "levels": [
+        2
+      ],
+      "note": "body chrome (grille slats, window trims) keeps at least 160 triangles, which also keeps the simplifier from pruning the thin slats (0.5.1 left the Linden grille a black slab)"
     },
     {
       "match": "Glass_*",
@@ -194,7 +232,34 @@
         "*BrakeDisc*"
       ],
       "dropFromLevel": 2,
-      "note": "brake discs (on the wheel meshes) are hidden behind the alloy at LOD2 distance; carkit drops them too"
+      "note": "brake discs are not read at LOD2 distance; carkit drops them too (the wheels keep theirs as a coarse disc: next rule)"
+    },
+    {
+      "match": "/^Wheel_(FL|FR|RL|RR)(_Mesh)?$/",
+      "material": [
+        "*BrakeRotor*",
+        "*BrakeDisc*"
+      ],
+      "dropFromLevel": 9,
+      "ratioScale": 0.1,
+      "minTriangles": 16,
+      "levels": [
+        2
+      ],
+      "note": "the brake disc stays as a coarse disc (16 triangles) behind the spokes: without it the road shows through the wheel from the side (0.5.1 filled that gap with backer boxes, which the 0.5.2 glass test no longer lets through)"
+    },
+    {
+      "match": "/^Wheel_(FL|FR|RL|RR)(_Mesh)?$/",
+      "material": [
+        "*BrakeRotor*",
+        "*BrakeDisc*",
+        "Chrome_*"
+      ],
+      "keepMaterials": false,
+      "levels": [
+        2
+      ],
+      "note": "the disc joins the centre-cap chrome (Metal2 group, one material): no extra draw"
     }
   ],
   "merge": {

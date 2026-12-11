@@ -40,7 +40,7 @@ export const DEFAULT_CHECKS = Object.freeze({
   shadingSeamWarnPct: 1, // warn: a level adds hard normal steps (wedges) on this % of the surface LOD0 shades smoothly (lib/shading.mjs)
 });
 
-const DEFAULT_SIMPLIFY = Object.freeze({ weldPositions: 'compact', creaseAngleDeg: 0, lockUVSeams: false, keepEmissive: false });
+const DEFAULT_SIMPLIFY = Object.freeze({ weldPositions: 'compact', corners: 'smooth', creaseAngleDeg: 0, lockUVSeams: false, keepEmissive: false });
 
 const KNOWN = {
   root: ['$schema', 'extends', 'profile', 'levels', 'simplify', 'lock', 'rules', 'merge', 'backers', 'hidden', 'checks', 'screen', 'views', 'output', 'notes'],
@@ -48,7 +48,7 @@ const KNOWN = {
   lamps: ['maxTriangles', 'ratio', 'error', 'maxError', 'note'],
   quantize: ['normal', 'tangent', 'texcoord', 'note'],
   backer: ['name', 'fromLevel', 'auto', 'box', 'material', 'parent', 'margin', 'reach', 'minPx', 'region', 'throughGlass', 'note'],
-  simplify: ['normalWeight', 'uvWeight', 'lockBorder', 'flags', 'keepBelow', 'weldPositions', 'creaseAngleDeg', 'lockUVSeams', 'keepEmissive', 'errorSpace', 'symmetry'],
+  simplify: ['normalWeight', 'uvWeight', 'lockBorder', 'flags', 'keepBelow', 'weldPositions', 'corners', 'creaseAngleDeg', 'lockUVSeams', 'keepEmissive', 'errorSpace', 'symmetry'],
   lock: ['nodes', 'meshes', 'materials'],
   rule: ['match', 'material', 'keep', 'ratio', 'ratioScale', 'error', 'dropFromLevel', 'sloppy', 'prune', 'minTriangles', 'keepMaterials', 'levels', 'note', 'near'],
   merge: ['groups', 'never', 'blend'],
@@ -138,6 +138,7 @@ export function validateHints(hints) {
     for (const k of ['lockBorder', 'lockUVSeams', 'keepEmissive']) bool(s[k], `simplify.${k}`);
     if (s.symmetry !== undefined && typeof s.symmetry !== 'boolean' && s.symmetry !== 'exact') problems.push('simplify.symmetry must be true, false or "exact"');
     if (s.weldPositions !== undefined && ![true, false, 'compact'].includes(s.weldPositions)) problems.push('simplify.weldPositions must be true, false or "compact"');
+    if (s.corners !== undefined && !['smooth', 'face'].includes(s.corners)) at('simplify.corners', 'must be "smooth" or "face"');
     if (s.errorSpace !== undefined && !['model', 'part'].includes(s.errorSpace)) at('simplify.errorSpace', 'must be "model" or "part"');
     if (s.flags !== undefined && (!Array.isArray(s.flags) || s.flags.some(f => !FLAGS.has(f)))) at('simplify.flags', `must be a list of ${[...FLAGS].join(', ')}`);
   }
@@ -311,7 +312,7 @@ export function resolveHints(raw = {}) {
     simplify: {
       normalWeight: s.normalWeight ?? profile.normal, uvWeight: s.uvWeight ?? profile.uv, lockBorder: s.lockBorder ?? profile.lockBorder,
       flags: s.flags ?? profile.flags, keepBelow: s.keepBelow ?? profile.keepBelow,
-      weldPositions: s.weldPositions ?? DEFAULT_SIMPLIFY.weldPositions, creaseAngleDeg: s.creaseAngleDeg ?? DEFAULT_SIMPLIFY.creaseAngleDeg,
+      weldPositions: s.weldPositions ?? DEFAULT_SIMPLIFY.weldPositions, corners: s.corners ?? DEFAULT_SIMPLIFY.corners, creaseAngleDeg: s.creaseAngleDeg ?? DEFAULT_SIMPLIFY.creaseAngleDeg,
       lockUVSeams: s.lockUVSeams ?? DEFAULT_SIMPLIFY.lockUVSeams, keepEmissive: s.keepEmissive ?? DEFAULT_SIMPLIFY.keepEmissive,
       errorSpace: s.errorSpace ?? 'model',
       // mirrored part pairs (left / right doors, wheels, lamps) get one simplification, mirrored

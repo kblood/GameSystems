@@ -92,14 +92,56 @@ export function simplifyTriangles(simplifier, options) {
   const uvs = options.uvs;
   const out = new (indices.constructor)(result.indices.length);
   const p = i => [positions[i * 3], positions[i * 3 + 1], positions[i * 3 + 2]];
+  const faceOf = t => {
+    const [a, b, c] = [result.indices[t], result.indices[t + 1], result.indices[t + 2]].map(p);
+    const e1 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], e2 = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+    return [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
+  };
+  // corners: 'smooth' (options.corners) gives every corner at one position the SAME source vertex for all the new faces
+  // that meet there without a fold (face normals within creaseDeg of their group): where a LOD0 hard edge (a handle pocket's
+  // rim, a feature line) was simplified flat, a per-face pick would hand neighbouring faces the vertices of both sides of the
+  // old edge, a hard shading step across a smooth panel. Faces on either side of a fold the level still has keep apart.
+  // 'face' (default): each corner picks for its own face.
+  let allowed = null;
+  if (options.corners === 'smooth' && normals) {
+    allowed = new Map(); // corner -> the candidates its face group agreed on
+    const cos = Math.cos(((options.creaseDeg ?? 40) * Math.PI) / 180);
+    const at = new Map();
+    for (let i = 0; i < result.indices.length; i++) {
+      const rep = result.indices[i];
+      if (groups.get(rep).length < 2) continue;
+      let list = at.get(rep);
+      if (!list) { list = []; at.set(rep, list); }
+      list.push(i);
+    }
+    const faces = new Map();
+    const face = i => { const t = i - (i % 3); let f = faces.get(t); if (!f) { f = faceOf(t); faces.set(t, f); } return f; };
+    for (const [rep, corners] of at) {
+      const candidates = groups.get(rep);
+      const clusters = [];
+      for (const i of corners.slice().sort((x, y) => Math.hypot(...face(y)) - Math.hypot(...face(x)))) {
+        const f = face(i), l = Math.hypot(...f);
+        if (!l) continue;
+        let home = clusters.find(k => { const kl = Math.hypot(k.x, k.y, k.z); return kl && (k.x * f[0] + k.y * f[1] + k.z * f[2]) / (kl * l) >= cos; });
+        if (!home) { home = { x: 0, y: 0, z: 0, corners: [] }; clusters.push(home); }
+        home.x += f[0]; home.y += f[1]; home.z += f[2]; home.corners.push(i);
+      }
+      for (const k of clusters) {
+        const kl = Math.hypot(k.x, k.y, k.z) || 1;
+        const score = v => (normals[v * 3] * k.x + normals[v * 3 + 1] * k.y + normals[v * 3 + 2] * k.z) / kl;
+        const best = Math.max(...candidates.map(score));
+        // candidates as good as the best (the same normal: a UV seam) stay open; the UV pick below chooses among them
+        const set = candidates.filter(v => score(v) >= best - 1e-4);
+        for (const i of k.corners) allowed.set(i, set);
+      }
+    }
+  }
   for (let t = 0; t < result.indices.length; t += 3) {
     const reps = [result.indices[t], result.indices[t + 1], result.indices[t + 2]];
-    const [a, b, c] = reps.map(p);
-    const e1 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], e2 = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
-    const face = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
+    const face = faceOf(t);
     let anchorUV = null;
     for (let k = 0; k < 3; k++) {
-      const candidates = groups.get(reps[k]);
+      const candidates = allowed?.get(t + k) ?? groups.get(reps[k]);
       let best = candidates[0], score = -Infinity;
       if (candidates.length > 1) {
         for (const v of candidates) {

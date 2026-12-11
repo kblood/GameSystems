@@ -271,6 +271,10 @@
           "enum": [true, false, "compact"],
           "description": "simplify across hard-edge vertex splits, then restore the best-fitting split vertex. \"compact\" (default) simplifies a one-vertex-per-position copy, which meshoptimizer can reduce across hard edges; true keeps the 0.4 shadow index (coincident copies still act as seams); false simplifies the split vertices as they are"
         },
+        "corners": {
+          "enum": ["smooth", "face"],
+          "description": "how a welded corner gets its split vertex back. \"smooth\" (default, 0.5.2): the new faces meeting at a position are grouped by the level's creaseNormalsDeg and each group takes the one split vertex that fits the group best, so a LOD0 hard edge the level simplified flat (a handle pocket's rim, a feature line) leaves no shading step across the panel; \"face\" (0.5.1): each corner picks for its own face"
+        },
         "creaseAngleDeg": {
           "type": "number",
           "minimum": 0,

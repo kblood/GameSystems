@@ -239,7 +239,7 @@ test('vehicle preset: LOD2 drops trim beside the wipers, floors the door glass, 
 
 // --- backers behind glass -------------------------------------------------------------------------------------------
 
-test('backers: cells seen through the glass are left out unless they sit right behind a gap', async () => {
+test('backers: cells seen through the glass are left out, even right behind a gap (0.5.2: the windscreen slab)', async () => {
   const sub = await mkdtemp(join(dir, 'glass-'));
   const doc = slitVan();
   // the nose becomes a windscreen: the backer slab across the shut line is in plain view through it
@@ -252,8 +252,9 @@ test('backers: cells seen through the glass are left out unless they sit right b
   const [a, b] = [open, tinted].map(r => r.levels[1].backers[0]);
   assert.ok(a.cells > 0 && b.cells > 0, `${JSON.stringify(a)} ${JSON.stringify(b)}`);
   assert.ok(b.cells < a.cells, `fewer cells behind glass: ${b.cells} vs ${a.cells}`);
-  // the shut lines stay closed
-  assert.ok(!tinted.warnings.some(w => w.kind === 'seeThrough'), JSON.stringify(tinted.warnings));
+  // 0.5.1 let a full-width box through when it sat right behind a gap; 0.5.2 lets nothing through that shows in front of
+  // LOD0's cabin, so a slit with only open cabin behind it stays open here (real cars keep the door cards that close it)
+  assert.ok(open.warnings.every(w => w.kind !== 'seeThrough'), JSON.stringify(open.warnings));
 });
 
 // --- pilot cars -----------------------------------------------------------------------------------------------------

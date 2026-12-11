@@ -258,11 +258,12 @@ test('vehicle preset: LOD2 drops wipers and brake discs, floors mirrors, keeps w
   const at = (level, names, material) => decide(s, level, names, material);
   assert.equal(at(2, ['Body'], 'Wiper_Rubber').dropFromLevel, 2, 'wipers on the body mesh (dark lines at the windscreen base)');
   assert.equal(at(2, ['Wiper_L'], 'Trim_SatinBlack').dropFromLevel, 2);
-  assert.equal(at(2, ['Wheel_FL'], 'BrakeRotor_Steel').dropFromLevel, 2);
+  assert.equal(at(2, ['Steer_FL'], 'BrakeRotor_Steel').dropFromLevel, 2);
+  assert.equal(at(2, ['Wheel_FL'], 'BrakeRotor_Steel').dropFromLevel, 9, 'a wheel keeps a coarse disc behind its spokes (0.5.2)');
   const mirror = at(2, ['Door_FL_Mesh'], 'Mirror_Glass');
   assert.equal(mirror.prune, false); assert.equal(mirror.minTriangles, 48);
-  const wheel = at(2, ['Wheel_FL', 'Wheel_FL_Mesh'], 'Chrome_Bright');
-  assert.equal(wheel.keepMaterials, true); assert.equal(wheel.minTriangles, 96);
+  const wheel = at(2, ['Wheel_FL', 'Wheel_FL_Mesh'], 'Metal_WheelAlloy');
+  assert.equal(wheel.keepMaterials, true); assert.equal(wheel.minTriangles, 300);
   assert.equal(at(1, ['Wheel_FL'], 'Chrome_Bright').keepMaterials, false, 'LOD1 merges as before');
   assert.equal(s.levels[1].dropHidden > 0, true, 'far levels drop what nobody sees');
   assert.equal(s.simplify.weldPositions, 'compact');

@@ -1,5 +1,5 @@
 {
- "tool": "gamesystems-lod-kit@0.5.1",
+ "tool": "gamesystems-lod-kit@0.5.2",
  "mode": "check",
  "asset": "skarv/skarv_gt.glb",
  "hints": "tools/lod/presets/vehicle.lod.json",
@@ -217,6 +217,11 @@
    },
    "worstParts": [
     {
+     "part": "ArchLiners_Mesh",
+     "changePct": 100,
+     "areaPct": 25.35
+    },
+    {
      "part": "skarv_gt_Mesh",
      "changePct": 100,
      "areaPct": 19.8
@@ -235,11 +240,6 @@
      "part": "Wheel_RL_Mesh",
      "changePct": 43.97,
      "areaPct": 5.14
-    },
-    {
-     "part": "Wheel_FR_Mesh",
-     "changePct": 43.28,
-     "areaPct": 5.19
     }
    ],
    "switch": {
@@ -420,5 +420,5 @@
   }
  ],
  "sheet": "skarv/carkit-check/skarv_gt.lod-sheet.png",
- "ms": 6569
+ "ms": 2889
 }

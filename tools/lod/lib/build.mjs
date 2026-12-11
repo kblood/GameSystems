@@ -410,7 +410,7 @@ export async function buildLevel(doc, settings, levelSettings, { beforeMerge = n
     const reduce = (indices, r) => simplifyTriangles(MeshoptSimplifier, {
       positions: w.positions, normals: w.normals, uvs: w.uvs, indices, ratio: r, error,
       normalWeight: s.normalWeight, uvWeight: s.uvWeight, lockBorder: s.lockBorder, keepBelow: s.keepBelow, flags: w.flags ?? s.flags,
-      weldPositions: s.weldPositions, vertexLock: w.lock,
+      weldPositions: s.weldPositions, corners: s.corners, creaseDeg: levelSettings.creaseNormalsDeg || 40, vertexLock: w.lock,
     });
     let result;
     if (w.shield) { // the shielded islands at their own floor, the rest at the ratio
