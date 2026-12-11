@@ -1480,7 +1480,9 @@
       "description": "Drop-point field knife with a moulded grip.",
       "model": {
         "lod0": "shear.glb",
-        "lod1": "shear_lod1.glb"
+        "lod1": "shear_lod1.glb",
+        "lod2": "shear_lod2.glb",
+        "lod2_authored": true
       },
       "dimensions": {
         "length": 0.277,
@@ -1502,12 +1504,12 @@
       },
       "provenance": {
         "origin": "original",
-        "author": "Nightfall Contracts (owner)",
-        "source": "scripts/bpy/weapons/designs/shear.py",
-        "derivedFrom": "NightfallContractsGodot tools/build_weapon_assets.py (MIT)",
-        "blend": "src/weapons/shear.blend"
+        "author": "GameSystems contributors",
+        "source": "tools/blender/weapons/props/make_melee_prop.py --id shear, sockets by scripts/bpy/weapons/designs/props.py",
+        "derivedFrom": "scripts/bpy/weapons/designs/_shear_nightfall.py (W2)",
+        "changes": "New design: drop-point full-tang field knife, flat grind with edge bevel, laminate scales, pins, lanyard tube; baked PBR, 3 LODs. Sockets kept."
       },
-      "licence": "MIT"
+      "licence": "CC0-1.0"
     },
     {
       "id": "bat",
@@ -1519,7 +1521,9 @@
       "description": "Turned ash bat, 840 mm, with a taped handle.",
       "model": {
         "lod0": "bat.glb",
-        "lod1": "bat_lod1.glb"
+        "lod1": "bat_lod1.glb",
+        "lod2": "bat_lod2.glb",
+        "lod2_authored": true
       },
       "dimensions": {
         "length": 0.84,
@@ -1541,11 +1545,12 @@
       },
       "provenance": {
         "origin": "original",
-        "author": "GameSystems W2 lane",
-        "source": "scripts/bpy/weapons/designs/bat.py",
-        "blend": "src/weapons/bat.blend"
+        "author": "GameSystems contributors",
+        "source": "tools/blender/weapons/props/make_melee_prop.py --id bat, sockets by scripts/bpy/weapons/designs/props.py",
+        "derivedFrom": "scripts/bpy/weapons/designs/_bat_v1.py (W2)",
+        "changes": "New design: turned ash bat with grain, lacquer, barrel scuffs and spiral cloth grip tape; baked PBR, 3 LODs. Profile and sockets kept."
       },
-      "licence": "MIT"
+      "licence": "CC0-1.0"
     },
     {
       "id": "crowbar",
@@ -1557,7 +1562,9 @@
       "description": "600 mm hex-steel pry bar with a gooseneck claw.",
       "model": {
         "lod0": "crowbar.glb",
-        "lod1": "crowbar_lod1.glb"
+        "lod1": "crowbar_lod1.glb",
+        "lod2": "crowbar_lod2.glb",
+        "lod2_authored": true
       },
       "dimensions": {
         "length": 0.6,
@@ -1579,11 +1586,12 @@
       },
       "provenance": {
         "origin": "original",
-        "author": "GameSystems W2 lane",
-        "source": "scripts/bpy/weapons/designs/crowbar.py",
-        "blend": "src/weapons/crowbar.blend"
+        "author": "GameSystems contributors",
+        "source": "tools/blender/weapons/props/make_melee_prop.py --id crowbar, sockets by scripts/bpy/weapons/designs/props.py",
+        "derivedFrom": "scripts/bpy/weapons/designs/_crowbar_w2.py (W2), geometry in src/weapons/props/crowbar_geometry.glb",
+        "changes": "W2 geometry kept; re-surfaced with chipped red enamel and forged steel (baked PBR, 3 LODs). The white Paint_ivory shaft is gone."
       },
-      "licence": "MIT"
+      "licence": "CC0-1.0"
     },
     {
       "id": "pipe",
@@ -1595,7 +1603,9 @@
       "description": "Length of 27 mm galvanised pipe with a threaded elbow.",
       "model": {
         "lod0": "pipe.glb",
-        "lod1": "pipe_lod1.glb"
+        "lod1": "pipe_lod1.glb",
+        "lod2": "pipe_lod2.glb",
+        "lod2_authored": true
       },
       "dimensions": {
         "length": 0.56,
@@ -1617,11 +1627,12 @@
       },
       "provenance": {
         "origin": "original",
-        "author": "GameSystems W2 lane",
-        "source": "scripts/bpy/weapons/designs/pipe.py",
-        "blend": "src/weapons/pipe.blend"
+        "author": "GameSystems contributors",
+        "source": "tools/blender/weapons/props/make_melee_prop.py --id pipe, sockets by scripts/bpy/weapons/designs/props.py",
+        "derivedFrom": "scripts/bpy/weapons/designs/_pipe_w2.py (W2), geometry in src/weapons/props/pipe_geometry.glb",
+        "changes": "W2 geometry kept; re-surfaced as galvanised steel with black cloth tape (baked PBR, 3 LODs). The white Paint_ivory tape is gone."
       },
-      "licence": "MIT"
+      "licence": "CC0-1.0"
     },
     {
       "id": "dagger",
@@ -1769,7 +1780,7 @@
         "lod2_authored": true
       },
       "dimensions": {
-        "length": 1.218,
+        "length": 0.874,
         "height": 0.2,
         "width": 0.027,
         "mass": 0.9

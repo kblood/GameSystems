@@ -105,7 +105,7 @@ test('tiers carry settings and their measured cost, cheaper down the ladder', ()
     assert.deepEqual(t.lod, [...TIERS[name].lod]);
     assert.ok(t.cost.heldTriangles.max > 0);
   }
-  const at20 = name => shipped.tiers[name].cost.tenWeaponsAt['20m'].triangles;
+  const at20 = name => shipped.tiers[name].cost.tenWeaponsAt['40m'].triangles;
   assert.ok(at20('HIGH') >= at20('MEDIUM') && at20('MEDIUM') >= at20('LOW') && at20('LOW') >= at20('MINIMAL'));
   assert.ok(shipped.tiers.MINIMAL.cost.heldTriangles.median < shipped.tiers.HIGH.cost.heldTriangles.median);
 });

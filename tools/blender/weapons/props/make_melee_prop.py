@@ -1,7 +1,7 @@
 """Realistic melee props for the GameSystems weapons library (Blender 5.2, headless bpy): baked PBR atlas, three LODs.
 
     C:/Tools/Blender/blender.exe -b --factory-startup --python tools/blender/weapons/props/make_melee_prop.py -- --id shear
-    ... -- --id bat --out build/props --tex 1024
+    ... -- --id bat --out build/props --tex 1024        (ids: shear, bat, crowbar, pipe)
 
 Pipeline (one design = one function below that builds the high-detail model in parts, each with a procedural material):
   1. join the parts into the HIGH mesh (one object, several procedural materials), smooth shading with sharp edges by angle,
@@ -23,7 +23,7 @@ import argparse, math, os, sys
 
 import bpy
 import numpy as np
-from mathutils import Vector
+from mathutils import Matrix, Vector
 
 argv = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
 ap = argparse.ArgumentParser()
@@ -261,6 +261,63 @@ def grip_tape(z0, z1, turns, base=(0.022, 0.022, 0.024)):
     return build
 
 
+def enamel(color, chip=0.22):
+    """Brush-on enamel over steel: chipped to bare metal on the high spots, slightly orange-peeled."""
+    def build(nodes, links, coord):
+        n = noise(nodes, links, coord, 55.0, 6.0, 0.62)
+        chips = smooth(nodes, links, 1.0 - chip - 0.03, 1.0 - chip + 0.03, n)
+        peel = noise(nodes, links, coord, 900.0, 2.0, 0.5)
+        col = mix_rgb(nodes, links, math_node(nodes, links, 'MULTIPLY', peel, 0.12), color, tuple(c * 0.75 for c in color))
+        col = mix_rgb(nodes, links, chips, col, (0.50, 0.50, 0.51))
+        r = math_node(nodes, links, 'ADD', math_node(nodes, links, 'MULTIPLY', chips, 0.18), 0.34)
+        return dict(color=col, rough=r, metal=math_node(nodes, links, 'MULTIPLY', chips, 0.78),
+                    bump=math_node(nodes, links, 'ADD', math_node(nodes, links, 'MULTIPLY', chips, -1.0), math_node(nodes, links, 'MULTIPLY', peel, 0.15)),
+                    bump_distance=0.0003)
+    return build
+
+
+def forged(base=(0.48, 0.48, 0.49)):
+    """Drop-forged tool steel: bright worn metal with patches of dark mill scale."""
+    def build(nodes, links, coord):
+        n = noise(nodes, links, coord, 38.0, 5.0, 0.6)
+        scale = smooth(nodes, links, 0.45, 0.6, n)
+        fine = noise(nodes, links, coord, 600.0, 3.0, 0.5)
+        col = mix_rgb(nodes, links, scale, base, (0.075, 0.07, 0.065))
+        col = mix_rgb(nodes, links, math_node(nodes, links, 'MULTIPLY', fine, 0.2), col, tuple(c * 0.8 for c in base))
+        return dict(color=col, rough=math_node(nodes, links, 'ADD', math_node(nodes, links, 'MULTIPLY', scale, 0.25), 0.36),
+                    metal=math_node(nodes, links, 'SUBTRACT', 0.80, math_node(nodes, links, 'MULTIPLY', scale, 0.5)),
+                    bump=math_node(nodes, links, 'ADD', scale, math_node(nodes, links, 'MULTIPLY', fine, 0.3)), bump_distance=0.0002)
+    return build
+
+
+def galvanised(base=(0.60, 0.61, 0.60)):
+    """Hot-dip galvanised pipe: spangle crystals that vary in brightness and gloss, a few white-rust specks."""
+    def build(nodes, links, coord):
+        vor = nodes.new('ShaderNodeTexVoronoi'); vor.inputs['Scale'].default_value = 110.0; links.new(coord, vor.inputs['Vector'])
+        sp = nodes.new('ShaderNodeSeparateColor'); links.new(vor.outputs['Color'], sp.inputs['Color']); cell = sp.outputs['Red']
+        rust = noise(nodes, links, coord, 160.0, 4.0, 0.6)
+        specks = smooth(nodes, links, 0.70, 0.74, rust)
+        col = mix_rgb(nodes, links, math_node(nodes, links, 'MULTIPLY', cell, 0.5), tuple(c * 0.86 for c in base), base)
+        col = mix_rgb(nodes, links, math_node(nodes, links, 'MULTIPLY', specks, 0.8), col, (0.78, 0.78, 0.74))
+        r = math_node(nodes, links, 'ADD', math_node(nodes, links, 'MULTIPLY', cell, 0.18), 0.26)
+        r = math_node(nodes, links, 'ADD', r, math_node(nodes, links, 'MULTIPLY', specks, 0.4))
+        return dict(color=col, rough=r, metal=math_node(nodes, links, 'SUBTRACT', 0.80, math_node(nodes, links, 'MULTIPLY', specks, 0.7)),
+                    bump=math_node(nodes, links, 'ADD', math_node(nodes, links, 'MULTIPLY', cell, 0.2), specks), bump_distance=0.00015)
+    return build
+
+
+def cloth_tape(base=(0.026, 0.026, 0.028)):
+    """Black cloth friction tape: woven texture, grime, shinier where hands polish it."""
+    def build(nodes, links, coord):
+        weave = noise(nodes, links, mapped(nodes, links, coord, (2200, 2200, 2200)), 1.0, 1.0, 0.5)
+        grime = noise(nodes, links, coord, 45.0, 4.0, 0.6)
+        col = mix_rgb(nodes, links, math_node(nodes, links, 'MULTIPLY', weave, 0.5), base, tuple(c * 1.8 for c in base))
+        col = mix_rgb(nodes, links, math_node(nodes, links, 'MULTIPLY', grime, 0.3), col, (0.06, 0.055, 0.045))
+        r = math_node(nodes, links, 'SUBTRACT', 0.88, math_node(nodes, links, 'MULTIPLY', grime, 0.25))
+        return dict(color=col, rough=r, metal=value(nodes, 0.0), bump=weave, bump_distance=0.0003)
+    return build
+
+
 # ----------------------------------------------------------------------------------------------------- geometry
 def mesh_object(name, verts, faces, mat, smooth_angle=35, mat_index=None, extra_mats=()):
     me = bpy.data.meshes.new(name); me.from_pydata([B(v) for v in verts], [], faces); me.update()
@@ -386,12 +443,14 @@ def design_shear():
     for s in ss:
         z = Z0 - LB * s; ys, ye = spine(s), edge(s); h = thick(s) / 2
         plunge = sstep(0.02, 0.09, s)              # the grind fades out into the full-thickness ricasso
-        yg = ye + (0.02 + 0.68 * plunge) * (ys - ye) if plunge > 0 else ye
-        yg = ye + max(yg - ye, 0.0025)
-        eb = min(0.0012, 0.35 * (ys - ye))
-        ring_pts = [(0.0, ys), (h * 0.8, ys), (h, ys - min(0.0006, 0.2 * (ys - ye))), (h, yg),
+        gap = ys - ye
+        # grind line: 70% up the blade once past the plunge; never above the spine shoulder, never below the edge bevel
+        yg = ye + max((0.02 + 0.68 * plunge) * gap, min(0.0025, 0.45 * gap))
+        eb = min(0.0012, 0.35 * gap)
+        shoulder = ys - min(0.0006, 0.2 * gap)
+        ring_pts = [(0.0, ys), (h * 0.8, ys), (h, shoulder), (h, yg),
                     (0.00028 * (1 - 0.6 * s), ye + eb), (0.0, ye),
-                    (-0.00028 * (1 - 0.6 * s), ye + eb), (-h, yg), (-h, ys - min(0.0006, 0.2 * (ys - ye))), (-h * 0.8, ys)]
+                    (-0.00028 * (1 - 0.6 * s), ye + eb), (-h, yg), (-h, shoulder), (-h * 0.8, ys)]
         ring = []
         for x, y in ring_pts:
             ring.append(len(verts)); verts.append((x, y, z))
@@ -445,24 +504,56 @@ def design_bat():
         return 0.0
 
     # resample the profile into ~140 rings with cosine smoothing between the control points
-    ds = sorted(set([d for d, _ in WOOD] + [i / 140 * 0.84 for i in range(141)]))
+    ds = sorted(set([d for d, _ in WOOD] + [round(i / 100 * 0.84, 5) for i in range(101)]))
     m_wood = proc_material('bat_wood', ash_wood())
     m_tape = proc_material('bat_tape', grip_tape(T0, T1, turns=11))
-    m_knob = proc_material('bat_knob', plain((0.10, 0.055, 0.025), 0.36, 0.0))
     wood = [(-d, rad(d)) for d in ds if not (T0 + 0.004 < d < T1 - 0.004)]
-    lathe('Wood', wood, m_wood, segments=48)
-    tape = [(-T0, 0.0)] + [(-d, rad(d) + 0.0011) for d in np.linspace(T0, T1, 60)] + [(-T1, 0.0)]
+    lathe('Wood', wood, m_wood, segments=40)
+    tape = [(-T0, 0.0)] + [(-d, rad(d) + 0.0011) for d in np.linspace(T0, T1, 36)] + [(-T1, 0.0)]
     tape[1] = (-T0, rad(T0) + 0.0004); tape[-2] = (-T1, rad(T1) + 0.0004)
-    lathe('Tape', tape, m_tape, segments=40)
+    lathe('Tape', tape, m_tape, segments=32)
     for d in (T0, T1):
         lathe('Tape_end', [(-d + 0.0035, 0.0), (-d + 0.0035, rad(d) + 0.0012), (-d + 0.0025, rad(d) + 0.0019),
-                           (-d - 0.0025, rad(d) + 0.0019), (-d - 0.0035, rad(d) + 0.0012), (-d - 0.0035, 0.0)], m_tape, segments=40)
-    # knob: a darker stained band on the knob face
-    lathe('Knob_face', [(0.0001, 0.0), (0.0001, 0.0150), (-0.0012, 0.0186), (-0.0030, 0.0)], m_knob, segments=48)
+                           (-d - 0.0025, rad(d) + 0.0019), (-d - 0.0035, rad(d) + 0.0012), (-d - 0.0035, 0.0)], m_tape, segments=32)
     return dict(ray=0.004, extrusion=0.0015, low_tris=850, lod2_tris=260)
 
 
-DESIGNS = {'shear': design_shear, 'bat': design_bat}
+GEOMETRY = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '..', '..', 'src', 'weapons', 'props')
+
+
+def design_from_glb(wid, roles):
+    """Re-surface an existing library design: import its geometry GLB (role materials, W1 frame, written by the retired
+    W2 design under src/weapons/props/<id>_geometry.glb), drop the empties and give every role a procedural material."""
+    path = os.path.abspath(os.path.join(GEOMETRY, f'{wid}_geometry.glb'))
+    bpy.ops.import_scene.gltf(filepath=path)
+    built = {role: proc_material(f'{wid}_{role}', make) for role, make in roles.items()}
+    for ob in list(bpy.context.scene.objects):
+        if ob.type != 'MESH':
+            continue
+        mw = ob.matrix_world.copy(); ob.parent = None; ob.data.transform(mw); ob.matrix_world = Matrix.Identity(4)
+        for slot in ob.material_slots:
+            key = slot.material.name.split('.')[0] if slot.material else ''
+            if key not in built:
+                raise SystemExit(f'{wid}: geometry material {key!r} has no role in {sorted(built)}')
+            slot.material = built[key]
+    for ob in list(bpy.context.scene.objects):
+        if ob.type != 'MESH':
+            bpy.data.objects.remove(ob, do_unlink=True)
+
+
+def design_crowbar():
+    """Pry Bar v2: the W2 hex-bar geometry, now chipped red enamel on the shaft and forged steel with mill scale on the ends."""
+    design_from_glb('crowbar', {'Paint_ivory': enamel((0.30, 0.035, 0.025)), 'Steel_machined': forged(), 'Steel_bead_blast': forged()})
+    return dict(ray=0.003, extrusion=0.001, low_tris=700, lod2_tris=200)
+
+
+def design_pipe():
+    """Steel Pipe v2: the W2 pipe and elbow geometry, now galvanised with spangle and white-rust specks and black cloth tape."""
+    design_from_glb('pipe', {'Steel_bead_blast': galvanised(), 'Steel_machined': galvanised((0.52, 0.53, 0.52)), 'Paint_ivory': cloth_tape()})
+    return dict(ray=0.003, extrusion=0.001, low_tris=1000, lod2_tris=280)
+
+
+DESIGNS = {'shear': design_shear, 'bat': design_bat, 'crowbar': design_crowbar, 'pipe': design_pipe}
 
 
 # ----------------------------------------------------------------------------------------------------- baking

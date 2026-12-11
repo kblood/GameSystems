@@ -210,14 +210,14 @@ export function buildManifest({ catalog, glbs, validation, credits = null }) {
 }
 
 /** Per-tier settings plus what they cost on this library: held weapon triangles and draw calls, and a crowd of ten
- *  NPC weapons at 5, 20 and 60 m. */
+ *  NPC weapons at 10, 40 and 100 m. */
 export function tierCosts(weapons) {
   const out = {};
   for (const [name, tier] of Object.entries(TIERS)) {
     const held = weapons.map(w => w.lods.find(l => l.level === pickLod(w, { tier: name, held: true })?.level)).filter(Boolean);
     const sorted = held.map(l => l.triangles).sort((a, b) => a - b);
     const crowd = {};
-    for (const distance of [5, 20, 60]) {
+    for (const distance of [10, 40, 100]) {
       let triangles = 0, drawCalls = 0;
       for (const w of weapons) {
         const pick = pickLod(w, { tier: name, distance });

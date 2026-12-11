@@ -2,22 +2,20 @@
   "id": "pipe",
   "name": "Steel Pipe",
   "kind": "melee",
-  "source": "scripts/bpy/weapons/designs/pipe.py",
-  "blend": "src/weapons/pipe.blend",
+  "source": "scripts/bpy/weapons/designs/props.py",
+  "blend": null,
   "lod0": {
     "file": "pipe.glb",
-    "bytes": 73724,
-    "sha256": "cb05bb4b50ced970be7c95fc41ba51187afc7f41911601bb81f152acc0483e69",
+    "bytes": 509512,
+    "sha256": "a2fbbfc0a2179acd43142ca1d2973e7b6b4e293a0db9a77535430ceccd34592f",
     "triangles": 3008,
-    "budget": 4000,
+    "budget": 12000,
     "nodes": 7,
     "meshes": 1,
     "materials": [
-      "Paint_ivory",
-      "Steel_bead_blast",
-      "Steel_machined"
+      "pipe_body"
     ],
-    "images": 0,
+    "images": 3,
     "problems": [],
     "bounds": {
       "min": [
@@ -73,33 +71,69 @@
   },
   "lod1": {
     "file": "pipe_lod1.glb",
-    "bytes": 17452,
-    "sha256": "57adef9e7451505f7eb7220e460a0573bab649881bccb641ba5ee1409caaabae",
-    "triangles": 744,
+    "bytes": 328640,
+    "sha256": "9577193fe745fd36a44004c428a29ec8a93ed48d7ebe166f0625eb6ba3dd606a",
+    "triangles": 1000,
     "budget": null,
     "nodes": 7,
     "meshes": 1,
     "materials": [
-      "Paint_ivory",
-      "Steel_bead_blast",
-      "Steel_machined"
+      "pipe_body"
     ],
-    "images": 0,
+    "images": 3,
     "problems": [],
     "bounds": {
       "min": [
-        -0.017,
-        -0.0155,
-        -0.55947
+        -0.01705,
+        -0.01778,
+        -0.55999
       ],
       "max": [
-        0.017,
-        0.0445,
+        0.0192,
+        0.04486,
         0.0
       ],
-      "length": 0.5595,
-      "height": 0.06,
-      "width": 0.034
+      "length": 0.56,
+      "height": 0.0626,
+      "width": 0.0362
+    },
+    "markers": [
+      "attach_contact_base",
+      "attach_contact_tip",
+      "attach_grip_primary",
+      "attach_grip_support",
+      "attach_holster"
+    ],
+    "rotations": {},
+    "parts": []
+  },
+  "lod2": {
+    "file": "pipe_lod2.glb",
+    "bytes": 84600,
+    "sha256": "5587f6bef8cef91cdd189d44d0a7372085133e1e91be4975b7e1a43e508e924d",
+    "triangles": 280,
+    "budget": null,
+    "nodes": 7,
+    "meshes": 1,
+    "materials": [
+      "pipe_body"
+    ],
+    "images": 2,
+    "problems": [],
+    "bounds": {
+      "min": [
+        -0.01749,
+        -0.01918,
+        -0.55743
+      ],
+      "max": [
+        0.01865,
+        0.04422,
+        0.0
+      ],
+      "length": 0.5574,
+      "height": 0.0634,
+      "width": 0.0361
     },
     "markers": [
       "attach_contact_base",

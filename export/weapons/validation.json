@@ -5,12 +5,14 @@
     "arming_sword": {
       "file": "arming_sword.glb",
       "lod1": "arming_sword_lod1.glb",
+      "lod2": "arming_sword_lod2.glb",
       "source": "scripts/bpy/weapons/designs/blades.py",
-      "blend": "src/weapons/arming_sword.blend",
+      "blend": null,
       "triangles": 10672,
       "lod1Triangles": 932,
-      "bytes": 693956,
-      "sha256": "e133ca597303f4431ef123e84eac4f31a262fd4bfe793399bc9dbcc5ea337dbd",
+      "lod2Triangles": 298,
+      "bytes": 693960,
+      "sha256": "e5d22efe2681634828ac6c6704e589c6a77d42212232b581ec66c6f4a157a0ce",
       "materials": [
         "arming_sword_blade"
       ],
@@ -70,10 +72,12 @@
     "auk": {
       "file": "auk.glb",
       "lod1": "auk_lod1.glb",
+      "lod2": null,
       "source": "scripts/bpy/weapons/designs/auk.py",
       "blend": "src/weapons/auk.blend",
       "triangles": 22220,
       "lod1Triangles": 6663,
+      "lod2Triangles": null,
       "bytes": 419504,
       "sha256": "f5c0bde6d4f1a75712e46ff01ac52aadf9e4329d4ebbd2d16b1327e9b735a587",
       "materials": [
@@ -186,29 +190,30 @@
     "bat": {
       "file": "bat.glb",
       "lod1": "bat_lod1.glb",
-      "source": "scripts/bpy/weapons/designs/bat.py",
-      "blend": "src/weapons/bat.blend",
-      "triangles": 2722,
-      "lod1Triangles": 540,
-      "bytes": 67156,
-      "sha256": "cbdec440473e0226897e201dc62b8957f84d6003cda4cb84e05457eefa9d7d14",
+      "lod2": "bat_lod2.glb",
+      "source": "scripts/bpy/weapons/designs/props.py",
+      "blend": null,
+      "triangles": 10576,
+      "lod1Triangles": 850,
+      "lod2Triangles": 260,
+      "bytes": 486284,
+      "sha256": "fae7136183f0424211fb494a86badffce0f7158ad4342f7b78f00a3ac3a060cd",
       "materials": [
-        "Rubber_grip",
-        "Wood_walnut"
+        "bat_body"
       ],
       "bounds": {
         "min": [
           -0.0335,
-          -0.03316,
+          -0.0335,
           -0.84
         ],
         "max": [
           0.0335,
-          0.03316,
+          0.0335,
           0
         ],
         "length": 0.84,
-        "height": 0.0663,
+        "height": 0.067,
         "width": 0.067
       },
       "markers": [
@@ -252,10 +257,12 @@
     "brant": {
       "file": "brant.glb",
       "lod1": "brant_lod1.glb",
+      "lod2": null,
       "source": "scripts/bpy/weapons/designs/brant.py",
       "blend": "src/weapons/brant.blend",
       "triangles": 15378,
       "lod1Triangles": 4610,
+      "lod2Triangles": null,
       "bytes": 291192,
       "sha256": "497d034587cc2c415e6283185f9585a5fa9d1e3255a62d95dff6b652f9ba5990",
       "materials": [
@@ -355,10 +362,12 @@
     "corvid": {
       "file": "corvid.glb",
       "lod1": "corvid_lod1.glb",
+      "lod2": null,
       "source": "scripts/bpy/weapons/designs/corvid.py",
       "blend": "src/weapons/corvid.blend",
       "triangles": 10672,
       "lod1Triangles": 3341,
+      "lod2Triangles": null,
       "bytes": 219036,
       "sha256": "0ceb7529fc695c07ffdb4b99e2aac9748594e7bf4e84b54bee80b7886e7fb7e3",
       "materials": [
@@ -486,15 +495,16 @@
     "crowbar": {
       "file": "crowbar.glb",
       "lod1": "crowbar_lod1.glb",
-      "source": "scripts/bpy/weapons/designs/crowbar.py",
-      "blend": "src/weapons/crowbar.blend",
+      "lod2": "crowbar_lod2.glb",
+      "source": "scripts/bpy/weapons/designs/props.py",
+      "blend": null,
       "triangles": 1628,
-      "lod1Triangles": 208,
-      "bytes": 32128,
-      "sha256": "cdd8fb00ba45595c662ddc5ad9690e013a7739e0cd95f242372f8df8ef26a167",
+      "lod1Triangles": 700,
+      "lod2Triangles": 200,
+      "bytes": 344260,
+      "sha256": "c09fafbb92e282fd2e5f5d3ed21f255997874bd45c39a2a8dd808a3541903f0d",
       "materials": [
-        "Paint_ivory",
-        "Steel_machined"
+        "crowbar_body"
       ],
       "bounds": {
         "min": [
@@ -546,12 +556,14 @@
     "dagger": {
       "file": "dagger.glb",
       "lod1": "dagger_lod1.glb",
+      "lod2": "dagger_lod2.glb",
       "source": "scripts/bpy/weapons/designs/blades.py",
-      "blend": "src/weapons/dagger.blend",
+      "blend": null,
       "triangles": 8824,
       "lod1Triangles": 944,
-      "bytes": 699076,
-      "sha256": "4a4e73ab3feded19581264d270fe82b5f771c0318eb4de17ba9bd95cd3e44665",
+      "lod2Triangles": 302,
+      "bytes": 699080,
+      "sha256": "8585e5d3184d4b401ea61cc143f575e179a6f6f3038d96bbf40bc6d3149aa324",
       "materials": [
         "dagger_blade"
       ],
@@ -624,12 +636,14 @@
     "falchion": {
       "file": "falchion.glb",
       "lod1": "falchion_lod1.glb",
+      "lod2": "falchion_lod2.glb",
       "source": "scripts/bpy/weapons/designs/blades.py",
-      "blend": "src/weapons/falchion.blend",
+      "blend": null,
       "triangles": 8688,
       "lod1Triangles": 956,
-      "bytes": 693032,
-      "sha256": "ffca9cf4364fa1880efe37ad2e1ef0e5f51d9bec6f8bdf0dafe6533635190ae9",
+      "lod2Triangles": 304,
+      "bytes": 693036,
+      "sha256": "b2bdb2f761eb71ef96c011d3672c476239c909e130b858401ffc8315a26cd042",
       "materials": [
         "falchion_blade"
       ],
@@ -689,12 +703,14 @@
     "gladius": {
       "file": "gladius.glb",
       "lod1": "gladius_lod1.glb",
+      "lod2": "gladius_lod2.glb",
       "source": "scripts/bpy/weapons/designs/blades.py",
-      "blend": "src/weapons/gladius.blend",
+      "blend": null,
       "triangles": 8568,
       "lod1Triangles": 788,
-      "bytes": 549828,
-      "sha256": "e5bd41aef1ccf499478d1c663b729dbefae820fd8acb73d9f92c414c51c15762",
+      "lod2Triangles": 252,
+      "bytes": 549832,
+      "sha256": "1116eac88d38449c1196e043be80f277e232cec80a46f8f146499d28706c5a13",
       "materials": [
         "gladius_blade"
       ],
@@ -754,10 +770,12 @@
     "harrier": {
       "file": "harrier.glb",
       "lod1": "harrier_lod1.glb",
+      "lod2": null,
       "source": "scripts/bpy/weapons/designs/harrier.py",
       "blend": "src/weapons/harrier.blend",
       "triangles": 17982,
       "lod1Triangles": 5388,
+      "lod2Triangles": null,
       "bytes": 340704,
       "sha256": "6159d85e83b9cee4cbaf35453dd9a94a0941b643328096cb37707988f36569e7",
       "materials": [
@@ -882,10 +900,12 @@
     "heron": {
       "file": "heron.glb",
       "lod1": "heron_lod1.glb",
+      "lod2": null,
       "source": "scripts/bpy/weapons/designs/heron.py",
       "blend": "src/weapons/heron.blend",
       "triangles": 9324,
       "lod1Triangles": 2937,
+      "lod2Triangles": null,
       "bytes": 185440,
       "sha256": "ff27ac5c0cd188ab6c7a3b16425b49b234e9f19875cbe887602504d4366d323a",
       "materials": [
@@ -991,10 +1011,12 @@
     "kestrel": {
       "file": "kestrel.glb",
       "lod1": "kestrel_lod1.glb",
+      "lod2": null,
       "source": "scripts/bpy/weapons/designs/kestrel.py",
       "blend": "src/weapons/kestrel.blend",
       "triangles": 7172,
       "lod1Triangles": 2288,
+      "lod2Triangles": null,
       "bytes": 145572,
       "sha256": "ab18a0dbec2752eba26467a8a73937b09014408d6063f348fca6a0f01969f699",
       "materials": [
@@ -1113,12 +1135,14 @@
     "longsword": {
       "file": "longsword.glb",
       "lod1": "longsword_lod1.glb",
+      "lod2": "longsword_lod2.glb",
       "source": "scripts/bpy/weapons/designs/blades.py",
-      "blend": "src/weapons/longsword.blend",
+      "blend": null,
       "triangles": 10512,
       "lod1Triangles": 904,
-      "bytes": 770000,
-      "sha256": "9c422b3932b7bdbde10f2a13b10173b92d47053d224e1b9258a9d501208e7959",
+      "lod2Triangles": 288,
+      "bytes": 770004,
+      "sha256": "bb68ffa3ec94c024401765450be08892745a9490d95c6f15a868857603f94747",
       "materials": [
         "longsword_blade"
       ],
@@ -1184,10 +1208,12 @@
     "morrow": {
       "file": "morrow.glb",
       "lod1": "morrow_lod1.glb",
+      "lod2": null,
       "source": "scripts/bpy/weapons/designs/morrow.py",
       "blend": "src/weapons/morrow.blend",
       "triangles": 10702,
       "lod1Triangles": 3366,
+      "lod2Triangles": null,
       "bytes": 216332,
       "sha256": "d6b79567d86301ee98a725678ecf3e0861cb703058e2d4edaca6593adb850c7a",
       "materials": [
@@ -1300,10 +1326,12 @@
     "osprey": {
       "file": "osprey.glb",
       "lod1": "osprey_lod1.glb",
+      "lod2": null,
       "source": "scripts/bpy/weapons/designs/osprey.py",
       "blend": "src/weapons/osprey.blend",
       "triangles": 12908,
       "lod1Triangles": 4011,
+      "lod2Triangles": null,
       "bytes": 261948,
       "sha256": "161b828288afb6c90df0293220bb54fa5ae5ee3868cb2a4164c2e86e47218860",
       "materials": [
@@ -1431,10 +1459,12 @@
     "pip": {
       "file": "pip.glb",
       "lod1": "pip_lod1.glb",
+      "lod2": null,
       "source": "scripts/bpy/weapons/designs/pip.py",
       "blend": "src/weapons/pip.blend",
       "triangles": 2916,
       "lod1Triangles": 800,
+      "lod2Triangles": null,
       "bytes": 59644,
       "sha256": "5b3e27381ea13e9cf2c1b740c89552f433fe5237aa07b41567def8ab5ccc1d30",
       "materials": [
@@ -1484,16 +1514,16 @@
     "pipe": {
       "file": "pipe.glb",
       "lod1": "pipe_lod1.glb",
-      "source": "scripts/bpy/weapons/designs/pipe.py",
-      "blend": "src/weapons/pipe.blend",
+      "lod2": "pipe_lod2.glb",
+      "source": "scripts/bpy/weapons/designs/props.py",
+      "blend": null,
       "triangles": 3008,
-      "lod1Triangles": 744,
-      "bytes": 73724,
-      "sha256": "cb05bb4b50ced970be7c95fc41ba51187afc7f41911601bb81f152acc0483e69",
+      "lod1Triangles": 1000,
+      "lod2Triangles": 280,
+      "bytes": 509512,
+      "sha256": "a2fbbfc0a2179acd43142ca1d2973e7b6b4e293a0db9a77535430ceccd34592f",
       "materials": [
-        "Paint_ivory",
-        "Steel_bead_blast",
-        "Steel_machined"
+        "pipe_body"
       ],
       "bounds": {
         "min": [
@@ -1551,10 +1581,12 @@
     "pipit": {
       "file": "pipit.glb",
       "lod1": "pipit_lod1.glb",
+      "lod2": null,
       "source": "scripts/bpy/weapons/designs/pipit.py",
       "blend": "src/weapons/pipit.blend",
       "triangles": 5420,
       "lod1Triangles": 1762,
+      "lod2Triangles": null,
       "bytes": 112744,
       "sha256": "560f37f7db2eabbad99814d80bab588b44ca56de92858c18d5052d9b002e8c6f",
       "materials": [
@@ -1667,12 +1699,14 @@
     "rapier": {
       "file": "rapier.glb",
       "lod1": "rapier_lod1.glb",
+      "lod2": "rapier_lod2.glb",
       "source": "scripts/bpy/weapons/designs/blades.py",
-      "blend": "src/weapons/rapier.blend",
+      "blend": null,
       "triangles": 9960,
       "lod1Triangles": 1248,
-      "bytes": 803220,
-      "sha256": "d70fd924e9e51c475d0a3cce2eff7ce22897867dd0e3e345ffc875b1890f869e",
+      "lod2Triangles": 398,
+      "bytes": 803224,
+      "sha256": "9ee49cfbcdab6aa8421a959c83642c5ec0a4e98375a4a0a09f8a520c773ad7b7",
       "materials": [
         "rapier_blade"
       ],
@@ -1732,10 +1766,12 @@
     "rook": {
       "file": "rook.glb",
       "lod1": "rook_lod1.glb",
+      "lod2": null,
       "source": "scripts/bpy/weapons/designs/rook.py",
       "blend": "src/weapons/rook.blend",
       "triangles": 18124,
       "lod1Triangles": 4944,
+      "lod2Triangles": null,
       "bytes": 344404,
       "sha256": "635d0e0b3df3ffadaa8c8b1023b956b8cdb1d81ad80126a4cb51b9a6fcb673bb",
       "materials": [
@@ -1855,12 +1891,14 @@
     "saber": {
       "file": "saber.glb",
       "lod1": "saber_lod1.glb",
+      "lod2": "saber_lod2.glb",
       "source": "scripts/bpy/weapons/designs/blades.py",
-      "blend": "src/weapons/saber.blend",
+      "blend": null,
       "triangles": 11528,
       "lod1Triangles": 1064,
-      "bytes": 621784,
-      "sha256": "17031ddec327ecd322040f372b0594f56aca309c5c042e55803b8da8d56b394a",
+      "lod2Triangles": 340,
+      "bytes": 621788,
+      "sha256": "e3fabfc4e574900d264286d9f8323af98719a3be34208395156b799145f4f5d7",
       "materials": [
         "saber_blade"
       ],
@@ -1920,33 +1958,31 @@
     "shear": {
       "file": "shear.glb",
       "lod1": "shear_lod1.glb",
-      "source": "scripts/bpy/weapons/designs/shear.py",
-      "blend": "src/weapons/shear.blend",
-      "triangles": 3172,
-      "lod1Triangles": 1268,
-      "bytes": 64896,
-      "sha256": "595fb4134f7771ca316ec5aa0e12b749557acfe6b7818569a07b73d496ea67a9",
+      "lod2": "shear_lod2.glb",
+      "source": "scripts/bpy/weapons/designs/props.py",
+      "blend": null,
+      "triangles": 6302,
+      "lod1Triangles": 1100,
+      "lod2Triangles": 319,
+      "bytes": 619980,
+      "sha256": "c783962cc4f94256aecd304bca1ca11ad97a0ea3a155837a5786bf4694a55441",
       "materials": [
-        "Ceramic_oxide",
-        "Polymer_graphite",
-        "Rubber_grip",
-        "Steel_bead_blast",
-        "Steel_machined"
+        "shear_body"
       ],
       "bounds": {
         "min": [
-          -0.0145,
-          -0.032,
+          -0.0092,
+          -0.02881,
           -0.217
         ],
         "max": [
-          0.0145,
-          0.02298,
-          0.05986
+          0.0092,
+          0.02,
+          0.06084
         ],
-        "length": 0.2769,
-        "height": 0.055,
-        "width": 0.029
+        "length": 0.2778,
+        "height": 0.0488,
+        "width": 0.0184
       },
       "markers": [
         "attach_contact_base",
@@ -1964,12 +2000,12 @@
         ],
         "attach_contact_edge": [
           0,
-          -0.016,
-          -0.142
+          -0.0105,
+          -0.15
         ],
         "attach_contact_tip": [
           0,
-          0.001,
+          0.002,
           -0.217
         ],
         "attach_grip_primary": [
@@ -2002,28 +2038,30 @@
     "short_sword": {
       "file": "short_sword.glb",
       "lod1": "short_sword_lod1.glb",
+      "lod2": "short_sword_lod2.glb",
       "source": "scripts/bpy/weapons/designs/blades.py",
-      "blend": "src/weapons/short_sword.blend",
+      "blend": null,
       "triangles": 10672,
       "lod1Triangles": 932,
-      "bytes": 688936,
-      "sha256": "8ea52531d092cf8cc5d526f9de1fcc07dbe73902fa63feb35373b9c14dfc266a",
+      "lod2Triangles": 298,
+      "bytes": 688244,
+      "sha256": "274824b1bdce054ae276742771527588e739e2f719efd9e743e3e2b08dfa9e6c",
       "materials": [
         "short_sword_blade"
       ],
       "bounds": {
         "min": [
           -0.0135,
-          -0.1,
-          -1.1
+          -0.0825,
+          -0.78
         ],
         "max": [
           0.0135,
-          0.1,
-          0.1182
+          0.0825,
+          0.09396
         ],
-        "length": 1.2182,
-        "height": 0.2,
+        "length": 0.874,
+        "height": 0.165,
         "width": 0.027
       },
       "markers": [
@@ -2041,18 +2079,18 @@
         ],
         "attach_contact_edge": [
           0,
-          -0.018525,
-          -0.766667
+          -0.019035,
+          -0.553333
         ],
         "attach_contact_tip": [
           0,
           0,
-          -1.1
+          -0.78
         ],
         "attach_grip_primary": [
           0,
           0,
-          -0.008
+          -0.006
         ],
         "attach_holster": [
           0,
@@ -2067,10 +2105,12 @@
     "tern": {
       "file": "tern.glb",
       "lod1": "tern_lod1.glb",
+      "lod2": null,
       "source": "scripts/bpy/weapons/designs/tern.py",
       "blend": "src/weapons/tern.blend",
       "triangles": 15676,
       "lod1Triangles": 4260,
+      "lod2Triangles": null,
       "bytes": 311204,
       "sha256": "d42ee6b29744f7f762eac8e07973bd6535246236d37720dcccf0300c8da6107d",
       "materials": [
@@ -2191,10 +2231,12 @@
     "vesper": {
       "file": "vesper.glb",
       "lod1": "vesper_lod1.glb",
+      "lod2": null,
       "source": "scripts/bpy/weapons/designs/vesper.py",
       "blend": "src/weapons/vesper.blend",
       "triangles": 7938,
       "lod1Triangles": 2464,
+      "lod2Triangles": null,
       "bytes": 156532,
       "sha256": "c090a99d949b2ac0d3fd0f4a118b47ceaba5d5343b912fe756fef5555efc8ecd",
       "materials": [

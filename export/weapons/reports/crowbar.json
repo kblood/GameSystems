@@ -2,21 +2,20 @@
   "id": "crowbar",
   "name": "Pry Bar",
   "kind": "melee",
-  "source": "scripts/bpy/weapons/designs/crowbar.py",
-  "blend": "src/weapons/crowbar.blend",
+  "source": "scripts/bpy/weapons/designs/props.py",
+  "blend": null,
   "lod0": {
     "file": "crowbar.glb",
-    "bytes": 32128,
-    "sha256": "cdd8fb00ba45595c662ddc5ad9690e013a7739e0cd95f242372f8df8ef26a167",
+    "bytes": 344260,
+    "sha256": "c09fafbb92e282fd2e5f5d3ed21f255997874bd45c39a2a8dd808a3541903f0d",
     "triangles": 1628,
-    "budget": 4000,
+    "budget": 12000,
     "nodes": 6,
     "meshes": 1,
     "materials": [
-      "Paint_ivory",
-      "Steel_machined"
+      "crowbar_body"
     ],
-    "images": 0,
+    "images": 3,
     "problems": [],
     "bounds": {
       "min": [
@@ -66,32 +65,68 @@
   },
   "lod1": {
     "file": "crowbar_lod1.glb",
-    "bytes": 6552,
-    "sha256": "2cad2cf2797a255935f350773af2423a5dc92743376593bc4297bf4fa38f4826",
-    "triangles": 208,
+    "bytes": 138448,
+    "sha256": "09cdbc4835039400eebc0079cdd63319a8fba79daac5a2bd4b26367d94de5fdf",
+    "triangles": 700,
     "budget": null,
     "nodes": 6,
     "meshes": 1,
     "materials": [
-      "Paint_ivory",
-      "Steel_machined"
+      "crowbar_body"
     ],
-    "images": 0,
+    "images": 3,
     "problems": [],
     "bounds": {
       "min": [
-        -0.0162,
-        -0.09756,
-        -0.5978
+        -0.01593,
+        -0.09792,
+        -0.59926
       ],
       "max": [
-        0.0162,
+        0.01593,
         0.01134,
-        0.00018
+        0.00011
       ],
-      "length": 0.598,
-      "height": 0.1089,
-      "width": 0.0324
+      "length": 0.5994,
+      "height": 0.1093,
+      "width": 0.0319
+    },
+    "markers": [
+      "attach_contact_base",
+      "attach_contact_tip",
+      "attach_grip_primary",
+      "attach_holster"
+    ],
+    "rotations": {},
+    "parts": []
+  },
+  "lod2": {
+    "file": "crowbar_lod2.glb",
+    "bytes": 41540,
+    "sha256": "467005ded5f0a9276cd8c621d2ec54376e2ea2219859c5996676adcfbd97b0e9",
+    "triangles": 200,
+    "budget": null,
+    "nodes": 6,
+    "meshes": 1,
+    "materials": [
+      "crowbar_body"
+    ],
+    "images": 2,
+    "problems": [],
+    "bounds": {
+      "min": [
+        -0.01558,
+        -0.09811,
+        -0.59882
+      ],
+      "max": [
+        0.01566,
+        0.01113,
+        -0.0001
+      ],
+      "length": 0.5987,
+      "height": 0.1092,
+      "width": 0.0312
     },
     "markers": [
       "attach_contact_base",

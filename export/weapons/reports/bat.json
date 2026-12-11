@@ -2,35 +2,34 @@
   "id": "bat",
   "name": "Ash Bat",
   "kind": "melee",
-  "source": "scripts/bpy/weapons/designs/bat.py",
-  "blend": "src/weapons/bat.blend",
+  "source": "scripts/bpy/weapons/designs/props.py",
+  "blend": null,
   "lod0": {
     "file": "bat.glb",
-    "bytes": 67156,
-    "sha256": "cbdec440473e0226897e201dc62b8957f84d6003cda4cb84e05457eefa9d7d14",
-    "triangles": 2722,
-    "budget": 4000,
+    "bytes": 486284,
+    "sha256": "fae7136183f0424211fb494a86badffce0f7158ad4342f7b78f00a3ac3a060cd",
+    "triangles": 10576,
+    "budget": 12000,
     "nodes": 7,
     "meshes": 1,
     "materials": [
-      "Rubber_grip",
-      "Wood_walnut"
+      "bat_body"
     ],
-    "images": 0,
+    "images": 3,
     "problems": [],
     "bounds": {
       "min": [
         -0.0335,
-        -0.03316,
+        -0.0335,
         -0.84
       ],
       "max": [
         0.0335,
-        0.03316,
+        0.0335,
         0.0
       ],
       "length": 0.84,
-      "height": 0.0663,
+      "height": 0.067,
       "width": 0.067
     },
     "markers": [
@@ -72,32 +71,69 @@
   },
   "lod1": {
     "file": "bat_lod1.glb",
-    "bytes": 12520,
-    "sha256": "309a451b2be453524f000edf6927eb3d2291b0092c679f5481fada6c97c11c43",
-    "triangles": 540,
+    "bytes": 94300,
+    "sha256": "501f121100644d3a05d1fe86ba2fc6c08f3d73460224ea94ac9a009f0a4db473",
+    "triangles": 850,
     "budget": null,
     "nodes": 7,
     "meshes": 1,
     "materials": [
-      "Rubber_grip",
-      "Wood_walnut"
+      "bat_body"
     ],
-    "images": 0,
+    "images": 3,
     "problems": [],
     "bounds": {
       "min": [
-        -0.0335,
-        -0.03186,
-        -0.84
+        -0.03349,
+        -0.03351,
+        -0.83998
       ],
       "max": [
-        0.0335,
-        0.03186,
+        0.03349,
+        0.03349,
         0.0
       ],
       "length": 0.84,
-      "height": 0.0637,
+      "height": 0.067,
       "width": 0.067
+    },
+    "markers": [
+      "attach_contact_base",
+      "attach_contact_tip",
+      "attach_grip_primary",
+      "attach_grip_support",
+      "attach_holster"
+    ],
+    "rotations": {},
+    "parts": []
+  },
+  "lod2": {
+    "file": "bat_lod2.glb",
+    "bytes": 29428,
+    "sha256": "f0007939d6cf71117116a9a376cfeb8552e1ca36b13d1ddf6cb3a17dc7e9e44b",
+    "triangles": 260,
+    "budget": null,
+    "nodes": 7,
+    "meshes": 1,
+    "materials": [
+      "bat_body"
+    ],
+    "images": 2,
+    "problems": [],
+    "bounds": {
+      "min": [
+        -0.03341,
+        -0.03366,
+        -0.83951
+      ],
+      "max": [
+        0.03342,
+        0.03325,
+        -0.00031
+      ],
+      "length": 0.8392,
+      "height": 0.0669,
+      "width": 0.0668
     },
     "markers": [
       "attach_contact_base",
