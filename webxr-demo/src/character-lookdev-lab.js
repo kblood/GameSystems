@@ -103,7 +103,7 @@ backdrop.position.set(0, 4.5, -9); backdrop.receiveShadow = true; backdrop.visib
 // ---- the cast: eight people (OpenCity's pedestrian cast shapes), skin spread over the game's twelve tones
 const SKIN = ['#ecc3a8', '#e0b294', '#d2a083', '#c99a80', '#bb8a6c', '#ab7a5c', '#98684a', '#86583c', '#724a31', '#5e3b26', '#4b2f1f', '#3b2519'];
 export const LOOKDEV_CAST = [
-  { sex: 'female', hair: 'long01', outfit: ['dress', 'shoes'], age: 0.15, skin: 1, hairColor: '#6f4d33', body: { height: -0.15, weight: -0.2, proportions: 0.4 }, colors: { dress: { primary: '#5b1a2e' }, shoes: { primary: '#101010' } } },
+  { sex: 'female', hair: 'long01', outfit: ['dress', 'shoes'], age: 0.15, skin: 1, realism: { freckles: 0.75, redness: 0.6 }, hairColor: '#6f4d33', body: { height: -0.15, weight: -0.2, proportions: 0.4 }, colors: { dress: { primary: '#5b1a2e' }, shoes: { primary: '#101010' } } },
   { sex: 'male', hair: 'short02', outfit: ['tshirt', 'jeans', 'shoes'], age: 0.1, skin: 9, hairColor: '#151110', body: { height: 0.35, muscle: 0.35, weight: -0.1 }, colors: { tshirt: { primary: '#f1efe9' }, jeans: { primary: '#3d5f8c' }, shoes: { primary: '#ececec' } } },
   { sex: 'female', hair: 'ponytail01', outfit: ['shirt', 'skirt', 'boots'], age: 0.3, skin: 4, hairColor: '#2b1e16', body: { height: 0.2, weight: 0.05 }, colors: { shirt: { primary: '#a9c4de' }, skirt: { primary: '#33353b' }, boots: { primary: '#4a2e1d' } } },
   { sex: 'male', hair: 'none', outfit: ['hoodie', 'jeans', 'shoes'], age: 0.55, skin: 2, hairColor: '#87837e', body: { height: -0.25, weight: 0.55, muscle: -0.1 }, colors: { hoodie: { primary: '#59606b' }, jeans: { primary: '#2c3f5c' }, shoes: { primary: '#141416' } } },
@@ -114,7 +114,7 @@ export const LOOKDEV_CAST = [
 ];
 const bodySliders = cast => ({ ...cast.body, age: 0.05 + 0.75 * cast.age, ...(cast.sex === 'female' ? { breastSize: 0.25 + 0.3 * ((cast.body?.weight ?? 0) + 0.5) } : {}) });
 const castOptions = (cast, i) => ({ id: `p${i}`, seed: `lookdev-${i}`, sex: cast.sex, hair: cast.hair, outfit: cast.outfit, skin: SKIN[cast.skin],
-  hairColor: cast.hairColor, eyeColor: ['#4a2f19', '#2f4a5c', '#3b2a1e', '#56704a'][i % 4], body: bodySliders(cast), colors: cast.colors });
+  hairColor: cast.hairColor, eyeColor: ['#4a2f19', '#2f4a5c', '#3b2a1e', '#56704a'][i % 4], body: bodySliders(cast), colors: cast.colors, realism: cast.realism });
 
 // Quality per look (see the header). 'cc' forces the old upgrade on NPCs too, so the lab can compare it.
 function lookQuality() {

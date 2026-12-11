@@ -11,6 +11,7 @@ import { createEyeLife, applyMorphWeights } from './vendor/cc/eyelife.js';
 import { createClothRuntime } from './vendor/cc/cloth/runtime.js';
 import { createHumanoid, applyPose, resetPose, restHeads, MPFB_GAME_ENGINE, LAYERS } from '../humanoid/index.js';
 import { upgradeSkin, upgradeHair, upgradeCornea, setSkinParams, createHairCollider } from './materials.js';
+import { CHARACTER_TIERS, tierLevel, upgradeRealism, loadSkinMaps, skinVariation, setSkinVariation, hashSeed } from './realism.js';
 import { createClothing } from './clothing.js';
 import { createLifetime, createResourceOwner, frameDelta } from './lifecycle.js';
 import { loadTemplate, prepareParts, instanceScene, instanceMesh, influencesFor, isBaked, rebake, templateMesh } from './share.js';
@@ -22,8 +23,11 @@ const parseGLB = href => gltfLoader.loadAsync(href);
 export { LAYERS };
 const FACE_PART = /^(Eyebrows|Eyelashes|Eyes|Teeth|Tongue)(_\d+)?$/;
 export const DEFAULT_ASSETS_URL = new URL('./assets/', import.meta.url);
-/** Character quality tiers (contract `quality`): low = no skin/hair shader upgrade, no shadows, no cloth. */
-export const CHARACTER_QUALITY = Object.freeze(['low', 'high']);
+/**
+ * Character quality presets (contract `quality`): the realism tiers HIGH | MEDIUM | LOW | MINIMAL (realism.js), and the
+ * legacy low (no skin/hair shader upgrade, no shadows, no cloth) | high.
+ */
+export const CHARACTER_QUALITY = Object.freeze(['low', 'high', ...CHARACTER_TIERS]);
 
 export function assetBaseURL(url = DEFAULT_ASSETS_URL) {
   const resolved = new URL(String(url), import.meta.url);
@@ -53,6 +57,11 @@ export async function createAvatar({ scene, physicsScene = scene, assetsURL, set
   const base = assetBaseURL(assetsURL);
   // 'baked' (NPCs): the slider morphs are baked into this character's geometry; 'live' (default): morph targets.
   const baked = quality.morphs === 'baked';
+  // Realism tier (realism.js): per-character skin variation from options.realism ({ redness, freckles, age, oil, seed }),
+  // the rest seeded from the skin colour and options.seed.
+  const realism = tierLevel(quality.realism) ? quality.realism : null;
+  const realismSkin = () => skinVariation(values.skin, { age: Math.max(0, Math.min(1, Number(values.age) || 0)), ...S.realism },
+    hashSeed(`${S.seed ?? ''}${values.skin}${values.hairColor}`));
   // Slider values first: a baked character (NPC) bakes them into its geometry as it is instanced.
   const values = { ...CC.defaultValues(), skin: S.skin ?? '#c99a80', hairColor: S.hairColor ?? '#3b2a1e', eyeColor: S.eyeColor ?? '#4a2f19', lashes: '#1c1510' };
   for (const slider of CC.SLIDERS) if (Number.isFinite(Number(S.body?.[slider.id]))) values[slider.id] = Math.max(-1, Math.min(1, Number(S.body[slider.id])));
@@ -134,6 +143,7 @@ export async function createAvatar({ scene, physicsScene = scene, assetsURL, set
       CC.applySkeleton(body, joints, values);
       CC.applyTints(root, { skin: values.skin, hair: values.hairColor, brows: values.hairColor, eyes: values.eyeColor, lashes: values.lashes });
       setSkinParams(parts, values.gender);
+      if (realism) for (const mesh of parts) for (const mat of [].concat(mesh.material || [])) setSkinVariation(mat, realismSkin());
       root.updateMatrixWorld(true);
       for (const c of colliders.values()) c.calibrate(parts.filter(m => m.visible && m.userData.ccClothing));
       // Rest geometry changed (sliders, sex): the avatar re-measures its IK rig (restHeads() is pose independent).
@@ -145,7 +155,7 @@ export async function createAvatar({ scene, physicsScene = scene, assetsURL, set
     // First applySkeleton must snapshot unmodified rest rotations. Only then create humanoid.
     update();
     humanoid = createHumanoid(body, { root, map: MPFB_GAME_ENGINE });
-    await upgradeMaterials(root, g, quality, lifetime, owner);
+    await upgradeMaterials(root, g, quality, lifetime, owner, realismSkin);
     setupMaterials(root, quality); update();
     const eyeLife = createEyeLife({ blink: true });
     clothing = createClothing({ loader, body, templateBody, bake: bakeFor, parts, lifetime, owner, getSex: () => CC.sexOf(values), onChange: () => {
@@ -171,7 +181,7 @@ export async function createAvatar({ scene, physicsScene = scene, assetsURL, set
         const group = new THREE.Group();
         for (const mesh of hairMeshes) group.add(mesh);
         owner.track(group);
-        await upgradeMaterials(group, hg, quality, lifetime, owner);
+        await upgradeMaterials(group, hg, quality, lifetime, owner, realismSkin);
         lifetime.assertAlive();
         setupMaterials(group, quality);
         CC.applyTints(group, { hair: values.hairColor });
@@ -274,8 +284,10 @@ export async function createAvatar({ scene, physicsScene = scene, assetsURL, set
   } catch (error) { dispose(); throw error; }
 }
 
-async function upgradeMaterials(root, template, quality, lifetime, owner) {
-  const jobs = [];
+async function upgradeMaterials(root, template, quality, lifetime, owner, variation = () => undefined) {
+  const jobs = [], tier = tierLevel(quality.realism) ? quality.realism : null;
+  const maps = tier ? await lifetime.accept(loadSkinMaps(quality.skinMapsURL), () => {}) : null;
+  lifetime.assertAlive();
   root.traverse(mesh => {
     if (!mesh.isMesh) return;
     [].concat(mesh.material).forEach((material, i) => {
@@ -284,12 +296,22 @@ async function upgradeMaterials(root, template, quality, lifetime, owner) {
         if (Array.isArray(mesh.material)) mesh.material[i] = next; else mesh.material = next;
         owner.refresh(); lifetime.assertAlive();
       };
-      if (role === 'skin' && quality.skinUpgrade !== false) jobs.push((async () => {
+      const regionsTexture = async () => {
         const index = material.userData?.ccRegions?.index;
         const texture = index !== undefined ? await lifetime.accept(template.texture(index), () => {}) : null;
         if (texture) owner.own(texture);
-        lifetime.assertAlive(); swap(upgradeSkin(material, texture));
-      })());
+        lifetime.assertAlive();
+        return texture;
+      };
+      if (tier) {
+        // Realism tier: own skin/eye/lash shading; hair keeps the CharacterCreator collision upgrade where it is on.
+        if (role === 'skin') jobs.push(regionsTexture().then(regions => swap(upgradeRealism(material, { role, tier, maps, regions, variation: variation() }))));
+        else if (role === 'hair') swap(upgradeRealism(quality.hairCollision ? upgradeHair(material, mesh.geometry) : material, { role, tier, geometry: mesh.geometry }));
+        else if (role === 'lashes' || role === 'eyes' || material?.name === 'Eye') swap(upgradeRealism(material, { role, tier }));
+        else if (material?.name === 'Cornea') upgradeCornea(material);
+        return;
+      }
+      if (role === 'skin' && quality.skinUpgrade !== false) jobs.push(regionsTexture().then(texture => swap(upgradeSkin(material, texture))));
       else if (role === 'hair' && quality.hairUpgrade !== false) swap(upgradeHair(material, mesh.geometry));
       else if (material?.name === 'Cornea') upgradeCornea(material);
     });
@@ -299,7 +321,8 @@ async function upgradeMaterials(root, template, quality, lifetime, owner) {
 function setupMaterials(root, quality) {
   root.traverse(mesh => {
     if (!mesh.isMesh) return;
-    mesh.castShadow = mesh.receiveShadow = quality.shadows !== false;
+    mesh.castShadow = quality.castShadows ?? quality.shadows !== false;
+    mesh.receiveShadow = quality.receiveShadows ?? quality.shadows !== false;
     for (const material of [].concat(mesh.material || [])) {
       const role = CC.materialRole(material?.name);
       if (['hair', 'brows', 'lashes'].includes(role)) {
