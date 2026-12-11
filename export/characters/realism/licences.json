@@ -100,6 +100,17 @@
    "sources": [
     "procedural"
    ]
+  },
+  {
+   "file": "skin_maps.png",
+   "bytes": 639578,
+   "sha256": "989f89108e46bccb34da4bbc28783af7112e45972259b297c173d495f153ef01",
+   "note": "copy of extensions/character-cc/data/skin_maps.png",
+   "licence": "CC0-1.0",
+   "author": "GameSystems contributors",
+   "sources": [
+    "MakeHuman base mesh hm08 (CC0-1.0) via CharacterCreator output/base_body.glb"
+   ]
   }
  ]
 }

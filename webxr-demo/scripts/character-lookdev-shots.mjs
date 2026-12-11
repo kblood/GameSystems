@@ -6,7 +6,8 @@
 // --gpu runs Chrome on the GPU (ANGLE D3D11; otherwise SwiftShader). Always run it through OpenCity's gpu-run.mjs (one browser
 // job at a time, shared lock): node <OpenCity>/scripts/gpu-run.mjs --local --lane=character-realism -- node <abs path to this>.
 // When OPENCITY_LOCK_ROOT is set and the lock is not already held, the script takes the shared .build-lock itself.
-// Writes test-results/<out>/<look>/<tier>/<scene>-<light>-<camera>[-p<n>].png and report.json (stats + GPU ms per page).
+// Writes test-results/<out>/<look>/<tier>/<scene>-<light>-<camera>[-p<n>].png and report-<looks>-<tiers>.json (stats + GPU
+// ms per page).
 import { createRequire } from 'node:module';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -94,7 +95,8 @@ try {
   report.renderer = renderer;
 } finally {
   report.errors = errors; report.seconds = Math.round((Date.now() - started) / 1000);
-  writeFileSync(resolve(dir, 'report.json'), JSON.stringify(report, null, 1));
+  // one report per looks x tiers, so runs into the same --out folder keep each other's numbers
+  writeFileSync(resolve(dir, `report-${looks.join('+')}-${tiers.join('+')}.json`), JSON.stringify(report, null, 1));
   await browser?.close().catch(() => {});
   await server.close().catch(() => {});
   unlock();
