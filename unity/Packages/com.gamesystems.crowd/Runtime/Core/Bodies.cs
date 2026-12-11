@@ -633,26 +633,61 @@ namespace GameSystems.Crowd
 
         // ---- the player ----------------------------------------------------------------------------------------------------------
 
-        /// <summary>The player shoulders a walker standing in the way aside (a walker never steps into the player itself).</summary>
+        /// <summary>Turns (radians) off straight away from the player that a shoved walker tries, in order, each to both sides.</summary>
+        private static readonly double[] ShoveTurns = { 0, Math.PI / 6, Math.PI / 3, Math.PI / 2 };
+
+        /// <summary>
+        /// The player shoulders a walker standing in the way aside (a walker never steps into the player itself): straight away
+        /// from the player, or, hemmed in that way (the kerb, the people beside it in a crossing's queue), to one side, the side
+        /// out of the player's way first, as far round as square to the player; and if its neighbours leave no room at their
+        /// personal gap, squeezing past them (<see cref="BodyOptions.Squeeze"/>: shoulders brush, bodies never meet). Before
+        /// 0.3.8 only the first was tried, and a player walking into a queue at a crossing stood held until the lights changed.
+        /// </summary>
         internal void Shove(CrowdActor a)
         {
             if (!PlayerActive || a.Fixture != null) return;
             double dx = a.X - PlayerX, dz = a.Z - PlayerZ, d = JsMath.Hypot(dx, dz), gap = PlayerGap;
             if (d >= gap) return;
             if (d < 1e-4) { dx = Math.Sin(a.Yaw); dz = Math.Cos(a.Yaw); d = 1; }
-            double nx = PlayerX + dx / d * gap, nz = PlayerZ + dz / d * gap;
-            if (!OnOwnStrip(a, ref nx, ref nz) || WalkGraph.Flat(nx, nz, PlayerX, PlayerZ) <= d + 1e-6) return;
-            if (Options.Standable != null && !Options.Standable(nx, a.Y, nz)) return;
+            double ux = dx / d, uz = dz / d, rx = a.X - PlayerX, rz = a.Z - PlayerZ;
             double c0 = Clearance(a.X, a.Y, a.Z, out _, out _);
-            if (Clearance(nx, a.Y, nz, out _, out _) < Math.Min(Options.Radius, c0) - 1e-6) return;
+            double squeeze = Math.Min(Options.Gap, Options.Squeeze);
+            for (int pass = 0; pass < 2; pass++)
+            {
+                double personal = pass == 0 ? Options.Gap : squeeze;
+                foreach (double turn in ShoveTurns)
+                {
+                    for (int side = 0; side < (turn > 0 ? 2 : 1); side++)
+                    {
+                        double c = Math.Cos(turn), s = Math.Sin(turn);
+                        double vx = ux * c - uz * s, vz = ux * s + uz * c, wx = ux * c + uz * s, wz = -ux * s + uz * c;
+                        // The side the player is not walking toward first.
+                        bool swap = vx * PlayerVX + vz * PlayerVZ > wx * PlayerVX + wz * PlayerVZ;
+                        if (side == 1 ^ swap) { vx = wx; vz = wz; }
+                        // Along (vx, vz) to the player's gap: |r + v t| = gap.
+                        double rv = rx * vx + rz * vz, t = -rv + Math.Sqrt(Math.Max(0, rv * rv - d * d + gap * gap));
+                        double nx = a.X + vx * t, nz = a.Z + vz * t;
+                        if (TryShove(a, nx, nz, d, c0, personal)) return;
+                    }
+                }
+                if (Options.Squeeze >= Options.Gap) break;
+            }
+        }
+
+        private bool TryShove(CrowdActor a, double nx, double nz, double d, double c0, double personal)
+        {
+            if (!OnOwnStrip(a, ref nx, ref nz) || WalkGraph.Flat(nx, nz, PlayerX, PlayerZ) <= d + 1e-6) return false;
+            if (Options.Standable != null && !Options.Standable(nx, a.Y, nz)) return false;
+            if (Clearance(nx, a.Y, nz, out _, out _) < Math.Min(Options.Radius, c0) - 1e-6) return false;
             near.Clear();
             sim.Neighbours.Query(nx, nz, Options.Gap + 0.05, near);
             for (int i = 0; i < near.Count; i++)
-                if (near[i] != a && !near[i].Dead && Violates(a.X, a.Z, nx, nz, near[i].X, near[i].Z, Options.Gap)) return;
+                if (near[i] != a && !near[i].Dead && Violates(a.X, a.Z, nx, nz, near[i].X, near[i].Z, personal)) return false;
             a.X = nx; a.Z = nz;
             if (Options.GroundAt != null) a.Y = Options.GroundAt(nx, a.Y, nz);
             if (a.HasSpot) { a.SpotX = nx; a.SpotZ = nz; }
             sim.Neighbours.Moved(a);
+            return true;
         }
 
         /// <summary>

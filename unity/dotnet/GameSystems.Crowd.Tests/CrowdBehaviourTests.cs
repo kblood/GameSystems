@@ -227,6 +227,124 @@ namespace GameSystems.Crowd.Tests
             Assert.That(reversals, Is.LessThan(steps / 100), "near walkers' steps turned back (over 120 deg) from one tick to the next");
         }
 
+        private sealed class RedLights : ICrossingGate
+        {
+            public bool CanCross(string crossing, bool jaywalk) => false;
+        }
+
+        /// <summary>
+        /// Every light red, so people queue in rows at each crossing's mouth; the player then walks straight into the busiest
+        /// queue, as a player heading for the crossing does. The walkers it presses on give way (straight back, or to the side
+        /// when the kerb or their neighbours are behind them, squeezing past those if they must): the player is never held, and
+        /// no capsules meet. Before crowd 0.3.8 a shove went only straight back, and the player stood held at the queue.
+        /// </summary>
+        [Test]
+        public void ThePlayerWalksThroughAQueueAtACrossing()
+        {
+            var solids = Solids();
+            var options = new CrowdOptions
+            {
+                Seed = 1704, Ambient = 1860, OriginX = 120, OriginZ = 120, Districts = Golden.Districts("units.json"), Obstacles = solids,
+                RefillPerTick = 24, StaggerMoves = true, PlazaSpots = new List<PlazaSpot>(), Bodies = new BodyOptions(), Crossings = new RedLights(),
+                Eligible = (x, y, z) => Math.Abs(x) < 520 && Math.Abs(z) < 520,
+                SpawnClear = (x, y, z) => !solids.Inside(x, y + 0.65, z, -0.3, out _),
+            };
+            var sim = new CrowdSim(Graph, options);
+            sim.SetQuality(new CrowdQuality("TEST", 1860, 60, 330, 24));
+            const double Dt = 1 / 60.0;
+            double now = 0;
+            for (; now < 150; now += Dt) sim.Tick(now, 120, Graph.Curb, 120, true);
+            // The crossing mouth with the most people within 2.5 m of it.
+            WalkLink best = null;
+            int queued = 0;
+            foreach (var link in Graph.Edges)
+            {
+                if (!link.IsCrossing || WalkGraph.Flat(link.From.X, link.From.Z, 120, 120) > 80) continue;
+                int n = sim.Simulated.Count(a => !a.Reserved && WalkGraph.Flat(a.X, a.Z, link.From.X, link.From.Z) < 2.5);
+                if (n > queued) { queued = n; best = link; }
+            }
+            Assert.That(best, Is.Not.Null);
+            Assert.That(queued, Is.GreaterThanOrEqualTo(4), "people queued at the busiest crossing (within 2.5 m of its mouth)");
+            // From 5 m back along the crossing's line to its deepest wait row (1.7 m in), at a walk.
+            double ux = (best.To.X - best.From.X) / best.Length, uz = (best.To.Z - best.From.Z) / best.Length;
+            double px = best.From.X - ux * 5, pz = best.From.Z - uz * 5, tx = best.From.X + ux * 1.7, tz = best.From.Z + uz * 1.7;
+            var audit = new BodyAudit();
+            var walkers = new List<CrowdActor>();
+            double held = 0, longest = 0, reached = double.PositiveInfinity, start = now;
+            for (; now < start + 20; now += Dt)
+            {
+                double ex = tx - px, ez = tz - pz, left = Math.Sqrt(ex * ex + ez * ez);
+                if (left < 0.1) { reached = now - start; break; }
+                double v = Math.Min(1.4, left / Dt), dx = ex / left * v * Dt, dz = ez / left * v * Dt;
+                sim.Body.ClipPlayer(px, pz, ref dx, ref dz);
+                double got = Math.Sqrt(dx * dx + dz * dz);
+                held = got < 0.2 * v * Dt ? held + Dt : 0;
+                longest = Math.Max(longest, held);
+                px += dx; pz += dz;
+                sim.SetPlayer(true, px, pz, ex / left * 1.4, ez / left * 1.4);
+                sim.Tick(now, 120, Graph.Curb, 120, true);
+                walkers.Clear();
+                walkers.AddRange(sim.Simulated.Where(a => !a.Reserved && WalkGraph.Flat(a.X, a.Z, px, pz) < 6));
+                audit.Add(Bodies.Audit(walkers, sim.Neighbours, solids, sim.Body.Options.Radius - 0.03, 0.5, true, px, pz, sim.Body.Options.PlayerRadius));
+            }
+            TestContext.Progress.WriteLine($"queue of {queued} at {best}: reached its deepest row in {reached:F2} s (5 m + 1.7 m at 1.4 m/s: 4.8 s), " +
+                $"longest hold {longest:F2} s; {audit}");
+            Assert.That(audit.WalkerOverlaps + audit.PlayerOverlaps, Is.Zero, audit.ToString());
+            Assert.That(reached, Is.LessThan(9), "seconds to walk through the queue");
+            Assert.That(longest, Is.LessThan(1.5), "the longest the player stood held");
+        }
+
+        [Test]
+        public void TheGlideKeepsAWalkersSpeedWhenFramesAreLongerThanItsTick()
+        {
+            // A host at 53 fps over a 24 Hz walk, drawing as a host does: each frame from the samples the last tick left, then
+            // the next tick. With SmoothGlide a steady near walker's glide keeps its walking speed. The browser's timing moves
+            // it 57, 75 or 94 ms apart and glides each move in 42 ms, at up to twice its speed, then holds it still.
+            (int frames, int frozen, int burst) Glide(bool smooth)
+            {
+                var options = new CrowdOptions
+                {
+                    Seed = 1704, Ambient = 300, OriginX = 120, OriginZ = 120, Districts = Golden.Districts("units.json"), RefillPerTick = 24,
+                    PlazaSpots = new List<PlazaSpot>(), SmoothGlide = smooth, Eligible = (x, y, z) => Math.Abs(x) < 520 && Math.Abs(z) < 520,
+                };
+                var sim = new CrowdSim(Graph, options);
+                sim.SetQuality(new CrowdQuality("TEST", 300, 60, 170, 24));
+                const double Dt = 1 / 53.0;
+                double now = 0;
+                for (; now < 20; now += Dt) sim.Tick(now, 120, Graph.Curb, 120, true);
+                var last = new Dictionary<CrowdActor, (double x, double z, int generation)>();
+                int n = 0, still = 0, fast = 0;
+                for (double end = now + 10; now < end; now += Dt)
+                {
+                    foreach (var a in sim.Simulated)
+                    {
+                        bool steady = a.HasSample && !a.HiddenSimulated && a.Fixture == null && a.GroundSpeed > 0.8 &&
+                                      WalkGraph.Flat(a.X, a.Z, 120, 120) < 50;
+                        if (!steady) { last.Remove(a); continue; }
+                        double t = a.SampleDuration > 0 ? Math.Min(1, Math.Max(0, (now - a.SampleStart) / a.SampleDuration)) : 1;
+                        double x = a.SampleX + (a.X - a.SampleX) * t, z = a.SampleZ + (a.Z - a.SampleZ) * t;
+                        if (last.TryGetValue(a, out var was) && was.generation == a.Generation)
+                        {
+                            double v = Math.Sqrt((x - was.x) * (x - was.x) + (z - was.z) * (z - was.z)) / Dt;
+                            n++;
+                            if (v < 0.5 * a.GroundSpeed) still++;
+                            else if (v > 1.25 * a.GroundSpeed) fast++;
+                        }
+                        last[a] = (x, z, a.Generation);
+                    }
+                    sim.Tick(now, 120, Graph.Curb, 120, true);
+                }
+                TestContext.Progress.WriteLine($"SmoothGlide {smooth}: {n} walker frames, {still} stood still, {fast} ran over 1.25 times the walk");
+                return (n, still, fast);
+            }
+            var browser = Glide(false);
+            var (frames, frozen, burst) = Glide(true);
+            Assert.That(browser.frozen + browser.burst, Is.GreaterThan(frames / 10), "the browser's timing at 53 fps (what SmoothGlide is for)");
+            Assert.That(frames, Is.GreaterThan(1000));
+            Assert.That((double)frozen / frames, Is.LessThan(0.03), "frames a steady walker's glide stood still");
+            Assert.That((double)burst / frames, Is.LessThan(0.03), "frames a steady walker's glide ran ahead");
+        }
+
         [Test]
         public void MoreRefillKeepsAMovingObserversCrowdFuller()
         {

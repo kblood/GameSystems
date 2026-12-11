@@ -75,6 +75,16 @@ namespace GameSystems.Crowd
         /// of a crowd of thousands several times dearer than the rest.
         /// </summary>
         public bool StaggerMoves;
+        /// <summary>
+        /// Glide every walker at its own speed on a host whose frames are long next to the update period (C#-only; off: the
+        /// browser's timing). The browser moves a person at the first update at least 1 / hz - 2 ms after their last move and
+        /// glides the drawn root there in at most 1 / hz. At 50 fps and 24 Hz the updates come 38 or 57 ms apart, so a near
+        /// person skipped every update that came early and moved 57, 75 or 94 ms apart; each glide ran at up to twice their
+        /// speed and then stood still until the next move. With this on, a person moves at every update they are due within
+        /// half an update period of, and each glide takes as long as the longest gap the host's frame time allows before the
+        /// next move: the drawn root moves at the person's own speed, about that long behind them.
+        /// </summary>
+        public bool SmoothGlide;
         /// <summary>Ambient conversations started at once (0: none; the browser's social layer: 1 / 1 / 2 / 3 by tier).</summary>
         public int Conversations;
         /// <summary>Walkers with bodies (<see cref="BodyOptions"/>); null: points, as in the browser.</summary>
@@ -128,6 +138,8 @@ namespace GameSystems.Crowd
         private bool hasContext, contextActive, contextRefresh;
         private double contextNow, ox, oy, oz;
         private double prevX = double.PositiveInfinity, prevY = double.PositiveInfinity, prevZ = double.PositiveInfinity;
+        /// <summary>The host's frame time (s, smoothed over Tick calls) and the last Tick's time: <see cref="CrowdOptions.SmoothGlide"/>.</summary>
+        private double frameDt, lastTick = double.NaN;
         private bool needsTrim, moving;
         private double nextJaywalk = 45;
         private readonly Job populationJob = new Job(), pedestrianJob = new Job();
@@ -214,6 +226,9 @@ namespace GameSystems.Crowd
         {
             Prepare(now, x, y, z, active, nextDensity, wetness);
             Stats.Ticks++;
+            double gap = now - lastTick;
+            if (gap > 0 && gap < 0.25) frameDt = frameDt > 0 ? frameDt + (gap - frameDt) * 0.1 : gap;
+            lastTick = now;
             populationJob.Hz = active ? 2 : 0;
             double dx = x - prevX, dy = y - prevY, dz = z - prevZ;
             pedestrianJob.Hz = hasContext && (contextActive || dx * dx + dy * dy + dz * dz > 0.16 || contextRefresh) ? quality.Hz : 0;
@@ -525,7 +540,7 @@ namespace GameSystems.Crowd
                 double elapsed = dt != 0 && !double.IsNaN(dt) ? JsMath.Min(0.35, now - (actor.LastMove ?? now - dt)) : 0;
                 bool first = actor.LastMove == null;
                 actor.LastMove = now;
-                actor.NextMove = now + 1 / hz - 0.002;
+                actor.NextMove = now + 1 / hz - (Options.SmoothGlide ? 0.5 / quality.Hz : 0.002);
                 if (first && Options.StaggerMoves) actor.NextMove = now + 1 / hz * (actor.Index * 0.6180339887498949 % 1) - 0.002;
                 double bx = actor.X, bz = actor.Z;
                 actor.Present(now);
@@ -554,7 +569,12 @@ namespace GameSystems.Crowd
                     actor.HasSample = true;
                     actor.SampleX = actor.RootX; actor.SampleY = actor.RootY; actor.SampleZ = actor.RootZ;
                     actor.SampleStart = now;
-                    actor.SampleDuration = JsMath.Min(elapsed, 1 / hz);
+                    // Smooth: as long as the longest wait for the next move (a person due every update waits an update period
+                    // and up to a frame; a slower one its own period and up to half an update more), so one glide hands over to
+                    // the next at the same speed (each starts where the last had got to).
+                    actor.SampleDuration = Options.SmoothGlide
+                        ? (hz >= quality.Hz ? 1 / quality.Hz : 1 / hz + 0.5 / quality.Hz) + frameDt
+                        : JsMath.Min(elapsed, 1 / hz);
                 }
                 else
                 {
