@@ -3,11 +3,11 @@
   "name": "Saber",
   "kind": "melee",
   "source": "scripts/bpy/weapons/designs/blades.py",
-  "blend": "src/weapons/saber.blend",
+  "blend": null,
   "lod0": {
     "file": "saber.glb",
-    "bytes": 621784,
-    "sha256": "17031ddec327ecd322040f372b0594f56aca309c5c042e55803b8da8d56b394a",
+    "bytes": 621788,
+    "sha256": "e3fabfc4e574900d264286d9f8323af98719a3be34208395156b799145f4f5d7",
     "triangles": 11528,
     "budget": 16000,
     "nodes": 7,
@@ -96,6 +96,44 @@
       "length": 0.9827,
       "height": 0.1309,
       "width": 0.0257
+    },
+    "markers": [
+      "attach_contact_base",
+      "attach_contact_edge",
+      "attach_contact_tip",
+      "attach_grip_primary",
+      "attach_holster"
+    ],
+    "rotations": {},
+    "parts": []
+  },
+  "lod2": {
+    "file": "saber_lod2.glb",
+    "bytes": 39196,
+    "sha256": "a126d07a13ba7abe7dc2c0e6188d42d27716014b0fd7b310d0d48a88013d1a4f",
+    "triangles": 340,
+    "budget": null,
+    "nodes": 7,
+    "meshes": 1,
+    "materials": [
+      "saber_blade"
+    ],
+    "images": 2,
+    "problems": [],
+    "bounds": {
+      "min": [
+        -0.01301,
+        -0.06054,
+        -0.89936
+      ],
+      "max": [
+        0.01301,
+        0.07065,
+        0.08288
+      ],
+      "length": 0.9822,
+      "height": 0.1312,
+      "width": 0.026
     },
     "markers": [
       "attach_contact_base",

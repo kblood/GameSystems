@@ -5,7 +5,8 @@
     ... -- --only corvid --look-target docs/evidence                   (renders only, no export: visual gate step 1)
 
 Each design module defines SPEC (or SPECS, a list) and build(L) (or build_<id>(L)); optionally build_lod1(L) for an
-authored LOD1 instead of decimation. Meshes with obj["keep_uvs"] = True keep their UVs (textured imports).
+authored LOD1 instead of decimation, and build_lod2(L) for an authored far LOD2 (<id>_lod2.glb). Weapons without an
+authored LOD2 get one from tools/blender/weapons/make_lod2.py (palette atlas, one material). Meshes with obj["keep_uvs"] = True keep their UVs (textured imports).
 Each design module defines SPEC and build(L):
     SPEC = {"id": "kestrel", "name": "Kestrel Service", "kind": "firearm" | "melee" | "throwable" | "attachments",
             "budget": 12000, "hands": 2, "pistol": True, "magazine": True, "lod1_ratio": 0.32,
@@ -128,6 +129,17 @@ for path in sorted((HERE / "designs").glob("*.py")):
                 lod1 = L.export_glb(L.EXPORT / spec.get("lod1", f"{weapon_id}_lod1.glb"))
                 report["lod1"] = L.inspect(lod1, None)
                 report["lod1"].pop("positions", None)
+                lod2_builder = getattr(module, "build_lod2_" + weapon_id, None) or getattr(module, "build_lod2", None)
+                if lod2_builder:
+                    # An authored far LOD (one material, ~300 triangles), e.g. the blade generator's <id>_lod2.glb.
+                    L.prepare()
+                    L.begin(weapon_id, {"original_asset_name": spec["name"], "lod": 2, "licence": spec.get("licence", "MIT")})
+                    lod2_builder(L)
+                    L.consolidate()
+                    L.strip_uvs()
+                    lod2 = L.export_glb(L.EXPORT / spec.get("lod2", f"{weapon_id}_lod2.glb"))
+                    report["lod2"] = L.inspect(lod2, None)
+                    report["lod2"].pop("positions", None)
             report["problems"] = problems
             L.write_report(weapon_id, report)
             print("WEAPON_ASSET " + json.dumps({"id": weapon_id, "triangles": report0["triangles"], "bytes": report0["bytes"],

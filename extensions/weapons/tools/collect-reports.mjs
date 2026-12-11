@@ -19,10 +19,11 @@ for (const name of existsSync(reportsDir) ? readdirSync(reportsDir).filter(file 
     }
     continue;
   }
-  const { lod0, lod1 } = report;
+  const { lod0, lod1, lod2 } = report;
   assets[report.id] = {
-    file: lod0.file, lod1: lod1?.file ?? null, source: report.source, blend: report.blend,
-    triangles: lod0.triangles, lod1Triangles: lod1?.triangles ?? null, bytes: lod0.bytes, sha256: lod0.sha256,
+    file: lod0.file, lod1: lod1?.file ?? null, lod2: lod2?.file ?? null, source: report.source, blend: report.blend,
+    triangles: lod0.triangles, lod1Triangles: lod1?.triangles ?? null, lod2Triangles: lod2?.triangles ?? null, bytes: lod0.bytes,
+    sha256: lod0.sha256,
     materials: lod0.materials, bounds: lod0.bounds, markers: lod0.markers, positions: lod0.positions,
     rotations: lod0.rotations, parts: lod0.parts, problems: report.problems,
   };
@@ -41,7 +42,7 @@ const root = JSON.parse(readFileSync(rootPath, 'utf8'));
 const others = root.assets.filter(asset => asset.family !== 'weapon' && asset.family !== 'weapon-attachments');
 const weapons = catalog.weapons.filter(weapon => assets[weapon.id]).map(weapon => ({
   id: weapon.id, family: 'weapon', class: weapon.class, file: `export/weapons/${weapon.model.lod0}`,
-  lod1: `export/weapons/${weapon.model.lod1}`, blend: assets[weapon.id].blend, length_m: assets[weapon.id].bounds?.length ?? null,
+  lod1: `export/weapons/${weapon.model.lod1}`, ...(weapon.model.lod2 ? { lod2: `export/weapons/${weapon.model.lod2}` } : {}), blend: assets[weapon.id].blend, length_m: assets[weapon.id].bounds?.length ?? null,
   license: weapon.licence, catalog: 'extensions/weapons/catalog.json',
 }));
 if (Object.keys(attachments).length) {

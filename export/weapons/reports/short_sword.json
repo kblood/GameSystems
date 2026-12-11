@@ -3,11 +3,11 @@
   "name": "Short Sword",
   "kind": "melee",
   "source": "scripts/bpy/weapons/designs/blades.py",
-  "blend": "src/weapons/short_sword.blend",
+  "blend": null,
   "lod0": {
     "file": "short_sword.glb",
-    "bytes": 688936,
-    "sha256": "8ea52531d092cf8cc5d526f9de1fcc07dbe73902fa63feb35373b9c14dfc266a",
+    "bytes": 688244,
+    "sha256": "274824b1bdce054ae276742771527588e739e2f719efd9e743e3e2b08dfa9e6c",
     "triangles": 10672,
     "budget": 16000,
     "nodes": 7,
@@ -20,16 +20,16 @@
     "bounds": {
       "min": [
         -0.0135,
-        -0.1,
-        -1.1
+        -0.0825,
+        -0.78
       ],
       "max": [
         0.0135,
-        0.1,
-        0.1182
+        0.0825,
+        0.09396
       ],
-      "length": 1.2182,
-      "height": 0.2,
+      "length": 0.874,
+      "height": 0.165,
       "width": 0.027
     },
     "markers": [
@@ -47,18 +47,18 @@
       ],
       "attach_contact_edge": [
         0.0,
-        -0.018525,
-        -0.766667
+        -0.019035,
+        -0.553333
       ],
       "attach_contact_tip": [
         0.0,
         0.0,
-        -1.1
+        -0.78
       ],
       "attach_grip_primary": [
         0.0,
         0.0,
-        -0.008
+        -0.006
       ],
       "attach_holster": [
         0.0,
@@ -71,8 +71,8 @@
   },
   "lod1": {
     "file": "short_sword_lod1.glb",
-    "bytes": 164260,
-    "sha256": "2955f7c993ac3eca39f1e75813f1d83e4d900465a8cd83a6e05484e0d37c7bec",
+    "bytes": 163956,
+    "sha256": "600a3a9745bf372eadb2d92f504da4bdae8fb90d30b6e92bf6ad9d64d8ba6a00",
     "triangles": 932,
     "budget": null,
     "nodes": 7,
@@ -85,17 +85,55 @@
     "bounds": {
       "min": [
         -0.01284,
-        -0.1,
-        -1.1
+        -0.0825,
+        -0.78
       ],
       "max": [
         0.01284,
-        0.1,
-        0.1182
+        0.0825,
+        0.09396
       ],
-      "length": 1.2182,
-      "height": 0.2,
+      "length": 0.874,
+      "height": 0.165,
       "width": 0.0257
+    },
+    "markers": [
+      "attach_contact_base",
+      "attach_contact_edge",
+      "attach_contact_tip",
+      "attach_grip_primary",
+      "attach_holster"
+    ],
+    "rotations": {},
+    "parts": []
+  },
+  "lod2": {
+    "file": "short_sword_lod2.glb",
+    "bytes": 38756,
+    "sha256": "76654ae8f8903f406fdb1a8e430b0b07c335460a70658d8e3d24dff1e67bea1f",
+    "triangles": 298,
+    "budget": null,
+    "nodes": 7,
+    "meshes": 1,
+    "materials": [
+      "short_sword_blade"
+    ],
+    "images": 2,
+    "problems": [],
+    "bounds": {
+      "min": [
+        -0.01255,
+        -0.0825,
+        -0.78055
+      ],
+      "max": [
+        0.01255,
+        0.0825,
+        0.09364
+      ],
+      "length": 0.8742,
+      "height": 0.165,
+      "width": 0.0251
     },
     "markers": [
       "attach_contact_base",

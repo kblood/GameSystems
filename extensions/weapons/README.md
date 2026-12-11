@@ -16,6 +16,9 @@ loadout and three.js models with mounted parts. Design notes and per-project mig
 | `three-models.js` | `createWeaponModels({ THREE, index, load })`: GLB instances, socket mounting, finishes as shared material variants |
 | `tools/godot-catalog.mjs` | Writes the Godot `nightfall.weapon-catalog.v1` catalog from `catalog.json` (never edit that output by hand) |
 | `tools/validate.mjs` | `node extensions/weapons/tools/validate.mjs` checks the catalog and the exported GLB report |
+| `manifest.js` | The engine-neutral asset manifest (`gamesystems.weapon-manifest.v1`): `buildManifest`, `validateManifest`, `pickLod`, `anchor`, `toFrame` (W1, blade-up, Unity), `parryProfile`, `meleeSounds`, `TIERS` |
+| `tools/manifest.mjs` | Writes `export/weapons/manifest.json` (LOD triangles, draw calls, textures and bytes measured on the GLBs; `--check` for CI) |
+| `tools/credits.mjs` | Writes `export/weapons/CREDITS.json` (source, author, licence, changes per asset) from the catalog provenance |
 
 Runtime files import nothing outside this folder; three.js and the GLB loader are passed in.
 
@@ -40,6 +43,23 @@ const gun = await models.instance('kestrel');
 gun.configure(loadout.attachments('kestrel'), loadout.finish('kestrel'));
 gun.setMagazineStretch(stats.magazineStretch);
 ```
+
+## Manifest, LODs and tiers
+
+`export/weapons/manifest.json` is what engines read: every weapon's LOD files with measured cost, anchors (sockets, plus
+an estimated `ejection_port` flagged `derived`), mass and balance, melee scales with a parry profile, firearm stats,
+sound ids and licence. Every weapon ships three LODs: `<id>.glb`, `<id>_lod1.glb` and a one-draw-call far `<id>_lod2.glb`.
+
+```js
+import { pickLod, anchor, TIERS } from './vendor/extensions/weapons/index.js';
+const entry = manifest.weapons.find(w => w.id === 'kestrel');
+pickLod(entry, { tier: 'MEDIUM', distance: 40 });   // { level: 2, file: 'kestrel_lod2.glb' }
+anchor(entry, 'muzzle', 'unity');                    // { position: [-x, y, z], rotation, derived }
+```
+
+Tiers (`TIERS`): HIGH, MEDIUM, LOW, MINIMAL set the held LOD, LOD distances, weapon shadows, a texture cap, the casing
+pool and whether attachments are drawn; their measured cost is in `manifest.tiers`. Formats, generators and the Unity
+import path: `docs/WEAPONS.md`. Audit and open work: `docs/WEAPONS_AUDIT.md`.
 
 ## Sound
 
@@ -82,9 +102,12 @@ Every weapon GLB is built by `scripts/bpy/weapons/*.py` and checked into `export
 - Materials use the Nightfall pack's five texture-free PBR names (`Steel_bead_blast`, `Steel_machined`,
   `Polymer_graphite`, `Rubber_grip`, `Ceramic_oxide`, plus `Wood_walnut` and `Paint_ivory` where used). Finishes change
   only colour, metalness and roughness of these roles, so a finish never needs a new shader program.
-- Melee weapons converted from BladeArena keep their single material and their baked textures.
+- Melee weapons converted from BladeArena (now generated in this repo by `tools/blender/weapons/blades`) and the props
+  from `tools/blender/weapons/props` (knife, bat) have one material with baked base colour, ORM and normal textures, named
+  `<id>_blade` or `<id>_body` (not a role), so finishes leave them alone.
 
 ## Licence
 
-Every entry carries `provenance` and `licence` (MIT, CC0-1.0 or CC-BY-4.0 only). All designs are original and fictional:
+Every entry carries `provenance` and `licence` (MIT, CC0-1.0 or CC-BY-4.0 only); `export/weapons/CREDITS.json` lists them
+per asset. The blades and the new props are CC0-1.0. All designs are original and fictional:
 `validateCatalog` rejects names that contain a real make, model or accessory brand (`TRADEMARK_WORDS`).

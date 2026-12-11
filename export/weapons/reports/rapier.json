@@ -3,11 +3,11 @@
   "name": "Rapier",
   "kind": "melee",
   "source": "scripts/bpy/weapons/designs/blades.py",
-  "blend": "src/weapons/rapier.blend",
+  "blend": null,
   "lod0": {
     "file": "rapier.glb",
-    "bytes": 803220,
-    "sha256": "d70fd924e9e51c475d0a3cce2eff7ce22897867dd0e3e345ffc875b1890f869e",
+    "bytes": 803224,
+    "sha256": "9ee49cfbcdab6aa8421a959c83642c5ec0a4e98375a4a0a09f8a520c773ad7b7",
     "triangles": 9960,
     "budget": 16000,
     "nodes": 7,
@@ -96,6 +96,44 @@
       "length": 1.2062,
       "height": 0.25,
       "width": 0.0975
+    },
+    "markers": [
+      "attach_contact_base",
+      "attach_contact_edge",
+      "attach_contact_tip",
+      "attach_grip_primary",
+      "attach_holster"
+    ],
+    "rotations": {},
+    "parts": []
+  },
+  "lod2": {
+    "file": "rapier_lod2.glb",
+    "bytes": 42180,
+    "sha256": "16ea6dba041bd521e520934d1c52c8dfd9c8966cc056d491014d25fcbd98197b",
+    "triangles": 398,
+    "budget": null,
+    "nodes": 7,
+    "meshes": 1,
+    "materials": [
+      "rapier_blade"
+    ],
+    "images": 2,
+    "problems": [],
+    "bounds": {
+      "min": [
+        -0.04813,
+        -0.125,
+        -1.09821
+      ],
+      "max": [
+        0.04813,
+        0.125,
+        0.10588
+      ],
+      "length": 1.2041,
+      "height": 0.25,
+      "width": 0.0963
     },
     "markers": [
       "attach_contact_base",

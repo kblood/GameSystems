@@ -3,11 +3,11 @@
   "name": "Longsword",
   "kind": "melee",
   "source": "scripts/bpy/weapons/designs/blades.py",
-  "blend": "src/weapons/longsword.blend",
+  "blend": null,
   "lod0": {
     "file": "longsword.glb",
-    "bytes": 770000,
-    "sha256": "9c422b3932b7bdbde10f2a13b10173b92d47053d224e1b9258a9d501208e7959",
+    "bytes": 770004,
+    "sha256": "bb68ffa3ec94c024401765450be08892745a9490d95c6f15a868857603f94747",
     "triangles": 10512,
     "budget": 16000,
     "nodes": 8,
@@ -100,6 +100,45 @@
         0.1522
       ],
       "length": 1.1522,
+      "height": 0.25,
+      "width": 0.0415
+    },
+    "markers": [
+      "attach_contact_base",
+      "attach_contact_edge",
+      "attach_contact_tip",
+      "attach_grip_primary",
+      "attach_grip_support",
+      "attach_holster"
+    ],
+    "rotations": {},
+    "parts": []
+  },
+  "lod2": {
+    "file": "longsword_lod2.glb",
+    "bytes": 38284,
+    "sha256": "3846f70af3960ee6047e12b9f90e4c73b90e47eafb26d97a1d7f92c5c5a0f8fa",
+    "triangles": 288,
+    "budget": null,
+    "nodes": 8,
+    "meshes": 1,
+    "materials": [
+      "longsword_blade"
+    ],
+    "images": 2,
+    "problems": [],
+    "bounds": {
+      "min": [
+        -0.02073,
+        -0.125,
+        -1.00063
+      ],
+      "max": [
+        0.02073,
+        0.125,
+        0.15188
+      ],
+      "length": 1.1525,
       "height": 0.25,
       "width": 0.0415
     },

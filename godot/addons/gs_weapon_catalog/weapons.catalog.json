@@ -1031,7 +1031,7 @@
           "cut": 0.7,
           "blunt": false
         },
-        "licence": "MIT"
+        "licence": "CC0-1.0"
       }
     },
     {
@@ -1070,7 +1070,7 @@
           "cut": 0,
           "blunt": true
         },
-        "licence": "MIT"
+        "licence": "CC0-1.0"
       }
     },
     {
@@ -1108,7 +1108,7 @@
           "cut": 0.2,
           "blunt": true
         },
-        "licence": "MIT"
+        "licence": "CC0-1.0"
       }
     },
     {
@@ -1147,7 +1147,7 @@
           "cut": 0,
           "blunt": true
         },
-        "licence": "MIT"
+        "licence": "CC0-1.0"
       }
     },
     {
@@ -1190,9 +1190,27 @@
           "guardTopY": 0.1,
           "gripBottomY": -0.0638,
           "curved": false,
-          "singleEdge": false
+          "singleEdge": false,
+          "parry": {
+            "window": 0.26,
+            "speed": 1.35,
+            "recovery": 0.26,
+            "strength": 0.75,
+            "skill": 1.25,
+            "cost": 0.22,
+            "vsCut": 0.85,
+            "riposteWindow": 0.7,
+            "riposteDamage": 1.35,
+            "thrustParry": "beat"
+          },
+          "duel": {
+            "damage": 0.98,
+            "cut": 0.85,
+            "aiTempo": 1.15,
+            "aiSpacing": -0.1
+          }
         },
-        "licence": "MIT"
+        "licence": "CC0-1.0"
       }
     },
     {
@@ -1234,9 +1252,25 @@
           "guardTopY": 0.1,
           "gripBottomY": -0.071,
           "curved": false,
-          "singleEdge": false
+          "singleEdge": false,
+          "parry": {
+            "window": 0.22,
+            "speed": 1.15,
+            "recovery": 0.32,
+            "strength": 0.95,
+            "skill": 1.05,
+            "cost": 0.26,
+            "vsCut": 1,
+            "riposteWindow": 0.6,
+            "riposteDamage": 1.25,
+            "thrustParry": "beat"
+          },
+          "duel": {
+            "damage": 0.95,
+            "aiTempo": 1.1
+          }
         },
-        "licence": "MIT"
+        "licence": "CC0-1.0"
       }
     },
     {
@@ -1258,29 +1292,41 @@
         "class": "melee-blade",
         "lod1": "res://assets/weapons/short_sword_lod1.glb",
         "dimensions": {
-          "length": 1.218,
+          "length": 0.874,
           "height": 0.2,
           "width": 0.027,
-          "mass": 1.1
+          "mass": 0.9
         },
         "melee": {
           "kind": "blade",
-          "length": 1,
-          "mass": 1.1,
-          "balance": 0.22,
-          "damage": 1,
-          "reach": 1,
-          "speed": 1,
-          "thrust": 1,
-          "cut": 1,
+          "length": 0.68,
+          "mass": 0.9,
+          "balance": 0.17,
+          "damage": 0.92,
+          "reach": 0.68,
+          "speed": 1.1,
+          "thrust": 1.1,
+          "cut": 0.95,
           "blunt": false,
-          "tipY": 1.1,
+          "tipY": 0.78,
           "guardTopY": 0.1,
-          "gripBottomY": -0.1182,
+          "gripBottomY": -0.094,
           "curved": false,
-          "singleEdge": false
+          "singleEdge": false,
+          "parry": {
+            "window": 0.21,
+            "speed": 1.08,
+            "recovery": 0.33,
+            "strength": 0.92,
+            "skill": 1.05,
+            "cost": 0.26,
+            "vsCut": 1,
+            "riposteWindow": 0.58,
+            "riposteDamage": 1.22,
+            "thrustParry": "beat"
+          }
         },
-        "licence": "MIT"
+        "licence": "CC0-1.0"
       }
     },
     {
@@ -1322,9 +1368,21 @@
           "guardTopY": 0.1,
           "gripBottomY": -0.1182,
           "curved": false,
-          "singleEdge": false
+          "singleEdge": false,
+          "parry": {
+            "window": 0.2,
+            "speed": 1,
+            "recovery": 0.36,
+            "strength": 1,
+            "skill": 1,
+            "cost": 0.28,
+            "vsCut": 1,
+            "riposteWindow": 0.55,
+            "riposteDamage": 1.2,
+            "thrustParry": "low"
+          }
         },
-        "licence": "MIT"
+        "licence": "CC0-1.0"
       }
     },
     {
@@ -1367,9 +1425,21 @@
           "guardTopY": 0.1,
           "gripBottomY": -0.1522,
           "curved": false,
-          "singleEdge": false
+          "singleEdge": false,
+          "parry": {
+            "window": 0.18,
+            "speed": 0.92,
+            "recovery": 0.42,
+            "strength": 1.3,
+            "skill": 0.95,
+            "cost": 0.32,
+            "vsCut": 1,
+            "riposteWindow": 0.5,
+            "riposteDamage": 1.2,
+            "thrustParry": "low"
+          }
         },
-        "licence": "MIT"
+        "licence": "CC0-1.0"
       }
     },
     {
@@ -1398,7 +1468,7 @@
         },
         "melee": {
           "kind": "blade",
-          "length": 0.8,
+          "length": 0.7995,
           "mass": 1,
           "balance": 0.24,
           "damage": 0.95,
@@ -1411,9 +1481,21 @@
           "guardTopY": 0.1,
           "gripBottomY": -0.0832,
           "curved": true,
-          "singleEdge": true
+          "singleEdge": true,
+          "parry": {
+            "window": 0.21,
+            "speed": 1.1,
+            "recovery": 0.34,
+            "strength": 0.95,
+            "skill": 1.05,
+            "cost": 0.27,
+            "vsCut": 1,
+            "riposteWindow": 0.6,
+            "riposteDamage": 1.2,
+            "thrustParry": "low"
+          }
         },
-        "licence": "MIT"
+        "licence": "CC0-1.0"
       }
     },
     {
@@ -1455,9 +1537,27 @@
           "guardTopY": 0.1,
           "gripBottomY": -0.1062,
           "curved": false,
-          "singleEdge": false
+          "singleEdge": false,
+          "parry": {
+            "window": 0.25,
+            "speed": 1.25,
+            "recovery": 0.3,
+            "strength": 0.8,
+            "skill": 1.2,
+            "cost": 0.24,
+            "vsCut": 0.7,
+            "riposteWindow": 0.65,
+            "riposteDamage": 1.25,
+            "thrustParry": "beat"
+          },
+          "duel": {
+            "damage": 1.1,
+            "cut": 0.8,
+            "thrust": 1.65,
+            "aiTempo": 1.1
+          }
         },
-        "licence": "MIT"
+        "licence": "CC0-1.0"
       }
     },
     {
@@ -1499,9 +1599,24 @@
           "guardTopY": 0.1,
           "gripBottomY": -0.0959,
           "curved": false,
-          "singleEdge": true
+          "singleEdge": true,
+          "parry": {
+            "window": 0.17,
+            "speed": 0.88,
+            "recovery": 0.46,
+            "strength": 1.4,
+            "skill": 0.9,
+            "cost": 0.34,
+            "vsCut": 1,
+            "riposteWindow": 0.5,
+            "riposteDamage": 1.2,
+            "thrustParry": "low"
+          },
+          "duel": {
+            "damage": 1.2
+          }
         },
-        "licence": "MIT"
+        "licence": "CC0-1.0"
       }
     }
   ]

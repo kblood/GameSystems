@@ -1480,7 +1480,9 @@
       "description": "Drop-point field knife with a moulded grip.",
       "model": {
         "lod0": "shear.glb",
-        "lod1": "shear_lod1.glb"
+        "lod1": "shear_lod1.glb",
+        "lod2": "shear_lod2.glb",
+        "lod2_authored": true
       },
       "dimensions": {
         "length": 0.277,
@@ -1502,12 +1504,12 @@
       },
       "provenance": {
         "origin": "original",
-        "author": "Nightfall Contracts (owner)",
-        "source": "scripts/bpy/weapons/designs/shear.py",
-        "derivedFrom": "NightfallContractsGodot tools/build_weapon_assets.py (MIT)",
-        "blend": "src/weapons/shear.blend"
+        "author": "GameSystems contributors",
+        "source": "tools/blender/weapons/props/make_melee_prop.py --id shear, sockets by scripts/bpy/weapons/designs/props.py",
+        "derivedFrom": "scripts/bpy/weapons/designs/_shear_nightfall.py (W2)",
+        "changes": "New design: drop-point full-tang field knife, flat grind with edge bevel, laminate scales, pins, lanyard tube; baked PBR, 3 LODs. Sockets kept."
       },
-      "licence": "MIT"
+      "licence": "CC0-1.0"
     },
     {
       "id": "bat",
@@ -1519,7 +1521,9 @@
       "description": "Turned ash bat, 840 mm, with a taped handle.",
       "model": {
         "lod0": "bat.glb",
-        "lod1": "bat_lod1.glb"
+        "lod1": "bat_lod1.glb",
+        "lod2": "bat_lod2.glb",
+        "lod2_authored": true
       },
       "dimensions": {
         "length": 0.84,
@@ -1541,11 +1545,12 @@
       },
       "provenance": {
         "origin": "original",
-        "author": "GameSystems W2 lane",
-        "source": "scripts/bpy/weapons/designs/bat.py",
-        "blend": "src/weapons/bat.blend"
+        "author": "GameSystems contributors",
+        "source": "tools/blender/weapons/props/make_melee_prop.py --id bat, sockets by scripts/bpy/weapons/designs/props.py",
+        "derivedFrom": "scripts/bpy/weapons/designs/_bat_v1.py (W2)",
+        "changes": "New design: turned ash bat with grain, lacquer, barrel scuffs and spiral cloth grip tape; baked PBR, 3 LODs. Profile and sockets kept."
       },
-      "licence": "MIT"
+      "licence": "CC0-1.0"
     },
     {
       "id": "crowbar",
@@ -1557,7 +1562,9 @@
       "description": "600 mm hex-steel pry bar with a gooseneck claw.",
       "model": {
         "lod0": "crowbar.glb",
-        "lod1": "crowbar_lod1.glb"
+        "lod1": "crowbar_lod1.glb",
+        "lod2": "crowbar_lod2.glb",
+        "lod2_authored": true
       },
       "dimensions": {
         "length": 0.6,
@@ -1579,11 +1586,12 @@
       },
       "provenance": {
         "origin": "original",
-        "author": "GameSystems W2 lane",
-        "source": "scripts/bpy/weapons/designs/crowbar.py",
-        "blend": "src/weapons/crowbar.blend"
+        "author": "GameSystems contributors",
+        "source": "tools/blender/weapons/props/make_melee_prop.py --id crowbar, sockets by scripts/bpy/weapons/designs/props.py",
+        "derivedFrom": "scripts/bpy/weapons/designs/_crowbar_w2.py (W2), geometry in src/weapons/props/crowbar_geometry.glb",
+        "changes": "W2 geometry kept; re-surfaced with chipped red enamel and forged steel (baked PBR, 3 LODs). The white Paint_ivory shaft is gone."
       },
-      "licence": "MIT"
+      "licence": "CC0-1.0"
     },
     {
       "id": "pipe",
@@ -1595,7 +1603,9 @@
       "description": "Length of 27 mm galvanised pipe with a threaded elbow.",
       "model": {
         "lod0": "pipe.glb",
-        "lod1": "pipe_lod1.glb"
+        "lod1": "pipe_lod1.glb",
+        "lod2": "pipe_lod2.glb",
+        "lod2_authored": true
       },
       "dimensions": {
         "length": 0.56,
@@ -1617,11 +1627,12 @@
       },
       "provenance": {
         "origin": "original",
-        "author": "GameSystems W2 lane",
-        "source": "scripts/bpy/weapons/designs/pipe.py",
-        "blend": "src/weapons/pipe.blend"
+        "author": "GameSystems contributors",
+        "source": "tools/blender/weapons/props/make_melee_prop.py --id pipe, sockets by scripts/bpy/weapons/designs/props.py",
+        "derivedFrom": "scripts/bpy/weapons/designs/_pipe_w2.py (W2), geometry in src/weapons/props/pipe_geometry.glb",
+        "changes": "W2 geometry kept; re-surfaced as galvanised steel with black cloth tape (baked PBR, 3 LODs). The white Paint_ivory tape is gone."
       },
-      "licence": "MIT"
+      "licence": "CC0-1.0"
     },
     {
       "id": "dagger",
@@ -1634,7 +1645,9 @@
       "model": {
         "lod0": "dagger.glb",
         "lod1": "dagger_lod1.glb",
-        "blade": "-Z"
+        "blade": "-Z",
+        "lod2": "dagger_lod2.glb",
+        "lod2_authored": true
       },
       "dimensions": {
         "length": 0.464,
@@ -1657,16 +1670,35 @@
         "guardTopY": 0.1,
         "gripBottomY": -0.0638,
         "curved": false,
-        "singleEdge": false
+        "singleEdge": false,
+        "parry": {
+          "window": 0.26,
+          "speed": 1.35,
+          "recovery": 0.26,
+          "strength": 0.75,
+          "skill": 1.25,
+          "cost": 0.22,
+          "vsCut": 0.85,
+          "riposteWindow": 0.7,
+          "riposteDamage": 1.35,
+          "thrustParry": "beat"
+        },
+        "duel": {
+          "damage": 0.98,
+          "cut": 0.85,
+          "aiTempo": 1.15,
+          "aiSpacing": -0.1
+        }
       },
       "provenance": {
         "origin": "original",
-        "author": "BladeArena (owner)",
-        "source": "scripts/bpy/weapons/designs/blades.py",
-        "blend": "src/weapons/dagger.blend",
-        "derivedFrom": "BladeArena assets/weapons/dagger_high.glb and _low.glb, made by tools/blender/make_weapons.py (same owner)"
+        "author": "BladeArena (owner), generator ported upstream to GameSystems",
+        "source": "tools/blender/weapons/blades/build_blades.py + make_blade.py, converted by scripts/bpy/weapons/designs/blades.py",
+        "derivedFrom": "BladeArena tools/blender/make_weapons.py + make_short_sword.py and src/sim/weapons.js parry profiles (owner, relicensed CC0-1.0)",
+        "changes": "Unchanged geometry (byte-identical high LOD to BladeArena); W1 axes, sockets and a 300-triangle LOD2 added.",
+        "blend": "src/weapons/dagger.blend"
       },
-      "licence": "MIT"
+      "licence": "CC0-1.0"
     },
     {
       "id": "gladius",
@@ -1679,7 +1711,9 @@
       "model": {
         "lod0": "gladius.glb",
         "lod1": "gladius_lod1.glb",
-        "blade": "-Z"
+        "blade": "-Z",
+        "lod2": "gladius_lod2.glb",
+        "lod2_authored": true
       },
       "dimensions": {
         "length": 0.721,
@@ -1702,16 +1736,33 @@
         "guardTopY": 0.1,
         "gripBottomY": -0.071,
         "curved": false,
-        "singleEdge": false
+        "singleEdge": false,
+        "parry": {
+          "window": 0.22,
+          "speed": 1.15,
+          "recovery": 0.32,
+          "strength": 0.95,
+          "skill": 1.05,
+          "cost": 0.26,
+          "vsCut": 1,
+          "riposteWindow": 0.6,
+          "riposteDamage": 1.25,
+          "thrustParry": "beat"
+        },
+        "duel": {
+          "damage": 0.95,
+          "aiTempo": 1.1
+        }
       },
       "provenance": {
         "origin": "original",
-        "author": "BladeArena (owner)",
-        "source": "scripts/bpy/weapons/designs/blades.py",
-        "blend": "src/weapons/gladius.blend",
-        "derivedFrom": "BladeArena assets/weapons/gladius_high.glb and _low.glb, made by tools/blender/make_weapons.py (same owner)"
+        "author": "BladeArena (owner), generator ported upstream to GameSystems",
+        "source": "tools/blender/weapons/blades/build_blades.py + make_blade.py, converted by scripts/bpy/weapons/designs/blades.py",
+        "derivedFrom": "BladeArena tools/blender/make_weapons.py + make_short_sword.py and src/sim/weapons.js parry profiles (owner, relicensed CC0-1.0)",
+        "changes": "Unchanged geometry (byte-identical high LOD to BladeArena); W1 axes, sockets and a 300-triangle LOD2 added.",
+        "blend": "src/weapons/gladius.blend"
       },
-      "licence": "MIT"
+      "licence": "CC0-1.0"
     },
     {
       "id": "short_sword",
@@ -1720,43 +1771,58 @@
       "animClass": "sword",
       "hands": 1,
       "holster": "belt-left",
-      "description": "BladeArena's original arming-sword geometry in bright steel.",
+      "description": "Cut-and-thrust short sword, 68 cm blade: quicker than the arming sword, shorter reach.",
       "model": {
         "lod0": "short_sword.glb",
         "lod1": "short_sword_lod1.glb",
-        "blade": "-Z"
+        "blade": "-Z",
+        "lod2": "short_sword_lod2.glb",
+        "lod2_authored": true
       },
       "dimensions": {
-        "length": 1.218,
+        "length": 0.874,
         "height": 0.2,
         "width": 0.027,
-        "mass": 1.1
+        "mass": 0.9
       },
       "melee": {
         "kind": "blade",
-        "length": 1,
-        "mass": 1.1,
-        "balance": 0.22,
-        "damage": 1,
-        "reach": 1,
-        "speed": 1,
-        "thrust": 1,
-        "cut": 1,
+        "length": 0.68,
+        "mass": 0.9,
+        "balance": 0.17,
+        "damage": 0.92,
+        "reach": 0.68,
+        "speed": 1.1,
+        "thrust": 1.1,
+        "cut": 0.95,
         "blunt": false,
-        "tipY": 1.1,
+        "tipY": 0.78,
         "guardTopY": 0.1,
-        "gripBottomY": -0.1182,
+        "gripBottomY": -0.094,
         "curved": false,
-        "singleEdge": false
+        "singleEdge": false,
+        "parry": {
+          "window": 0.21,
+          "speed": 1.08,
+          "recovery": 0.33,
+          "strength": 0.92,
+          "skill": 1.05,
+          "cost": 0.26,
+          "vsCut": 1,
+          "riposteWindow": 0.58,
+          "riposteDamage": 1.22,
+          "thrustParry": "beat"
+        }
       },
       "provenance": {
         "origin": "original",
-        "author": "BladeArena (owner)",
-        "source": "scripts/bpy/weapons/designs/blades.py",
-        "blend": "src/weapons/short_sword.blend",
-        "derivedFrom": "BladeArena assets/weapons/short_sword_high.glb and _low.glb, made by tools/blender/make_weapons.py (same owner)"
+        "author": "BladeArena (owner), generator ported upstream to GameSystems",
+        "source": "tools/blender/weapons/blades/build_blades.py + make_blade.py, converted by scripts/bpy/weapons/designs/blades.py",
+        "derivedFrom": "BladeArena tools/blender/make_weapons.py + make_short_sword.py and src/sim/weapons.js parry profiles (owner, relicensed CC0-1.0)",
+        "changes": "New geometry: a real 0.68 m short sword (BladeArena short_sword was an alias of the arming sword). LOD2 added.",
+        "blend": "src/weapons/short_sword.blend"
       },
-      "licence": "MIT"
+      "licence": "CC0-1.0"
     },
     {
       "id": "arming_sword",
@@ -1769,7 +1835,9 @@
       "model": {
         "lod0": "arming_sword.glb",
         "lod1": "arming_sword_lod1.glb",
-        "blade": "-Z"
+        "blade": "-Z",
+        "lod2": "arming_sword_lod2.glb",
+        "lod2_authored": true
       },
       "dimensions": {
         "length": 1.218,
@@ -1792,16 +1860,29 @@
         "guardTopY": 0.1,
         "gripBottomY": -0.1182,
         "curved": false,
-        "singleEdge": false
+        "singleEdge": false,
+        "parry": {
+          "window": 0.2,
+          "speed": 1,
+          "recovery": 0.36,
+          "strength": 1,
+          "skill": 1,
+          "cost": 0.28,
+          "vsCut": 1,
+          "riposteWindow": 0.55,
+          "riposteDamage": 1.2,
+          "thrustParry": "low"
+        }
       },
       "provenance": {
         "origin": "original",
-        "author": "BladeArena (owner)",
-        "source": "scripts/bpy/weapons/designs/blades.py",
-        "blend": "src/weapons/arming_sword.blend",
-        "derivedFrom": "BladeArena assets/weapons/arming_sword_high.glb and _low.glb, made by tools/blender/make_weapons.py (same owner)"
+        "author": "BladeArena (owner), generator ported upstream to GameSystems",
+        "source": "tools/blender/weapons/blades/build_blades.py + make_blade.py, converted by scripts/bpy/weapons/designs/blades.py",
+        "derivedFrom": "BladeArena tools/blender/make_weapons.py + make_short_sword.py and src/sim/weapons.js parry profiles (owner, relicensed CC0-1.0)",
+        "changes": "Unchanged geometry (byte-identical high LOD to BladeArena); W1 axes, sockets and a 300-triangle LOD2 added.",
+        "blend": "src/weapons/arming_sword.blend"
       },
-      "licence": "MIT"
+      "licence": "CC0-1.0"
     },
     {
       "id": "longsword",
@@ -1814,7 +1895,9 @@
       "model": {
         "lod0": "longsword.glb",
         "lod1": "longsword_lod1.glb",
-        "blade": "-Z"
+        "blade": "-Z",
+        "lod2": "longsword_lod2.glb",
+        "lod2_authored": true
       },
       "dimensions": {
         "length": 1.152,
@@ -1837,16 +1920,29 @@
         "guardTopY": 0.1,
         "gripBottomY": -0.1522,
         "curved": false,
-        "singleEdge": false
+        "singleEdge": false,
+        "parry": {
+          "window": 0.18,
+          "speed": 0.92,
+          "recovery": 0.42,
+          "strength": 1.3,
+          "skill": 0.95,
+          "cost": 0.32,
+          "vsCut": 1,
+          "riposteWindow": 0.5,
+          "riposteDamage": 1.2,
+          "thrustParry": "low"
+        }
       },
       "provenance": {
         "origin": "original",
-        "author": "BladeArena (owner)",
-        "source": "scripts/bpy/weapons/designs/blades.py",
-        "blend": "src/weapons/longsword.blend",
-        "derivedFrom": "BladeArena assets/weapons/longsword_high.glb and _low.glb, made by tools/blender/make_weapons.py (same owner)"
+        "author": "BladeArena (owner), generator ported upstream to GameSystems",
+        "source": "tools/blender/weapons/blades/build_blades.py + make_blade.py, converted by scripts/bpy/weapons/designs/blades.py",
+        "derivedFrom": "BladeArena tools/blender/make_weapons.py + make_short_sword.py and src/sim/weapons.js parry profiles (owner, relicensed CC0-1.0)",
+        "changes": "Unchanged geometry (byte-identical high LOD to BladeArena); W1 axes, sockets and a 300-triangle LOD2 added.",
+        "blend": "src/weapons/longsword.blend"
       },
-      "licence": "MIT"
+      "licence": "CC0-1.0"
     },
     {
       "id": "saber",
@@ -1859,7 +1955,9 @@
       "model": {
         "lod0": "saber.glb",
         "lod1": "saber_lod1.glb",
-        "blade": "-Z"
+        "blade": "-Z",
+        "lod2": "saber_lod2.glb",
+        "lod2_authored": true
       },
       "dimensions": {
         "length": 0.983,
@@ -1869,7 +1967,7 @@
       },
       "melee": {
         "kind": "blade",
-        "length": 0.8,
+        "length": 0.7995,
         "mass": 1,
         "balance": 0.24,
         "damage": 0.95,
@@ -1882,16 +1980,29 @@
         "guardTopY": 0.1,
         "gripBottomY": -0.0832,
         "curved": true,
-        "singleEdge": true
+        "singleEdge": true,
+        "parry": {
+          "window": 0.21,
+          "speed": 1.1,
+          "recovery": 0.34,
+          "strength": 0.95,
+          "skill": 1.05,
+          "cost": 0.27,
+          "vsCut": 1,
+          "riposteWindow": 0.6,
+          "riposteDamage": 1.2,
+          "thrustParry": "low"
+        }
       },
       "provenance": {
         "origin": "original",
-        "author": "BladeArena (owner)",
-        "source": "scripts/bpy/weapons/designs/blades.py",
-        "blend": "src/weapons/saber.blend",
-        "derivedFrom": "BladeArena assets/weapons/saber_high.glb and _low.glb, made by tools/blender/make_weapons.py (same owner)"
+        "author": "BladeArena (owner), generator ported upstream to GameSystems",
+        "source": "tools/blender/weapons/blades/build_blades.py + make_blade.py, converted by scripts/bpy/weapons/designs/blades.py",
+        "derivedFrom": "BladeArena tools/blender/make_weapons.py + make_short_sword.py and src/sim/weapons.js parry profiles (owner, relicensed CC0-1.0)",
+        "changes": "Unchanged geometry (byte-identical high LOD to BladeArena); W1 axes, sockets and a 300-triangle LOD2 added.",
+        "blend": "src/weapons/saber.blend"
       },
-      "licence": "MIT"
+      "licence": "CC0-1.0"
     },
     {
       "id": "rapier",
@@ -1904,7 +2015,9 @@
       "model": {
         "lod0": "rapier.glb",
         "lod1": "rapier_lod1.glb",
-        "blade": "-Z"
+        "blade": "-Z",
+        "lod2": "rapier_lod2.glb",
+        "lod2_authored": true
       },
       "dimensions": {
         "length": 1.206,
@@ -1927,16 +2040,35 @@
         "guardTopY": 0.1,
         "gripBottomY": -0.1062,
         "curved": false,
-        "singleEdge": false
+        "singleEdge": false,
+        "parry": {
+          "window": 0.25,
+          "speed": 1.25,
+          "recovery": 0.3,
+          "strength": 0.8,
+          "skill": 1.2,
+          "cost": 0.24,
+          "vsCut": 0.7,
+          "riposteWindow": 0.65,
+          "riposteDamage": 1.25,
+          "thrustParry": "beat"
+        },
+        "duel": {
+          "damage": 1.1,
+          "cut": 0.8,
+          "thrust": 1.65,
+          "aiTempo": 1.1
+        }
       },
       "provenance": {
         "origin": "original",
-        "author": "BladeArena (owner)",
-        "source": "scripts/bpy/weapons/designs/blades.py",
-        "blend": "src/weapons/rapier.blend",
-        "derivedFrom": "BladeArena assets/weapons/rapier_high.glb and _low.glb, made by tools/blender/make_weapons.py (same owner)"
+        "author": "BladeArena (owner), generator ported upstream to GameSystems",
+        "source": "tools/blender/weapons/blades/build_blades.py + make_blade.py, converted by scripts/bpy/weapons/designs/blades.py",
+        "derivedFrom": "BladeArena tools/blender/make_weapons.py + make_short_sword.py and src/sim/weapons.js parry profiles (owner, relicensed CC0-1.0)",
+        "changes": "Unchanged geometry (byte-identical high LOD to BladeArena); W1 axes, sockets and a 300-triangle LOD2 added.",
+        "blend": "src/weapons/rapier.blend"
       },
-      "licence": "MIT"
+      "licence": "CC0-1.0"
     },
     {
       "id": "falchion",
@@ -1949,7 +2081,9 @@
       "model": {
         "lod0": "falchion.glb",
         "lod1": "falchion_lod1.glb",
-        "blade": "-Z"
+        "blade": "-Z",
+        "lod2": "falchion_lod2.glb",
+        "lod2_authored": true
       },
       "dimensions": {
         "length": 0.846,
@@ -1972,16 +2106,32 @@
         "guardTopY": 0.1,
         "gripBottomY": -0.0959,
         "curved": false,
-        "singleEdge": true
+        "singleEdge": true,
+        "parry": {
+          "window": 0.17,
+          "speed": 0.88,
+          "recovery": 0.46,
+          "strength": 1.4,
+          "skill": 0.9,
+          "cost": 0.34,
+          "vsCut": 1,
+          "riposteWindow": 0.5,
+          "riposteDamage": 1.2,
+          "thrustParry": "low"
+        },
+        "duel": {
+          "damage": 1.2
+        }
       },
       "provenance": {
         "origin": "original",
-        "author": "BladeArena (owner)",
-        "source": "scripts/bpy/weapons/designs/blades.py",
-        "blend": "src/weapons/falchion.blend",
-        "derivedFrom": "BladeArena assets/weapons/falchion_high.glb and _low.glb, made by tools/blender/make_weapons.py (same owner)"
+        "author": "BladeArena (owner), generator ported upstream to GameSystems",
+        "source": "tools/blender/weapons/blades/build_blades.py + make_blade.py, converted by scripts/bpy/weapons/designs/blades.py",
+        "derivedFrom": "BladeArena tools/blender/make_weapons.py + make_short_sword.py and src/sim/weapons.js parry profiles (owner, relicensed CC0-1.0)",
+        "changes": "Unchanged geometry (byte-identical high LOD to BladeArena); W1 axes, sockets and a 300-triangle LOD2 added.",
+        "blend": "src/weapons/falchion.blend"
       },
-      "licence": "MIT"
+      "licence": "CC0-1.0"
     }
   ],
   "attachments": [

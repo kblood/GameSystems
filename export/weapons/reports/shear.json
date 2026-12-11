@@ -2,39 +2,35 @@
   "id": "shear",
   "name": "Shear Field Knife",
   "kind": "melee",
-  "source": "scripts/bpy/weapons/designs/shear.py",
-  "blend": "src/weapons/shear.blend",
+  "source": "scripts/bpy/weapons/designs/props.py",
+  "blend": null,
   "lod0": {
     "file": "shear.glb",
-    "bytes": 64896,
-    "sha256": "595fb4134f7771ca316ec5aa0e12b749557acfe6b7818569a07b73d496ea67a9",
-    "triangles": 3172,
-    "budget": 6000,
+    "bytes": 619980,
+    "sha256": "c783962cc4f94256aecd304bca1ca11ad97a0ea3a155837a5786bf4694a55441",
+    "triangles": 6302,
+    "budget": 12000,
     "nodes": 8,
     "meshes": 1,
     "materials": [
-      "Ceramic_oxide",
-      "Polymer_graphite",
-      "Rubber_grip",
-      "Steel_bead_blast",
-      "Steel_machined"
+      "shear_body"
     ],
-    "images": 0,
+    "images": 3,
     "problems": [],
     "bounds": {
       "min": [
-        -0.0145,
-        -0.032,
+        -0.0092,
+        -0.02881,
         -0.217
       ],
       "max": [
-        0.0145,
-        0.02298,
-        0.05986
+        0.0092,
+        0.02,
+        0.06084
       ],
-      "length": 0.2769,
-      "height": 0.055,
-      "width": 0.029
+      "length": 0.2778,
+      "height": 0.0488,
+      "width": 0.0184
     },
     "markers": [
       "attach_contact_base",
@@ -52,12 +48,12 @@
       ],
       "attach_contact_edge": [
         0.0,
-        -0.016,
-        -0.142
+        -0.0105,
+        -0.15
       ],
       "attach_contact_tip": [
         0.0,
-        0.001,
+        0.002,
         -0.217
       ],
       "attach_grip_primary": [
@@ -88,35 +84,77 @@
   },
   "lod1": {
     "file": "shear_lod1.glb",
-    "bytes": 30616,
-    "sha256": "380ceb2e09bc96ff9771c769cfa75565531e09b55cf918a1c4eec46f4e2dd2ff",
-    "triangles": 1268,
+    "bytes": 202556,
+    "sha256": "f07d20395bad10b9378a3d58d9d7c048fc906e376c05441e927a095c3a65e643",
+    "triangles": 1100,
     "budget": null,
     "nodes": 8,
     "meshes": 1,
     "materials": [
-      "Ceramic_oxide",
-      "Polymer_graphite",
-      "Rubber_grip",
-      "Steel_bead_blast",
-      "Steel_machined"
+      "shear_body"
     ],
-    "images": 0,
+    "images": 3,
     "problems": [],
     "bounds": {
       "min": [
-        -0.0145,
-        -0.032,
-        -0.217
+        -0.00916,
+        -0.0287,
+        -0.21729
       ],
       "max": [
-        0.01451,
-        0.02298,
-        0.05986
+        0.00921,
+        0.02,
+        0.0607
       ],
-      "length": 0.2769,
-      "height": 0.055,
-      "width": 0.029
+      "length": 0.278,
+      "height": 0.0487,
+      "width": 0.0184
+    },
+    "markers": [
+      "attach_contact_base",
+      "attach_contact_edge",
+      "attach_contact_tip",
+      "attach_grip_primary",
+      "attach_grip_reverse",
+      "attach_holster"
+    ],
+    "rotations": {
+      "attach_grip_reverse": [
+        1.0,
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "parts": []
+  },
+  "lod2": {
+    "file": "shear_lod2.glb",
+    "bytes": 64768,
+    "sha256": "ede858f6811137c840c22436cebfa8535483348bb279d0b96f80c88aef7c8ff5",
+    "triangles": 458,
+    "budget": null,
+    "nodes": 8,
+    "meshes": 1,
+    "materials": [
+      "shear_body"
+    ],
+    "images": 2,
+    "problems": [],
+    "bounds": {
+      "min": [
+        -0.0093,
+        -0.02806,
+        -0.21729
+      ],
+      "max": [
+        0.00938,
+        0.01993,
+        0.06102
+      ],
+      "length": 0.2783,
+      "height": 0.048,
+      "width": 0.0187
     },
     "markers": [
       "attach_contact_base",

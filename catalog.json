@@ -1902,6 +1902,48 @@
       "license": "MIT"
     },
     {
+      "id": "p1_sedan",
+      "family": "vehicle",
+      "kind": "car",
+      "file": "export/vehicles/p1_sedan.glb",
+      "lod1": "export/vehicles/p1_sedan_lod1.glb",
+      "lod2": "export/vehicles/p1_sedan_lod2.glb",
+      "vehicle": "export/vehicles/p1_sedan.vehicle.json",
+      "seats": "export/vehicles/p1_sedan.seats.json",
+      "source": "vehicles/p1_sedan/design.blend",
+      "script": "scripts/carkit_build.py",
+      "desc": "Original compact four-door sedan (carkit M0 example): one surface family for body and glasshouse, panels cut with real gaps and flanges, closures on hinge pivots, real lamp units.",
+      "license": "MIT"
+    },
+    {
+      "id": "linden_saloon",
+      "family": "vehicle",
+      "kind": "car",
+      "file": "export/vehicles/linden_saloon.glb",
+      "lod1": "export/vehicles/linden_saloon_lod1.glb",
+      "lod2": "export/vehicles/linden_saloon_lod2.glb",
+      "vehicle": "export/vehicles/linden_saloon.vehicle.json",
+      "seats": "export/vehicles/linden_saloon.seats.json",
+      "source": "vehicles/linden_saloon/design.blend",
+      "script": "scripts/carkit_build.py",
+      "desc": "Original long-wheelbase luxury saloon (carkit): long bonnet, low wide grille of polished blades, full-width tail lamps, polished trim, panels cut with real gaps and flanges, closures on hinge pivots, real lamp units.",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "skarv_gt",
+      "family": "vehicle",
+      "kind": "car",
+      "file": "export/vehicles/skarv_gt.glb",
+      "lod1": "export/vehicles/skarv_gt_lod1.glb",
+      "lod2": "export/vehicles/skarv_gt_lod2.glb",
+      "vehicle": "export/vehicles/skarv_gt.vehicle.json",
+      "seats": "export/vehicles/skarv_gt.seats.json",
+      "source": "vehicles/skarv_gt/design.blend",
+      "script": "scripts/carkit_build.py",
+      "desc": "Original mid-engine two-seat sports car (carkit): a cab-forward canopy flowing into a glazed engine cover over a V8, a small boot behind the engine, panels cut with real gaps, closures on hinge pivots, real lamp units.",
+      "license": "CC0-1.0"
+    },
+    {
       "id": "kestrel",
       "family": "weapon",
       "class": "pistol",
@@ -2050,9 +2092,10 @@
       "class": "melee-blade",
       "file": "export/weapons/shear.glb",
       "lod1": "export/weapons/shear_lod1.glb",
-      "blend": "src/weapons/shear.blend",
-      "length_m": 0.2769,
-      "license": "MIT",
+      "lod2": "export/weapons/shear_lod2.glb",
+      "blend": null,
+      "length_m": 0.2778,
+      "license": "CC0-1.0",
       "catalog": "extensions/weapons/catalog.json"
     },
     {
@@ -2061,9 +2104,10 @@
       "class": "melee-blunt",
       "file": "export/weapons/bat.glb",
       "lod1": "export/weapons/bat_lod1.glb",
-      "blend": "src/weapons/bat.blend",
+      "lod2": "export/weapons/bat_lod2.glb",
+      "blend": null,
       "length_m": 0.84,
-      "license": "MIT",
+      "license": "CC0-1.0",
       "catalog": "extensions/weapons/catalog.json"
     },
     {
@@ -2072,9 +2116,10 @@
       "class": "melee-blunt",
       "file": "export/weapons/crowbar.glb",
       "lod1": "export/weapons/crowbar_lod1.glb",
-      "blend": "src/weapons/crowbar.blend",
+      "lod2": "export/weapons/crowbar_lod2.glb",
+      "blend": null,
       "length_m": 0.5994,
-      "license": "MIT",
+      "license": "CC0-1.0",
       "catalog": "extensions/weapons/catalog.json"
     },
     {
@@ -2083,9 +2128,10 @@
       "class": "melee-blunt",
       "file": "export/weapons/pipe.glb",
       "lod1": "export/weapons/pipe_lod1.glb",
-      "blend": "src/weapons/pipe.blend",
+      "lod2": "export/weapons/pipe_lod2.glb",
+      "blend": null,
       "length_m": 0.5599,
-      "license": "MIT",
+      "license": "CC0-1.0",
       "catalog": "extensions/weapons/catalog.json"
     },
     {
@@ -2094,9 +2140,10 @@
       "class": "melee-blade",
       "file": "export/weapons/dagger.glb",
       "lod1": "export/weapons/dagger_lod1.glb",
-      "blend": "src/weapons/dagger.blend",
+      "lod2": "export/weapons/dagger_lod2.glb",
+      "blend": null,
       "length_m": 0.4638,
-      "license": "MIT",
+      "license": "CC0-1.0",
       "catalog": "extensions/weapons/catalog.json"
     },
     {
@@ -2105,9 +2152,10 @@
       "class": "melee-blade",
       "file": "export/weapons/gladius.glb",
       "lod1": "export/weapons/gladius_lod1.glb",
-      "blend": "src/weapons/gladius.blend",
+      "lod2": "export/weapons/gladius_lod2.glb",
+      "blend": null,
       "length_m": 0.721,
-      "license": "MIT",
+      "license": "CC0-1.0",
       "catalog": "extensions/weapons/catalog.json"
     },
     {
@@ -2116,9 +2164,10 @@
       "class": "melee-blade",
       "file": "export/weapons/short_sword.glb",
       "lod1": "export/weapons/short_sword_lod1.glb",
-      "blend": "src/weapons/short_sword.blend",
-      "length_m": 1.2182,
-      "license": "MIT",
+      "lod2": "export/weapons/short_sword_lod2.glb",
+      "blend": null,
+      "length_m": 0.874,
+      "license": "CC0-1.0",
       "catalog": "extensions/weapons/catalog.json"
     },
     {
@@ -2127,9 +2176,10 @@
       "class": "melee-blade",
       "file": "export/weapons/arming_sword.glb",
       "lod1": "export/weapons/arming_sword_lod1.glb",
-      "blend": "src/weapons/arming_sword.blend",
+      "lod2": "export/weapons/arming_sword_lod2.glb",
+      "blend": null,
       "length_m": 1.2182,
-      "license": "MIT",
+      "license": "CC0-1.0",
       "catalog": "extensions/weapons/catalog.json"
     },
     {
@@ -2138,9 +2188,10 @@
       "class": "melee-blade",
       "file": "export/weapons/longsword.glb",
       "lod1": "export/weapons/longsword_lod1.glb",
-      "blend": "src/weapons/longsword.blend",
+      "lod2": "export/weapons/longsword_lod2.glb",
+      "blend": null,
       "length_m": 1.1522,
-      "license": "MIT",
+      "license": "CC0-1.0",
       "catalog": "extensions/weapons/catalog.json"
     },
     {
@@ -2149,9 +2200,10 @@
       "class": "melee-blade",
       "file": "export/weapons/saber.glb",
       "lod1": "export/weapons/saber_lod1.glb",
-      "blend": "src/weapons/saber.blend",
+      "lod2": "export/weapons/saber_lod2.glb",
+      "blend": null,
       "length_m": 0.9827,
-      "license": "MIT",
+      "license": "CC0-1.0",
       "catalog": "extensions/weapons/catalog.json"
     },
     {
@@ -2160,9 +2212,10 @@
       "class": "melee-blade",
       "file": "export/weapons/rapier.glb",
       "lod1": "export/weapons/rapier_lod1.glb",
-      "blend": "src/weapons/rapier.blend",
+      "lod2": "export/weapons/rapier_lod2.glb",
+      "blend": null,
       "length_m": 1.2062,
-      "license": "MIT",
+      "license": "CC0-1.0",
       "catalog": "extensions/weapons/catalog.json"
     },
     {
@@ -2171,9 +2224,10 @@
       "class": "melee-blade",
       "file": "export/weapons/falchion.glb",
       "lod1": "export/weapons/falchion_lod1.glb",
-      "blend": "src/weapons/falchion.blend",
+      "lod2": "export/weapons/falchion_lod2.glb",
+      "blend": null,
       "length_m": 0.8459,
-      "license": "MIT",
+      "license": "CC0-1.0",
       "catalog": "extensions/weapons/catalog.json"
     },
     {
@@ -2184,48 +2238,6 @@
       "count": 17,
       "license": "MIT",
       "catalog": "extensions/weapons/catalog.json"
-    },
-    {
-      "id": "p1_sedan",
-      "family": "vehicle",
-      "kind": "car",
-      "file": "export/vehicles/p1_sedan.glb",
-      "lod1": "export/vehicles/p1_sedan_lod1.glb",
-      "lod2": "export/vehicles/p1_sedan_lod2.glb",
-      "vehicle": "export/vehicles/p1_sedan.vehicle.json",
-      "seats": "export/vehicles/p1_sedan.seats.json",
-      "source": "vehicles/p1_sedan/design.blend",
-      "script": "scripts/carkit_build.py",
-      "desc": "Original compact four-door sedan (carkit M0 example): one surface family for body and glasshouse, panels cut with real gaps and flanges, closures on hinge pivots, real lamp units.",
-      "license": "MIT"
-    },
-    {
-      "id": "linden_saloon",
-      "family": "vehicle",
-      "kind": "car",
-      "file": "export/vehicles/linden_saloon.glb",
-      "lod1": "export/vehicles/linden_saloon_lod1.glb",
-      "lod2": "export/vehicles/linden_saloon_lod2.glb",
-      "vehicle": "export/vehicles/linden_saloon.vehicle.json",
-      "seats": "export/vehicles/linden_saloon.seats.json",
-      "source": "vehicles/linden_saloon/design.blend",
-      "script": "scripts/carkit_build.py",
-      "desc": "Original long-wheelbase luxury saloon (carkit): long bonnet, low wide grille of polished blades, full-width tail lamps, polished trim, panels cut with real gaps and flanges, closures on hinge pivots, real lamp units.",
-      "license": "CC0-1.0"
-    },
-    {
-      "id": "skarv_gt",
-      "family": "vehicle",
-      "kind": "car",
-      "file": "export/vehicles/skarv_gt.glb",
-      "lod1": "export/vehicles/skarv_gt_lod1.glb",
-      "lod2": "export/vehicles/skarv_gt_lod2.glb",
-      "vehicle": "export/vehicles/skarv_gt.vehicle.json",
-      "seats": "export/vehicles/skarv_gt.seats.json",
-      "source": "vehicles/skarv_gt/design.blend",
-      "script": "scripts/carkit_build.py",
-      "desc": "Original mid-engine two-seat sports car (carkit): a cab-forward canopy flowing into a glazed engine cover over a V8, a small boot behind the engine, panels cut with real gaps, closures on hinge pivots, real lamp units.",
-      "license": "CC0-1.0"
     }
   ]
 }
