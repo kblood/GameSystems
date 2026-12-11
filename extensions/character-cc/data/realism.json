@@ -1,0 +1,121 @@
+{
+  "schema": "gamesystems.character-realism/1",
+  "note": "Engine-neutral character realism parameters, mirrored from GameSystems extensions/character-cc/realism.js REALISM_PARAMS (tests keep them equal). Linear colour values, metres. Mapping to Unity URP/HDRP: docs/CHARACTER_REALISM.md.",
+  "tiers": {
+    "HIGH": {
+      "realism": "HIGH",
+      "castShadows": true,
+      "receiveShadows": true,
+      "hairCollision": true,
+      "level": 3
+    },
+    "MEDIUM": {
+      "realism": "MEDIUM",
+      "castShadows": true,
+      "receiveShadows": true,
+      "hairCollision": false,
+      "level": 2
+    },
+    "LOW": {
+      "realism": "LOW",
+      "castShadows": false,
+      "receiveShadows": true,
+      "hairCollision": false,
+      "level": 1
+    },
+    "MINIMAL": {
+      "realism": null,
+      "castShadows": false,
+      "receiveShadows": false,
+      "hairCollision": false,
+      "skinUpgrade": false,
+      "hairUpgrade": false,
+      "level": 0
+    }
+  },
+  "textures": {
+    "skinMaps": {
+      "file": "skin_maps.png",
+      "size": 1024,
+      "uv": "TEXCOORD_0 of the CharacterCreator body (MakeHuman hm08 UVs), glTF convention (v down, no flip)",
+      "colorSpace": "linear",
+      "channels": {
+        "r": "ambient occlusion x cavity (1 = open); also the glTF occlusion map",
+        "g": "thinness (1 = thin: ears, nostrils, fingers) for transmission / SSS strength",
+        "b": "blood flow (redness) mask",
+        "a": "oiliness / wetness mask (T-zone, lips, inner eye corners)"
+      }
+    },
+    "skinDetail": {
+      "generated": "makeSkinDetailData(256, 7) at runtime (deterministic)",
+      "tiling": "repeat skin.detailRepeat over the body UVs",
+      "colorSpace": "linear",
+      "channels": {
+        "rg": "detail normal XY (tangent space, 0.5 = flat)",
+        "b": "low-frequency mottling noise (0.5 = neutral)",
+        "a": "speckles with random levels (freckles / age spots: threshold by density)"
+      }
+    }
+  },
+  "params": {
+    "skin": {
+      "roughness": 0.52,
+      "roughnessOily": 0.3,
+      "specularF0": 0.028,
+      "envIntensity": 0.8,
+      "wrap": [
+        0.42,
+        0.16,
+        0.08
+      ],
+      "scatter": [
+        0.95,
+        0.32,
+        0.16
+      ],
+      "albedoMaxLuminance": 0.42,
+      "detailRepeat": 46,
+      "detailStrength": 0.42,
+      "detailFadeNear": 0.6,
+      "detailFadeFar": 3,
+      "aoDirect": 0.4,
+      "aoSpecular": 0.5,
+      "dualLobe": {
+        "near": 0.8,
+        "far": 1.6,
+        "mix": 0.35
+      },
+      "fuzz": 0.35
+    },
+    "hair": {
+      "roughness": 0.7,
+      "envIntensity": 0.25,
+      "wrap": 0.45,
+      "primary": {
+        "strength": 0.16,
+        "exponent": 160,
+        "shift": 0.08
+      },
+      "secondary": {
+        "strength": 0.32,
+        "exponent": 36,
+        "shift": -0.12
+      },
+      "rootTone": 0.72,
+      "tipTone": 1.1,
+      "gradientLength": 0.2,
+      "mipAlpha": 0.3
+    },
+    "eyes": {
+      "scleraTone": 0.82,
+      "lidTop": 0.6,
+      "lidBottom": 0.3,
+      "corner": 0.35,
+      "scleraRoughness": 0.12
+    },
+    "lashes": {
+      "lowerAlpha": 0.55,
+      "lowerFromV": 0.56
+    }
+  }
+}

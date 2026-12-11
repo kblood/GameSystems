@@ -532,9 +532,135 @@ diffuseColor.a *= mix( 1.0, rzLash.x, step( rzLash.y, vMapUv.y ) );
   }, 'rzLash');
 }
 
+// ----------------------------------------------------------------------------------------------------------- fabric
+/** Fabric per CharacterCreator garment id (material 'Cloth_<id>'): weave pattern, its tiling over the garment UVs, sheen. */
+export const FABRICS = Object.freeze({
+  denim: Object.freeze({ weave: 'twill', repeat: 110, normal: 0.55, sheen: 0.12, wrap: 0.18, heather: 0.07 }),
+  twill: Object.freeze({ weave: 'twill', repeat: 150, normal: 0.4, sheen: 0.18, wrap: 0.2, heather: 0.04 }),
+  jersey: Object.freeze({ weave: 'knit', repeat: 150, normal: 0.45, sheen: 0.28, wrap: 0.25, heather: 0.05 }),
+  fleece: Object.freeze({ weave: 'fleece', repeat: 60, normal: 0.5, sheen: 0.45, wrap: 0.3, heather: 0.06 }),
+  poplin: Object.freeze({ weave: 'plain', repeat: 170, normal: 0.3, sheen: 0.16, wrap: 0.22, heather: 0.03 }),
+  wool: Object.freeze({ weave: 'twill', repeat: 90, normal: 0.45, sheen: 0.32, wrap: 0.25, heather: 0.08 }),
+  leather: Object.freeze({ weave: 'leather', repeat: 30, normal: 0.35, sheen: 0, wrap: 0.05, heather: 0.05 }),
+  satin: Object.freeze({ weave: 'plain', repeat: 220, normal: 0.15, sheen: 0.4, wrap: 0.2, heather: 0.02 }),
+});
+export const GARMENT_FABRIC = Object.freeze({
+  jeans: 'denim', tshirt: 'jersey', dress: 'jersey', shorts: 'twill', skirt: 'wool', shirt: 'poplin', hoodie: 'fleece',
+  jacket: 'twill', trenchcoat: 'twill', shoes: 'leather', boots: 'leather', bra: 'satin', panties: 'jersey', briefs: 'jersey',
+  lingerie: 'satin',
+});
+const weaveTextures = new Map();
+/** Height field of one weave tile (N², tileable): twill (2/2 diagonal), plain, knit (stacked V loops), fleece, leather. */
+export function weaveHeight(weave, N = 64, seed = 5) {
+  const rnd = mulberry32(seed), h = new Float32Array(N * N), threads = 8;
+  const noise = valueNoise(N, 16, rnd), coarse = valueNoise(N, 4, rnd);
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const fx = (x / N) * threads, fy = (y / N) * threads, cx = Math.floor(fx), cy = Math.floor(fy), lx = fx - cx, ly = fy - cy;
+    const n = noise[y * N + x];
+    let v;
+    if (weave === 'twill' || weave === 'plain') {
+      const warpTop = weave === 'twill' ? ((cx + cy) % 4 + 4) % 4 < 2 : (cx + cy) % 2 === 0;
+      const warp = Math.sin(Math.PI * lx), weft = Math.sin(Math.PI * ly);
+      v = warpTop ? 0.55 + 0.45 * warp * (0.7 + 0.3 * weft) : 0.55 + 0.45 * weft * (0.7 + 0.3 * warp);
+      v = v * (warpTop ? warp : weft) + 0.08 * n;
+    } else if (weave === 'knit') {
+      const col = (x / N) * threads * 2, lc = col - Math.floor(col), yy = fy + Math.abs(lc - 0.5) * 0.9;
+      v = Math.sin(Math.PI * lc) * (0.6 + 0.4 * Math.sin(Math.PI * (yy - Math.floor(yy)))) + 0.1 * n;
+    } else if (weave === 'fleece') {
+      v = 0.6 * n + 0.4 * coarse[y * N + x];
+    } else {
+      v = 1 - Math.abs(noise[y * N + x] - 0.5) * 2;   // leather: ridged grain
+      v = 0.7 * v * v + 0.3 * coarse[y * N + x];
+    }
+    h[y * N + x] = v;
+  }
+  return h;
+}
+function weaveTexture(weave) {
+  if (weaveTextures.has(weave)) return weaveTextures.get(weave);
+  const N = 64, h = weaveHeight(weave, N), data = new Uint8Array(N * N * 4), wrap = i => ((i % N) + N) % N;
+  const q = v => Math.round(Math.max(0, Math.min(1, v)) * 255);
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const o = y * N + x, gx = h[y * N + wrap(x + 1)] - h[y * N + wrap(x - 1)], gy = h[wrap(y + 1) * N + x] - h[wrap(y - 1) * N + x];
+    data[o * 4] = q(0.5 - gx * 0.9); data[o * 4 + 1] = q(0.5 - gy * 0.9); data[o * 4 + 2] = q(h[o]); data[o * 4 + 3] = 255;
+  }
+  const texture = new THREE.DataTexture(data, N, N, THREE.RGBAFormat);
+  texture.wrapS = texture.wrapT = THREE.RepeatWrapping; texture.generateMipmaps = true;
+  texture.minFilter = THREE.LinearMipmapLinearFilter; texture.magFilter = THREE.LinearFilter; texture.anisotropy = 4;
+  texture.needsUpdate = true; texture.name = `rzWeave_${weave}`;
+  weaveTextures.set(weave, markShared(texture));
+  return texture;
+}
+const FABRIC_PARS = /* glsl */`
+uniform sampler2D rzWeave; uniform sampler2D rzDetail;
+uniform vec4 rzFabric;     // weave repeat, normal strength, sheen, wrap
+uniform vec2 rzFabric2;    // heather strength, detail fade distance
+float rzFabNear = 0.0;
+mat3 rzCotangent( vec3 N, vec3 p, vec2 uv ) {
+  vec3 dp1 = dFdx( p ), dp2 = dFdy( p ); vec2 duv1 = dFdx( uv ), duv2 = dFdy( uv );
+  vec3 dp2perp = cross( dp2, N ), dp1perp = cross( N, dp1 );
+  vec3 T = dp2perp * duv1.x + dp1perp * duv2.x, B = dp2perp * duv1.y + dp1perp * duv2.y;
+  float s = inversesqrt( max( max( dot( T, T ), dot( B, B ) ), 1e-20 ) );
+  return mat3( T * s, B * s, N );
+}
+`;
+const FABRIC_ALBEDO = /* glsl */`
+rzFabNear = 1.0 - smoothstep( 0.5, rzFabric2.y, length( vViewPosition ) );
+#if RZ_LEVEL >= 2 && defined( USE_MAP )
+{   // heather: slow colour variation of the dye, plus thread-level light/dark
+  float rzHeather = texture2D( rzDetail, vMapUv * 3.0 ).b - 0.5;
+  float rzThread = texture2D( rzWeave, vMapUv * rzFabric.x ).b - 0.5;
+  diffuseColor.rgb *= 1.0 + rzHeather * rzFabric2.x * 2.0 + rzThread * 0.12 * rzFabNear;
+}
+#endif
+`;
+const FABRIC_NORMAL = /* glsl */`
+#if RZ_LEVEL >= 2 && defined( USE_MAP )
+{
+  vec2 rzW = texture2D( rzWeave, vMapUv * rzFabric.x ).xy * 2.0 - 1.0;
+  mat3 rzTbn = rzCotangent( normal, - vViewPosition, vMapUv );
+  normal = normalize( normal + rzTbn * vec3( rzW * rzFabric.y * rzFabNear, 0.0 ) );
+}
+#endif
+`;
+const FABRIC_DIRECT = /* glsl */`
+  vec3 L = directLight.direction;
+  float rzNL = dot( geometryNormal, L );
+  float dotNL = clamp( rzNL, 0.0, 1.0 );
+  vec3 irradiance = dotNL * directLight.color;
+  reflectedLight.directDiffuse += clamp( ( rzNL + rzFabric.w ) / ( 1.0 + rzFabric.w ), 0.0, 1.0 ) * directLight.color * BRDF_Lambert( material.diffuseColor );
+  reflectedLight.directSpecular += irradiance * BRDF_GGX( L, geometryViewDir, geometryNormal, material );
+  // fibre sheen: light scattered by loose fibres at grazing view, tinted by the dye
+  float rzNV = clamp( dot( geometryNormal, geometryViewDir ), 0.0, 1.0 );
+  reflectedLight.directDiffuse += pow( 1.0 - rzNV, 3.0 ) * clamp( rzNL + 0.3, 0.0, 1.0 ) * directLight.color * rzFabric.z * ( 0.25 + material.diffuseColor );
+`;
+/** Realism fabric for a garment material ('Cloth_<id>'): weave normal + thread shading, heather, fibre sheen, wrap diffuse. */
+export function realismFabric(material, { tier = 'MEDIUM', fabric } = {}) {
+  const level = tierLevel(tier);
+  if (!level || !material) return material;
+  const id = String(material.name || '').replace(/^Cloth_/, '');
+  const spec = FABRICS[fabric ?? GARMENT_FABRIC[id] ?? 'jersey'] ?? FABRICS.jersey;
+  const uniforms = ownUniforms(material, {
+    rzWeave: { value: weaveTexture(spec.weave) }, rzDetail: { value: skinDetailTexture() },
+    rzFabric: { value: new THREE.Vector4(spec.repeat, spec.normal, spec.sheen, spec.wrap) },
+    rzFabric2: { value: new THREE.Vector2(spec.heather, 2.5) },
+  });
+  material.userData.rzTier = tier; material.userData.rzFabric = spec;
+  return chain(material, shader => {
+    Object.assign(shader.uniforms, uniforms);
+    shader.defines = { ...shader.defines, RZ_LEVEL: level };
+    let f = shader.fragmentShader;
+    f = insertAfter(f, COMMON, FABRIC_PARS, 'fabric');
+    f = insertAfter(f, '#include <map_fragment>', FABRIC_ALBEDO, 'fabric');
+    f = insertAfter(f, '#include <normal_fragment_maps>', FABRIC_NORMAL, 'fabric');
+    f = replaceDirect(f, FABRIC_DIRECT, 'fabric');
+    shader.fragmentShader = f;
+  }, `rzFabric${level}`);
+}
+
 /**
  * Applies the tier's realism upgrade to a material by its CharacterCreator role. Returns the (possibly same) material.
- * role: 'skin' | 'hair' | 'brows' | 'lashes' | 'eyes' (iris) | null; name 'Eye' is the sclera.
+ * role: 'skin' | 'hair' | 'brows' | 'lashes' | 'eyes' (iris) | null; name 'Eye' is the sclera, 'Cloth_<id>' a garment.
  */
 export function upgradeRealism(material, { role, tier, geometry, maps, regions, variation }) {
   if (!tierLevel(tier) || !material) return material;
@@ -542,5 +668,6 @@ export function upgradeRealism(material, { role, tier, geometry, maps, regions, 
   if (role === 'hair') return realismHair(material, geometry, { tier, rootTip: !material.userData?.pluginUniforms?.ccRootTone });
   if (role === 'lashes') return realismLashes(material, { tier });
   if (role === 'eyes' || material.name === 'Eye') return realismEye(material, { tier });
+  if (/^Cloth_/.test(material.name || '')) return realismFabric(material, { tier });
   return material;
 }

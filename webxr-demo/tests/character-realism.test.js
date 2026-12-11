@@ -139,3 +139,33 @@ test('the committed skin maps are 1024² RGBA PNG (when present)', { skip: !exis
   const png = readFileSync(new URL('../../extensions/character-cc/data/skin_maps.png', import.meta.url));
   assert.equal(png.readUInt32BE(16), 1024); assert.equal(png.readUInt32BE(20), 1024); assert.equal(png[25], 6);
 });
+
+test('data/realism.json mirrors REALISM_PARAMS and the tier features (engine-neutral copy for Unity)', () => {
+  const doc = JSON.parse(readFileSync(new URL('../../extensions/character-cc/data/realism.json', import.meta.url), 'utf8'));
+  assert.deepEqual(doc.params, JSON.parse(JSON.stringify(REALISM_PARAMS)));
+  for (const [tier, features] of Object.entries(TIER_FEATURES)) {
+    const { level, ...rest } = doc.tiers[tier];
+    assert.equal(level, tierLevel(tier));
+    assert.deepEqual(rest, JSON.parse(JSON.stringify(features)));
+  }
+});
+
+test('fabric: garment ids map to fabrics, the patch chains after the tint-mask upgrade, weaves tile', async () => {
+  const { realismFabric, GARMENT_FABRIC, FABRICS, weaveHeight } = await import('../src/vendor/extensions/character-cc/index.js');
+  for (const fabric of Object.values(GARMENT_FABRIC)) assert.ok(FABRICS[fabric], fabric);
+  const m = new THREE.MeshStandardMaterial({ name: 'Cloth_jeans' });
+  m.onBeforeCompile = shader => { shader.fragmentShader = `uniform float ccMaskMark;\n${shader.fragmentShader}`; };
+  m.customProgramCacheKey = () => 'ccClothMask';
+  realismFabric(m, { tier: 'MEDIUM' });
+  assert.equal(m.userData.rzFabric, FABRICS.denim);
+  const shader = physicalShader();
+  m.onBeforeCompile(shader);
+  assert.ok(shader.fragmentShader.includes('ccMaskMark') && shader.fragmentShader.includes('rzCotangent'));
+  assert.equal(m.customProgramCacheKey(), 'ccClothMask|rzFabric2');
+  for (const weave of ['twill', 'plain', 'knit', 'fleece', 'leather']) {
+    const N = 32, h = weaveHeight(weave, N);
+    let edge = 0, inner = 0;
+    for (let y = 0; y < N; y++) { edge += Math.abs(h[y * N] - h[y * N + N - 1]); inner += Math.abs(h[y * N + 1] - h[y * N]); }
+    assert.ok(edge < inner * 3 + 1, `${weave} wraps (${edge.toFixed(2)} vs ${inner.toFixed(2)})`);
+  }
+});

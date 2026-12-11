@@ -25,7 +25,8 @@ import { tierLevel, TIER_FEATURES } from './realism.js';
 
 export { createAvatar, assetBaseURL, DEFAULT_ASSETS_URL, CHARACTER_QUALITY, LAYERS };
 export { CHARACTER_TIERS, TIER_FEATURES, REALISM_PARAMS, tierLevel, skinVariation, setSkinVariation, hashSeed, loadSkinMaps,
-  makeSkinDetailData, realismSkin, realismHair, realismEye, realismLashes, upgradeRealism, hairCrown } from './realism.js';
+  makeSkinDetailData, realismSkin, realismHair, realismEye, realismLashes, realismFabric, FABRICS, GARMENT_FABRIC, weaveHeight,
+  upgradeRealism, hairCrown } from './realism.js';
 export { createLifetime, createResourceOwner, frameDelta } from './lifecycle.js';
 export { cloneUniforms, upgradeSkin, upgradeHair, upgradeCornea, setSkinParams, createHairCollider } from './materials.js';
 export { bakeMorphs, loadTemplate, clearTemplates, instanceGeometry, disposeInstanceGeometry, isBaked, sharedUsers } from './share.js';

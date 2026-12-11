@@ -158,7 +158,8 @@ export async function createAvatar({ scene, physicsScene = scene, assetsURL, set
     await upgradeMaterials(root, g, quality, lifetime, owner, realismSkin);
     setupMaterials(root, quality); update();
     const eyeLife = createEyeLife({ blink: true });
-    clothing = createClothing({ loader, body, templateBody, bake: bakeFor, parts, lifetime, owner, getSex: () => CC.sexOf(values), onChange: () => {
+    clothing = createClothing({ loader, body, templateBody, bake: bakeFor, parts, lifetime, owner, getSex: () => CC.sexOf(values),
+      upgrade: realism ? material => upgradeRealism(material, { role: null, tier: realism }) : null, onChange: () => {
       setupMaterials(root, quality); update(); cloth?.reset();
     } });
     if (quality.cloth) {
