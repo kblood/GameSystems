@@ -64,6 +64,12 @@ namespace GameSystems.Crowd
         /// <summary>Seed the whole tier on a tier change while active (the browser seeds only at start or while paused).</summary>
         public bool SeedOnTierChange;
         /// <summary>
+        /// A teleport (a respawn, a fast travel): when the observer moves more than this many metres between two ticks, the
+        /// people left outside far are gone and the tier is seeded around the new spot as at start, instead of refilling from the
+        /// far ring a few spawns a tick (a Unity crowd of 1860 would take 40 s). 0: never (the browser).
+        /// </summary>
+        public double ReseedJump;
+        /// <summary>
         /// Spread each new person's first step over their update period (by slot), so the people on the 5 and 10 Hz bands do not
         /// all step on the same tick. The browser steps them together, which costs nothing at 60 people but makes every fifth tick
         /// of a crowd of thousands several times dearer than the rest.
@@ -76,7 +82,7 @@ namespace GameSystems.Crowd
     /// <summary>Counters for telemetry and the acceptance checks (pedestrians.js debug stats, population stats).</summary>
     public sealed class CrowdStats
     {
-        public int Records, Statistical, Recycled, Crossings, StallEvents, DestinationsReached, Jaywalks, Expired, Seeded, Conversations;
+        public int Records, Statistical, Recycled, Crossings, StallEvents, DestinationsReached, Jaywalks, Expired, Seeded, Conversations, Reseeds;
         public double HiddenDistance;
         public long Moves, Ticks;
     }
@@ -226,16 +232,35 @@ namespace GameSystems.Crowd
             rain = wetness;
             if (Options.Districts != null) nextDensity *= Options.Districts.DensityAt(x, z);
             bool changed = (int)JsMath.Round(quality.People * nextDensity) != PeopleCap;
+            bool jumped = hasContext && seededQuality != null && Options.ReseedJump > 0 && WalkGraph.Flat(x, z, ox, oz) > Options.ReseedJump;
             density = nextDensity;
             contextRefresh = contextRefresh || !hasContext || contextActive != active;
             hasContext = true;
             contextNow = now; ox = x; oy = y; oz = z; contextActive = active;
+            if (jumped) LeaveBehind(now);
             if (changed || needsTrim || seededQuality != quality) TrimTier(now);
-            if (seededQuality != quality)
+            if (seededQuality != quality || jumped)
             {
-                if (seededQuality == null || !active || Options.SeedOnTierChange) SeedTier(now);
+                if (seededQuality == null || !active || Options.SeedOnTierChange || jumped) SeedTier(now);
                 seededQuality = quality;
             }
+        }
+
+        /// <summary>
+        /// After a teleport (<see cref="CrowdOptions.ReseedJump"/>): everyone left outside far is gone, so the seeding that follows
+        /// has their slots, and the people step and are ranked on this tick. Kept: the dead and whoever a story holds (protected,
+        /// fleeing, fighting, reporting). A walker on a crossing goes too: the population job keeps one till the far kerb so that
+        /// nobody vanishes from a zebra in view, but out there nobody sees it.
+        /// </summary>
+        private void LeaveBehind(double now)
+        {
+            foreach (var actor in Ambient)
+            {
+                if (actor.Expired || actor.Dead || actor.Protected || actor.ReportUntil > now || actor.FleeUntil > now || actor.FightUntil > now) continue;
+                if (WalkGraph.Flat(actor.X, actor.Z, ox, oz) >= quality.Far + 0.75) Expire(actor);
+            }
+            Stats.Reseeds++;
+            pedestrianJob.Next = double.NegativeInfinity;
         }
 
         // ---- slots ---------------------------------------------------------------------------------------------------------------------

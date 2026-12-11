@@ -1,6 +1,6 @@
 {
   "name": "com.gamesystems.crowd",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "displayName": "GameSystems Crowd",
   "description": "Engine-free pedestrian crowd core ported from the OpenCity browser build (src/systems/population, the civilian walkers of src/game/combat/pedestrians.js, src/game/people/appearance.js, src/game/city/districts.js) and the GameSystems ai kit's steering: the sidewalk walk graph, spawn and recycle rules, itineraries, walk lines with corner and portal handling, crossings gated by a signal interface with jaywalking, separation and sidestep avoidance, the knee-ray step-back and stall count, follower pairs, plaza spots, district densities, per-band update rates, ambient conversations and the seeded looks. Runtime/Core has no UnityEngine reference and is checked against JS goldens with dotnet test.",
   "unity": "6000.3",

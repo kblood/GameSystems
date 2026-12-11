@@ -182,6 +182,38 @@ namespace GameSystems.Crowd.Tests
         }
 
         [Test]
+        public void TeleportReseedsOnlyWhenAsked()
+        {
+            foreach (double jump in new[] { 0.0, 60.0 })
+            {
+                var sim = Crowd(300, 30, 170, 24, refill: 12);
+                sim.Options.ReseedJump = jump;
+                int frame = 0;
+                // Driving at 40 m/s is no teleport.
+                for (; frame < 60 * 5; frame++) sim.Tick(frame / 60.0, 120 - frame / 60.0 * 40, Graph.Curb, 120, true);
+                Assert.That(sim.Stats.Reseeds, Is.Zero, "reseeds while driving");
+                double x = 120 - frame / 60.0 * 40;
+                int before = sim.Visible.Count;
+                // To the far side of the graph (beyond far), then a quarter of a second there.
+                for (int end = frame + 15; frame < end; frame++) sim.Tick(frame / 60.0, 420, Graph.Curb, 120, true);
+                int after = sim.Visible.Count, cap = sim.PeopleCap;
+                int left = sim.Ambient.Count(a => !a.Expired && WalkGraph.Flat(a.X, a.Z, 420, 120) >= 170), pinned = sim.Ambient.Count(a => !a.Expired && a.OnCrossing);
+                TestContext.Progress.WriteLine($"reseed jump {jump}: {before} drawn before the teleport, {after} of {cap} a quarter second after, {sim.Stats.Reseeds} reseeds; live {sim.Live}, left behind {left}, on crossings {pinned}, seeded {sim.Stats.Seeded}");
+                Assert.That(420 - x, Is.GreaterThan(170 + 60), "the teleport leaves far");
+                if (jump > 0)
+                {
+                    Assert.That(sim.Stats.Reseeds, Is.EqualTo(1));
+                    Assert.That(after, Is.GreaterThanOrEqualTo(cap * 0.95));
+                }
+                else
+                {
+                    Assert.That(sim.Stats.Reseeds, Is.Zero);
+                    Assert.That(after, Is.LessThan(cap * 0.5));
+                }
+            }
+        }
+
+        [Test]
         public void ConversationsHoldTwoWalkersFacingEachOther()
         {
             var spots = new List<PlazaSpot> { new PlazaSpot(124, 117.6, "talk", Math.PI / 2), new PlazaSpot(125.2, 117.6, "talk", -Math.PI / 2) };

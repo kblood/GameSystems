@@ -67,7 +67,7 @@ HIGH 180 s across two districts with plaza spots and social holds, hurries and f
 at 60 frames a second, every slot and counter at each snapshot. All of it matches bit for bit except yaw (`Math.Atan2` differs from
 V8 by an ulp; checked at 1e-6). `CrowdBehaviourTests` covers what the browser does not have: the Unity HIGH crowd (1860 walkers)
 staying inside its walk strips and out of solids, its frame cost, `RefillPerTick`, `SpawnClear`, `StaggerMoves`,
-`SeedOnTierChange` and the conversations.
+`SeedOnTierChange`, `ReseedJump` (a teleport seeds the tier around the new spot) and the conversations.
 
 ### Missions goldens
 
