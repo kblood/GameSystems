@@ -122,7 +122,7 @@
       "envIntensity": 0.25,
       "wrap": 0.45,
       "primary": {
-        "strength": 0.05,
+        "strength": 0.03,
         "exponent": 160,
         "shift": 0.08
       },

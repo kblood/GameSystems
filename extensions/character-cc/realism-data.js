@@ -34,7 +34,7 @@ export const REALISM_PARAMS = Object.freeze({
     roughness: 0.7, envIntensity: 0.25, wrap: 0.45,
     // primary ~ Marschner R lobe: Fresnel 0.046 x a 5 degree longitudinal width, so dim; it was 0.16 and read as white
     // smears on black hair. strandContrast breaks the lobe up along the texture's strands (relative to its mean).
-    primary: Object.freeze({ strength: 0.05, exponent: 160, shift: 0.08 }),
+    primary: Object.freeze({ strength: 0.03, exponent: 160, shift: 0.08 }),
     secondary: Object.freeze({ strength: 0.2, exponent: 36, shift: -0.12 }),
     strandContrast: 1.0, jitterShift: 0.25,
     // coily styles (afro, curls, locs): strands point every way, so no crown-aligned band; a dim broad sheen instead
