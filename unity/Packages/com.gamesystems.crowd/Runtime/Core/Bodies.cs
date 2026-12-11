@@ -35,6 +35,11 @@ namespace GameSystems.Crowd
         public double SideHold = 1.2;
         /// <summary>A walker moving slower than this (m/s: shoved, nudged, shuffling into a spot) keeps the way it faces.</summary>
         public double TurnSpeed = 0.25;
+        /// <summary>
+        /// Held up this long (s), a walker yields: it may back off, slide round whoever is in the way on either side and forgets
+        /// the side it meant to pass on (a jam of people meeting head on clears; otherwise a walker never steps back).
+        /// </summary>
+        public double YieldAfter = 1.0;
         public double PlayerRadius = 0.34;
         /// <summary>Walkers steer to pass the player no closer than this (centre to centre).</summary>
         public double PlayerSpace = 1.3;
@@ -184,7 +189,7 @@ namespace GameSystems.Crowd
                 // Never backwards: someone close ahead slows a walker to a stand while the sidestep takes it round; people do not
                 // back away from a stranger's shoulder.
                 double along = (vx * wx + vz * wz) / sp;
-                if (along < 0) { vx -= along * wx / sp; vz -= along * wz / sp; }
+                if (along < 0 && !Yielding(agent)) { vx -= along * wx / sp; vz -= along * wz / sp; }
             }
             double speed = JsMath.Hypot(vx, vz), cap = maxSpeed * 1.15;
             if (speed > cap) { vx *= cap / speed; vz *= cap / speed; }
@@ -217,7 +222,7 @@ namespace GameSystems.Crowd
             int room = RoomSide(strip, ox, oz, gap);
             if (room != 0) side = -room * RightOfLateral(strip, hx, hz);
             // The side already chosen (this one or someone just before): kept, or the sidestep flips as the lateral offset does.
-            else if (agent.PassUntil > Now && agent.PassSide != 0) side = agent.PassSide;
+            else if (agent.PassUntil > Now && agent.PassSide != 0 && !Yielding(agent)) side = agent.PassSide;
             agent.PassSide = (int)side; agent.PassUntil = Now + o.SideHold;
             double urgency = (1 - t / o.Horizon) * (1 - miss / want);
             sx += hz * side * o.AvoidGain * urgency * 2;
@@ -356,7 +361,7 @@ namespace GameSystems.Crowd
             ground = strip == null && Walkable(cx, a.Y, cz) ? a.Y : double.NaN;
             this.corridor = corridor;
             gap = a.BodyBlocked > Options.SqueezeAfter ? Math.Min(Options.Gap, Options.Squeeze) : Options.Gap;
-            bool slid = false;
+            bool slid = false, yielding = Yielding(a);
             for (int iter = 0; iter < 4; iter++)
             {
                 bool moved = false;
@@ -376,7 +381,7 @@ namespace GameSystems.Crowd
                         continue;
                     }
                     moved |= Slide(cx, cz, ref nx, ref nz, ux, uz, d1, Math.Min(gap, d0), hx, hz, step, other.X, other.Z,
-                        Prefer(a, strip, other.X, other.Z, gap, ux, uz, hx, hz));
+                        Prefer(a, strip, other.X, other.Z, gap, ux, uz, hx, hz), !yielding);
                     slid = true;
                 }
                 if (PlayerActive)
@@ -386,7 +391,7 @@ namespace GameSystems.Crowd
                     {
                         double ux = (cx - PlayerX) / d0, uz = (cz - PlayerZ) / d0;
                         moved |= Slide(cx, cz, ref nx, ref nz, ux, uz, d1, Math.Min(PlayerGap, d0), hx, hz, step, PlayerX, PlayerZ,
-                            Prefer(a, strip, PlayerX, PlayerZ, PlayerGap, ux, uz, hx, hz));
+                            Prefer(a, strip, PlayerX, PlayerZ, PlayerGap, ux, uz, hx, hz), !yielding);
                         slid = true;
                     }
                 }
@@ -404,9 +409,9 @@ namespace GameSystems.Crowd
                         if (Math.Abs(along) < 0.5 * step || prefer != 0 && Math.Sign(along) != prefer)
                         {
                             double side = prefer != 0 ? prefer : Math.Abs(along) > 0.1 * step ? Math.Sign(along) : tx * -hz + tz * hx >= 0 ? 1 : -1;
-                            // Never back the way the walker came (see Slide).
-                            if ((tx * hx + tz * hz) * side > -0.2) { mx = tx * side * step * 0.8; mz = tz * side * step * 0.8; }
-                            else if (mx * hx + mz * hz < 0) { mx = 0; mz = 0; }
+                            // Never back the way the walker came (see Slide): round the other side.
+                            if (!yielding && (tx * hx + tz * hz) * side < -0.2) side = -side;
+                            mx = tx * side * step * 0.8; mz = tz * side * step * 0.8;
                         }
                         nx = cx + mx; nz = cz + mz;
                         c1 = Clearance(nx, a.Y, nz, out gx, out gz);
@@ -449,7 +454,7 @@ namespace GameSystems.Crowd
         /// (ux, uz): from the thing to the walker.
         /// </summary>
         private static bool Slide(double cx, double cz, ref double nx, ref double nz, double ux, double uz, double d1, double need,
-            double hx, double hz, double step, double ox, double oz, int prefer)
+            double hx, double hz, double step, double ox, double oz, int prefer, bool onward = true)
         {
             if (d1 >= need - 1e-9) return false;
             double mx = nx - cx, mz = nz - cz, inward = -(mx * ux + mz * uz);
@@ -458,16 +463,19 @@ namespace GameSystems.Crowd
             if (Math.Abs(along) < 0.5 * step || prefer != 0 && Math.Sign(along) != prefer)
             {
                 double side = prefer != 0 ? prefer : Math.Abs(along) > 0.1 * step ? Math.Sign(along) : tx * -hz + tz * hx >= 0 ? 1 : -1;
-                // Round it, but never back the way the walker came (a body beside it, passed on the far side): then only what
-                // is left of the step, if that still goes on.
-                if ((tx * hx + tz * hz) * side > -0.2) { mx = tx * side * step * 0.8; mz = tz * side * step * 0.8; }
-                else if (mx * hx + mz * hz < 0) { mx = 0; mz = 0; }
+                // Round it, but never back the way the walker came (a body beside it, passed on the far side): round the
+                // other side then.
+                if (onward && (tx * hx + tz * hz) * side < -0.2) side = -side;
+                mx = tx * side * step * 0.8; mz = tz * side * step * 0.8;
             }
             nx = cx + mx; nz = cz + mz;
             double dx = nx - ox, dz = nz - oz, d = Math.Sqrt(dx * dx + dz * dz);
             if (d < need && d > 1e-6) { nx = ox + dx / d * need; nz = oz + dz / d * need; }
             return true;
         }
+
+        /// <summary>Held up for <see cref="BodyOptions.YieldAfter"/>: the walker may back off and pass on either side.</summary>
+        private bool Yielding(CrowdActor a) => a.BodyBlocked > Options.YieldAfter;
 
         /// <summary>Whether <paramref name="other"/> (at -(ux, uz) from the walker) is ahead of it, walking its way (heading (hx, hz)).</summary>
         private static bool Following(CrowdActor other, double ux, double uz, double hx, double hz)
@@ -497,7 +505,7 @@ namespace GameSystems.Crowd
         private int Prefer(CrowdActor a, WalkLink strip, double ox, double oz, double need, double ux, double uz, double hx, double hz)
         {
             int prefer = Prefer(strip, ox, oz, need, ux, uz);
-            if (prefer != 0 || a.PassSide == 0 || a.PassUntil <= Now) return prefer;
+            if (prefer != 0 || a.PassSide == 0 || a.PassUntil <= Now || Yielding(a)) return prefer;
             // The tangent (-uz, ux) against the side (hz, -hx) x PassSide.
             double t = -(ux * hx + uz * hz) * a.PassSide;
             return Math.Abs(t) < 0.2 ? 0 : t > 0 ? 1 : -1;
