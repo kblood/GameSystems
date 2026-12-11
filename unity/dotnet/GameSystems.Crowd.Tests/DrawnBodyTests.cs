@@ -75,6 +75,61 @@ namespace GameSystems.Crowd.Tests
         }
 
         [Test]
+        public void SteeredWalkersWalkRoundEachOtherInsteadOfBeingPushed()
+        {
+            // Two walkers whose simulated places pass 30 cm apart (closer than two bodies), head on, at walking speed: the hard
+            // spacing alone parts the drawn roots by pushes; with the steer their feet walk round each other.
+            (double pushes, double minGap, double maxOffset) Run(double reach)
+            {
+                var g = GaitCurve.Player();
+                var s = new DrawnSpacing { SteerReach = reach };
+                var a = new GaitFollower(g); var b = new GaitFollower(g);
+                double dt = 1.0 / 60, v = 1.35, pa = 0, pb = 0.5, oax = 0, oaz = 0, obx = 0, obz = 0, pushes = 0, minGap = 9, maxOffset = 0;
+                a.Reset(0, -6, 0, v); b.Reset(0.3, 6, 180, v);
+                for (int i = 0; i < 60 * 9; i++)
+                {
+                    double t = i * dt, az = -6 + v * t, bz = 6 - v * t;
+                    a.Step(0 + oax, az + oaz, 0, v, 0, dt, pa);
+                    b.Step(0.3 + obx, bz + obz, 0, -v, 180, dt, pb);
+                    pa = (pa + a.Rate * dt / g.CycleDuration(Math.Max(a.Param, 0.02))) % 1;
+                    pb = (pb + b.Rate * dt / g.CycleDuration(Math.Max(b.Param, 0.02))) % 1;
+                    s.Clear();
+                    s.Add(a.X, a.Z, false, 0, 0, az);
+                    s.Add(b.X, b.Z, false, 0, 0.3, bz);
+                    s.Steer(dt, false, 0, 0);
+                    s.Separate(false, 0, 0);
+                    s.Carry(0, ref oax, ref oaz, dt);
+                    s.Carry(1, ref obx, ref obz, dt);
+                    a.Shift(s.DX[0], s.DZ[0]); b.Shift(s.DX[1], s.DZ[1]);
+                    pushes += Math.Sqrt(s.DX[0] * s.DX[0] + s.DZ[0] * s.DZ[0]) + Math.Sqrt(s.DX[1] * s.DX[1] + s.DZ[1] * s.DZ[1]);
+                    minGap = Math.Min(minGap, Math.Sqrt((a.X - b.X) * (a.X - b.X) + (a.Z - b.Z) * (a.Z - b.Z)));
+                    maxOffset = Math.Max(maxOffset, Math.Sqrt(oax * oax + oaz * oaz));
+                }
+                Assert.That(Math.Sqrt(oax * oax + oaz * oaz), Is.LessThan(0.01), "the offset fades once they have passed");
+                return (pushes, minGap, maxOffset);
+            }
+            var hard = Run(0);
+            var soft = Run(0.4);
+            TestContext.Progress.WriteLine($"pushed {hard.pushes:F3} m without the steer, {soft.pushes:F3} m with it; closest {hard.minGap:F3} / {soft.minGap:F3} m; offset up to {soft.maxOffset:F3} m");
+            Assert.That(hard.pushes, Is.GreaterThan(0.1), "head on, the hard spacing pushes");
+            Assert.That(soft.pushes, Is.LessThan(hard.pushes * 0.25), "the steer leaves little to push");
+            Assert.That(soft.minGap, Is.GreaterThanOrEqualTo(2 * 0.25 - 1e-6), "and the two never overlap");
+            Assert.That(soft.maxOffset, Is.LessThanOrEqualTo(0.4 + 1e-9), "within SteerMax");
+            // The steer never aims a walker onto ground it may not be on: a walker by the kerb (x = 1) steered toward it keeps
+            // its offset off the carriageway.
+            var k = new DrawnSpacing { SteerReach = 0.4, Off = (x, z) => x > 1.0 };
+            k.Add(0.9, 0, false, 0, 0.9, 0);
+            k.Add(0.5, 0, true, 0);
+            double ox = 0, oz = 0;
+            for (int i = 0; i < 120; i++)
+            {
+                k.Steer(1.0 / 60, false, 0, 0);
+                k.Carry(0, ref ox, ref oz, 1.0 / 60);
+                Assert.That(0.9 + ox, Is.LessThanOrEqualTo(1.0), "offset stays off the carriageway");
+            }
+        }
+
+        [Test]
         public void FollowerWalksAGlideByItsFeetAndStopsFeetTogether()
         {
             var g = GaitCurve.Player();

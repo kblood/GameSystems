@@ -33,6 +33,8 @@ namespace GameSystems.Crowd
 
         public double[] X = new double[64], Z = new double[64], Y = new double[64], DX = new double[64], DZ = new double[64];
         public double[] HX = new double[64], HZ = new double[64];
+        /// <summary>This frame's steer of each walker from <see cref="Steer"/> (m), for <see cref="Carry"/>.</summary>
+        public double[] SX = new double[64], SZ = new double[64];
         public bool[] Fixed = new bool[64], HasHome = new bool[64];
         public int Count;
         /// <summary>Walkers moved back off <see cref="Off"/> this frame and in all.</summary>
@@ -59,11 +61,66 @@ namespace GameSystems.Crowd
                 int n = X.Length * 2;
                 Array.Resize(ref X, n); Array.Resize(ref Z, n); Array.Resize(ref Y, n); Array.Resize(ref DX, n); Array.Resize(ref DZ, n);
                 Array.Resize(ref HX, n); Array.Resize(ref HZ, n); Array.Resize(ref Fixed, n); Array.Resize(ref HasHome, n);
+                Array.Resize(ref SX, n); Array.Resize(ref SZ, n);
             }
-            X[Count] = x; Z[Count] = z; Y[Count] = y; DX[Count] = DZ[Count] = 0; Fixed[Count] = isFixed;
+            X[Count] = x; Z[Count] = z; Y[Count] = y; DX[Count] = DZ[Count] = SX[Count] = SZ[Count] = 0; Fixed[Count] = isFixed;
             HasHome[Count] = !double.IsNaN(homeX) && !double.IsNaN(homeZ);
             HX[Count] = homeX; HZ[Count] = homeZ;
             return Count++;
+        }
+
+        /// <summary>
+        /// Soft spacing ahead of the hard one. <see cref="Separate"/> parts two capsules that meet by moving the drawn roots, and
+        /// a root moved under a planted foot slides that foot before IK puts it back. Walkers that come within
+        /// <see cref="SteerReach"/> of touching (each other, a figure, the player) instead aim a little apart: <see cref="Steer"/>
+        /// gives each a steer of <see cref="SteerGain"/> times how far inside that reach it is, per second, and the game keeps it
+        /// with <see cref="Carry"/> as an offset of the target its feet walk to. They walk round each other, and the hard push is
+        /// left for the few that still meet. Off by default (reach 0).
+        /// </summary>
+        public double SteerReach, SteerGain = 16, SteerHold = 0.8, SteerMax = 0.4;
+
+        /// <summary>Fills <see cref="SX"/>/<see cref="SZ"/> with this frame's steer of each movable walker (see
+        /// <see cref="SteerReach"/>) over <paramref name="dt"/> seconds, from where they are drawn before <see cref="Separate"/>.</summary>
+        public void Steer(double dt, bool player, double px, double pz)
+        {
+            Array.Clear(SX, 0, Count);
+            Array.Clear(SZ, 0, Count);
+            if (SteerReach <= 0 || dt <= 0) return;
+            double need = 2 * Radius + Margin + SteerReach, needP = Radius + PlayerRadius + Margin + SteerReach, k0 = SteerGain * dt;
+            for (int i = 0; i < Count; i++)
+            {
+                bool fi = Fixed[i];
+                for (int j = i + 1; j < Count; j++)
+                {
+                    if (fi && Fixed[j]) continue;
+                    double ex = X[j] - X[i], ez = Z[j] - Z[i], d2 = ex * ex + ez * ez;
+                    if (d2 >= need * need || d2 < 1e-12) continue;
+                    double d = Math.Sqrt(d2), k = k0 * (need - d) / d;
+                    double wi = fi ? 0 : Fixed[j] ? 1 : 0.5, wj = 1 - wi;
+                    SX[i] -= ex * k * wi; SZ[i] -= ez * k * wi;
+                    SX[j] += ex * k * wj; SZ[j] += ez * k * wj;
+                }
+                if (!player || fi) continue;
+                double qx = X[i] - px, qz = Z[i] - pz, q2 = qx * qx + qz * qz;
+                if (q2 >= needP * needP || q2 < 1e-12) continue;
+                double q = Math.Sqrt(q2), kp = k0 * (needP - q) / q;
+                SX[i] += qx * kp; SZ[i] += qz * kp;
+            }
+        }
+
+        /// <summary>
+        /// Walker <paramref name="i"/>'s steering offset (<paramref name="ox"/>, <paramref name="oz"/>), kept by the game from
+        /// frame to frame: it fades with time constant <see cref="SteerHold"/> (s), takes this frame's <see cref="Steer"/>, and
+        /// stays within <see cref="SteerMax"/>. An offset that would aim a walker with a home onto <see cref="Off"/> ground (its
+        /// home off it) is halved instead, so the steer never leads a walker onto the carriageway to be put back.
+        /// </summary>
+        public void Carry(int i, ref double ox, ref double oz, double dt)
+        {
+            double fade = SteerHold > 0 ? Math.Exp(-dt / SteerHold) : 0;
+            double nx = ox * fade + SX[i], nz = oz * fade + SZ[i], m = Math.Sqrt(nx * nx + nz * nz);
+            if (m > SteerMax) { nx *= SteerMax / m; nz *= SteerMax / m; }
+            if (Off != null && HasHome[i] && Off(HX[i] + nx, HZ[i] + nz) && !(HomeOff ?? Off)(HX[i], HZ[i])) { nx = ox * 0.5; nz = oz * 0.5; }
+            ox = nx; oz = nz;
         }
 
         /// <summary>
