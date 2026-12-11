@@ -97,6 +97,9 @@ namespace GameSystems.Crowd
         public int Records, Statistical, Recycled, Crossings, StallEvents, DestinationsReached, Jaywalks, Expired, Seeded, Conversations, Reseeds;
         /// <summary>With bodies: walkers that gave up on a way blocked for good (a jam on a narrow path) and turned back.</summary>
         public int TurnBacks;
+        /// <summary>With bodies: steps aside out of the player's way (<see cref="Bodies.YieldToPlayer"/>), and walker pairs found
+        /// closer than two capsule radii after a tick and parted (<see cref="Bodies.Untangle"/>; 0 when every step was legal).</summary>
+        public long PlayerYields, Untangled;
         public double HiddenDistance;
         public long Moves, Ticks;
     }
@@ -546,7 +549,11 @@ namespace GameSystems.Crowd
                 actor.Present(now);
                 bool attempted = elapsed > 0 && moving && (Body != null ? MoveBody(actor, elapsed, now) : Move(actor, elapsed, now));
                 if (attempted) Neighbours.Moved(actor);
-                if (Body != null && moving) Body.Shove(actor);
+                if (Body != null && moving)
+                {
+                    if (Body.YieldToPlayer(actor, elapsed)) Stats.PlayerYields++;
+                    Body.Shove(actor);
+                }
                 actor.TravelAttempted = attempted;
                 Stats.Moves++;
                 SidewalkMotion.PedestrianMotion(bx, bz, actor.X, actor.Z, elapsed, actor.Yaw, out double speed, out bool motionMoving, out double yaw);
@@ -582,6 +589,7 @@ namespace GameSystems.Crowd
                     actor.RootX = actor.X; actor.RootY = actor.Y; actor.RootZ = actor.Z;
                 }
             }
+            if (Body != null && moving) Stats.Untangled += Body.Untangle(Simulated, quality.Near);
             if (Options.Conversations > 0) conversations.Step(now);
         }
 

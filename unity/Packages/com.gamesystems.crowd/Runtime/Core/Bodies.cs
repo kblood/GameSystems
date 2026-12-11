@@ -43,6 +43,13 @@ namespace GameSystems.Crowd
         public double PlayerRadius = 0.34;
         /// <summary>Walkers steer to pass the player no closer than this (centre to centre).</summary>
         public double PlayerSpace = 1.3;
+        /// <summary>
+        /// A walker in the walking player's path (within this far ahead, m, and reached within <see cref="YieldHorizon"/> s)
+        /// steps aside, square to the player's way, at up to <see cref="YieldSpeed"/> m/s, onto its strip or walkable ground
+        /// beside it. 0 speed: off (before 0.3.11 a walker only got out of the way once the player pressed on it, a centimetre a
+        /// tick, so at a low tick rate the player stood held behind it for seconds).
+        /// </summary>
+        public double YieldAhead = 1.8, YieldHorizon = 1.2, YieldSpeed = 1.6;
         /// <summary>A walker within this of its corner has arrived (the browser: 4 cm, which every walker must pass through).</summary>
         public double Reach = 0.3;
         /// <summary>The walk strip's half width at a corner (the browser narrows it to nothing).</summary>
@@ -127,7 +134,8 @@ namespace GameSystems.Crowd
         private double PlayerGap => Options.PlayerRadius + Options.Radius + 0.04;
         // Constrain's walker: its ground when it walks off its strip on walkable ground (NaN: on its strip, or not on walkable
         // ground), the strip it walks onto (it may step anywhere on that), and the gap it keeps.
-        private double ground = double.NaN, gap;
+        private double ground = double.NaN, gap, queried;
+        private readonly List<CrowdActor> legalQuery = new List<CrowdActor>(16), untangleQuery = new List<CrowdActor>(16);
         private WalkLink corridor;
 
         // ---- steering ------------------------------------------------------------------------------------------------------------
@@ -355,7 +363,8 @@ namespace GameSystems.Crowd
             if (step < 1e-9) return false;
             double hx = (nx - cx) / step, hz = (nz - cz) / step;
             near.Clear();
-            sim.Neighbours.Query(cx, cz, Options.Gap + step + 0.05, near);
+            queried = Options.Gap + step + 0.05;
+            sim.Neighbours.Query(cx, cz, queried, near);
             double c0 = solids == null ? double.PositiveInfinity : Clearance(cx, a.Y, cz, out _, out _);
             // Off the strip, a walker on walkable ground keeps to it (no short cut over the carriageway to a spot or a line).
             ground = strip == null && Walkable(cx, a.Y, cz) ? a.Y : double.NaN;
@@ -565,6 +574,14 @@ namespace GameSystems.Crowd
                 if (other == a || other.Dead) continue;
                 if (Violates(cx, cz, nx, nz, other.X, other.Z, gap)) return false;
             }
+            // A slide pushed out of a solid can end further off than the step: whoever is near there was not in the list.
+            if (WalkGraph.Flat(cx, cz, nx, nz) + gap > queried - 1e-6)
+            {
+                legalQuery.Clear();
+                sim.Neighbours.Query(nx, nz, gap + 0.05, legalQuery);
+                foreach (var other in legalQuery)
+                    if (other != a && !other.Dead && Violates(cx, cz, nx, nz, other.X, other.Z, gap)) return false;
+            }
             if (PlayerActive && Violates(cx, cz, nx, nz, PlayerX, PlayerZ, PlayerGap)) return false;
             if (solids != null && Clearance(nx, a.Y, nz, out _, out _) < Math.Min(Options.Radius, c0) - 1e-6) return false;
             if (sim.Options.Obstacles != null && sim.Options.Obstacles.Blocked(cx, a.Y + 0.65, cz, nx, a.Y + 0.65, nz) && c0 >= Options.Radius) return false;
@@ -648,6 +665,14 @@ namespace GameSystems.Crowd
             if (!PlayerActive || a.Fixture != null) return;
             double dx = a.X - PlayerX, dz = a.Z - PlayerZ, d = JsMath.Hypot(dx, dz), gap = PlayerGap;
             if (d >= gap) return;
+            // Pressed by a walking player: pushed as far as the player comes on in a tick (at most 0.25 m), not only to its
+            // gap, so it is not in the way again by the time it next moves.
+            double pv = JsMath.Hypot(PlayerVX, PlayerVZ);
+            if (pv > 0.3 && d > 1e-4 && Dt > 0)
+            {
+                double toward = (dx * PlayerVX + dz * PlayerVZ) / (d * pv);
+                if (toward > 0) gap += Math.Min(0.25, toward * pv * Dt);
+            }
             if (d < 1e-4) { dx = Math.Sin(a.Yaw); dz = Math.Cos(a.Yaw); d = 1; }
             double ux = dx / d, uz = dz / d, rx = a.X - PlayerX, rz = a.Z - PlayerZ;
             double c0 = Clearance(a.X, a.Y, a.Z, out _, out _);
@@ -672,6 +697,111 @@ namespace GameSystems.Crowd
                 }
                 if (Options.Squeeze >= Options.Gap) break;
             }
+        }
+
+        /// <summary>
+        /// A walker in the walking player's path (<see cref="BodyOptions.YieldAhead"/>, <see cref="BodyOptions.YieldHorizon"/>)
+        /// steps aside, square to the player's way, toward the side it already stands on (by its index when dead ahead), the
+        /// other side when that is taken: on its strip, or onto walkable ground beside it, never closer to anyone than the
+        /// squeeze gap, nor into a solid. Whether it stepped. <paramref name="dt"/>: the time since its last move.
+        /// </summary>
+        internal bool YieldToPlayer(CrowdActor a, double dt)
+        {
+            if (!PlayerActive || a.Fixture != null || dt <= 0 || Options.YieldSpeed <= 0) return false;
+            double pv = JsMath.Hypot(PlayerVX, PlayerVZ);
+            if (pv < 0.3) return false;
+            double hx = PlayerVX / pv, hz = PlayerVZ / pv, sx = -hz, sz = hx;
+            double rx = a.X - PlayerX, rz = a.Z - PlayerZ;
+            double ahead = rx * hx + rz * hz, lateral = rx * sx + rz * sz, clear = PlayerGap + 0.1;
+            if (ahead < 0 || ahead > Options.YieldAhead || Math.Abs(lateral) >= clear) return false;
+            double closing = pv - (a.VelX * hx + a.VelZ * hz);
+            if (closing < 0.2 || ahead / closing > Options.YieldHorizon) return false;
+            double side = Math.Abs(lateral) > 0.03 ? Math.Sign(lateral) : (a.Index & 1) == 0 ? 1 : -1;
+            double c0 = Clearance(a.X, a.Y, a.Z, out _, out _), most = Options.YieldSpeed * dt;
+            for (int attempt = 0; attempt < 2; attempt++, side = -side)
+            {
+                double move = JsMath.Clamp(side * clear - lateral, -most, most);
+                if (Math.Abs(move) < 1e-3) return false;
+                if (StepAside(a, a.X + sx * move, a.Z + sz * move, c0) || StepAside(a, a.X + sx * move * 0.5, a.Z + sz * move * 0.5, c0)) return true;
+            }
+            return false;
+        }
+
+        /// <summary>Moves <paramref name="a"/> to (nx, nz) beside its way: on walkable ground there, else as far as its strip
+        /// allows; never closer to anyone than the squeeze gap, nor to the player, nor into a solid. Whether it moved.</summary>
+        private bool StepAside(CrowdActor a, double nx, double nz, double c0)
+        {
+            if (!Walkable(nx, a.Y, nz))
+            {
+                if (a.HasSpot || a.HasEntry || a.Edge == null) return false;
+                double y = a.Y;
+                ClampStrip(a.Edge, ref nx, ref y, ref nz);
+            }
+            if (WalkGraph.Flat(nx, nz, a.X, a.Z) < 1e-3) return false;
+            if (Clearance(nx, a.Y, nz, out _, out _) < Math.Min(Options.Radius, c0) - 1e-6) return false;
+            if (sim.Options.Obstacles != null && c0 >= Options.Radius && sim.Options.Obstacles.Blocked(a.X, a.Y + 0.65, a.Z, nx, a.Y + 0.65, nz)) return false;
+            if (Violates(a.X, a.Z, nx, nz, PlayerX, PlayerZ, PlayerGap)) return false;
+            double squeeze = Math.Min(Options.Gap, Options.Squeeze);
+            spotQuery.Clear();
+            sim.Neighbours.Query(nx, nz, Options.Gap + 0.05, spotQuery);
+            foreach (var o in spotQuery)
+                if (o != a && !o.Dead && Violates(a.X, a.Z, nx, nz, o.X, o.Z, squeeze)) return false;
+            a.X = nx; a.Z = nz;
+            if (Options.GroundAt != null) a.Y = Options.GroundAt(nx, a.Y, nz);
+            if (a.HasSpot) { a.SpotX = nx; a.SpotZ = nz; }
+            sim.Neighbours.Moved(a);
+            return true;
+        }
+
+        /// <summary>
+        /// After a tick: walker pairs within <paramref name="within"/> m of the observer (nearest first) closer than two capsule radii are parted to just over that, each moving half (the whole when
+        /// the other cannot), where the move is legal (walkable, clear of solids and the player, no nearer anyone else). Every
+        /// step is made legal as it is taken, so this finds nothing in a sound tick; it is the guarantee the capsule audit
+        /// checks (a 3080 Ti run once had a wanderer and a crosser 0.43 m apart for 0.4 s). Returns the pairs parted.
+        /// </summary>
+        internal int Untangle(List<CrowdActor> walkers, double within)
+        {
+            int parted = 0;
+            // Found under two radii (a squeeze past is exactly that, and legal); parted to a hair over.
+            double min = Options.Radius * 2 - 1e-3, to = Options.Radius * 2 + 2e-3;
+            for (int i = 0; i < walkers.Count; i++)
+            {
+                var a = walkers[i];
+                if (a.Distance > within) break; // nearest first: the rest are further out
+                if (a.Dead || a.Expired) continue;
+                untangleQuery.Clear();
+                sim.Neighbours.Query(a.X, a.Z, min, untangleQuery);
+                foreach (var b in untangleQuery)
+                {
+                    if (b == a || b.Index <= a.Index || b.Dead || b.Expired) continue;
+                    double ex = a.X - b.X, ez = a.Z - b.Z, d = JsMath.Hypot(ex, ez);
+                    if (d >= min) continue;
+                    double ux = d > 1e-6 ? ex / d : 1, uz = d > 1e-6 ? ez / d : 0, half = (to - d) * 0.5;
+                    bool ma = a.Fixture == null && Part(a, a.X + ux * half, a.Z + uz * half, b);
+                    bool mb = b.Fixture == null && Part(b, b.X - ux * half, b.Z - uz * half, a);
+                    if (!ma && a.Fixture == null && !mb) ma = Part(a, a.X + ux * half * 2, a.Z + uz * half * 2, b);
+                    if (!ma && !mb && b.Fixture == null) mb = Part(b, b.X - ux * half * 2, b.Z - uz * half * 2, a);
+                    if (ma || mb) parted++;
+                }
+            }
+            return parted;
+        }
+
+        private bool Part(CrowdActor a, double nx, double nz, CrowdActor from)
+        {
+            if (!Walkable(nx, a.Y, nz) && Walkable(a.X, a.Y, a.Z)) return false;
+            double c0 = Clearance(a.X, a.Y, a.Z, out _, out _);
+            if (Clearance(nx, a.Y, nz, out _, out _) < Math.Min(Options.Radius, c0) - 1e-6) return false;
+            if (PlayerActive && Violates(a.X, a.Z, nx, nz, PlayerX, PlayerZ, PlayerGap)) return false;
+            spotQuery.Clear();
+            sim.Neighbours.Query(nx, nz, Options.Radius * 2 + 0.05, spotQuery);
+            foreach (var o in spotQuery)
+                if (o != a && o != from && !o.Dead && Violates(a.X, a.Z, nx, nz, o.X, o.Z, Options.Radius * 2)) return false;
+            a.X = nx; a.Z = nz;
+            if (Options.GroundAt != null) a.Y = Options.GroundAt(nx, a.Y, nz);
+            if (a.HasSpot) { a.SpotX = nx; a.SpotZ = nz; }
+            sim.Neighbours.Moved(a);
+            return true;
         }
 
         private bool TryShove(CrowdActor a, double nx, double nz, double d, double c0, double personal)
