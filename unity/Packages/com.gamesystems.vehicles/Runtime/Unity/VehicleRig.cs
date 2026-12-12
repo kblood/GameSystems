@@ -9,7 +9,9 @@ namespace GameSystems.Vehicles.Unity
     /// inertia is set from the same boxes. The host owns the clock: each tick it calls <see cref="Step"/> (the solver applies the
     /// suspension and tyre forces), then steps the PhysX scene once, then calls <see cref="AfterSimulate"/> (crash bookkeeping, the
     /// pose for interpolation). <see cref="ModelPose"/> gives the model root pose interpolated between the last two ticks.
-    /// Contacts are reported through OnCollisionEnter/Stay as in index.js onContact.
+    /// Contacts arrive through OnCollisionEnter/Stay (inside the physics step), which only copy them; <see cref="AfterSimulate"/>
+    /// reports them as index.js onContact, with Jolt's EstimateCollisionResponse impulse over each face manifold
+    /// (<see cref="CollisionEstimate"/>) and, against static geometry, the crash's delta-v bounded by the closing speed.
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class VehicleRig : MonoBehaviour
@@ -96,6 +98,8 @@ namespace GameSystems.Vehicles.Unity
             Body.angularVelocity = Vector3.zero;
             Crashes.Clear();
             touching.Clear();
+            pending.Clear();
+            pendingPoints.Clear();
             UnityEngine.Physics.SyncTransforms();
             SnapPose();
         }
@@ -119,6 +123,7 @@ namespace GameSystems.Vehicles.Unity
         /// <summary>One solver tick before the physics step: suspension, gearbox, tyres (forces for the coming step).</summary>
         public void Step(VehicleControls controls, bool running, double powerScale, double dt, double surfaceGrip = 1)
         {
+            preLinear = Body.linearVelocity;
             preAngular = Body.angularVelocity;
             preCentre = Body.worldCenterOfMass;
             var pose = new BodyPose(JsMirror.ToJs(Body.position), JsMirror.ToJs(Body.rotation));
@@ -159,6 +164,7 @@ namespace GameSystems.Vehicles.Unity
         /// <summary>After the physics step: crashes of this tick, odometer, wheel spin, the poses for interpolation.</summary>
         public void AfterSimulate(double dt)
         {
+            ProcessContacts();
             Crumples.Clear();
             Crashes.EndTick(tick, Tuning.MassKg, Tuning, Crumples);
             foreach (CrumpleEvent e in Crumples)
@@ -212,6 +218,13 @@ namespace GameSystems.Vehicles.Unity
         /// <summary>Closing speeds (m/s) closer than this are a tie between manifolds; the first PhysX listed stands.</summary>
         public const float TieMps = 0.01f;
 
+        /// <summary>
+        /// The combined friction and restitution of the crash impulse estimate (<see cref="CollisionEstimate"/>): what Jolt's contact
+        /// settings carry for the pair. physics-jolt.js defaults to friction 0.3 and restitution 0; a host whose browser world sets
+        /// another friction (OpenCity: 0.65 on every body, combined as their geometric mean) passes it here.
+        /// </summary>
+        public float ContactFriction = 0.3f, ContactRestitution = 0f;
+
         /// <summary>A chassis contact point as <see cref="Contact"/> saw it (model frame), for hosts that study a crash.</summary>
         public struct ContactRecord
         {
@@ -227,10 +240,37 @@ namespace GameSystems.Vehicles.Unity
 
         /// <summary>While true, the pushing contacts' points go to <see cref="ContactLog"/> (at most <see cref="ContactLogCap"/>).</summary>
         public bool RecordContacts;
-        Vector3 preAngular, preCentre;
+        Vector3 preLinear, preAngular, preCentre;
         public readonly List<ContactRecord> ContactLog = new List<ContactRecord>();
         public const int ContactLogCap = 512;
 
+        /// <summary>Main-thread milliseconds the last tick's contacts took to turn into crash reports (in <see cref="AfterSimulate"/>).</summary>
+        public double LastContactMs { get; private set; }
+        /// <summary>Contact pairs the last tick reported (pushing ones, after the offset filter).</summary>
+        public int LastContactPairs { get; private set; }
+        /// <summary>The impulse estimate of the last pushing pair (N s), summed over its manifolds, and its points.</summary>
+        public double LastEstimateNs { get; private set; }
+        public int LastEstimatePoints { get; private set; }
+
+        /// <summary>A pushing contact pair as PhysX reported it inside the step, read once the step is over.</summary>
+        struct PendingContact
+        {
+            public Collider Collider;
+            public Rigidbody Other;
+            public bool Continuation;
+            public Vector3 RelativeVelocity;
+            public int First, Count;
+        }
+
+        readonly List<PendingContact> pending = new List<PendingContact>(8);
+        readonly List<ContactPoint> pendingPoints = new List<ContactPoint>(64);
+        static readonly System.Diagnostics.Stopwatch contactClock = new System.Diagnostics.Stopwatch();
+
+        /// <summary>
+        /// The contact callback, inside the physics step: it only copies the pair's points (PhysX's contact report) and keeps the
+        /// touching set. The faces, manifolds, closing speeds and the impulse estimate run after the step (<see cref="ProcessContacts"/>),
+        /// so none of that work lands inside Physics.Simulate.
+        /// </summary>
         void Contact(Collision collision, bool continuation)
         {
             int n = collision.GetContacts(contactBuffer);
@@ -243,29 +283,69 @@ namespace GameSystems.Vehicles.Unity
             if (deepest > 0f && collision.impulse.sqrMagnitude == 0f) return;
             continuation = continuation && touching.Contains(collision.collider);
             touching.Add(collision.collider);
-            Rigidbody other = collision.rigidbody;
+            int first = pendingPoints.Count;
+            for (int i = 0; i < n; i++) pendingPoints.Add(contactBuffer[i]);
+            pending.Add(new PendingContact
+            {
+                Collider = collision.collider, Other = collision.rigidbody, Continuation = continuation,
+                RelativeVelocity = collision.relativeVelocity, First = first, Count = n,
+            });
+        }
+
+        /// <summary>The step's pushing contact pairs to crash reports (index.js onContact), in the order PhysX reported them.</summary>
+        void ProcessContacts()
+        {
+            LastContactPairs = pending.Count;
+            if (pending.Count == 0) { LastContactMs = 0; return; }
+            contactClock.Restart();
+            try
+            {
+                foreach (PendingContact p in pending) Report(p);
+            }
+            finally
+            {
+                pending.Clear();
+                pendingPoints.Clear();
+                contactClock.Stop();
+                LastContactMs = contactClock.Elapsed.TotalMilliseconds;
+            }
+        }
+
+        readonly List<Vector3> manifold = new List<Vector3>(8);
+        readonly List<Vec3> estimatePoints = new List<Vec3>(8);
+
+        void Report(PendingContact pair)
+        {
+            int start = pair.First, end = pair.First + pair.Count;
+            Collider otherCollider = pair.Collider;
+            Rigidbody other = pair.Other;
             // physics-jolt.js: one report per touching shape pair (a manifold), at the centroid of its points (a flat nose touching
             // along a face lands mid-face, not on a corner), with the closing speed of the two bodies there; of a body pair's
-            // manifolds the fastest closing one stands for the pair. Here a manifold is one chassis box's points within
-            // ManifoldSlackM of its deepest. ContactPoint.normal points from the other collider towards this body; the crash
-            // normal points out of the car.
+            // manifolds the fastest closing one stands for the pair, and the pair's impulse is the sum of Jolt's collision response
+            // estimate over its manifolds. Here a manifold is one chassis box's points within ManifoldSlackM of its deepest, clipped
+            // to each face of the other shape they lie on. ContactPoint.normal points from the other collider towards this body; the
+            // crash normal points out of the car.
             Vector3 bestPoint = default, bestOutward = default;
             float bestSpeed = float.NegativeInfinity;
             Collider bestBox = null;
-            for (int i = 0; i < n; i++)
+            double estimate = 0;
+            int estimated = 0;
+            CollisionEstimate.Body self = EstimateBody(Body, preLinear, preAngular), them = default;
+            bool themReady = false;
+            for (int i = start; i < end; i++)
             {
-                Collider box = contactBuffer[i].thisCollider;
+                Collider box = pendingPoints[i].thisCollider;
                 bool seen = false;
-                for (int j = 0; j < i && !seen; j++) seen = contactBuffer[j].thisCollider == box;
+                for (int j = start; j < i && !seen; j++) seen = pendingPoints[j].thisCollider == box;
                 if (seen) continue;
                 float boxDeepest = float.MaxValue;
-                for (int j = i; j < n; j++)
-                    if (contactBuffer[j].thisCollider == box) boxDeepest = Mathf.Min(boxDeepest, contactBuffer[j].separation);
+                for (int j = i; j < end; j++)
+                    if (pendingPoints[j].thisCollider == box) boxDeepest = Mathf.Min(boxDeepest, pendingPoints[j].separation);
                 Vector3 point = Vector3.zero, normal = Vector3.zero;
                 int kept = 0;
-                for (int j = i; j < n; j++)
+                for (int j = i; j < end; j++)
                 {
-                    ContactPoint c = contactBuffer[j];
+                    ContactPoint c = pendingPoints[j];
                     if (c.thisCollider != box || c.separation > boxDeepest + ManifoldSlackM) continue;
                     point += c.point;
                     normal += c.normal;
@@ -278,11 +358,11 @@ namespace GameSystems.Vehicles.Unity
                 faces.Clear();
                 if (box is BoxCollider)
                 {
-                    for (int j = i; j < n; j++)
+                    for (int j = i; j < end; j++)
                     {
-                        ContactPoint c = contactBuffer[j];
+                        ContactPoint c = pendingPoints[j];
                         if (c.thisCollider != box || c.separation > boxDeepest + ManifoldSlackM) continue;
-                        Face face = FindFace(collision.collider, c.point, outward);
+                        Face face = FindFace(otherCollider, c.point, outward);
                         bool known = false;
                         foreach (Face f in faces)
                             known |= f.Triangle >= 0 ? f.Triangle == face.Triangle
@@ -293,23 +373,31 @@ namespace GameSystems.Vehicles.Unity
                 if (faces.Count == 0) faces.Add(new Face { Triangle = -1 });
                 foreach (Face face in faces)
                 {
+                    manifold.Clear();
                     Vector3 at = box is BoxCollider b && (face.Triangle >= 0 || face.Bounds.size != Vector3.zero)
                         ? FeatureCentroid(b, outward, face, point) : point;
+                    if (manifold.Count == 0) manifold.Add(at);
                     // the closing speed before the step solved it: the pair's linear relative velocity (as before) plus this
                     // body's own spin at the point (a car yawing into a wall closes faster at its leading corner)
-                    float speed = Mathf.Abs(Vector3.Dot(collision.relativeVelocity, outward)) +
+                    float speed = Mathf.Abs(Vector3.Dot(pair.RelativeVelocity, outward)) +
                         Vector3.Dot(Vector3.Cross(preAngular, at - preCentre), outward);
                     // manifolds whose speeds differ by spin over a few centimetres only (under TieMps) keep the first one listed
                     if (speed > bestSpeed + TieMps) { bestSpeed = speed; bestPoint = at; bestOutward = outward; bestBox = box; }
+                    if (!themReady) { them = OtherBody(other, pair.RelativeVelocity, outward); themReady = true; }
+                    estimatePoints.Clear();
+                    foreach (Vector3 m in manifold) estimatePoints.Add(new Vec3(m.x, m.y, m.z));
+                    double impulse = CollisionEstimate.Total(self, them, estimatePoints, new Vec3(outward.x, outward.y, outward.z),
+                        ContactFriction, ContactRestitution);
+                    if (impulse > 0 && !double.IsNaN(impulse)) { estimate += impulse; estimated += estimatePoints.Count; }
                 }
             }
             if (RecordContacts)
-                for (int i = 0; i < n && ContactLog.Count < ContactLogCap; i++)
+                for (int i = start; i < end && ContactLog.Count < ContactLogCap; i++)
                 {
-                    ContactPoint c = contactBuffer[i];
+                    ContactPoint c = pendingPoints[i];
                     float boxDeepest = float.MaxValue;
-                    for (int j = 0; j < n; j++) if (contactBuffer[j].thisCollider == c.thisCollider) boxDeepest = Mathf.Min(boxDeepest, contactBuffer[j].separation);
-                    Face face = FindFace(collision.collider, c.point, -c.normal);
+                    for (int j = start; j < end; j++) if (pendingPoints[j].thisCollider == c.thisCollider) boxDeepest = Mathf.Min(boxDeepest, pendingPoints[j].separation);
+                    Face face = FindFace(otherCollider, c.point, -c.normal);
                     ContactLog.Add(new ContactRecord
                     {
                         Tick = Ticks, Box = Colliders.IndexOf(c.thisCollider as BoxCollider), Point = LocalModelPoint(c.point),
@@ -317,16 +405,66 @@ namespace GameSystems.Vehicles.Unity
                         FaceMin = LocalModelPoint(face.Bounds.min), FaceMax = LocalModelPoint(face.Bounds.max), Triangle = face.Triangle,
                     });
                 }
+            bool dynamicOther = other != null && !other.isKinematic;
+            // physics-jolt.js: the estimate when it is positive, else the closing speed times the reduced mass; nothing to report
+            // without either
+            double reduced = dynamicOther ? Tuning.MassKg * other.mass / (Tuning.MassKg + other.mass) : Tuning.MassKg;
+            double total = estimate > 0 ? estimate : Mathf.Max(0f, bestSpeed) * reduced;
+            if (!(total > 0)) return;
+            LastEstimateNs = estimate;
+            LastEstimatePoints = estimated;
             Crashes.Report(new CrashContact
             {
                 Other = other,
                 Point = JsMirror.ToJs(bestPoint),
                 Normal = JsMirror.ToJs(bestOutward),
                 Speed = bestSpeed,
-                Impulse = collision.impulse.magnitude,
-                OtherMass = other == null || other.isKinematic ? (double?)null : other.mass,
-                Continuation = continuation,
+                Impulse = total,
+                OtherMass = dynamicOther ? other.mass : (double?)null,
+                Continuation = pair.Continuation,
+                // a static other: the crash can never take more delta-v than the speed it hit at (Jolt's estimate, restitution 0)
+                MaxDeltaV = other == null ? (1 + ContactRestitution) * Mathf.Max(0f, bestSpeed) : (double?)null,
             }, Tuning.MassKg);
+        }
+
+        /// <summary>A rigid body for the impulse estimate: velocities before the step, the world inverse inertia now.</summary>
+        static CollisionEstimate.Body EstimateBody(Rigidbody body, Vector3 linear, Vector3 angular)
+        {
+            Quaternion q = body.rotation * body.inertiaTensorRotation;
+            Vector3 inertia = body.inertiaTensor;
+            var inverse = new Vector3(inertia.x > 0 ? 1f / inertia.x : 0f, inertia.y > 0 ? 1f / inertia.y : 0f, inertia.z > 0 ? 1f / inertia.z : 0f);
+            Vector3 c0 = q * Vector3.Scale(inverse, Quaternion.Inverse(q) * Vector3.right);
+            Vector3 c1 = q * Vector3.Scale(inverse, Quaternion.Inverse(q) * Vector3.up);
+            Vector3 c2 = q * Vector3.Scale(inverse, Quaternion.Inverse(q) * Vector3.forward);
+            Vector3 centre = body.worldCenterOfMass;
+            return new CollisionEstimate.Body
+            {
+                InverseMass = body.mass > 0 ? 1.0 / body.mass : 0,
+                InverseInertia = new Mat3(c0.x, c1.x, c2.x, c0.y, c1.y, c2.y, c0.z, c1.z, c2.z),
+                Centre = new Vec3(centre.x, centre.y, centre.z),
+                Linear = new Vec3(linear.x, linear.y, linear.z),
+                Angular = new Vec3(angular.x, angular.y, angular.z),
+            };
+        }
+
+        /// <summary>
+        /// The other body of a pair for the estimate: static (no mass, at rest) for a collider without a body, kinematic (its
+        /// velocity, no mass), or dynamic. Its velocity before the step is this car's less the pair's closing velocity.
+        /// </summary>
+        CollisionEstimate.Body OtherBody(Rigidbody other, Vector3 relative, Vector3 outward)
+        {
+            if (other == null) return CollisionEstimate.Body.Static;
+            Vector3 closing = Vector3.Dot(relative, outward) >= 0f ? relative : -relative;
+            if (other.isKinematic)
+            {
+                Vector3 centre = other.worldCenterOfMass, v = other.linearVelocity, w = other.angularVelocity;
+                return new CollisionEstimate.Body
+                {
+                    InverseInertia = Mat3.Zero, Centre = new Vec3(centre.x, centre.y, centre.z),
+                    Linear = new Vec3(v.x, v.y, v.z), Angular = new Vec3(w.x, w.y, w.z),
+                };
+            }
+            return EstimateBody(other, preLinear - closing, other.angularVelocity);
         }
 
         readonly Vector3[] corners = new Vector3[8];
@@ -338,7 +476,7 @@ namespace GameSystems.Vehicles.Unity
         /// cross that feature (a box edge against a wall gave points at 0.90, 1.13 and 1.46 m where Jolt's edge runs from the
         /// sill to the roof line). Jolt's mesh shapes make each triangle a sub-shape with its own manifold, so on a mesh the
         /// feature is clipped to <paramref name="face"/>'s triangle (in its plane), else to its bounds; <paramref name="fallback"/>
-        /// when nothing is left.
+        /// when nothing is left. The manifold's points (the impulse estimate's) are left in <c>manifold</c> (empty on a fallback).
         /// </summary>
         Vector3 FeatureCentroid(BoxCollider box, Vector3 outward, Face face, Vector3 fallback)
         {
@@ -362,7 +500,12 @@ namespace GameSystems.Vehicles.Unity
                 Bounds bounds = face.Bounds;
                 bounds.Expand(2f * ManifoldSlackM);
                 Vector3 sum = Vector3.zero;
-                foreach (Vector3 p in poly) sum += bounds.ClosestPoint(p);
+                foreach (Vector3 p in poly)
+                {
+                    Vector3 q = bounds.ClosestPoint(p);
+                    sum += q;
+                    manifold.Add(q);
+                }
                 return sum / poly.Count;
             }
             // a face (4 corners) as a polygon: corners in turn round their middle, seen along the normal
@@ -401,6 +544,7 @@ namespace GameSystems.Vehicles.Unity
                 for (int j = 0; j < k && !repeat; j++) repeat = (poly[j] - poly[k]).sqrMagnitude < 1e-6f;
                 if (repeat) continue;
                 total += poly[k];
+                manifold.Add(poly[k]);
                 distinct++;
             }
             return total / distinct;
@@ -441,58 +585,118 @@ namespace GameSystems.Vehicles.Unity
 
         /// <summary>
         /// The face of <paramref name="other"/> that <paramref name="point"/> lies on: on a mesh collider the triangle a short ray
-        /// along <paramref name="outward"/> meets (its corners and bounds, read in place: no copy of a city tile's vertices
-        /// mid-step), else the collider's bounds.
+        /// along <paramref name="outward"/> meets (its corners and bounds, read in place from a cached read-only view of the mesh:
+        /// no copy of a city tile's vertices, and no new view per contact point), else the collider's bounds.
         /// </summary>
-        static Face FindFace(Collider other, Vector3 point, Vector3 outward)
+        Face FindFace(Collider other, Vector3 point, Vector3 outward)
         {
             // Triangle -1 not a mesh collider, -2 its mesh is not readable here, -3 the ray missed it, -4 an unusual vertex layout
-            var result = new Face
-            {
-                Triangle = !(other is MeshCollider m) ? -1 : m.sharedMesh == null || !m.sharedMesh.isReadable || m.sharedMesh.subMeshCount != 1 ? -2 : -3,
-            };
+            var result = new Face { Triangle = -1 };
             if (other == null) return result;
             result.Bounds = other.bounds;
-            if (other is MeshCollider mc && mc.sharedMesh != null && mc.sharedMesh.isReadable && mc.sharedMesh.subMeshCount == 1 &&
-                other.Raycast(new Ray(point - outward * 0.1f, outward), out RaycastHit hit, 0.3f) && hit.triangleIndex >= 0)
+            if (!(other is MeshCollider mc)) return result;
+            Mesh mesh = mc.sharedMesh;
+            MeshView view = mesh != null ? ViewOf(mesh) : null;
+            if (view == null) { result.Triangle = -2; return result; }
+            result.Triangle = -3;
+            if (!other.Raycast(new Ray(point - outward * 0.1f, outward), out RaycastHit hit, 0.3f) || hit.triangleIndex < 0) return result;
+            result.Triangle = -4;
+            int t = view.IndexStart + hit.triangleIndex * 3;
+            if (!view.Usable || t + 2 >= view.IndexCount) return result;
+            Transform tr = other.transform;
+            for (int k = 0; k < 3; k++)
             {
-                result.Triangle = -4;
-                using (Mesh.MeshDataArray array = Mesh.AcquireReadOnlyMeshData(mc.sharedMesh))
+                int v = view.BaseVertex + (view.Wide ? view.Indices32[t + k] : view.Indices16[t + k]);
+                int at = v * view.Stride4 + view.Offset4;
+                if (at + 2 >= view.Floats.Length) { result.Triangle = -4; return result; }
+                Vector3 p = tr.TransformPoint(new Vector3(view.Floats[at], view.Floats[at + 1], view.Floats[at + 2]));
+                if (k == 0) { result.A = p; result.Bounds = new Bounds(p, Vector3.zero); }
+                else { if (k == 1) result.B = p; else result.C = p; result.Bounds.Encapsulate(p); }
+            }
+            result.Triangle = hit.triangleIndex;
+            return result;
+        }
+
+        /// <summary>A read-only view of a collider mesh's positions and indices, kept while the mesh is in use.</summary>
+        sealed class MeshView
+        {
+            public Mesh Mesh;
+            public Mesh.MeshDataArray Array;
+            public bool Usable, Wide;
+            public global::Unity.Collections.NativeArray<float> Floats;
+            public global::Unity.Collections.NativeArray<int> Indices32;
+            public global::Unity.Collections.NativeArray<ushort> Indices16;
+            public int Stride4, Offset4, IndexStart, IndexCount, BaseVertex;
+            public long Used;
+        }
+
+        /// <summary>Meshes viewed at once; the least recently used view goes past this.</summary>
+        public const int MeshViewCap = 8;
+        readonly Dictionary<int, MeshView> views = new Dictionary<int, MeshView>();
+        long viewClock;
+
+        /// <summary>The cached view of <paramref name="mesh"/>, or null when it cannot be read here (not readable, several submeshes).</summary>
+        MeshView ViewOf(Mesh mesh)
+        {
+            int id = mesh.GetInstanceID();
+            if (views.TryGetValue(id, out MeshView view) && view.Mesh == mesh)
+            {
+                view.Used = ++viewClock;
+                return view;
+            }
+            if (view != null) Release(id);
+            if (!mesh.isReadable || mesh.subMeshCount != 1) return null;
+            if (views.Count >= MeshViewCap)
+            {
+                int oldest = 0;
+                long least = long.MaxValue;
+                foreach (var pair in views)
+                    if (pair.Value.Mesh == null || pair.Value.Used < least) { least = pair.Value.Mesh == null ? long.MinValue : pair.Value.Used; oldest = pair.Key; }
+                Release(oldest);
+            }
+            view = new MeshView { Mesh = mesh, Array = Mesh.AcquireReadOnlyMeshData(mesh), Used = ++viewClock };
+            Mesh.MeshData data = view.Array[0];
+            if (data.HasVertexAttribute(UnityEngine.Rendering.VertexAttribute.Position) &&
+                data.GetVertexAttributeFormat(UnityEngine.Rendering.VertexAttribute.Position) == UnityEngine.Rendering.VertexAttributeFormat.Float32)
+            {
+                int stream = data.GetVertexAttributeStream(UnityEngine.Rendering.VertexAttribute.Position);
+                int offset = data.GetVertexAttributeOffset(UnityEngine.Rendering.VertexAttribute.Position);
+                int stride = data.GetVertexBufferStride(stream);
+                if (stride % 4 == 0 && offset % 4 == 0)
                 {
-                    Mesh.MeshData data = array[0];
-                    if (data.HasVertexAttribute(UnityEngine.Rendering.VertexAttribute.Position) &&
-                        data.GetVertexAttributeFormat(UnityEngine.Rendering.VertexAttribute.Position) ==
-                            UnityEngine.Rendering.VertexAttributeFormat.Float32)
-                    {
-                        int stream = data.GetVertexAttributeStream(UnityEngine.Rendering.VertexAttribute.Position);
-                        int offset = data.GetVertexAttributeOffset(UnityEngine.Rendering.VertexAttribute.Position);
-                        int stride = data.GetVertexBufferStride(stream);
-                        var sub = data.GetSubMesh(0);
-                        int t = sub.indexStart + hit.triangleIndex * 3;
-                        bool wide = data.indexFormat == UnityEngine.Rendering.IndexFormat.UInt32;
-                        int count = wide ? data.GetIndexData<int>().Length : data.GetIndexData<ushort>().Length;
-                        if (stride % 4 == 0 && offset % 4 == 0 && t + 2 < count)
-                        {
-                            var floats = data.GetVertexData<float>(stream);
-                            Transform tr = other.transform;
-                            for (int k = 0; k < 3; k++)
-                            {
-                                int v = sub.baseVertex + (wide ? data.GetIndexData<int>()[t + k] : data.GetIndexData<ushort>()[t + k]);
-                                int at = (v * stride + offset) / 4;
-                                Vector3 p = tr.TransformPoint(new Vector3(floats[at], floats[at + 1], floats[at + 2]));
-                                if (k == 0) { result.A = p; result.Bounds = new Bounds(p, Vector3.zero); }
-                                else { if (k == 1) result.B = p; else result.C = p; result.Bounds.Encapsulate(p); }
-                            }
-                            result.Triangle = hit.triangleIndex;
-                        }
-                    }
+                    var sub = data.GetSubMesh(0);
+                    view.Floats = data.GetVertexData<float>(stream);
+                    view.Stride4 = stride / 4;
+                    view.Offset4 = offset / 4;
+                    view.Wide = data.indexFormat == UnityEngine.Rendering.IndexFormat.UInt32;
+                    if (view.Wide) { view.Indices32 = data.GetIndexData<int>(); view.IndexCount = view.Indices32.Length; }
+                    else { view.Indices16 = data.GetIndexData<ushort>(); view.IndexCount = view.Indices16.Length; }
+                    view.IndexStart = sub.indexStart;
+                    view.BaseVertex = sub.baseVertex;
+                    view.Usable = true;
                 }
             }
-            return result;
+            views[id] = view;
+            return view;
+        }
+
+        void Release(int id)
+        {
+            if (!views.TryGetValue(id, out MeshView view)) return;
+            views.Remove(id);
+            view.Array.Dispose();
+        }
+
+        /// <summary>Drops the cached mesh views (a host that streams the city out can call it; the rig does on destroy).</summary>
+        public void ReleaseMeshViews()
+        {
+            foreach (MeshView view in views.Values) view.Array.Dispose();
+            views.Clear();
         }
 
         void OnDestroy()
         {
+            ReleaseMeshViews();
             Physics?.Unregister(Body);
         }
     }

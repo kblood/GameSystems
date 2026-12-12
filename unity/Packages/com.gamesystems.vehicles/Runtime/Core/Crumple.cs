@@ -25,12 +25,28 @@ namespace GameSystems.Vehicles
         public bool Owned { get; internal set; }
         /// <summary>Counts the writes to this mesh (vertices or offset), so a host re-uploads only the meshes a hit changed.</summary>
         public int Version { get; internal set; }
+        /// <summary>
+        /// The crash marks (crumple.js's <c>crumple</c> vertex attribute: two normalised bytes a vertex), or null for a mesh that
+        /// carries none (<see cref="CarryMarks"/>). x the most crush the vertex took on a face turned into a hit, 255 at
+        /// <see cref="Crumple.MarkDepthM"/>; y how sharply the surface there is bent beyond its rest shape, 255 at
+        /// <see cref="Crumple.MarkBendRad"/>. A paint layer draws scrapes and cracked paint from them.
+        /// </summary>
+        public byte[] Marks { get; private set; }
+        /// <summary>Counts the writes to <see cref="Marks"/>.</summary>
+        public int MarksVersion { get; internal set; }
+
+        /// <summary>Gives the mesh the crash marks (vehicle-materials adds the attribute to every painted mesh); all zero until a dent.</summary>
+        public void CarryMarks()
+        {
+            if (Marks == null) Marks = new byte[VertexCount * 2];
+        }
 
         internal float[] Pristine;
         internal bool HasSphere, HasRestSphere, HasBox;
         internal Vec3 SphereCenter, RestSphereCenter, BoxMin, BoxMax;
         internal double SphereRadius, RestSphereRadius;
         internal Adjacency Table;
+        internal Dictionary<(long, long, long), List<int>> Twins;
 
         public DentMesh(string name, DentMeshKind kind, float[] positions, float[] normals = null, int[] index = null)
         {
@@ -54,6 +70,7 @@ namespace GameSystems.Vehicles
             Offset = Vec3.Zero;
             Owned = false;
             Version++;
+            if (Marks != null) { Array.Clear(Marks, 0, Marks.Length); MarksVersion++; }
             Pristine = null;
             HasSphere = HasBox = false;
         }
@@ -160,11 +177,14 @@ namespace GameSystems.Vehicles
     /// extensions/vehicle-damage/crumple.js createCrumple, engine-free: a hit (model-frame point, outward normal, delta-v) crushes
     /// every vertex near it back onto a plane behind the contact, with lateral falloff, folds and buckling, accumulating per spot.
     /// Meshes are given in the model frame; the host uploads the written Positions/Normals (and Offsets) to its meshes.
-    /// Not ported: the crash-mark vertex attribute (a material layer) and job slot bookkeeping (use <see cref="HitSteps"/>).
+    /// Crash marks (markCrumple) go to the meshes that carry them (<see cref="DentMesh.CarryMarks"/>). Not ported: job slot
+    /// bookkeeping (use <see cref="HitSteps"/>).
     /// </summary>
     public sealed class Crumple
     {
         public const double FrameBreakM = 0.06, FrameReachM = 0.05;
+        /// <summary>crumple.js CRUMPLE_MARK_DEPTH_M and CRUMPLE_MARK_BEND_RAD: the crush (m) and the bend (rad) a crash mark is full at.</summary>
+        public const double MarkDepthM = 0.25, MarkBendRad = 1;
         private const int MaxFitPasses = 3;
         private const double DetailRadiusM = 0.3;
         private const int DetailVertices = 400;
@@ -195,13 +215,14 @@ namespace GameSystems.Vehicles
         private struct Push
         {
             public int Vertex;
-            public double X, Y, Z, Lateral, Amount;
+            public double X, Y, Z, Lateral, Amount, Mark;
         }
 
         private sealed class Found
         {
             public DentMesh Record;
             public List<Push> Push;
+            public bool Marks;
             public bool IsRigid;
             public Vec3 Rigid;
             public double Amount;
@@ -374,6 +395,8 @@ namespace GameSystems.Vehicles
             double deepest = D * (1 + tier.Wrinkle) + clearance;
             float[] position = record.Positions;
             float[] normals = tier.Buckle > 0 && !lining ? record.Normals : null;
+            // The crush facing the hit, for the crash marks (only on a mesh that carries them).
+            float[] facings = !lining && record.Marks != null ? record.Normals : null;
             Vec3 o = record.Offset;
             var push = new List<Push>();
             double linerShift = 0;
@@ -396,6 +419,17 @@ namespace GameSystems.Vehicles
                     continue;
                 }
                 double wx = -n.X * amount, wy = -n.Y * amount, wz = -n.Z * amount;
+                double mark = 0;
+                if (facings != null)
+                {
+                    // Only a face turned into the hit rubbed on what it hit: weighted by its facing from 0.5 (60 degrees off the push)
+                    // to 0.9, smoothly.
+                    double fx = facings[3 * i], fy = facings[3 * i + 1], fz = facings[3 * i + 2];
+                    double length = Math.Sqrt(fx * fx + fy * fy + fz * fz);
+                    double facing = length > 0 ? (fx * n.X + fy * n.Y + fz * n.Z) / length : 0;
+                    double into = JsMath.Min(1, JsMath.Max(0, (facing - 0.5) / 0.4));
+                    mark = into * into * (3 - 2 * into) * amount;
+                }
                 if (normals != null)
                 {
                     double ux = normals[3 * i], uy = normals[3 * i + 1], uz = normals[3 * i + 2];
@@ -409,10 +443,10 @@ namespace GameSystems.Vehicles
                         wx += ux * s; wy += uy * s; wz += uz * s;
                     }
                 }
-                push.Add(new Push { Vertex = i, X = wx, Y = wy, Z = wz, Lateral = lateral, Amount = amount });
+                push.Add(new Push { Vertex = i, X = wx, Y = wy, Z = wz, Lateral = lateral, Amount = amount, Mark = mark });
             }
             if (linerShift > 0) return MoveRigid(record, n, linerShift);
-            return push.Count > 0 ? new Found { Record = record, Push = push } : null;
+            return push.Count > 0 ? new Found { Record = record, Push = push, Marks = facings != null } : null;
         }
 
         private static int Count(List<Found> found)
@@ -565,6 +599,110 @@ namespace GameSystems.Vehicles
             return amount > 0;
         }
 
+        // three.js normalised Uint8 attribute: setX stores Math.round(value * 255), getX reads byte / 255.
+        private static byte Normalise(double value) => (byte)JsMath.Round(value * 255.0);
+
+        // crumple.js twinsOf: the vertices at each rest position (UV and normal seams split one point into several).
+        private static Dictionary<(long, long, long), List<int>> TwinsOf(DentMesh record)
+        {
+            if (record.Twins != null) return record.Twins;
+            var table = new Dictionary<(long, long, long), List<int>>();
+            float[] rest = record.RestPositions;
+            for (int vertex = 0; vertex < record.VertexCount; vertex++)
+            {
+                var key = RestKey(rest, vertex);
+                if (table.TryGetValue(key, out List<int> list)) list.Add(vertex);
+                else table[key] = new List<int> { vertex };
+            }
+            return record.Twins = table;
+        }
+
+        private static (long, long, long) RestKey(float[] rest, int vertex) =>
+            ((long)JsMath.Round(rest[3 * vertex] * 1e4), (long)JsMath.Round(rest[3 * vertex + 1] * 1e4), (long)JsMath.Round(rest[3 * vertex + 2] * 1e4));
+
+        // A triangle's unit normal (0 for a degenerate one) into out[at..at + 2] (a Float32Array in the JS).
+        private static void FaceNormal(float[] p, DentMesh.Adjacency table, int triangle, float[] output, int at)
+        {
+            int a = table.VertexAt(triangle * 3), b = table.VertexAt(triangle * 3 + 1), c = table.VertexAt(triangle * 3 + 2);
+            double ux = (double)p[3 * b] - p[3 * a], uy = (double)p[3 * b + 1] - p[3 * a + 1], uz = (double)p[3 * b + 2] - p[3 * a + 2];
+            double vx = (double)p[3 * c] - p[3 * a], vy = (double)p[3 * c + 1] - p[3 * a + 1], vz = (double)p[3 * c + 2] - p[3 * a + 2];
+            double nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, length = JsMath.Hypot(nx, ny, nz);
+            output[at] = length > 1e-12 ? (float)(nx / length) : 0;
+            output[at + 1] = length > 1e-12 ? (float)(ny / length) : 0;
+            output[at + 2] = length > 1e-12 ? (float)(nz / length) : 0;
+        }
+
+        // The largest angle between one of the normals and their mean (0 when they all agree or cancel).
+        private static double Spread(float[] normals, int count)
+        {
+            double mx = 0, my = 0, mz = 0;
+            for (int k = 0; k < count * 3; k += 3) { mx += normals[k]; my += normals[k + 1]; mz += normals[k + 2]; }
+            double length = JsMath.Hypot(mx, my, mz);
+            if (length < 1e-9) return 0;
+            double least = 1;
+            for (int k = 0; k < count * 3; k += 3)
+            {
+                if (normals[k] != 0 || normals[k + 1] != 0 || normals[k + 2] != 0)
+                    least = JsMath.Min(least, (normals[k] * mx + normals[k + 1] * my + normals[k + 2] * mz) / length);
+            }
+            return Math.Acos(JsMath.Max(-1, JsMath.Min(1, least)));
+        }
+
+        private float[] markNow = new float[48], markBefore = new float[48];
+
+        /// <summary>
+        /// crumple.js markCrumple: the crash marks of the vertices a write moved. x the most crush facing a hit, y the bend now, the
+        /// same for every vertex at one rest position (a UV seam must not step): its triangles are those of every vertex there, so a
+        /// fold along a hard edge or a seam counts both sides.
+        /// </summary>
+        private void MarkCrumple(DentMesh record, List<Push> push, List<int> moved)
+        {
+            byte[] marks = record.Marks;
+            for (int k = 0; k < moved.Count; k++)
+            {
+                int v = moved[k];
+                marks[2 * v] = Normalise(JsMath.Min(1, JsMath.Max(marks[2 * v] / 255.0, push[k].Mark / MarkDepthM)));
+            }
+            DentMesh.Adjacency table = record.Adjacent();
+            var touched = new List<int>();
+            var seen = new HashSet<int>();
+            foreach (int vertex in moved)
+            {
+                for (int k = table.Start[vertex]; k < table.Start[vertex + 1]; k++)
+                {
+                    int corner = table.Triangles[k] * 3;
+                    for (int j = 0; j < 3; j++) { int t = table.VertexAt(corner + j); if (seen.Add(t)) touched.Add(t); }
+                }
+            }
+            var twins = TwinsOf(record);
+            var groups = new List<List<int>>();
+            var keys = new HashSet<(long, long, long)>();
+            foreach (int vertex in touched)
+            {
+                var key = RestKey(record.RestPositions, vertex);
+                if (keys.Add(key)) groups.Add(twins[key]);
+            }
+            foreach (List<int> members in groups)
+            {
+                int count = 0;
+                foreach (int vertex in members) count += table.Start[vertex + 1] - table.Start[vertex];
+                if (markNow.Length < count * 3) { markNow = new float[count * 3]; markBefore = new float[count * 3]; }
+                int at = 0;
+                foreach (int vertex in members)
+                {
+                    for (int k = table.Start[vertex]; k < table.Start[vertex + 1]; k++, at += 3)
+                    {
+                        FaceNormal(record.Positions, table, table.Triangles[k], markNow, at);
+                        FaceNormal(record.RestPositions, table, table.Triangles[k], markBefore, at);
+                    }
+                }
+                double bend = JsMath.Max(0, Spread(markNow, count) - Spread(markBefore, count)) / MarkBendRad;
+                byte y = Normalise(JsMath.Min(1, bend));
+                foreach (int vertex in members) marks[2 * vertex + 1] = y;
+            }
+            record.MarksVersion++;
+        }
+
         private int Write(Found entry)
         {
             DentMesh record = entry.Record;
@@ -596,6 +734,7 @@ namespace GameSystems.Vehicles
                 deepest = JsMath.Max(deepest, p.Amount);
             }
             Relight(record, moved);
+            if (entry.Marks && record.Marks != null) MarkCrumple(record, entry.Push, moved);
             record.Version++;
             record.HasSphere = record.HasBox = false;
             BreakSurface(record, deepest, origin.HasValue ? origin.Value + record.Offset : hitting);

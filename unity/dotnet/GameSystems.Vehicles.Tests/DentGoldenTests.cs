@@ -150,6 +150,9 @@ namespace GameSystems.Vehicles.Tests
                 string quality = c.S("quality");
                 var meshes = c.A("meshes").Select(m => new DentMesh(m.S("name"), Kind(m.S("kind")), m.P("positions").Floats(),
                     m.P("normals").Floats(), m.P("index").Ints())).ToList();
+                // the meshes that carry crash marks (vehicle-materials' painted meshes: the generator gives the body kinds the attribute)
+                JsonElement[] firstMarks = c.A("results").First().A("marks").ToArray();
+                for (int m = 0; m < meshes.Count; m++) if (!firstMarks[m].IsNull()) meshes[m].CarryMarks();
                 var broken = new List<(DentMesh mesh, Vec3? point, double depth)>();
                 var crumple = new Crumple(meshes, CrumpleTier.ForQuality(quality), Curve(c.P("curve")), (m, p, d) => broken.Add((m, p, d)));
                 errors.Check(crumple.Size, c.V("size"), quality + ".size");
@@ -208,6 +211,17 @@ namespace GameSystems.Vehicles.Tests
                         float[] actual = meshes[mIndex].Positions;
                         for (int i = 0; i < actual.Length; i++) errors.Check(actual[i], expected[mIndex][i], $"{at}.{meshes[mIndex].Name}[{i / 3}]");
                         mIndex++;
+                    }
+                    int markIndex = 0;
+                    foreach (JsonElement marks in result.A("marks"))
+                    {
+                        DentMesh mesh = meshes[markIndex++];
+                        errors.Exact(mesh.Marks != null, !marks.IsNull(), $"{at}.{mesh.Name}.marks");
+                        if (mesh.Marks == null || marks.IsNull()) continue;
+                        var want = new byte[mesh.Marks.Length];
+                        double[] list = marks.Doubles();
+                        for (int q = 0; q < list.Length; q += 3) { want[2 * (int)list[q]] = (byte)list[q + 1]; want[2 * (int)list[q] + 1] = (byte)list[q + 2]; }
+                        for (int i = 0; i < want.Length; i++) errors.Exact(mesh.Marks[i], want[i], $"{at}.{mesh.Name}.marks[{i / 2}].{(i % 2 == 0 ? "x" : "y")}");
                     }
                     int o = 0;
                     foreach (JsonElement offset in result.A("offsets")) { errors.Check(meshes[o].Offset, offset.V(), $"{at}.{meshes[o].Name}.offset"); o++; }
