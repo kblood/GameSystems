@@ -202,6 +202,52 @@ namespace GameSystems.Crowd.Tests
         }
 
         [Test]
+        public void ACarriedPushIsWalkedNotPushedAgain()
+        {
+            // A walker whose simulated line runs 10 cm inside a pole's reach (a fixed body at x = 0.45, the walker's line at
+            // x = 0): the hard spacing pushes it off the pole each frame it walks there; with the push carried into its offset its
+            // feet walk the line it was pushed onto (the offset fading as a steer does), and it is pushed in under half the frames.
+            (double pushes, int frames) Run(double carry)
+            {
+                var g = GaitCurve.Player();
+                var s = new DrawnSpacing { SteerReach = 0, PushCarry = carry };
+                var a = new GaitFollower(g);
+                double dt = 1.0 / 60, v = 1.35, ph = 0, ox = 0, oz = 0, pushes = 0;
+                int pushed = 0;
+                a.Reset(0, -2, 0, v);
+                for (int i = 0; i < 120; i++)
+                {
+                    double z = -2 + v * i * dt;
+                    a.Step(ox, z + oz, 0, v, 0, dt, ph);
+                    ph = (ph + a.Rate * dt / g.CycleDuration(Math.Max(a.Param, 0.02))) % 1;
+                    s.Clear();
+                    s.Add(a.X, a.Z, false, 0, 0, z);
+                    for (double pz = -0.5; pz <= 0.5; pz += 0.25) s.Add(0.45, pz, true, 0);
+                    s.Separate(false, 0, 0);
+                    s.Carry(0, ref ox, ref oz, dt);
+                    a.Shift(s.DX[0], s.DZ[0]);
+                    double d = Math.Sqrt(s.DX[0] * s.DX[0] + s.DZ[0] * s.DZ[0]);
+                    pushes += d;
+                    if (d > 0.002) pushed++;
+                }
+                return (pushes, pushed);
+            }
+            var plain = Run(0);
+            var carried = Run(1);
+            TestContext.Progress.WriteLine($"pushed {plain.pushes:F3} m in {plain.frames} frames without the carry, {carried.pushes:F3} m in {carried.frames} with it");
+            Assert.That(plain.frames, Is.GreaterThan(10), "without the carry it is pushed frame after frame");
+            Assert.That(carried.frames, Is.LessThan(plain.frames / 2), "with it, pushed in under half the frames");
+            Assert.That(carried.pushes, Is.LessThan(plain.pushes * 0.6), "and less in all");
+            // A standing walker keeps where it was pushed (its offset takes the push).
+            var w = new DrawnSpacing { PushCarry = 1 };
+            w.Add(0, 0, false, 0, 0, 0, true);
+            w.DX[0] = 0.05;
+            double sx = 0, sz = 0;
+            w.Carry(0, ref sx, ref sz, 1.0 / 60);
+            Assert.That(sx, Is.EqualTo(0.05).Within(1e-12), "a standing walker's offset takes the push");
+        }
+
+        [Test]
         public void APullTowardTheSimulationIsReportedAsAVector()
         {
             // The simulation's walker is put 1.2 m to the side of the standing root (a jump short of a snap): the follower pulls
