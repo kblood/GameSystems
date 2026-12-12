@@ -202,6 +202,26 @@ namespace GameSystems.Crowd.Tests
         }
 
         [Test]
+        public void APullTowardTheSimulationIsReportedAsAVector()
+        {
+            // The simulation's walker is put 1.2 m to the side of the standing root (a jump short of a snap): the follower pulls
+            // the root to MaxError from it, and says by how much and which way (a rig keeps that on its feet's pins, as a push).
+            var g = GaitCurve.Player();
+            var f = new GaitFollower(g);
+            double dt = 1.0 / 60;
+            f.Reset(0, 0, 0);
+            f.Step(1.2, 0, 0, 0, 0, dt);
+            Assert.That(f.Pulled, Is.GreaterThan(0.3), "pulled");
+            Assert.That(Math.Sqrt(f.PullX * f.PullX + f.PullZ * f.PullZ), Is.EqualTo(f.Pulled).Within(1e-9), "the vector's length is the pull");
+            Assert.That(f.PullX, Is.GreaterThan(0.3), "toward the simulation");
+            Assert.That(f.Error, Is.EqualTo(f.MaxError).Within(1e-9), "to MaxError from it");
+            f.Step(1.2, 0, 0, 0, 0, dt);
+            Assert.That(f.Pulled, Is.LessThan(0.05), "once");
+            f.Reset(0, 0, 0);
+            Assert.That(f.PullX == 0 && f.PullZ == 0 && f.Pulled == 0, Is.True, "a reset clears it");
+        }
+
+        [Test]
         public void ASlowWalkerTakesShorterStridesAndItsRootKeepsTheirPace()
         {
             var g = GaitCurve.Player();
