@@ -267,6 +267,7 @@ namespace GameSystems.Vehicles.Unity
                 }
                 point /= kept;
                 Vector3 outward = -normal.normalized;
+                if (box is BoxCollider chassisBox) point = FeatureCentroid(chassisBox, outward, collision.collider, point);
                 // the closing speed before the step solved it: the pair's linear relative velocity (as before) plus this body's
                 // own spin at the point (a car yawing into a wall closes faster at its leading corner)
                 float speed = Mathf.Abs(Vector3.Dot(collision.relativeVelocity, outward)) +
@@ -295,6 +296,42 @@ namespace GameSystems.Vehicles.Unity
                 OtherMass = other == null || other.isKinematic ? (double?)null : other.mass,
                 Continuation = continuation,
             }, Tuning.MassKg);
+        }
+
+        readonly Vector3[] corners = new Vector3[8];
+
+        /// <summary>
+        /// Where Jolt puts a box's manifold: it clips the box's supporting feature (the corners within
+        /// <see cref="ManifoldSlackM"/> of the furthest along <paramref name="outward"/>: a corner, an edge or a face) against the
+        /// other shape's face, and reports the clipped points. PhysX instead hands over points where the other mesh's triangles
+        /// cross that feature (a box edge against a wall gave points at 0.90, 1.13 and 1.46 m where Jolt's edge runs from the
+        /// sill to the roof line), which put every wall crash 0.17 to 0.22 m too high. The feature's corners are clipped to the
+        /// other collider's bounds (a pole or another car's nose narrows it, a wall does not); <paramref name="fallback"/> when
+        /// nothing is left.
+        /// </summary>
+        Vector3 FeatureCentroid(BoxCollider box, Vector3 outward, Collider other, Vector3 fallback)
+        {
+            Transform t = box.transform;
+            Vector3 h = box.size * 0.5f;
+            float furthest = float.NegativeInfinity;
+            for (int k = 0; k < 8; k++)
+            {
+                corners[k] = t.TransformPoint(box.center + new Vector3(
+                    (k & 1) != 0 ? h.x : -h.x, (k & 2) != 0 ? h.y : -h.y, (k & 4) != 0 ? h.z : -h.z));
+                furthest = Mathf.Max(furthest, Vector3.Dot(corners[k], outward));
+            }
+            if (other == null) return fallback;
+            Bounds bounds = other.bounds;
+            bounds.Expand(2f * ManifoldSlackM);
+            Vector3 sum = Vector3.zero;
+            int count = 0;
+            for (int k = 0; k < 8; k++)
+            {
+                if (Vector3.Dot(corners[k], outward) < furthest - ManifoldSlackM) continue;
+                sum += bounds.ClosestPoint(corners[k]);
+                count++;
+            }
+            return count > 0 ? sum / count : fallback;
         }
 
         void OnDestroy()
