@@ -39,6 +39,39 @@ namespace GameSystems.Vehicles.Tests
         }
 
         [Test]
+        public void OnsetIsReportedEvenWhenItsFirstTickNeitherCrumplesNorDamages()
+        {
+            // a fast contact whose first tick carries almost no impulse (PhysX made it inside the contact offset): the onset still
+            // carries the closing speed, and the crumple follows on the next tick
+            var tuning = DynamicsTuning.Aster();
+            var t = new CrashTracker();
+            t.Report(Wall(12.8, 1e-3), 1500);
+            List<CrumpleEvent> first = t.EndTick(0, 1500, tuning);
+            Assert.That(first.Count, Is.EqualTo(1));
+            Assert.That(first[0].Onset, Is.True);
+            Assert.That(first[0].Crumple, Is.False);
+            Assert.That(first[0].Damage, Is.Zero);
+            Assert.That(first[0].Speed, Is.EqualTo(12.8));
+            t.Report(Wall(12.8, 6000, continuation: true), 1500);
+            List<CrumpleEvent> second = t.EndTick(1, 1500, tuning);
+            Assert.That(second.Count, Is.EqualTo(1));
+            Assert.That(second[0].Onset, Is.False);
+            Assert.That(second[0].Crumple, Is.True);
+            Assert.That(t.Impacts, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void QuietContinuingTicksReportNothing()
+        {
+            var tuning = DynamicsTuning.Aster();
+            var t = new CrashTracker();
+            t.Report(Wall(12.8, 6000), 1500);
+            Assert.That(t.EndTick(0, 1500, tuning).Count, Is.EqualTo(1));
+            t.Report(Wall(0.5, 0, continuation: true), 1500);
+            Assert.That(t.EndTick(1, 1500, tuning), Is.Empty);
+        }
+
+        [Test]
         public void ContinuationWithoutACrashStartsNothing()
         {
             var t = new CrashTracker();

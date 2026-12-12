@@ -1,6 +1,6 @@
 {
   "name": "com.gamesystems.vehicles",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "displayName": "GameSystems Vehicles",
   "description": "Engine-free vehicle dynamics ported from the GameSystems JS (extensions/vehicle-dynamics, vehicle, vehicle-damage): the per-tick chassis solver (raycast suspension, anti-roll, gearbox and torque curve, Pacejka-lite tyres with an implicit tread speed, static-friction hold), tyre damage states, crash damage zones and the crumple dent maths. Runtime/Core has no UnityEngine reference and is checked against JS goldens with dotnet test; it also holds the crash tracker (index.js onContact aggregation, crumple trigger), the chassis box shape and inertia, and a tuning JSON reader. Runtime/Unity is the PhysX adapter: VehicleRig (a Rigidbody driven by the solver, contacts to crashes, model interpolation), PhysxVehiclePhysics, DentBinding (crumple on imported carkit meshes), CarkitVisual (wheel poses and lamp emission) and the JS/Unity mirror frame.",
   "unity": "6000.3",
