@@ -415,7 +415,7 @@ namespace GameSystems.Vehicles.Unity
             foreach (MeshState state in meshes)
             {
                 state.Filter.sharedMesh = state.Source;
-                if (state.Copy != null) Object.Destroy(state.Copy);
+                if (state.Copy != null) { if (Application.isPlaying) Object.Destroy(state.Copy); else Object.DestroyImmediate(state.Copy); }
                 state.Copy = null;
                 state.Stream = null;
                 state.V = state.N = null;
