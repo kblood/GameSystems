@@ -68,6 +68,9 @@ namespace GameSystems.Vehicles.Unity
         List<Part> staged = new List<Part>(), workerStaged = new List<Part>();
         List<MeshState> stagedFallback = new List<MeshState>(), workerFallback = new List<MeshState>();
         int stagedNext;
+        int stagedOffset;                // vertices of staged[stagedNext] already uploaded
+        /// <summary>Vertices per upload call: a large body part goes up in pieces, so one part never blows a frame's budget.</summary>
+        public const int UploadChunk = 8192;
         Task job;
         DentResult? jobResult;
         double jobMax;
@@ -202,6 +205,7 @@ namespace GameSystems.Vehicles.Unity
         {
             prepared = true;
             foreach (MeshState state in meshes) Own(state);
+            EnsureStaging();
         }
 
         void Own(MeshState state)
@@ -257,10 +261,16 @@ namespace GameSystems.Vehicles.Unity
                 (staged, workerStaged) = (workerStaged, staged);
                 (stagedFallback, workerFallback) = (workerFallback, stagedFallback);
                 stagedNext = 0;
+                stagedOffset = 0;
             }
             while (stagedNext < staged.Count)
             {
-                Upload(staged[stagedNext++]);
+                Part part = staged[stagedNext];
+                int total = part.Twin ? part.Count * 2 : part.Count;
+                int count = Math.Min(UploadChunk, total - stagedOffset);
+                Upload(part, stagedOffset, count);
+                stagedOffset += count;
+                if (stagedOffset >= total) { stagedNext++; stagedOffset = 0; }
                 uploaded++;
                 if (Elapsed(start) >= budgetMs) return uploaded;
             }
@@ -283,6 +293,7 @@ namespace GameSystems.Vehicles.Unity
         {
             staged.Clear();
             stagedNext = 0;
+            stagedOffset = 0;
             MaxDisplacementM = Math.Max(MaxDisplacementM, jobMax);
             if (jobResult.HasValue) { LastResult = jobResult; Hits++; }
             jobResult = null;
@@ -350,12 +361,13 @@ namespace GameSystems.Vehicles.Unity
         }
 
         // Main thread: one part's range (and its twin) into the copy's vertex stream 0.
-        void Upload(Part part)
+        // A part's range (its back-face twins follow it) goes up from `offset` for `count` vertices.
+        void Upload(Part part, int offset, int count)
         {
             MeshState state = part.State;
             Own(state);
-            int count = part.Twin ? part.Count * 2 : part.Count;
-            state.Copy.SetVertexBufferData(state.Stream, part.First, part.First, count, 0, UploadFlags);
+            int first = part.First + offset;
+            state.Copy.SetVertexBufferData(state.Stream, first, first, count, 0, UploadFlags);
         }
 
         void UploadWhole(MeshState state)
@@ -410,6 +422,7 @@ namespace GameSystems.Vehicles.Unity
             workerStaged.Clear();
             workerFallback.Clear();
             stagedNext = 0;
+            stagedOffset = 0;
             jobResult = null;
             Crumple.Reset();
             foreach (MeshState state in meshes)
