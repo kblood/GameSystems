@@ -145,6 +145,12 @@ namespace GameSystems.Crowd
         public bool Started;
         /// <summary>Metres the root moved without its feet this step: pulled toward the simulation or settled while standing.</summary>
         public double Pulled;
+        /// <summary>
+        /// That move as a vector (m, x and z): a rig whose planted feet are anchored to their pins (the root walks by them)
+        /// keeps it on the pins as it keeps a push, so its next anchor does not take the pull back only for this follower to
+        /// pull again the step after.
+        /// </summary>
+        public double PullX, PullZ;
         /// <summary>The root's distance from the simulation's position after the step, and its share across the facing.</summary>
         public double Error, Lateral;
         /// <summary>The simulation's smoothed speed, and how far the heading was off the aim (degrees) this step.</summary>
@@ -178,7 +184,7 @@ namespace GameSystems.Crowd
             double animated = Param > 0.02 ? Gaits.AnimatedSpeed(Param) * Stride * StrideWarp : 0;
             Rate = animated > 1e-4 ? Math.Min(Gaits.MaxRate, Math.Max(Gaits.MinRate, speed / animated)) : 1;
             Speed = animated * Rate;
-            Pulled = Error = Lateral = stoodAt = 0;
+            Pulled = PullX = PullZ = Error = Lateral = stoodAt = 0;
             lastPhase = double.NaN;
             started = true;
         }
@@ -220,6 +226,7 @@ namespace GameSystems.Crowd
         public void Step(double tx, double tz, double tvx, double tvz, double faceYaw, double dt, double phase = double.NaN, bool doubleSupport = false)
         {
             Started = false;
+            Pulled = PullX = PullZ = 0;
             if (!started) { Reset(tx, tz, faceYaw); return; }
             if (dt <= 0) return;
             double ex = tx - X, ez = tz - Z, dist = Math.Sqrt(ex * ex + ez * ez);
@@ -297,13 +304,14 @@ namespace GameSystems.Crowd
             Z += Math.Cos(yr) * Speed * dt;
 
             ex = tx - X; ez = tz - Z; dist = Math.Sqrt(ex * ex + ez * ez);
-            Pulled = 0;
+            Pulled = PullX = PullZ = 0;
             if (!Walking && v < 0.3 && dist > 0.02)
             {
                 // Standing near a still position: settle onto it at a shuffle.
                 double move = Math.Min(dist, Math.Min(Settle, 0.05 + dist) * dt);
                 X += ex / dist * move; Z += ez / dist * move;
                 Pulled = move;
+                PullX += ex / dist * move; PullZ += ez / dist * move;
                 ex = tx - X; ez = tz - Z; dist -= move;
             }
             if (dist > MaxError)
@@ -311,6 +319,7 @@ namespace GameSystems.Crowd
                 double pull = dist - MaxError;
                 X += ex / dist * pull; Z += ez / dist * pull;
                 Pulled += pull;
+                PullX += ex / dist * pull; PullZ += ez / dist * pull;
                 ex = tx - X; ez = tz - Z; dist = MaxError;
             }
             Error = dist;
