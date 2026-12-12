@@ -37,8 +37,13 @@ namespace GameSystems.Vehicles.Unity
         Quaternion previousRotation, currentRotation;
         long tick;
 
-        /// <summary>Builds the body on this GameObject. <paramref name="layer"/> is the chassis layer; wheel rays should not hit it.</summary>
-        public void Build(DynamicsTuning tuning, PhysxVehiclePhysics physics, DynamicsTier tier, PhysicsMaterial material, int layer)
+        /// <summary>
+        /// Builds the body on this GameObject on <paramref name="layer"/>. The wheel and impact rays skip this car's own body
+        /// and, by default, the whole of <paramref name="layer"/>; a host that keeps every car on one shared vehicle layer (so
+        /// traffic and pedestrians can sense them) passes its own <paramref name="rayMask"/>, which other cars stay in.
+        /// </summary>
+        public void Build(DynamicsTuning tuning, PhysxVehiclePhysics physics, DynamicsTier tier, PhysicsMaterial material, int layer,
+            int? rayMask = null)
         {
             Tuning = tuning.Clone().Validate();
             Physics = physics;
@@ -73,8 +78,9 @@ namespace GameSystems.Vehicles.Unity
                 if (r > cornerRadius) cornerRadius = r;
             }
             Chassis.Body = physics.Register(Body);
-            Chassis.WheelRay = new RayFilter { Mask = ~(1 << layer), Ignore = Chassis.Body };
-            Chassis.ImpactRay = new RayFilter { Mask = ~(1 << layer), Ignore = Chassis.Body };
+            int mask = rayMask ?? ~(1 << layer);
+            Chassis.WheelRay = new RayFilter { Mask = mask, Ignore = Chassis.Body };
+            Chassis.ImpactRay = new RayFilter { Mask = mask, Ignore = Chassis.Body };
             StaticSagM = Tuning.MassKg * 9.81 / (4 * Tuning.SpringNPerM);
             SnapPose();
         }

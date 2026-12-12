@@ -1,6 +1,13 @@
+using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using System.Threading.Tasks;
 using UnityEngine;
+using UnityEngine.Rendering;
+using Debug = UnityEngine.Debug;
+using Object = UnityEngine.Object;
 
 namespace GameSystems.Vehicles.Unity
 {
@@ -9,30 +16,79 @@ namespace GameSystems.Vehicles.Unity
     /// the model root is one deformable part, as each glTF primitive is one three.js mesh in the browser: it is classified by the
     /// names from its node up to the root and its material (<see cref="CrumpleMath.Classify"/>), and its vertices are handed to the
     /// deformer in the JS model frame (x mirrored, triangle winding restored). A hit takes a world contact point, an outward
-    /// normal and the crash's delta-v; the struck meshes are written back to per-instance copies of the Unity meshes.
-    /// Meshes must be readable.
+    /// normal and the crash's delta-v; the struck meshes are written to per-instance copies of the Unity meshes. Meshes must be
+    /// readable.
+    ///
+    /// Live crashes go through <see cref="Queue"/> and <see cref="Pump"/> (the browser's dent backlog and dent queue,
+    /// vehicle-render dent-queue.js): reports of one crash at one spot merge, the crush itself and the conversion of the struck
+    /// parts back to Unity's frame run on a worker thread, one hit at a time in order, and the main thread only uploads the
+    /// changed vertex ranges, a few milliseconds a frame at most. A submesh whose vertex range ends with a back-face twin of
+    /// itself (the same positions with negated normals: how an importer draws a double-sided glTF material with correct back
+    /// lighting) is crushed once and written to both halves, so the crumple's vertex budget matches the browser's.
+    /// Upload fast path: a mesh whose vertex stream 0 is exactly position and normal (Float32 x3 each) gets the touched ranges
+    /// through <see cref="Mesh.SetVertexBufferData{T}(T[], int, int, int, int, MeshUpdateFlags)"/>; any other layout gets whole-mesh
+    /// SetVertices and SetNormals.
     /// </summary>
     public sealed class DentBinding
     {
         sealed class Part
         {
             public MeshFilter Filter;
-            public Mesh Mesh;            // per-instance copy once written
-            public int First, Count;     // vertex range of the submesh in the Unity mesh
+            public MeshState State;
+            public int First, Count;     // vertex range of the submesh in the Unity mesh (front half when Twin)
+            public bool Twin;            // the range continues with Count back-face twins
             public DentMesh Dent;
-            public Matrix4x4 ToModel, ToNode; // Unity node space <-> Unity model space
+            public Matrix4x4 ToNode;     // Unity model space -> Unity node space
+            public int Uploaded;         // Dent.Version last staged
         }
+
+        sealed class MeshState
+        {
+            public MeshFilter Filter;
+            public Mesh Source, Copy;
+            public bool Fast;
+            public PosNormal[] Stream;   // fast path staging (only the parts' ranges are written)
+            public Vector3[] V, N;       // fallback staging (the whole mesh)
+            public bool Dirty;           // fallback: a part changed since the last upload
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        struct PosNormal { public Vector3 P, N; }
+
+        const MeshUpdateFlags UploadFlags = MeshUpdateFlags.DontValidateIndices | MeshUpdateFlags.DontRecalculateBounds |
+            MeshUpdateFlags.DontResetBoneBounds;
+        /// <summary>How far the copies' bounds reach past the rest shape (m): a dent never moves metal further.</summary>
+        public const float BoundsSlackM = 0.8f;
 
         readonly Transform root;
         readonly List<Part> parts = new List<Part>();
-        readonly Dictionary<MeshFilter, Mesh> owned = new Dictionary<MeshFilter, Mesh>();
-        readonly Dictionary<Mesh, (Vector3[] v, Vector3[] n)> buffers = new Dictionary<Mesh, (Vector3[], Vector3[])>();
+        readonly List<MeshState> meshes = new List<MeshState>();
+        readonly DentBacklog backlog = new DentBacklog();
+        // Filled by the worker, read by the main thread only once the job is complete.
+        List<Part> staged = new List<Part>(), workerStaged = new List<Part>();
+        List<MeshState> stagedFallback = new List<MeshState>(), workerFallback = new List<MeshState>();
+        int stagedNext;
+        Task job;
+        DentResult? jobResult;
+        double jobMax;
+        bool prepared;
 
         public Crumple Crumple { get; }
-        /// <summary>Largest distance any deformable vertex has moved from its rest place (m, model frame).</summary>
+        /// <summary>Largest distance any deformable vertex has moved from its rest place (m, model frame), as last uploaded.</summary>
         public double MaxDisplacementM { get; private set; }
         public int DeformableVertices { get; }
         public int Parts => parts.Count;
+        /// <summary>Parts drawn with a back-face twin (crushed once, written twice).</summary>
+        public int TwinParts { get; }
+        /// <summary>Hits applied (a dent that moved metal, uploaded).</summary>
+        public int Hits { get; private set; }
+        /// <summary>The last hit's dent, once uploaded.</summary>
+        public DentResult? LastResult { get; private set; }
+        /// <summary>Reports waiting, a crush running or uploads left.</summary>
+        public bool Busy => backlog.Count > 0 || job != null || stagedNext < staged.Count || stagedFallback.Count > 0;
+        /// <summary>Worker milliseconds of the last crush (crumple and staging), off the main thread.</summary>
+        public double LastWorkerMs { get; private set; }
+        double workerMs;
 
         public DentBinding(Transform modelRoot, CrumpleTier tier = null, CrumpleCurve curve = null, ICollection<string> wheels = null)
         {
@@ -47,7 +103,9 @@ namespace GameSystems.Vehicles.Unity
                 var renderer = filter.GetComponent<MeshRenderer>();
                 Material[] mats = renderer != null ? renderer.sharedMaterials : new Material[0];
                 Vector3[] vertices = mesh.vertices, normals = mesh.normals;
+                bool hasNormals = normals.Length == vertices.Length;
                 Matrix4x4 toModel = modelRoot.worldToLocalMatrix * filter.transform.localToWorldMatrix;
+                MeshState state = null;
                 for (int s = 0; s < mesh.subMeshCount; s++)
                 {
                     var sub = mesh.GetSubMesh(s);
@@ -63,8 +121,10 @@ namespace GameSystems.Vehicles.Unity
                     DentMeshKind? kind = CrumpleMath.Classify(names, material, wheels);
                     if (kind == null) continue;
                     int first = sub.firstVertex, count = sub.vertexCount;
+                    bool twin = hasNormals && IsTwinned(vertices, normals, first, count);
+                    if (twin) count /= 2;
                     var p = new float[count * 3];
-                    var n = normals.Length == vertices.Length ? new float[count * 3] : null;
+                    var n = hasNormals ? new float[count * 3] : null;
                     for (int i = 0; i < count; i++)
                     {
                         Vector3 v = toModel.MultiplyPoint3x4(vertices[first + i]);
@@ -76,19 +136,55 @@ namespace GameSystems.Vehicles.Unity
                         }
                     }
                     int[] tri = mesh.GetIndices(s, true);
-                    var index = new int[tri.Length];
+                    var index = new List<int>(tri.Length);
                     for (int i = 0; i + 2 < tri.Length; i += 3)
                     {
+                        int a = tri[i] - first, b = tri[i + 1] - first, c = tri[i + 2] - first;
+                        if (twin && (a >= count || b >= count || c >= count)) continue; // the twin's triangles
                         // the mirror flipped the winding on import: swap two corners back
-                        index[i] = tri[i] - first; index[i + 1] = tri[i + 2] - first; index[i + 2] = tri[i + 1] - first;
+                        index.Add(a); index.Add(c); index.Add(b);
                     }
-                    var dent = new DentMesh(names[0], kind.Value, p, n, index);
+                    var dent = new DentMesh(names[0], kind.Value, p, n, index.ToArray());
                     dents.Add(dent);
-                    parts.Add(new Part { Filter = filter, Mesh = mesh, First = first, Count = count, Dent = dent, ToModel = toModel, ToNode = toModel.inverse });
+                    if (state == null)
+                    {
+                        state = new MeshState { Filter = filter, Source = mesh, Fast = FastLayout(mesh) };
+                        meshes.Add(state);
+                    }
+                    parts.Add(new Part
+                    {
+                        Filter = filter, State = state, First = first, Count = count, Twin = twin, Dent = dent,
+                        ToNode = toModel.inverse, Uploaded = dent.Version,
+                    });
                     DeformableVertices += count;
+                    if (twin) TwinParts++;
                 }
             }
             Crumple = new Crumple(dents, tier, curve);
+        }
+
+        // The second half of the range repeats the first with negated normals.
+        static bool IsTwinned(Vector3[] v, Vector3[] n, int first, int count)
+        {
+            if (count < 6 || (count & 1) != 0) return false;
+            int half = count / 2;
+            for (int i = 0; i < half; i++)
+            {
+                if (v[first + i] != v[first + half + i]) return false;
+                Vector3 a = n[first + i], b = n[first + half + i];
+                if (Mathf.Abs(a.x + b.x) > 1e-4f || Mathf.Abs(a.y + b.y) > 1e-4f || Mathf.Abs(a.z + b.z) > 1e-4f) return false;
+            }
+            return true;
+        }
+
+        static bool FastLayout(Mesh mesh)
+        {
+            if (mesh.GetVertexBufferStride(0) != 24) return false;
+            if (mesh.GetVertexAttributeStream(VertexAttribute.Position) != 0 || mesh.GetVertexAttributeOffset(VertexAttribute.Position) != 0) return false;
+            if (mesh.GetVertexAttributeStream(VertexAttribute.Normal) != 0 || mesh.GetVertexAttributeOffset(VertexAttribute.Normal) != 12) return false;
+            return mesh.GetVertexAttributeFormat(VertexAttribute.Position) == VertexAttributeFormat.Float32 &&
+                mesh.GetVertexAttributeFormat(VertexAttribute.Normal) == VertexAttributeFormat.Float32 &&
+                mesh.GetVertexAttributeDimension(VertexAttribute.Position) == 3 && mesh.GetVertexAttributeDimension(VertexAttribute.Normal) == 3;
         }
 
         /// <summary>A world point and outward world normal in the JS model frame.</summary>
@@ -99,73 +195,236 @@ namespace GameSystems.Vehicles.Unity
             return (new Vec3(-p.x, p.y, p.z), new Vec3(-n.x, n.y, n.z));
         }
 
-        /// <summary>Crushes at once and writes the struck meshes back. Null when nothing dents.</summary>
-        public DentResult? Hit(DentHit hit)
+        /// <summary>
+        /// Makes the per-instance mesh copies and staging buffers now (at spawn) instead of in the frame of the first crash.
+        /// </summary>
+        public void Prepare()
         {
-            DentResult? result = Crumple.Hit(hit);
-            if (result.HasValue) WriteBack();
-            return result;
+            prepared = true;
+            foreach (MeshState state in meshes) Own(state);
         }
 
-        /// <summary>The same crush spread over frames (one struck mesh a step); the meshes are written when it ends.</summary>
-        public IEnumerator HitOverFrames(DentHit hit, System.Action<DentResult?> done = null)
+        void Own(MeshState state)
         {
-            IEnumerator steps = Crumple.HitSteps(hit, out DentResult[] result);
-            if (steps == null) { done?.Invoke(null); yield break; }
-            while (steps.MoveNext()) yield return null;
-            WriteBack();
-            done?.Invoke(result[0]);
+            if (state.Copy != null) return;
+            Mesh copy = Object.Instantiate(state.Source);
+            copy.name = state.Source.name;
+            copy.MarkDynamic();
+            Bounds b = state.Source.bounds;
+            b.Expand(BoundsSlackM * 2f);
+            copy.bounds = b;
+            state.Copy = copy;
+            state.Filter.sharedMesh = copy;
+        }
+
+        // Main thread, before a crush starts: every buffer the worker writes exists.
+        void EnsureStaging()
+        {
+            foreach (MeshState state in meshes)
+            {
+                if (state.Fast) { if (state.Stream == null) state.Stream = new PosNormal[state.Source.vertexCount]; }
+                else if (state.V == null)
+                {
+                    state.V = state.Source.vertices;
+                    state.N = state.Source.normals;
+                }
+            }
+        }
+
+        /// <summary>Queues a crush report (merged with a waiting report of the same crash and spot); <see cref="Pump"/> runs it.</summary>
+        public void Queue(DentHit hit) => backlog.Push(hit);
+
+        /// <summary>
+        /// The main thread's share, once a frame: collects a finished crush, uploads changed parts for about
+        /// <paramref name="budgetMs"/> (at least one per call, so a backlog always drains) and starts the next waiting crush on a
+        /// worker. Returns the parts uploaded.
+        /// </summary>
+        public int Pump(double budgetMs = 2.0)
+        {
+            long start = Stopwatch.GetTimestamp();
+            int uploaded = 0;
+            if (job != null)
+            {
+                if (!job.IsCompleted) return 0;
+                Task done = job;
+                job = null;
+                if (done.IsFaulted)
+                {
+                    Debug.LogException(done.Exception?.GetBaseException() ?? new Exception("dent job failed"));
+                    workerStaged.Clear(); workerFallback.Clear(); jobResult = null;
+                }
+                LastWorkerMs = workerMs;
+                (staged, workerStaged) = (workerStaged, staged);
+                (stagedFallback, workerFallback) = (workerFallback, stagedFallback);
+                stagedNext = 0;
+            }
+            while (stagedNext < staged.Count)
+            {
+                Upload(staged[stagedNext++]);
+                uploaded++;
+                if (Elapsed(start) >= budgetMs) return uploaded;
+            }
+            while (stagedFallback.Count > 0)
+            {
+                MeshState state = stagedFallback[stagedFallback.Count - 1];
+                stagedFallback.RemoveAt(stagedFallback.Count - 1);
+                UploadWhole(state);
+                uploaded++;
+                if (Elapsed(start) >= budgetMs && stagedFallback.Count > 0) return uploaded;
+            }
+            if (staged.Count > 0 || jobResult.HasValue) Publish();
+            if (backlog.TryShift(out DentHit hit)) Start(hit);
+            return uploaded;
+        }
+
+        static double Elapsed(long start) => (Stopwatch.GetTimestamp() - start) * 1000.0 / Stopwatch.Frequency;
+
+        void Publish()
+        {
+            staged.Clear();
+            stagedNext = 0;
+            MaxDisplacementM = Math.Max(MaxDisplacementM, jobMax);
+            if (jobResult.HasValue) { LastResult = jobResult; Hits++; }
+            jobResult = null;
+        }
+
+        void Start(DentHit hit)
+        {
+            EnsureStaging();
+            job = Task.Run(() => Crush(hit));
+        }
+
+        // Worker: the crush, then every part it changed converted to Unity node space in the staging buffers.
+        void Crush(DentHit hit)
+        {
+            long start = Stopwatch.GetTimestamp();
+            jobResult = Crumple.Hit(hit);
+            Stage();
+            workerMs = Elapsed(start);
+        }
+
+        void Stage()
+        {
+            double max = 0;
+            workerStaged.Clear();
+            workerFallback.Clear();
+            foreach (Part part in parts)
+            {
+                DentMesh d = part.Dent;
+                if (d.Version == part.Uploaded) continue;
+                part.Uploaded = d.Version;
+                MeshState state = part.State;
+                float[] p = d.Positions, n = d.Normals, rest = d.RestPositions;
+                Vector3 offset = new Vector3((float)-d.Offset.X, (float)d.Offset.Y, (float)d.Offset.Z);
+                Matrix4x4 toNode = part.ToNode;
+                int twin = part.Twin ? part.Count : 0;
+                for (int i = 0; i < part.Count; i++)
+                {
+                    var model = new Vector3(-p[i * 3], p[i * 3 + 1], p[i * 3 + 2]) + offset;
+                    Vector3 position = toNode.MultiplyPoint3x4(model);
+                    Vector3 normal = n != null ? toNode.MultiplyVector(new Vector3(-n[i * 3], n[i * 3 + 1], n[i * 3 + 2])).normalized : Vector3.zero;
+                    double dx = p[i * 3] - rest[i * 3] + d.Offset.X, dy = p[i * 3 + 1] - rest[i * 3 + 1] + d.Offset.Y, dz = p[i * 3 + 2] - rest[i * 3 + 2] + d.Offset.Z;
+                    double moved = Math.Sqrt(dx * dx + dy * dy + dz * dz);
+                    if (moved > max) max = moved;
+                    int at = part.First + i;
+                    if (state.Fast)
+                    {
+                        state.Stream[at] = new PosNormal { P = position, N = normal };
+                        if (twin > 0) state.Stream[at + twin] = new PosNormal { P = position, N = -normal };
+                    }
+                    else
+                    {
+                        state.V[at] = position;
+                        if (n != null && state.N.Length == state.V.Length) state.N[at] = normal;
+                        if (twin > 0)
+                        {
+                            state.V[at + twin] = position;
+                            if (n != null && state.N.Length == state.V.Length) state.N[at + twin] = -normal;
+                        }
+                    }
+                }
+                if (state.Fast) workerStaged.Add(part);
+                else if (!state.Dirty) { state.Dirty = true; workerFallback.Add(state); }
+            }
+            jobMax = max;
+        }
+
+        // Main thread: one part's range (and its twin) into the copy's vertex stream 0.
+        void Upload(Part part)
+        {
+            MeshState state = part.State;
+            Own(state);
+            int count = part.Twin ? part.Count * 2 : part.Count;
+            state.Copy.SetVertexBufferData(state.Stream, part.First, part.First, count, 0, UploadFlags);
+        }
+
+        void UploadWhole(MeshState state)
+        {
+            Own(state);
+            state.Dirty = false;
+            state.Copy.SetVertices(state.V);
+            if (state.N.Length == state.V.Length) state.Copy.SetNormals(state.N);
+            state.Copy.RecalculateBounds();
+        }
+
+        /// <summary>Runs every waiting crush and upload now (blocking): tests, a smoke's measurement, a replay.</summary>
+        public void Flush()
+        {
+            for (int guard = 0; guard < 100000 && Busy; guard++)
+            {
+                try { job?.Wait(); } catch (AggregateException) { } // Pump logs it
+                Pump(double.PositiveInfinity);
+            }
+        }
+
+        /// <summary>Crushes at once and writes the struck meshes back (blocking). Null when nothing dents.</summary>
+        public DentResult? Hit(DentHit hit)
+        {
+            Flush();
+            int before = Hits;
+            Start(hit);
+            Flush();
+            return Hits > before ? LastResult : null;
+        }
+
+        /// <summary>A crush through the queue, waiting frame by frame until it is uploaded.</summary>
+        public IEnumerator HitOverFrames(DentHit hit, Action<DentResult?> done = null)
+        {
+            int before = Hits;
+            Queue(hit);
+            while (Busy)
+            {
+                Pump();
+                yield return null;
+            }
+            done?.Invoke(Hits > before ? LastResult : null);
         }
 
         public void Reset()
         {
+            try { job?.Wait(); } catch (AggregateException) { }
+            job = null;
+            backlog.Clear();
+            staged.Clear();
+            stagedFallback.Clear();
+            workerStaged.Clear();
+            workerFallback.Clear();
+            stagedNext = 0;
+            jobResult = null;
             Crumple.Reset();
-            foreach (var pair in owned) pair.Key.sharedMesh = pair.Value;
-            owned.Clear();
-            buffers.Clear();
-            foreach (Part part in parts) part.Mesh = part.Filter.sharedMesh;
+            foreach (MeshState state in meshes)
+            {
+                state.Filter.sharedMesh = state.Source;
+                if (state.Copy != null) { if (Application.isPlaying) Object.Destroy(state.Copy); else Object.DestroyImmediate(state.Copy); }
+                state.Copy = null;
+                state.Stream = null;
+                state.V = state.N = null;
+                state.Dirty = false;
+            }
+            foreach (Part part in parts) part.Uploaded = part.Dent.Version;
             MaxDisplacementM = 0;
-        }
-
-        void WriteBack()
-        {
-            var touched = new HashSet<Mesh>();
-            foreach (Part part in parts)
-            {
-                DentMesh d = part.Dent;
-                if (!d.Owned && d.Offset.Equals(Vec3.Zero)) continue;
-                if (!owned.ContainsKey(part.Filter))
-                {
-                    Mesh copy = Object.Instantiate(part.Filter.sharedMesh);
-                    copy.name = part.Filter.sharedMesh.name;
-                    copy.MarkDynamic();
-                    owned[part.Filter] = part.Filter.sharedMesh;
-                    part.Filter.sharedMesh = copy;
-                    foreach (Part other in parts) if (other.Filter == part.Filter) other.Mesh = copy;
-                }
-                Mesh mesh = part.Mesh;
-                if (!buffers.TryGetValue(mesh, out var buffer)) buffers[mesh] = buffer = (mesh.vertices, mesh.normals);
-                float[] p = d.Positions, n = d.Normals, rest = d.RestPositions;
-                Vector3 offset = new Vector3((float)-d.Offset.X, (float)d.Offset.Y, (float)d.Offset.Z);
-                for (int i = 0; i < part.Count; i++)
-                {
-                    var model = new Vector3(-p[i * 3], p[i * 3 + 1], p[i * 3 + 2]) + offset;
-                    buffer.v[part.First + i] = part.ToNode.MultiplyPoint3x4(model);
-                    double dx = p[i * 3] - rest[i * 3] + d.Offset.X, dy = p[i * 3 + 1] - rest[i * 3 + 1] + d.Offset.Y, dz = p[i * 3 + 2] - rest[i * 3 + 2] + d.Offset.Z;
-                    double moved = System.Math.Sqrt(dx * dx + dy * dy + dz * dz);
-                    if (moved > MaxDisplacementM) MaxDisplacementM = moved;
-                    if (n != null && buffer.n.Length == buffer.v.Length)
-                        buffer.n[part.First + i] = part.ToNode.MultiplyVector(new Vector3(-n[i * 3], n[i * 3 + 1], n[i * 3 + 2])).normalized;
-                }
-                touched.Add(mesh);
-            }
-            foreach (Mesh mesh in touched)
-            {
-                var buffer = buffers[mesh];
-                mesh.vertices = buffer.v;
-                if (buffer.n.Length == buffer.v.Length) mesh.normals = buffer.n;
-                mesh.RecalculateBounds();
-            }
+            LastResult = null;
+            if (prepared) Prepare();
         }
     }
 }

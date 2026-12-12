@@ -28,7 +28,7 @@ namespace GameSystems.Vehicles
         public double DeltaV, Speed;
         public Vec3 Point, Normal;
         public bool Onset;
-        /// <summary>True when the visible crush grew (apply a dent); false for a health-only update.</summary>
+        /// <summary>True when the visible crush grew (apply a dent); false for a health-only update or a bare onset.</summary>
         public bool Crumple;
         /// <summary>Health damage this tick added (0 when only the visible crush grew).</summary>
         public double Damage;
@@ -80,7 +80,11 @@ namespace GameSystems.Vehicles
             else pending[key] = (contact, impulse);
         }
 
-        /// <summary>Closes tick <paramref name="tick"/>: updates the crashes and returns the crumples to apply (in contact order).</summary>
+        /// <summary>
+        /// Closes tick <paramref name="tick"/>: updates the crashes and returns the crumples to apply (in contact order). A new
+        /// crash always yields an <see cref="CrumpleEvent.Onset"/> event (with its closing speed), even when its first tick
+        /// neither crumples nor damages; later ticks yield an event only when they crumple or damage.
+        /// </summary>
         public List<CrumpleEvent> EndTick(long tick, double massKg, DynamicsTuning tuning, List<CrumpleEvent> into = null)
         {
             into ??= new List<CrumpleEvent>();
@@ -104,7 +108,9 @@ namespace GameSystems.Vehicles
                 crash.Damage = total;
                 bool crumple = crash.DeltaV >= CrumpleMinDeltaV && crash.DeltaV - crash.Crumpled >= CrumpleStepDeltaV;
                 if (crumple) crash.Crumpled = crash.DeltaV;
-                if (crumple || damage > 0)
+                // the onset is always reported ('vehicle:impact' fires on every new crash), even when its first tick neither
+                // crumples nor damages: the host reads the impact speed from it
+                if (crumple || damage > 0 || !continuing)
                     into.Add(new CrumpleEvent { Crash = crash.Id, DeltaV = crash.DeltaV, Speed = contact.Speed, Point = contact.Point,
                         Normal = contact.Normal, Onset = !continuing, Crumple = crumple, Damage = damage > 0 ? damage : 0 });
             }
