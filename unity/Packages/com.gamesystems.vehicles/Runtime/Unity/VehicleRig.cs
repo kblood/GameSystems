@@ -119,6 +119,8 @@ namespace GameSystems.Vehicles.Unity
         /// <summary>One solver tick before the physics step: suspension, gearbox, tyres (forces for the coming step).</summary>
         public void Step(VehicleControls controls, bool running, double powerScale, double dt, double surfaceGrip = 1)
         {
+            preAngular = Body.angularVelocity;
+            preCentre = Body.worldCenterOfMass;
             var pose = new BodyPose(JsMirror.ToJs(Body.position), JsMirror.ToJs(Body.rotation));
             var velocity = new BodyVelocity(JsMirror.ToJs(Body.linearVelocity), JsMirror.AxialToJs(Body.angularVelocity));
             Chassis.SignedSpeed = VehicleDynamics.LongitudinalSpeed(velocity.Linear, pose.Rotation);
@@ -201,36 +203,94 @@ namespace GameSystems.Vehicles.Unity
         /// <summary>Colliders this body has reported a pushing contact with since they last separated.</summary>
         readonly HashSet<Collider> touching = new HashSet<Collider>();
 
+        /// <summary>
+        /// Jolt's speculative contact distance (m): its manifolds hold the points of a shape pair within this of touching. PhysX
+        /// hands over every point inside the (speed-scaled, up to 0.3 m) contact offset, so far points are dropped to match.
+        /// </summary>
+        public const float ManifoldSlackM = 0.02f;
+
+        /// <summary>A chassis contact point as <see cref="Contact"/> saw it (model frame), for hosts that study a crash.</summary>
+        public struct ContactRecord
+        {
+            public long Tick;
+            public int Box;
+            public Vec3 Point;
+            public float Separation;
+            public bool Kept, Chosen;
+        }
+
+        /// <summary>While true, the pushing contacts' points go to <see cref="ContactLog"/> (at most <see cref="ContactLogCap"/>).</summary>
+        public bool RecordContacts;
+        Vector3 preAngular, preCentre;
+        public readonly List<ContactRecord> ContactLog = new List<ContactRecord>();
+        public const int ContactLogCap = 512;
+
         void Contact(Collision collision, bool continuation)
         {
             int n = collision.GetContacts(contactBuffer);
             if (n == 0) return;
-            Vector3 point = Vector3.zero, normal = Vector3.zero;
             float deepest = float.MaxValue;
-            for (int i = 0; i < n; i++)
-            {
-                ContactPoint c = contactBuffer[i];
-                point += c.point;
-                normal += c.normal;
-                if (c.separation < deepest) deepest = c.separation;
-            }
-            point /= n;
+            for (int i = 0; i < n; i++) deepest = Mathf.Min(deepest, contactBuffer[i].separation);
             if (deepest < -WorstPenetrationM && deepest < 0) WorstPenetrationM = -deepest;
             // a contact still inside the (speed-scaled) offset that pushed nothing is not a crash yet; the first one that pushes is
             // the onset even when PhysX already reported the pair (OnCollisionEnter) while it was only near
             if (deepest > 0f && collision.impulse.sqrMagnitude == 0f) return;
             continuation = continuation && touching.Contains(collision.collider);
             touching.Add(collision.collider);
-            // ContactPoint.normal points from the other collider towards this body; the crash normal points out of the car.
-            Vector3 outward = -normal.normalized;
-            float speed = Mathf.Abs(Vector3.Dot(collision.relativeVelocity, outward));
             Rigidbody other = collision.rigidbody;
+            // physics-jolt.js: one report per touching shape pair (a manifold), at the centroid of its points (a flat nose touching
+            // along a face lands mid-face, not on a corner), with the closing speed of the two bodies there; of a body pair's
+            // manifolds the fastest closing one stands for the pair. Here a manifold is one chassis box's points within
+            // ManifoldSlackM of its deepest. ContactPoint.normal points from the other collider towards this body; the crash
+            // normal points out of the car.
+            Vector3 bestPoint = default, bestOutward = default;
+            float bestSpeed = float.NegativeInfinity;
+            Collider bestBox = null;
+            for (int i = 0; i < n; i++)
+            {
+                Collider box = contactBuffer[i].thisCollider;
+                bool seen = false;
+                for (int j = 0; j < i && !seen; j++) seen = contactBuffer[j].thisCollider == box;
+                if (seen) continue;
+                float boxDeepest = float.MaxValue;
+                for (int j = i; j < n; j++)
+                    if (contactBuffer[j].thisCollider == box) boxDeepest = Mathf.Min(boxDeepest, contactBuffer[j].separation);
+                Vector3 point = Vector3.zero, normal = Vector3.zero;
+                int kept = 0;
+                for (int j = i; j < n; j++)
+                {
+                    ContactPoint c = contactBuffer[j];
+                    if (c.thisCollider != box || c.separation > boxDeepest + ManifoldSlackM) continue;
+                    point += c.point;
+                    normal += c.normal;
+                    kept++;
+                }
+                point /= kept;
+                Vector3 outward = -normal.normalized;
+                // the closing speed before the step solved it: the pair's linear relative velocity (as before) plus this body's
+                // own spin at the point (a car yawing into a wall closes faster at its leading corner)
+                float speed = Mathf.Abs(Vector3.Dot(collision.relativeVelocity, outward)) +
+                    Vector3.Dot(Vector3.Cross(preAngular, point - preCentre), outward);
+                if (speed > bestSpeed) { bestSpeed = speed; bestPoint = point; bestOutward = outward; bestBox = box; }
+            }
+            if (RecordContacts)
+                for (int i = 0; i < n && ContactLog.Count < ContactLogCap; i++)
+                {
+                    ContactPoint c = contactBuffer[i];
+                    float boxDeepest = float.MaxValue;
+                    for (int j = 0; j < n; j++) if (contactBuffer[j].thisCollider == c.thisCollider) boxDeepest = Mathf.Min(boxDeepest, contactBuffer[j].separation);
+                    ContactLog.Add(new ContactRecord
+                    {
+                        Tick = Ticks, Box = Colliders.IndexOf(c.thisCollider as BoxCollider), Point = LocalModelPoint(c.point),
+                        Separation = c.separation, Kept = c.separation <= boxDeepest + ManifoldSlackM, Chosen = c.thisCollider == bestBox,
+                    });
+                }
             Crashes.Report(new CrashContact
             {
                 Other = other,
-                Point = JsMirror.ToJs(point),
-                Normal = JsMirror.ToJs(outward),
-                Speed = speed,
+                Point = JsMirror.ToJs(bestPoint),
+                Normal = JsMirror.ToJs(bestOutward),
+                Speed = bestSpeed,
                 Impulse = collision.impulse.magnitude,
                 OtherMass = other == null || other.isKinematic ? (double?)null : other.mass,
                 Continuation = continuation,
