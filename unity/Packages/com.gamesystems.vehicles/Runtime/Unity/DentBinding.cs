@@ -34,6 +34,8 @@ namespace GameSystems.Vehicles.Unity
         sealed class Part
         {
             public MeshFilter Filter;
+            public Renderer Renderer;
+            public int Sub;              // material slot (submesh index)
             public MeshState State;
             public int First, Count;     // vertex range of the submesh in the Unity mesh (front half when Twin)
             public bool Twin;            // the range continues with Count back-face twins
@@ -73,6 +75,10 @@ namespace GameSystems.Vehicles.Unity
         public const int UploadChunk = 8192;
         Task job;
         DentResult? jobResult;
+        // Glass and lamps the crush broke (Crumple onBreak, on the worker), painted on the main thread once the job is collected.
+        readonly Dictionary<DentMesh, Part> partOf = new Dictionary<DentMesh, Part>();
+        readonly List<(Part part, DentMeshKind kind)> breaks = new List<(Part, DentMeshKind)>(), workerBreaks = new List<(Part, DentMeshKind)>();
+        readonly List<string> brokenNames = new List<string>();
         double jobMax;
         bool prepared;
 
@@ -89,6 +95,18 @@ namespace GameSystems.Vehicles.Unity
         public DentResult? LastResult { get; private set; }
         /// <summary>Reports waiting, a crush running or uploads left.</summary>
         public bool Busy => backlog.Count > 0 || job != null || stagedNext < staged.Count || stagedFallback.Count > 0;
+        /// <summary>A crush is running on the worker right now.</summary>
+        public bool Working => job != null && !job.IsCompleted;
+        /// <summary>Panes cracked and lamps broken by the crush (crumple.js breakSurface: glass at 3 cm, lamps at 1.5 cm).</summary>
+        public int CrackedPanes { get; private set; }
+        public int BrokenLamps { get; private set; }
+        /// <summary>The broken parts' node names, in the order they broke.</summary>
+        public IReadOnlyList<string> BrokenNames => brokenNames;
+        /// <summary>
+        /// Called on the main thread for each pane or lamp the crush broke, after it is painted (cracked tint, or dark): the renderer,
+        /// its material slot and the kind. A host holding lamp emission (CarkitVisual) keeps a broken lamp dark through it.
+        /// </summary>
+        public Action<Renderer, int, DentMeshKind> Broken;
         /// <summary>Worker milliseconds of the last crush (crumple and staging), off the main thread.</summary>
         public double LastWorkerMs { get; private set; }
         double workerMs;
@@ -154,16 +172,22 @@ namespace GameSystems.Vehicles.Unity
                         state = new MeshState { Filter = filter, Source = mesh, Fast = FastLayout(mesh) };
                         meshes.Add(state);
                     }
-                    parts.Add(new Part
+                    var bound = new Part
                     {
-                        Filter = filter, State = state, First = first, Count = count, Twin = twin, Dent = dent,
+                        Filter = filter, Renderer = renderer, Sub = s, State = state, First = first, Count = count, Twin = twin, Dent = dent,
                         ToNode = toModel.inverse, Uploaded = dent.Version,
-                    });
+                    };
+                    parts.Add(bound);
+                    partOf[dent] = bound;
                     DeformableVertices += count;
                     if (twin) TwinParts++;
                 }
             }
-            Crumple = new Crumple(dents, tier, curve);
+            // crumple.js onBreak (visuals.js: glass cracks, a lamp goes dark); runs on the worker inside the crush
+            Crumple = new Crumple(dents, tier, curve, (mesh, point, depth) =>
+            {
+                if (partOf.TryGetValue(mesh, out Part part)) workerBreaks.Add((part, mesh.Kind));
+            });
         }
 
         // The second half of the range repeats the first with negated normals.
@@ -257,6 +281,9 @@ namespace GameSystems.Vehicles.Unity
                     Debug.LogException(done.Exception?.GetBaseException() ?? new Exception("dent job failed"));
                     workerStaged.Clear(); workerFallback.Clear(); jobResult = null;
                 }
+                breaks.AddRange(workerBreaks);
+                workerBreaks.Clear();
+                PaintBreaks();
                 LastWorkerMs = workerMs;
                 (staged, workerStaged) = (workerStaged, staged);
                 (stagedFallback, workerFallback) = (workerFallback, stagedFallback);
@@ -285,6 +312,20 @@ namespace GameSystems.Vehicles.Unity
             if (staged.Count > 0 || jobResult.HasValue) Publish();
             if (backlog.TryShift(out DentHit hit)) Start(hit);
             return uploaded;
+        }
+
+        // Main thread: the breaks the last crush reported, painted (visuals.js onBreak: once per part).
+        void PaintBreaks()
+        {
+            foreach (var (part, kind) in breaks)
+            {
+                if (part.Renderer == null) continue;
+                if (kind == DentMeshKind.Glass) { BreakPaint.Crack(part.Renderer, part.Sub); CrackedPanes++; }
+                else { BreakPaint.Darken(part.Renderer, part.Sub); BrokenLamps++; }
+                brokenNames.Add(part.Filter != null ? part.Filter.name : part.Dent.Name);
+                Broken?.Invoke(part.Renderer, part.Sub, kind);
+            }
+            breaks.Clear();
         }
 
         static double Elapsed(long start) => (Stopwatch.GetTimestamp() - start) * 1000.0 / Stopwatch.Frequency;
@@ -425,6 +466,14 @@ namespace GameSystems.Vehicles.Unity
             stagedOffset = 0;
             jobResult = null;
             Crumple.Reset();
+            breaks.Clear();
+            workerBreaks.Clear();
+            if (brokenNames.Count > 0)
+                foreach (Part part in parts)
+                    if (part.Renderer != null && (part.Dent.Kind == DentMeshKind.Glass || part.Dent.Kind == DentMeshKind.Lamp))
+                        part.Renderer.SetPropertyBlock(null, part.Sub);
+            brokenNames.Clear();
+            CrackedPanes = BrokenLamps = 0;
             foreach (MeshState state in meshes)
             {
                 state.Filter.sharedMesh = state.Source;

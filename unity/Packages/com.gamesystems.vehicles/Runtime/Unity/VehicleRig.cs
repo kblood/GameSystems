@@ -130,6 +130,11 @@ namespace GameSystems.Vehicles.Unity
         /// <summary>Chassis contact offset floor and cap (m); PhysX's default is 1 cm.</summary>
         public const float MinContactOffsetM = 0.02f, MaxContactOffsetM = 0.3f;
         float contactOffset = -1f;
+        /// <summary>The chassis boxes' contact offset now (m), and how many times it changed (each change re-registers the shapes).</summary>
+        public float ContactOffset => contactOffset;
+        public int ContactOffsetChanges { get; private set; }
+        /// <summary>Colliders the body is pushing against now.</summary>
+        public int Touching => touching.Count;
 
         /// <summary>
         /// Grows the chassis boxes' contact offset with this tick's travel (linear plus the swing of the farthest corner), so PhysX
@@ -143,6 +148,7 @@ namespace GameSystems.Vehicles.Unity
             float wanted = Mathf.Clamp(travel * 1.25f + 0.01f, MinContactOffsetM, MaxContactOffsetM);
             if (Mathf.Abs(wanted - contactOffset) < 0.005f) return;
             contactOffset = wanted;
+            ContactOffsetChanges++;
             foreach (BoxCollider c in Colliders) c.contactOffset = wanted;
         }
 

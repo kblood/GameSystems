@@ -24,12 +24,10 @@ namespace GameSystems.Vehicles.Unity
             public Renderer[] Renderers;
         }
 
-        public static readonly Color CrackedGlass = new Color(0xb7 / 255f, 0xc8 / 255f, 0xcb / 255f, 0.72f);
-        static readonly int BaseColorId = Shader.PropertyToID("_BaseColor"), SmoothnessId = Shader.PropertyToID("_Smoothness");
+        public static readonly Color CrackedGlass = BreakPaint.CrackedGlass;
 
         readonly Transform root;
         readonly List<Bound> bound = new List<Bound>();
-        readonly MaterialPropertyBlock block = new MaterialPropertyBlock();
 
         /// <summary>The rig's parts that the model has a node for.</summary>
         public int Count => bound.Count;
@@ -109,13 +107,8 @@ namespace GameSystems.Vehicles.Unity
                     }
                     break;
                 case DamagePartMode.Cracked:
-                    foreach (Renderer r in b.Renderers)
-                    {
-                        r.GetPropertyBlock(block);
-                        block.SetColor(BaseColorId, CrackedGlass);
-                        block.SetFloat(SmoothnessId, 0.06f);
-                        r.SetPropertyBlock(block);
-                    }
+                    // visuals.js: the cracked tint and crack map on every mesh under the node (per material slot, as the crush's breaks)
+                    foreach (Renderer r in b.Renderers) BreakPaint.CrackAll(r);
                     break;
                 case DamagePartMode.Detached:
                     b.Node.gameObject.SetActive(false);
@@ -143,7 +136,7 @@ namespace GameSystems.Vehicles.Unity
                 b.Node.localRotation = b.Base;
                 if (!b.Node.gameObject.activeSelf) b.Node.gameObject.SetActive(true);
                 if (b.Mode == DamagePartMode.Cracked)
-                    foreach (Renderer r in b.Renderers) r.SetPropertyBlock(null);
+                    foreach (Renderer r in b.Renderers) for (int s = 0; s < Mathf.Max(1, r.sharedMaterials.Length); s++) r.SetPropertyBlock(null, s);
                 b.Mode = DamagePartMode.None;
             }
             Count3();
