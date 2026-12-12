@@ -1,0 +1,7 @@
+{
+    "name": "GameSystems.TwoWheel",
+    "rootNamespace": "GameSystems.TwoWheel",
+    "references": ["GameSystems.Vehicles"],
+    "autoReferenced": true,
+    "noEngineReferences": true
+}

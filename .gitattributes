@@ -1,2 +1,3 @@
 godot/addons/gs_grasp_data/data/catalog.data.json text eol=lf
 unity/dotnet/GameSystems.Missions.Tests/Goldens/*.json text eol=lf
+unity/dotnet/GameSystems.TwoWheel.Tests/Goldens/*.json text eol=lf

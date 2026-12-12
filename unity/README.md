@@ -1,7 +1,7 @@
 # GameSystems for Unity
 
 Engine-free C# kits for the OpenCity Unity client (`kblood/OpenCityUnity`), following the `godot/` pattern. The JS
-extensions stay the source of truth; these are ports with goldens generated from the JS.
+extensions and their goldens are the source of truth for browser ports. Unity-only kits use their own contracts and reference tests.
 
 ```
 unity/
@@ -9,7 +9,7 @@ unity/
     package.json
     Runtime/Core/      asmdef with noEngineReferences: true; plain C# (double maths, no Burst, no Unity.Collections)
     Runtime/Unity/     the Unity adapter (MonoBehaviours, Burst jobs), when the kit has one
-    Tests/             goldens generated from the JS exports
+    Tests/             Unity tests or package fixtures, when present
     LICENSE-NOTES.md
   dotnet/<Kit>/        hand-written SDK-style project (netstandard2.1, C# 9 like Unity) globbing Runtime/Core/**/*.cs
   dotnet/<Kit>.Tests/  NUnit tests over it, run with `dotnet test` (no editor, no Unity licence)
@@ -29,6 +29,7 @@ Unity repo applies to Unity-generated project files only.
 | `com.gamesystems.weather` | `WeatherSystem` (port of `extensions/weather/core.js`: kinds, blending, seeded schedule, wind, wetness, puddles, snow, ice, lightning and thunder, checkpoints that load browser saves), `DayClock` / `SkyClock` (the day clock and the sun/moon maths of `extensions/sky/clock.js`), `SkyLighting` (`extensions/sky/core.js` `skyLighting`), `WeatherBudget.PrecipitationCount` (the streak count of `three-precip.js`); `Runtime/Unity` (URP 17 + Shader Graph): `PrecipitationLayer` (the `three-precip.js` rain streaks: one static mesh of quads that `SG_Precipitation`'s vertex stage drops through a box round the camera, wind and camera lean, one draw and six globals a frame) | `cd unity/dotnet/GameSystems.Weather.Tests && dotnet test`; goldens for seeds 1, 1704, 20261209 from `Goldens/generate.mjs` (agree to about 1e-15 relative, checked at 1e-12) |
 | `com.gamesystems.missions` | `MissionEngine` (port of `extensions/missions/index.js`: the timed objective, clear hold, limits, condition and timeout failures, events, browser-compatible checkpoints), `MissionRunner` (`extensions/missions/runner.js`, lifted from OpenCity's C1 runner: objectives in order, checkpoint retry, cancel), `Objectives.Evaluate` (go, enter, deliver, follow, chase, escape, loseWanted, eliminate, survive; V8 `Math.hypot`), `MissionOutcomes` (payouts, condition failures), `MissionCatalog` (loads OpenCity's `opencity.missions-export.v1`, anchors by name), `MissionJson` (strict engine-free JSON) | `cd unity/dotnet/GameSystems.Missions.Tests && dotnet test`; exact-match goldens from `Goldens/generate.mjs` over every exported mission; `Goldens/check-opencity.mjs <OpenCity>` replays them through OpenCity's own runner |
 | `com.gamesystems.cover` | The cover system core of OpenCity `docs/COVER_PLAN.md` (no JS source; spec tests): `CoverGenerator` (cover rails and NPC slots from boxes, wall segments, props and car OBBs: faces, panel merge, clipping, height classes, corners, vault depth, sector masks), `CarCover` (car rails from the vehicle shape), `CoverStore` (tiles, cars, reservations, invalidation, exact `protects`), `CoverQuery` (cheapest-first NPC search with a ray budget, threat-side and flank filters, scoring, hysteresis), `PlayerCoverController` (snap, slide, corners, pop, lean, blind fire, vault, wrap, dash), `Exposure` (the posture table), `CoverConfig` / `CoverProfiles` (`Runtime/Data/*.data.json`) | `cd unity/dotnet/GameSystems.Cover.Tests && dotnet test`; city bench: set `COVER_CITY_EXPORT` to an OpenCity `CityExport~` folder and run `--filter FullyQualifiedName~AllRealTiles` |
+| `com.gamesystems.twowheel` | `TwoWheelSolver` (bicycle and motorcycle ride dynamics, drivetrains, weight transfer, countersteer and crashes), `TwoWheelSpec` (OpenCityUnity shared JSON), `TwoWheelReferencePhysics` (planar reference), `TwoWheelRig` (script-clock PhysX and model/node poses) | `cd unity/dotnet/GameSystems.TwoWheel.Tests && dotnet test` |
 
 ### Vehicles goldens
 

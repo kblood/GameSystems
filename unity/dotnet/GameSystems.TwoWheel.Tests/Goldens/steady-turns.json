@@ -1,0 +1,68 @@
+[
+  {
+    "id": "tallow_city",
+    "requestedSpeedMps": 4,
+    "requestedRadiusM": 8,
+    "speedMps": 4.000019057587271,
+    "radiusM": 7.962822131478149,
+    "leanRad": 0.2020320554135784,
+    "tanLean": 0.2048264655485058,
+    "accelerationOverG": 0.20482742191328077,
+    "errorPercent": 0.0004669124700312562
+  },
+  {
+    "id": "tallow_city",
+    "requestedSpeedMps": 6,
+    "requestedRadiusM": 15,
+    "speedMps": 6.000617627904291,
+    "radiusM": 14.980968549019153,
+    "leanRad": 0.24025242250980125,
+    "tanLean": 0.24498425839860952,
+    "accelerationOverG": 0.24500954699004204,
+    "errorPercent": 0.010321471854137208
+  },
+  {
+    "id": "tallow_city",
+    "requestedSpeedMps": 8,
+    "requestedRadiusM": 30,
+    "speedMps": 8.002123397343203,
+    "radiusM": 30.01625010358219,
+    "leanRad": 0.21405616664837895,
+    "tanLean": 0.21738657397221547,
+    "accelerationOverG": 0.21746283503616837,
+    "errorPercent": 0.035068550421596845
+  },
+  {
+    "id": "basalt_roadster",
+    "requestedSpeedMps": 10,
+    "requestedRadiusM": 25,
+    "speedMps": 9.999789433793406,
+    "radiusM": 24.984761256547827,
+    "leanRad": 0.3873704414023656,
+    "tanLean": 0.40798436204195637,
+    "accelerationOverG": 0.40797870867773617,
+    "errorPercent": 0.0013857007976044939
+  },
+  {
+    "id": "basalt_roadster",
+    "requestedSpeedMps": 18,
+    "requestedRadiusM": 60,
+    "speedMps": 17.999732330023107,
+    "radiusM": 60.162784825596376,
+    "leanRad": 0.5020445903925197,
+    "tanLean": 0.5489602532313863,
+    "accelerationOverG": 0.5489529908510408,
+    "errorPercent": 0.0013229512301739838
+  },
+  {
+    "id": "basalt_roadster",
+    "requestedSpeedMps": 28,
+    "requestedRadiusM": 140,
+    "speedMps": 27.999724952434846,
+    "radiusM": 140.8737278978709,
+    "leanRad": 0.5160296168870362,
+    "tanLean": 0.5673017781407301,
+    "accelerationOverG": 0.5672944250333891,
+    "errorPercent": 0.0012961712677821411
+  }
+]
