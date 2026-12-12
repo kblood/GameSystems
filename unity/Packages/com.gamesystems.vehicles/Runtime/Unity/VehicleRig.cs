@@ -267,12 +267,31 @@ namespace GameSystems.Vehicles.Unity
                 }
                 point /= kept;
                 Vector3 outward = -normal.normalized;
-                if (box is BoxCollider chassisBox) point = FeatureCentroid(chassisBox, outward, collision.collider, point);
-                // the closing speed before the step solved it: the pair's linear relative velocity (as before) plus this body's
-                // own spin at the point (a car yawing into a wall closes faster at its leading corner)
-                float speed = Mathf.Abs(Vector3.Dot(collision.relativeVelocity, outward)) +
-                    Vector3.Dot(Vector3.Cross(preAngular, point - preCentre), outward);
-                if (speed > bestSpeed) { bestSpeed = speed; bestPoint = point; bestOutward = outward; bestBox = box; }
+                // Jolt's sub-shapes: a city collider merges many solids into one mesh, where Jolt sees each solid's face as its
+                // own shape. Each kept point names the face it lies on (the bounds of its triangle); each face gives a manifold.
+                faces.Clear();
+                if (box is BoxCollider)
+                {
+                    for (int j = i; j < n; j++)
+                    {
+                        ContactPoint c = contactBuffer[j];
+                        if (c.thisCollider != box || c.separation > boxDeepest + ManifoldSlackM) continue;
+                        Bounds face = FaceBounds(collision.collider, c.point, outward);
+                        bool known = false;
+                        foreach (Bounds f in faces) known |= (f.center - face.center).sqrMagnitude < 1e-4f && (f.size - face.size).sqrMagnitude < 1e-4f;
+                        if (!known) faces.Add(face);
+                    }
+                }
+                if (faces.Count == 0) faces.Add(default);
+                foreach (Bounds face in faces)
+                {
+                    Vector3 at = box is BoxCollider b && face.size != Vector3.zero ? FeatureCentroid(b, outward, face, point) : point;
+                    // the closing speed before the step solved it: the pair's linear relative velocity (as before) plus this
+                    // body's own spin at the point (a car yawing into a wall closes faster at its leading corner)
+                    float speed = Mathf.Abs(Vector3.Dot(collision.relativeVelocity, outward)) +
+                        Vector3.Dot(Vector3.Cross(preAngular, at - preCentre), outward);
+                    if (speed > bestSpeed) { bestSpeed = speed; bestPoint = at; bestOutward = outward; bestBox = box; }
+                }
             }
             if (RecordContacts)
                 for (int i = 0; i < n && ContactLog.Count < ContactLogCap; i++)
@@ -305,11 +324,10 @@ namespace GameSystems.Vehicles.Unity
         /// <see cref="ManifoldSlackM"/> of the furthest along <paramref name="outward"/>: a corner, an edge or a face) against the
         /// other shape's face, and reports the clipped points. PhysX instead hands over points where the other mesh's triangles
         /// cross that feature (a box edge against a wall gave points at 0.90, 1.13 and 1.46 m where Jolt's edge runs from the
-        /// sill to the roof line), which put every wall crash 0.17 to 0.22 m too high. The feature's corners are clipped to the
-        /// other collider's bounds (a pole or another car's nose narrows it, a wall does not); <paramref name="fallback"/> when
-        /// nothing is left.
+        /// sill to the roof line). The feature's corners are clipped to <paramref name="face"/>, the other shape's face
+        /// (<see cref="FaceBounds"/>); <paramref name="fallback"/> when nothing is left.
         /// </summary>
-        Vector3 FeatureCentroid(BoxCollider box, Vector3 outward, Collider other, Vector3 fallback)
+        Vector3 FeatureCentroid(BoxCollider box, Vector3 outward, Bounds face, Vector3 fallback)
         {
             Transform t = box.transform;
             Vector3 h = box.size * 0.5f;
@@ -320,8 +338,7 @@ namespace GameSystems.Vehicles.Unity
                     (k & 1) != 0 ? h.x : -h.x, (k & 2) != 0 ? h.y : -h.y, (k & 4) != 0 ? h.z : -h.z));
                 furthest = Mathf.Max(furthest, Vector3.Dot(corners[k], outward));
             }
-            if (other == null) return fallback;
-            Bounds bounds = other.bounds;
+            Bounds bounds = face;
             bounds.Expand(2f * ManifoldSlackM);
             Vector3 sum = Vector3.zero;
             int count = 0;
@@ -332,6 +349,53 @@ namespace GameSystems.Vehicles.Unity
                 count++;
             }
             return count > 0 ? sum / count : fallback;
+        }
+
+        readonly List<Bounds> faces = new List<Bounds>(4);
+
+        /// <summary>
+        /// The world bounds of the face of <paramref name="other"/> that <paramref name="point"/> lies on: on a mesh collider the
+        /// triangle a short ray along <paramref name="outward"/> meets (a box solid's face is two triangles with the face's
+        /// bounds), else the collider's bounds. The triangle is read in place (no copy of a city tile's vertices mid-step).
+        /// </summary>
+        static Bounds FaceBounds(Collider other, Vector3 point, Vector3 outward)
+        {
+            if (other == null) return default;
+            if (other is MeshCollider mc && mc.sharedMesh != null && mc.sharedMesh.isReadable && mc.sharedMesh.subMeshCount == 1 &&
+                other.Raycast(new Ray(point - outward * 0.1f, outward), out RaycastHit hit, 0.3f) && hit.triangleIndex >= 0)
+            {
+                using (Mesh.MeshDataArray array = Mesh.AcquireReadOnlyMeshData(mc.sharedMesh))
+                {
+                    Mesh.MeshData data = array[0];
+                    if (data.HasVertexAttribute(UnityEngine.Rendering.VertexAttribute.Position) &&
+                        data.GetVertexAttributeFormat(UnityEngine.Rendering.VertexAttribute.Position) ==
+                            UnityEngine.Rendering.VertexAttributeFormat.Float32)
+                    {
+                        int stream = data.GetVertexAttributeStream(UnityEngine.Rendering.VertexAttribute.Position);
+                        int offset = data.GetVertexAttributeOffset(UnityEngine.Rendering.VertexAttribute.Position);
+                        int stride = data.GetVertexBufferStride(stream);
+                        var sub = data.GetSubMesh(0);
+                        int t = sub.indexStart + hit.triangleIndex * 3;
+                        bool wide = data.indexFormat == UnityEngine.Rendering.IndexFormat.UInt32;
+                        int count = wide ? data.GetIndexData<int>().Length : data.GetIndexData<ushort>().Length;
+                        if (stride % 4 == 0 && offset % 4 == 0 && t + 2 < count)
+                        {
+                            var floats = data.GetVertexData<float>(stream);
+                            Transform tr = other.transform;
+                            Bounds face = default;
+                            for (int k = 0; k < 3; k++)
+                            {
+                                int v = sub.baseVertex + (wide ? data.GetIndexData<int>()[t + k] : data.GetIndexData<ushort>()[t + k]);
+                                int at = (v * stride + offset) / 4;
+                                Vector3 p = tr.TransformPoint(new Vector3(floats[at], floats[at + 1], floats[at + 2]));
+                                if (k == 0) face = new Bounds(p, Vector3.zero); else face.Encapsulate(p);
+                            }
+                            return face;
+                        }
+                    }
+                }
+            }
+            return other.bounds;
         }
 
         void OnDestroy()
