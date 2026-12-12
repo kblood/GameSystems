@@ -217,6 +217,9 @@ namespace GameSystems.Vehicles.Unity
             public Vec3 Point;
             public float Separation;
             public bool Kept, Chosen;
+            /// <summary>The other shape's face the point lies on (<see cref="FaceBounds"/>), model frame; Triangle -1 off a mesh.</summary>
+            public Vec3 FaceMin, FaceMax;
+            public int Triangle;
         }
 
         /// <summary>While true, the pushing contacts' points go to <see cref="ContactLog"/> (at most <see cref="ContactLogCap"/>).</summary>
@@ -276,7 +279,7 @@ namespace GameSystems.Vehicles.Unity
                     {
                         ContactPoint c = contactBuffer[j];
                         if (c.thisCollider != box || c.separation > boxDeepest + ManifoldSlackM) continue;
-                        Bounds face = FaceBounds(collision.collider, c.point, outward);
+                        Bounds face = FaceBounds(collision.collider, c.point, outward, out _);
                         bool known = false;
                         foreach (Bounds f in faces) known |= (f.center - face.center).sqrMagnitude < 1e-4f && (f.size - face.size).sqrMagnitude < 1e-4f;
                         if (!known) faces.Add(face);
@@ -299,10 +302,12 @@ namespace GameSystems.Vehicles.Unity
                     ContactPoint c = contactBuffer[i];
                     float boxDeepest = float.MaxValue;
                     for (int j = 0; j < n; j++) if (contactBuffer[j].thisCollider == c.thisCollider) boxDeepest = Mathf.Min(boxDeepest, contactBuffer[j].separation);
+                    Bounds face = FaceBounds(collision.collider, c.point, -c.normal, out int triangle);
                     ContactLog.Add(new ContactRecord
                     {
                         Tick = Ticks, Box = Colliders.IndexOf(c.thisCollider as BoxCollider), Point = LocalModelPoint(c.point),
                         Separation = c.separation, Kept = c.separation <= boxDeepest + ManifoldSlackM, Chosen = c.thisCollider == bestBox,
+                        FaceMin = LocalModelPoint(face.min), FaceMax = LocalModelPoint(face.max), Triangle = triangle,
                     });
                 }
             Crashes.Report(new CrashContact
@@ -358,12 +363,15 @@ namespace GameSystems.Vehicles.Unity
         /// triangle a short ray along <paramref name="outward"/> meets (a box solid's face is two triangles with the face's
         /// bounds), else the collider's bounds. The triangle is read in place (no copy of a city tile's vertices mid-step).
         /// </summary>
-        static Bounds FaceBounds(Collider other, Vector3 point, Vector3 outward)
+        static Bounds FaceBounds(Collider other, Vector3 point, Vector3 outward, out int triangle)
         {
+            // -1 not a mesh collider, -2 its mesh is not readable here, -3 the ray missed it, -4 an unusual vertex layout
+            triangle = !(other is MeshCollider m) ? -1 : m.sharedMesh == null || !m.sharedMesh.isReadable || m.sharedMesh.subMeshCount != 1 ? -2 : -3;
             if (other == null) return default;
             if (other is MeshCollider mc && mc.sharedMesh != null && mc.sharedMesh.isReadable && mc.sharedMesh.subMeshCount == 1 &&
                 other.Raycast(new Ray(point - outward * 0.1f, outward), out RaycastHit hit, 0.3f) && hit.triangleIndex >= 0)
             {
+                triangle = -4;
                 using (Mesh.MeshDataArray array = Mesh.AcquireReadOnlyMeshData(mc.sharedMesh))
                 {
                     Mesh.MeshData data = array[0];
@@ -390,6 +398,7 @@ namespace GameSystems.Vehicles.Unity
                                 Vector3 p = tr.TransformPoint(new Vector3(floats[at], floats[at + 1], floats[at + 2]));
                                 if (k == 0) face = new Bounds(p, Vector3.zero); else face.Encapsulate(p);
                             }
+                            triangle = hit.triangleIndex;
                             return face;
                         }
                     }
