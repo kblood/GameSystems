@@ -23,6 +23,8 @@ namespace GameSystems.Vehicles
         public Vec3 Offset;
         /// <summary>True once the vertices have been written (the JS clones the geometry at that point).</summary>
         public bool Owned { get; internal set; }
+        /// <summary>Counts the writes to this mesh (vertices or offset), so a host re-uploads only the meshes a hit changed.</summary>
+        public int Version { get; internal set; }
 
         internal float[] Pristine;
         internal bool HasSphere, HasRestSphere, HasBox;
@@ -51,6 +53,7 @@ namespace GameSystems.Vehicles
             Normals = RestNormals == null ? null : (float[])RestNormals.Clone();
             Offset = Vec3.Zero;
             Owned = false;
+            Version++;
             Pristine = null;
             HasSphere = HasBox = false;
         }
@@ -568,6 +571,7 @@ namespace GameSystems.Vehicles
             if (entry.IsRigid)
             {
                 record.Offset = new Vec3(record.Offset.X + entry.Rigid.X, record.Offset.Y + entry.Rigid.Y, record.Offset.Z + entry.Rigid.Z);
+                record.Version++;
                 BreakSurface(record, entry.Amount, hitting);
                 return 0;
             }
@@ -592,6 +596,7 @@ namespace GameSystems.Vehicles
                 deepest = JsMath.Max(deepest, p.Amount);
             }
             Relight(record, moved);
+            record.Version++;
             record.HasSphere = record.HasBox = false;
             BreakSurface(record, deepest, origin.HasValue ? origin.Value + record.Offset : hitting);
             return entry.Push.Count;

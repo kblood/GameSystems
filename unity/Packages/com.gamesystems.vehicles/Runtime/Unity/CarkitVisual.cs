@@ -22,13 +22,19 @@ namespace GameSystems.Vehicles.Unity
     /// Lamp_Head_L, Lamp_Tail_R, Lamp_Brake_L, Lamp_Reverse_R, Lamp_Indicator_FL..RR): wheel spin, steer and suspension travel
     /// (extensions/vehicle/visuals.js update) and the lamp emission per channel (3 when lit, 0 when dark, as the browser's
     /// emissiveIntensity). A lamp material carries its lamp colour in _EmissionColor (intensity 1); each lit submesh gets
-    /// colour x intensity through a per-material property block, so the shared materials stay batched.
+    /// colour x intensity through a per-material property block, so the shared materials stay batched. A lamp material with no
+    /// emission colour glows in its base colour (visuals.js: a black emissive copies the colour). Lamp materials outside the
+    /// channel nodes (lens trim baked into the body, hatch or door meshes) stay dark, as the browser's emissive strength 0
+    /// leaves them. The paint (materials "Paint", or the legacy "Paint_DeepPetrol_MetallicClearcoat") takes the car's own
+    /// colour through the same property blocks (visuals.js setPaintTint).
     /// </summary>
     public sealed class CarkitVisual
     {
         public const float LitIntensity = 3f;
         static readonly string[] Wheels = { "FL", "FR", "RL", "RR" };
-        static readonly int EmissionId = Shader.PropertyToID("_EmissionColor");
+        static readonly int EmissionId = Shader.PropertyToID("_EmissionColor"), BaseColorId = Shader.PropertyToID("_BaseColor");
+        /// <summary>vehicle-render batches.js PAINT_MATERIALS.</summary>
+        public static readonly string[] PaintMaterials = { "Paint", "Paint_DeepPetrol_MetallicClearcoat" };
 
         struct WheelNodes { public Transform Steer, Wheel; public Vector3 SteerRest; public Quaternion SteerRot, WheelRot; }
 
@@ -42,10 +48,14 @@ namespace GameSystems.Vehicles.Unity
 
         readonly WheelNodes[] wheels = new WheelNodes[4];
         readonly List<Lamp> lamps = new List<Lamp>();
+        readonly List<(Renderer renderer, int material, Color own)> paint = new List<(Renderer, int, Color)>();
         readonly MaterialPropertyBlock block = new MaterialPropertyBlock();
         int litMask = -1;
 
         public int LampCount => lamps.Count;
+        /// <summary>Lamp material slots outside the channel nodes, held dark.</summary>
+        public int DarkLampCount { get; }
+        public int PaintCount => paint.Count;
         public bool HasWheels { get; }
         /// <summary>Lamp node transforms by channel name (head/tail/brake/reverse), for placing light sources.</summary>
         public readonly Dictionary<string, List<Transform>> LampNodes = new Dictionary<string, List<Transform>>();
@@ -85,11 +95,49 @@ namespace GameSystems.Vehicles.Unity
                     for (int m = 0; m < mats.Length; m++)
                     {
                         if (mats[m] == null || !mats[m].name.StartsWith("Lamp_") || !mats[m].HasProperty(EmissionId)) continue;
-                        lamps.Add(new Lamp { Renderer = renderer, Material = m, Emission = mats[m].GetColor(EmissionId), Channel = channel });
+                        Color emission = mats[m].GetColor(EmissionId);
+                        if (emission.maxColorComponent <= 0f && mats[m].HasProperty(BaseColorId))
+                        {
+                            Color own = mats[m].GetColor(BaseColorId);
+                            emission = new Color(own.r, own.g, own.b, 1f);
+                        }
+                        lamps.Add(new Lamp { Renderer = renderer, Material = m, Emission = emission, Channel = channel });
                     }
                 }
             }
+            var lit = new HashSet<(Renderer, int)>();
+            foreach (Lamp lamp in lamps) lit.Add((lamp.Renderer, lamp.Material));
+            int dark = 0;
+            foreach (var renderer in modelRoot.GetComponentsInChildren<Renderer>(true))
+            {
+                Material[] mats = renderer.sharedMaterials;
+                for (int m = 0; m < mats.Length; m++)
+                {
+                    if (mats[m] == null) continue;
+                    string name = mats[m].name;
+                    if (System.Array.IndexOf(PaintMaterials, name) >= 0 && mats[m].HasProperty(BaseColorId))
+                        paint.Add((renderer, m, mats[m].GetColor(BaseColorId)));
+                    if (!name.StartsWith("Lamp_") || !mats[m].HasProperty(EmissionId) || lit.Contains((renderer, m))) continue;
+                    renderer.GetPropertyBlock(block, m);
+                    block.SetColor(EmissionId, Color.black);
+                    renderer.SetPropertyBlock(block, m);
+                    dark++;
+                }
+            }
+            DarkLampCount = dark;
             SetLamps(default);
+        }
+
+        /// <summary>The car's paint colour (gamma space, as Material.SetColor takes it), or null for the model's own.</summary>
+        public void SetPaint(Color? tint)
+        {
+            foreach (var (renderer, m, own) in paint)
+            {
+                renderer.GetPropertyBlock(block, m);
+                Color c = tint ?? own;
+                block.SetColor(BaseColorId, new Color(c.r, c.g, c.b, own.a));
+                renderer.SetPropertyBlock(block, m);
+            }
         }
 
         static Transform Find(Transform[] all, string name)
@@ -127,7 +175,8 @@ namespace GameSystems.Vehicles.Unity
             {
                 bool on = (mask & (1 << lamp.Channel)) != 0;
                 lamp.Renderer.GetPropertyBlock(block, lamp.Material);
-                block.SetColor(EmissionId, on ? lamp.Emission * LitIntensity : Color.black);
+                // intensity on the linear colour (SetColor takes gamma-space colours: 3 x a gamma colour would be 3^2.2 x in linear)
+                block.SetColor(EmissionId, on ? (lamp.Emission.linear * LitIntensity).gamma : Color.black);
                 lamp.Renderer.SetPropertyBlock(block, lamp.Material);
             }
         }
