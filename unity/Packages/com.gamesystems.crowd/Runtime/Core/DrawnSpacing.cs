@@ -82,6 +82,14 @@ namespace GameSystems.Crowd
         /// </summary>
         public double SteerReach, SteerGain = 16, SteerHold = 0.8, SteerMax = 0.4;
 
+        /// <summary>
+        /// The share (0 to 1) of this frame's hard push (<see cref="DX"/>/<see cref="DZ"/>) that <see cref="Carry"/> adds to the
+        /// walker's offset: its feet then walk the line it was pushed onto, rather than walking back into the pole, the kerb or
+        /// the walker it was pushed off (pushed again the next frame, a planted foot sliding each time), and a standing walker
+        /// stays where it was pushed rather than settling back. Off by default (0).
+        /// </summary>
+        public double PushCarry;
+
         /// <summary>Fills <see cref="SX"/>/<see cref="SZ"/> with this frame's steer of each movable walker (see
         /// <see cref="SteerReach"/>) over <paramref name="dt"/> seconds, from where they are drawn before <see cref="Separate"/>.</summary>
         public void Steer(double dt, bool player, double px, double pz)
@@ -118,10 +126,17 @@ namespace GameSystems.Crowd
         /// stays within <see cref="SteerMax"/>. An offset that would aim a walker with a home onto <see cref="Off"/> ground (its
         /// home off it) is halved instead, so the steer never leads a walker onto the carriageway to be put back. A
         /// <see cref="Still"/> walker keeps its offset: it stands where it stopped rather than stepping back to its place (and
-        /// fading as it walks on).
+        /// fading as it walks on). With <see cref="PushCarry"/> the frame's hard push is added first.
         /// </summary>
         public void Carry(int i, ref double ox, ref double oz, double dt)
         {
+            if (PushCarry > 0 && (DX[i] != 0 || DZ[i] != 0))
+            {
+                // The push leads the offset (a standing walker's too); the road rule below still holds for the steer.
+                ox += DX[i] * PushCarry; oz += DZ[i] * PushCarry;
+                double c = Math.Sqrt(ox * ox + oz * oz);
+                if (c > SteerMax) { ox *= SteerMax / c; oz *= SteerMax / c; }
+            }
             if (Still[i]) return;
             double fade = SteerHold > 0 ? Math.Exp(-dt / SteerHold) : 0;
             double nx = ox * fade + SX[i], nz = oz * fade + SZ[i], m = Math.Sqrt(nx * nx + nz * nz);
