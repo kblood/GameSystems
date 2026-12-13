@@ -280,6 +280,14 @@ function faceted(tris, group = 0) {
   return { ...tris, normals, group: new Uint8Array(tris.part.length).fill(group) };
 }
 
+/** The triangles that cover anything: a collapse onto a straight line leaves some with no area, and no normal. */
+function withArea(p, index, least = 1e-9) {
+  return index.filter((_, i) => {
+    const [a, b, c] = [0, 1, 2].map(k => index[i - i % 3 + k] * 3);
+    return Math.hypot(...cross([p[b] - p[a], p[b + 1] - p[a + 1], p[b + 2] - p[a + 2]], [p[c] - p[a], p[c + 1] - p[a + 1], p[c + 2] - p[a + 2]])) > least;
+  });
+}
+
 /** Step 5 and 6 for one triangle list: welded, collapsed to `target` triangles, shaded. */
 function reduce(simplifier, tris, target, options) {
   const welded = weld(tris, Array.from({ length: tris.part.length }, (_, t) => t), options.weldM ?? 0);
@@ -296,6 +304,7 @@ function reduce(simplifier, tris, target, options) {
   }
   index = Uint32Array.from(index);
   turnNeedles(welded.positions, index);
+  index = withArea(welded.positions, index);
   return { mesh: shade(welded, index, options), error, from: welded.index.length / 3 };
 }
 

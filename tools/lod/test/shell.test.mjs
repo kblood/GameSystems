@@ -31,6 +31,8 @@ test('both levels of a van cover the full model with back faces culled, within b
     assert.ok(l.ok, `${l.name}: ${l.coverage.lostPct} % ${l.coverage.largestCm2} cm2`);
     assert.ok(l.triangles <= SPEC.levels[i].triangles * 1.05, `${l.name}: ${l.triangles}`);
     assert.equal(l.positions.length, l.part.length * 3);
+    const p = l.positions, edge = (a, b) => [0, 1, 2].map(k => p[b * 3 + k] - p[a * 3 + k]);
+    for (let t = 0; t < l.index.length; t += 3) { const u = edge(l.index[t], l.index[t + 1]), v = edge(l.index[t], l.index[t + 2]); assert.ok(Math.hypot(u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]) > 1e-10, `${l.name}: triangle ${t / 3} has no area`); }
     for (let k = 0; k < l.normals.length; k += 3) assert.ok(Math.abs(Math.hypot(l.normals[k], l.normals[k + 1], l.normals[k + 2]) - 1) < 1e-3);
   }
   const max = full.positions.reduce((m, v) => Math.max(m, v), 0);
