@@ -187,6 +187,27 @@ namespace GameSystems.TwoWheel.Tests
             Assert.That(ticks, Is.GreaterThan(3));
         }
 
+        // A locked wheel must not be spun backwards by its brake: the bike stops and stays stopped.
+        [Test]
+        public void FullBrakesStopAndStayStopped([Values(Bicycle, Motorcycle)] string id, [Values(2, 7, 20, 40)] double speed, [Values(1, 0.5)] double grip)
+        {
+            if (id == Bicycle && speed > 12) Assert.Ignore("faster than a bicycle");
+            var bike = new TwoWheelReferencePhysics(Spec(id));
+            bike.Reset(speed);
+            double least = speed;
+            int i = 0;
+            for (; i < 1800 && bike.Output.CrashCause == TwoWheelCrashCause.None; i++)
+            {
+                // full brakes until the bike stands, then nothing
+                bike.Tick(least > 0.15 ? new TwoWheelControls { FrontBrake = 1, RearBrake = 1 } : default, surfaceGrip: grip);
+                least = Math.Min(least, bike.Output.SignedSpeedMps);
+                Assert.That(bike.Output.Rear.SpinRateRadS, Is.GreaterThan(-1));
+                Assert.That(bike.Output.Front.SpinRateRadS, Is.GreaterThan(-1));
+            }
+            Assert.That(least, Is.GreaterThan(-0.3));
+            Assert.That(bike.Output.SpeedMps, Is.LessThan(0.15));
+        }
+
         [TestCase(Bicycle)]
         [TestCase(Motorcycle)]
         public void FootDownAndWalkBack(string id)

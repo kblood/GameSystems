@@ -269,14 +269,22 @@ namespace GameSystems.TwoWheel
             Vec3 tyre = Vec3.Zero;
             if (wheel.Grounded && load > 0)
             {
+                double tread = drive.Treads.TreadSpeed[i];
                 var (longitudinal, lateral) = ChassisSolver.HighLongitudinal(drive.Treads, i, wheel, motor, brake, limit, 1, dt);
+                // HighLongitudinal sizes the brake for the tyre force before the friction limit; on a sliding tyre that would spin
+                // the wheel backwards and then drive the bike back. A brake only ever stops its wheel.
+                if (brake > Math.Abs(motor) && drive.Treads.TreadSpeed[i] * (tread != 0 ? tread : wheel.LongSpeed) < 0)
+                {
+                    drive.Treads.TreadSpeed[i] = 0;
+                    wheel.SlipRatio = -wheel.LongSpeed / Math.Max(3, Math.Abs(wheel.LongSpeed));
+                }
                 tyre = wheel.Forward * longitudinal + wheel.Side * lateral;
             }
             else
             {
                 double equivalentMass = drive.Treads.Tuning.WheelInertia / (wheel.RadiusM * wheel.RadiusM);
-                double tread = drive.Treads.TreadSpeed[i] + motor * dt / equivalentMass;
-                drive.Treads.TreadSpeed[i] = Math.Sign(tread) * Math.Max(0, Math.Abs(tread) - brake * dt / equivalentMass);
+                double spin = drive.Treads.TreadSpeed[i] + motor * dt / equivalentMass;
+                drive.Treads.TreadSpeed[i] = Math.Sign(spin) * Math.Max(0, Math.Abs(spin) - brake * dt / equivalentMass);
                 wheel.SlipRatio = wheel.SlipAngle = 0;
             }
 
