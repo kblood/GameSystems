@@ -104,7 +104,9 @@ export function referenceViews(tris, { views = INSPECTION, metresPerPixel = 0.02
  * there and the level shows nothing (`hole`), or shows something more than `depthM` behind it (`sunk`: the far wall or a cavity
  * through a missing panel), or shows another part where the reference's part is uniform round the pixel (`part`: a dark patch in
  * the paint). Pixels within `edgePx` of a step in the reference's depth or of its outline are not judged: a level's edges move.
- * Returns per view { name, judged, lost, lostPct, largestCm2 (the largest connected lost piece), box } and the worst of them.
+ * A slit is narrower than that, so what shows nothing at all is also counted on its own, off the outline only: `throughCm2` is how
+ * much of the background a view shows through the model, the line of street under a roof edge or between a tyre and its rim.
+ * Returns per view { name, judged, lost, lostPct, largestCm2 (the largest connected lost piece), throughCm2, box } and the worst of them.
  */
 export function compareCoverage(tris, reference, { depthM = 0.08, edgePx = 2, stepM = 0.05, samePart = (a, b) => a === b } = {}) {
   const views = [];
@@ -112,26 +114,31 @@ export function compareCoverage(tris, reference, { depthM = 0.08, edgePx = 2, st
     const { width: w, height: h, metresPerPixel: m } = ref.frame;
     const { depth, triangle } = rasterize(tris, ref.frame, { sides: 'front' });
     const lost = new Uint8Array(w * h);
-    let judged = 0, count = 0;
+    let judged = 0, count = 0, through = 0;
     for (let y = edgePx; y < h - edgePx; y++) for (let x = edgePx; x < w - edgePx; x++) {
       const i = y * w + x;
       if (ref.part[i] === 255) continue;
-      let flat = true, uniform = true;
-      for (let dy = -edgePx; dy <= edgePx && flat; dy++) for (let dx = -edgePx; dx <= edgePx; dx++) {
+      let flat = true, uniform = true, within = true;
+      for (let dy = -edgePx; dy <= edgePx && within; dy++) for (let dx = -edgePx; dx <= edgePx; dx++) {
         const j = i + dy * w + dx;
-        if (ref.part[j] === 255 || Math.abs(ref.depth[j] - ref.depth[i]) > stepM * (Math.abs(dx) + Math.abs(dy))) { flat = false; break; }
+        if (ref.part[j] === 255) { within = flat = false; break; }
+        if (Math.abs(ref.depth[j] - ref.depth[i]) > stepM * (Math.abs(dx) + Math.abs(dy))) flat = false;
         if (ref.part[j] !== ref.part[i]) uniform = false;
       }
+      if (within && !triangle[i]) through++;
       if (!flat) continue;
       judged++;
       const t = triangle[i];
       if (!t || depth[i] < ref.depth[i] - depthM || (uniform && !samePart(ref.part[i], tris.part[t - 1]))) { lost[i] = 1; count++; }
     }
     const piece = largestPiece(lost, w, h);
-    views.push({ name: ref.name, judged, lost: count, lostPct: judged ? round((count / judged) * 100) : 0, largestCm2: round(piece.n * m * m * 1e4), box: piece.box, mask: lost });
+    views.push({ name: ref.name, judged, lost: count, lostPct: judged ? round((count / judged) * 100) : 0, largestCm2: round(piece.n * m * m * 1e4), throughCm2: round(through * m * m * 1e4), box: piece.box, mask: lost });
   }
-  return { views, lostPct: Math.max(...views.map(v => v.lostPct)), largestCm2: Math.max(...views.map(v => v.largestCm2)) };
+  return { views, lostPct: Math.max(...views.map(v => v.lostPct)), largestCm2: Math.max(...views.map(v => v.largestCm2)), throughCm2: Math.max(...views.map(v => v.throughCm2)) };
 }
+
+/** Whether a comparison stays within a level's limits. */
+export const covers = (c, { maxLostPct, maxPieceCm2, maxThroughCm2 = Infinity }) => c.lostPct <= maxLostPct && c.largestCm2 <= maxPieceCm2 && c.throughCm2 <= maxThroughCm2;
 
 const MAGIC = 'GSCOV1\0\0';
 

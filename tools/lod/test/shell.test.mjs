@@ -4,17 +4,18 @@ import { mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { buildShell, compareCoverage, packReference, referenceViews, soup, unpackReference } from '../index.mjs';
+import { buildShell, compareCoverage, covers, packReference, referenceViews, soup, unpackReference } from '../index.mjs';
 import { collapse } from '../lib/collapse.mjs';
-import { collect, only, resolveShellSpec } from '../lib/shell.mjs';
-import { findWheels, wheelDisc, wheelRing } from '../lib/wheels.mjs';
+import { turnNeedles } from '../lib/needles.mjs';
+import { collect, only, resolveShellSpec, shade, visibleShell } from '../lib/shell.mjs';
+import { findWheels, wheelDisc, wheelRing, wheelWells } from '../lib/wheels.mjs';
 import { main } from '../shell.mjs';
 import { slitVan, sphere, writeGlb } from './fixtures.mjs';
 
 // coarser cameras and cells than the defaults: the van has no detail, and the tests build it five times
 const SPEC = { see: { azimuths: 12, elevations: [-3, 18, 56], metresPerPixel: 0.02 }, liner: { cellM: 0.05, closeM: 0.06, triangles: 200 }, wrap: { cellM: 0.05, closeM: 0.06 }, defaultPart: 1, parts: [{ part: 0, material: 'Paint' }], levels: [{ name: 'near', triangles: 900 }, { name: 'far', method: 'wrap', triangles: 300, coverage: { maxPieceCm2: 200 } }] };
 const triangles = doc => collect(doc, resolveShellSpec(SPEC));
-const judge = (tris, reference, limit = SPEC.levels[1].coverage) => { const c = compareCoverage(tris, reference); return { ...c, ok: c.lostPct <= 1 && c.largestCm2 <= limit.maxPieceCm2 }; };
+const judge = (tris, reference, limit = SPEC.levels[1].coverage) => { const c = compareCoverage(tris, reference); return { ...c, ok: covers(c, { maxLostPct: 1, maxPieceCm2: 60, maxThroughCm2: 120, ...limit }) }; };
 /** A van whose tail is one sheet that faces inwards: a double-sided material hides that in the full model. */
 const turned = () => {
   const doc = slitVan(), prim = doc.getRoot().listMeshes().find(m => m.getName() === 'Tail').listPrimitives()[0], index = prim.getIndices(), p = prim.getAttribute('POSITION').getArray(), a = index.getArray(), sheet = [];
@@ -64,6 +65,18 @@ test('taking one door off a level fails the check, in the view that shows it', a
   }
 });
 
+test('a slit too narrow to be a lost piece still fails: the background shows through it', () => {
+  const tris = triangles(slitVan()), reference = referenceViews(tris), whole = judge(tris, reference);
+  assert.equal(whole.throughCm2, 0);
+  // the skin only, with the roof 3 cm short along one side: 1080 cm2 of sky, in no place wider than two pixels
+  const shell = only(tris, t => ![0, 1, 2].some(k => Math.hypot(tris.positions[t * 9 + k * 3] / 0.82, (tris.positions[t * 9 + k * 3 + 1] - 0.8) / 0.5) < 1.01 && Math.abs(tris.positions[t * 9 + k * 3 + 2]) < 1.47));
+  const slit = { ...shell, positions: shell.positions.slice() };
+  for (let i = 0; i < slit.positions.length; i += 3) if (slit.positions[i + 1] > 1.29 && slit.positions[i] > 0.91) slit.positions[i] = 0.85;
+  const floorless = only(slit, t => ![0, 1, 2].every(k => slit.positions[t * 9 + k * 3 + 1] < 0.31)), c = judge(floorless, reference);
+  assert.ok(c.throughCm2 > 400, `${c.throughCm2} cm2 through`);
+  assert.equal(c.ok, false);
+});
+
 test('a panel in the wrong part is lost paint', () => {
   const tris = triangles(slitVan()), reference = referenceViews(tris);
   assert.equal(judge(tris, reference).ok, true);
@@ -105,6 +118,56 @@ test('a lathed tyre is round and closed at every budget, and its disc faces both
     for (let t = 0; t < disc.part.length; t++) { const o = t * 9, p = disc.positions; const nx = (p[o + 4] - p[o + 1]) * (p[o + 8] - p[o + 2]) - (p[o + 5] - p[o + 2]) * (p[o + 7] - p[o + 1]); if (nx > 0) left++; else right++; }
     assert.equal(left, right);
   }
+});
+
+test('the dark block between the arches stays behind a side that tucks in', () => {
+  const wheel = (side, z) => ({ centre: [side * 0.75, 0.34, z], side, radius: 0.34, bore: 0.22, half: 0.11, dishM: 0.075, discPart: 1 }), pair = [wheel(-1, 1.2), wheel(1, 1.2)];
+  const reach = w => [0, 1].map(k => (k ? 1 : -1) * w.positions.filter((_, i) => i % 3 === 0).reduce((m, x) => Math.max(m, (k ? 1 : -1) * x), -Infinity));
+  const [left, right] = reach(wheelWells(pair));
+  assert.ok(left < -0.77 && right > 0.77);
+  const [l, r] = reach(wheelWells(pair, { skin: (side, y) => side * (y < 0.4 ? 0.74 : 0.9) })); // the sill stands further in than the arch
+  assert.ok(Math.abs(r - 0.71) < 1e-9 && Math.abs(l + 0.71) < 1e-9, `${l} ${r}`);
+  assert.deepEqual(reach(wheelWells(pair, { skin: (side, y) => (y < 0.4 ? side * 0.2 : null) })), [left, right]); // nothing near: the open arch itself
+});
+
+/** A flat quad facing +z as a triangle list, cut as `cuts` say (corners as [x, y]). */
+const flat = (cuts, z = 0) => ({ positions: Float32Array.from(cuts.flat().flatMap(([x, y]) => [x, y, z])), normals: Float32Array.from(cuts.flat().flatMap(() => [0, 0, 1])), part: new Uint8Array(cuts.length), group: new Uint8Array(cuts.length) });
+const SEE = resolveShellSpec(SPEC).see;
+
+test('the needles of a panel corner stay with the panel, and what no camera looks at squarely goes', () => {
+  // a square whose corner is closed by a fan of needles a tenth of a millimetre wide: no pixel grid sees them one by one
+  const fan = Array.from({ length: 40 }, (_, i) => [[0, 0], [0.1, i * 0.0001], [0.1, (i + 1) * 0.0001]]), panel = flat([[[0, 0], [0.1, 0.004], [0, 1]], [[0.1, 0.004], [0.1, 1], [0, 1]], ...fan]);
+  panel.part = Uint8Array.from(panel.part, (_, t) => t);
+  const { shell, grown } = visibleShell(panel, { ...SEE, metresPerPixel: 0.005 });
+  assert.equal(new Set(shell.part).size, panel.part.length);
+  assert.ok(grown > 20, `${grown}`);
+  // the same needles standing in the plane behind a wall do not come back through it
+  const hidden = flat(fan, -0.2), wall = flat([[[-2, -2], [3, -2], [3, 3]], [[-2, -2], [3, 3], [-2, 3]]]), back = flat([[[-2, -2], [3, 3], [3, -2]], [[-2, -2], [-2, 3], [3, 3]]], -0.4);
+  const both = { positions: Float32Array.from([...wall.positions, ...back.positions, ...hidden.positions]), normals: Float32Array.from([...wall.normals, ...back.normals.map(v => -v), ...hidden.normals]), part: new Uint8Array(4 + fan.length), group: new Uint8Array(4 + fan.length) };
+  assert.ok(visibleShell(both, { ...SEE, metresPerPixel: 0.01 }).shell.part.length <= 6);
+});
+
+test('turning a needle closes the same surface without it', () => {
+  // a strip whose lower edge carries a point 1 mm above it: the triangle between them is a needle with its normal on end
+  const positions = Float32Array.from([0, 0, 0, 1, 0, 0, 0.5, 0.001, 0.0008, 1, 0.5, 0, 0, 0.5, 0, 0.5, -0.4, 0]), index = Uint32Array.from([0, 1, 2, 2, 1, 3, 2, 3, 4, 0, 2, 4, 1, 0, 5]);
+  const before = index.slice(), area = ix => { let a = 0; for (let t = 0; t < ix.length; t += 3) { const [p, q, r] = [0, 1, 2].map(k => positions.slice(ix[t + k] * 3, ix[t + k] * 3 + 3)); a += ((q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0])) / 2; } return a; };
+  assert.equal(turnNeedles(positions, index), 1);
+  assert.equal(index.length, before.length);
+  assert.ok(Math.abs(area(index) - area(before)) < 1e-6);
+  assert.ok(![0, 3, 6, 9, 12].some(t => [0, 1, 2].every(v => index.slice(t, t + 3).includes(v)))); // the needle 0 1 2 is gone
+  assert.equal(turnNeedles(positions, index), 0);
+  const edges = new Map(); // still one sheet: every inner edge is walked once each way
+  for (let t = 0; t < index.length; t += 3) for (let k = 0; k < 3; k++) { const a = index[t + k], b = index[t + (k + 1) % 3]; assert.ok(!edges.has(`${a},${b}`)); edges.set(`${a},${b}`, 1); }
+});
+
+test('a flat panel keeps its own normal at an outline that settled on its rolled edge', () => {
+  const s = Math.SQRT1_2, positions = [0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0], index = Uint32Array.from([0, 1, 2, 0, 2, 3]);
+  const { normals } = shade({ positions, index, part: [0, 0, 0, 0], authored: [[[s, 0, s]], [[0, 0, 1]], [[0, 0, 1]], [[0, 0, 1]]] }, null, { creaseDeg: 42, maxNormalDeg: 38 });
+  for (let i = 2; i < normals.length; i += 3) assert.ok(normals[i] > Math.cos(0.11), `${normals[i]}`);
+  // where the faces do bend, the authored normal is what rounds them
+  const bent = shade({ positions: [0, 0, 0, 1, 0, -0.3, 1, 1, -0.3, 0, 1, 0, -1, 0, -0.3, -1, 1, -0.3], index: Uint32Array.from([0, 1, 2, 0, 2, 3, 4, 0, 3, 4, 3, 5]), part: new Array(6).fill(0), authored: [[[0.2, 0, 0.98]], [[0.5, 0, 0.87]], [[0.5, 0, 0.87]], [[0, 0, 1]], [[-0.5, 0, 0.87]], [[-0.5, 0, 0.87]]] }, null, { creaseDeg: 42, maxNormalDeg: 38 });
+  const at0 = bent.positions.findIndex((_, i) => i % 3 === 0 && bent.positions[i] === 0 && bent.positions[i + 1] === 0);
+  assert.ok(Math.abs(bent.normals[at0] - 0.2) < 0.01, `${bent.normals[at0]}`);
 });
 
 test('the collapse keeps the outline between two parts', () => {

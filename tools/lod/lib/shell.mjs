@@ -14,21 +14,22 @@
 //                same way; sheets with gaps between them tear at a thousand triangles, a closed body cannot
 //   6. normals   each corner takes the authored normal that fits its new faces, held to within `maxNormalDeg` of them
 //   7. check     `coverage.mjs`: every inspection view against the full model, back faces culled. A lost panel fails the build.
-import { bounds as boundsOf, compareCoverage, frame, rasterize, referenceViews } from './coverage.mjs';
+import { bounds as boundsOf, compareCoverage, covers, frame, rasterize, referenceViews } from './coverage.mjs';
 import { drawnNodes, floats, transformPoint } from './inspect.mjs';
 import { matcher } from './hints.mjs';
 import { cross, dot, normalize } from './math.mjs';
 import { collapse, despeckle, trimUnseen } from './collapse.mjs';
 import { contour, erode, labelFaces, look, outside, settle, solidGrid, staysInside, straighten } from './solid.mjs';
+import { turnNeedles } from './needles.mjs';
 import { findWheels, wheelRing, wheelDisc, wheelCap, wheelWells } from './wheels.mjs';
 
 export const SHELL_DEFAULTS = Object.freeze({
   hidden: ['CargoVolume', '__*'], defaultPart: 1, parts: [], wheels: null,
-  see: { azimuths: 24, elevations: [-3, 6, 18, 34, 56], metresPerPixel: 0.005, minPixels: 3, minShare: 0.12, twinShare: 0.2 },
-  liner: { cellM: 0.025, closeM: 0.03, steps: 1, triangles: 480, part: 1 },
+  see: { azimuths: 24, elevations: [-3, 6, 18, 34, 56], metresPerPixel: 0.005, minPixels: 3, minShare: 0.12, minViews: 0.25, twinShare: 0.2, judgePixels: 6, sheetCos: 0.985 },
+  liner: { cellM: 0.025, closeM: 0.01, steps: 1, triangles: 480, part: 1 },
   wrap: { cellM: 0.025, closeM: 0.025, speckM2: 0.002 }, outline: [0.7, 1.5, 3], partWeights: {},
   errorM: 0.004, maxErrorM: 0.12, flags: ['Prune', 'Permissive'], normalWeight: [0.1, 0.2, 0.35, 0.6], creaseDeg: 42, maxNormalDeg: 38,
-  coverage: { metresPerPixel: 0.02, depthM: 0.08, edgePx: 2, stepM: 0.05, maxLostPct: 1, maxPieceCm2: 60 },
+  coverage: { metresPerPixel: 0.02, depthM: 0.08, edgePx: 2, stepM: 0.05, maxLostPct: 1, maxPieceCm2: 60, maxThroughCm2: 120 },
 });
 
 const merge = (a, b) => Object.fromEntries(Object.keys({ ...a, ...b }).map(k => [k, b?.[k] === undefined ? a[k] : a[k] && typeof a[k] === 'object' && !Array.isArray(a[k]) ? merge(a[k], b[k]) : b[k]]));
@@ -111,27 +112,34 @@ const pick = (tris, list) => {
 
 /**
  * Step 4. The triangles of `tris` the outside cameras show, wound towards them; `blockers` (tyres, discs, the liner) only hide.
- * A triangle goes when it shows less than `minShare` of itself over the views it faces: the flanges inside a shut line are seen
- * by one camera in a hundred, and the liner stands for them. One the pixel grid misses (a bevel narrower than a pixel) stays
- * when two edges join it to shown ones.
+ * A triangle goes when it shows less than `minShare` of itself over the views it is square to, in fewer than `minViews` of them:
+ * the flanges inside a shut line are seen by one camera in a hundred, and the liner stands for them, but the strip of a door that
+ * looks out over the sill is seen by half of them. One too small for the pixel grid to judge (the needles of a fan
+ * round a panel's corner, less than `judgePixels` over all views) stays when it goes on from a shown one in the same plane,
+ * and any (a bevel narrower than a pixel) when two edges join it to shown ones.
  */
 export function visibleShell(tris, see, blockers = null) {
   const scene = blockers ? join(tris, blockers) : tris, box = boundsOf(scene), count = tris.part.length, p = tris.positions;
   const front = new Float64Array(count), back = new Float64Array(count), ahead = new Float64Array(count), behind = new Float64Array(count);
-  const area = new Float64Array(count * 3);
+  const area = new Float64Array(count * 3), facing = new Uint16Array(count), showing = new Uint16Array(count), now = new Uint32Array(count);
   for (let t = 0, o = 0; t < count; t++, o += 9) {
     const a = [p[o + 3] - p[o], p[o + 4] - p[o + 1], p[o + 5] - p[o + 2]], b = [p[o + 6] - p[o], p[o + 7] - p[o + 1], p[o + 8] - p[o + 2]];
     area.set(cross(a, b).map(v => v / 2 / (see.metresPerPixel * see.metresPerPixel)), t * 3);
   }
   for (const dir of outside(see)) {
     const { triangle } = rasterize(scene, frame(box, dir, see.metresPerPixel), { sides: 'both' });
-    for (let i = 0; i < triangle.length; i++) { const t = Math.abs(triangle[i]); if (t && t <= count) (triangle[i] > 0 ? front : back)[t - 1]++; }
-    for (let t = 0; t < count; t++) { const a = area[t * 3] * dir[0] + area[t * 3 + 1] * dir[1] + area[t * 3 + 2] * dir[2]; if (a > 0) ahead[t] += a; else behind[t] -= a; }
+    now.fill(0);
+    for (let i = 0; i < triangle.length; i++) { const t = Math.abs(triangle[i]); if (t && t <= count) { (triangle[i] > 0 ? front : back)[t - 1]++; now[t - 1]++; } }
+    for (let t = 0; t < count; t++) {
+      const a = area[t * 3] * dir[0] + area[t * 3 + 1] * dir[1] + area[t * 3 + 2] * dir[2];
+      if (a > 0) ahead[t] += a; else behind[t] -= a;
+      if (Math.abs(a) >= see.minPixels) { facing[t]++; if (now[t] >= see.minPixels) showing[t]++; }
+    }
   }
   const state = new Int8Array(count); // 1 front, -1 turned, 2 both
   for (let t = 0; t < count; t++) {
     const turned = back[t] > front[t], shown = turned ? back[t] : front[t], could = turned ? behind[t] : ahead[t];
-    if (shown < see.minPixels || shown < see.minShare * could) continue;
+    if (shown < see.minPixels || (shown < see.minShare * could && showing[t] < see.minViews * facing[t])) continue;
     state[t] = turned ? -1 : 1;
     const other = turned ? front[t] : back[t], otherCould = turned ? ahead[t] : behind[t];
     if (other >= see.twinShare * shown && other >= see.minShare * otherCould && other >= 24) state[t] = 2;
@@ -139,14 +147,31 @@ export function visibleShell(tris, see, blockers = null) {
   const key = o => `${Math.round(p[o] * 2e4)},${Math.round(p[o + 1] * 2e4)},${Math.round(p[o + 2] * 2e4)}`;
   const id = new Map(), corner = new Uint32Array(count * 3);
   for (let i = 0; i < corner.length; i++) { const k = key(i * 3); let v = id.get(k); if (v === undefined) { v = id.size; id.set(k, v); } corner[i] = v; }
-  const edges = new Map(), edge = (a, b) => (a < b ? a * 4194304 + b : b * 4194304 + a);
-  for (let t = 0; t < count; t++) if (state[t]) for (let c = 0; c < 3; c++) edges.set(edge(corner[t * 3 + c], corner[t * 3 + (c + 1) % 3]), state[t]);
-  const list = [];
+  const edge = (t, c) => { const a = corner[t * 3 + c], b = corner[t * 3 + (c + 1) % 3]; return a < b ? a * 4194304 + b : b * 4194304 + a; };
+  const sharing = new Map();
+  for (let t = 0; t < count; t++) for (let c = 0; c < 3; c++) { const e = edge(t, c); if (!sharing.has(e)) sharing.set(e, []); sharing.get(e).push(t); }
+  const narrow = t => { const o = t * 9, l = (a, b) => Math.hypot(p[o + a] - p[o + b], p[o + a + 1] - p[o + b + 1], p[o + a + 2] - p[o + b + 2]); // less than a pixel high
+    return 2 * Math.hypot(area[t * 3], area[t * 3 + 1], area[t * 3 + 2]) * see.metresPerPixel < Math.max(l(0, 3), l(3, 6), l(6, 0)); };
+  const normal = t => { const o = t * 3, l = Math.hypot(area[o], area[o + 1], area[o + 2]) || 1; return [area[o] / l, area[o + 1] / l, area[o + 2] / l]; };
   let grown = 0, twins = 0, turned = 0;
+  // a fan's needles go on from the sheet they belong to: shown if a neighbour in the same plane is, as far as that reaches
+  for (let queue = [...state.keys()].filter(t => state[t]); queue.length;) {
+    const next = [];
+    for (const t of queue) for (let c = 0; c < 3; c++) for (const o of sharing.get(edge(t, c))) {
+      if (state[o] || Math.max(ahead[o], behind[o]) >= see.judgePixels || !narrow(o)) continue;
+      const a = normal(t), b = normal(o), along = dot(a, b);
+      if (Math.abs(along) < see.sheetCos) continue;
+      state[o] = state[t] === 2 ? 1 : along > 0 ? state[t] : -state[t]; grown++; next.push(o);
+    }
+    queue = next;
+  }
+  const edges = new Map();
+  for (let t = 0; t < count; t++) if (state[t]) for (let c = 0; c < 3; c++) edges.set(edge(t, c), state[t]);
+  const list = [];
   for (let t = 0; t < count; t++) {
     let s = state[t];
     if (!s) {
-      const shown = [0, 1, 2].map(c => edges.get(edge(corner[t * 3 + c], corner[t * 3 + (c + 1) % 3]))).filter(Boolean);
+      const shown = [0, 1, 2].map(c => edges.get(edge(t, c))).filter(Boolean);
       if (shown.length < 2) continue;
       s = Math.sign(shown[0]) || 1; grown++;
     }
@@ -181,10 +206,10 @@ function weld(tris, list, weldM) {
 }
 
 /** Step 6. Splits each welded vertex by crease and gives every split the authored normal nearest its faces. */
-function shade(mesh, index, { creaseDeg, maxNormalDeg }) {
+export function shade(mesh, index, { creaseDeg, maxNormalDeg }) {
   index ??= mesh.index;
   const p = v => [mesh.positions[v * 3], mesh.positions[v * 3 + 1], mesh.positions[v * 3 + 2]];
-  const cosCrease = Math.cos((creaseDeg * Math.PI) / 180), maxRad = (maxNormalDeg * Math.PI) / 180;
+  const cosCrease = Math.cos((creaseDeg * Math.PI) / 180), widest = (maxNormalDeg * Math.PI) / 180;
   const corners = new Map(), face = [];
   for (let t = 0; t < index.length; t += 3) {
     const [a, b, c] = [p(index[t]), p(index[t + 1]), p(index[t + 2])];
@@ -206,8 +231,10 @@ function shade(mesh, index, { creaseDeg, maxNormalDeg }) {
       // the authored normals within the crease of this group, averaged: a welded hard edge the level flattened stays smooth
       let best = null, score = -2;
       for (const n of mesh.authored[v]) { const s = dot(n, g); if (s > score) { score = s; best = n; } }
-      let n = best ?? g;
-      const angle = Math.acos(Math.max(-1, Math.min(1, dot(n, g))));
+      let n = best ?? g, bend = 0, all = 0; // how much the faces of the group bend, by area
+      for (const i of own) { const f = face[(i / 3) | 0], l = Math.hypot(...f); if (l > 0) { bend += l * Math.acos(Math.max(-1, Math.min(1, dot(f, g) / l))); all += l; } }
+      // flat faces keep a near flat normal: where an outline settled on the rolled edge of a panel, the edge's own normal would smudge the panel
+      const angle = Math.acos(Math.max(-1, Math.min(1, dot(n, g)))), maxRad = Math.min(widest, (all > 0 ? bend / all : 0) * 2 + 0.1);
       if (angle > maxRad) { // turn it towards the faces until it is within the limit
         const side = normalize([n[0] - g[0] * dot(n, g), n[1] - g[1] * dot(n, g), n[2] - g[2] * dot(n, g)]);
         n = Math.hypot(...side) > 0.5 && angle < Math.PI - 0.05 ? normalize([0, 1, 2].map(k => g[k] * Math.cos(maxRad) + side[k] * Math.sin(maxRad))) : g;
@@ -252,6 +279,8 @@ function reduce(simplifier, tris, target, options) {
       if (index.length / 3 <= target * 1.02 || boundM > options.maxErrorM) break;
     }
   }
+  index = Uint32Array.from(index);
+  turnNeedles(welded.positions, index);
   return { mesh: shade(welded, index, options), error, from: welded.index.length / 3 };
 }
 
@@ -282,7 +311,7 @@ export async function buildShell(doc, rawSpec, { simplifier = null } = {}) {
   const reference = referenceViews(full, spec.coverage);
   const body = only(full, t => full.group[t] === 0), metal = only(full, t => full.group[t] === 1);
   const wheels = spec.wheels ? findWheels(only(full, t => full.group[t] === 2), spec.wheels) : [];
-  const wells = wheels.length ? wheelWells(wheels) : null, filled = wells ? join(body, soup(wells)) : body; // the arches closed: no camera looks past a wheel into the sills
+  const wells = wheels.length ? wheelWells(wheels, { skin: sideSkin(body) }) : null, filled = wells ? join(body, soup(wells)) : body; // the arches closed: no camera looks past a wheel into the sills
   const views = look(filled, { ...spec.see, metresPerPixel: Math.max(0.01, spec.see.metresPerPixel) });
   const box = boundsOf(body);
   // step 3: the liner, reduced once for every level that uses it
@@ -335,19 +364,29 @@ export async function buildShell(doc, rawSpec, { simplifier = null } = {}) {
       const r = wrap ? reduceSkin(solid, target, { ...level, outline: normalWeight }) : reduce(simplifier, source, target, { ...level, normalWeight }), whole = { positions: [...mesh.positions], normals: [...mesh.normals], part: [...mesh.part], index: [...mesh.index] };
       append(whole, r.mesh);
       const coverage = compareCoverage(soup(whole), reference, level.coverage), over = Math.max(0, r.mesh.index.length / 3 / target - 1.03);
-      return { r, whole, coverage, normalWeight, score: coverage.lostPct / level.coverage.maxLostPct + coverage.largestCm2 / level.coverage.maxPieceCm2 + over * 100 };
+      return { r, whole, coverage, normalWeight, score: coverage.lostPct / level.coverage.maxLostPct + coverage.largestCm2 / level.coverage.maxPieceCm2 + coverage.throughCm2 / level.coverage.maxThroughCm2 + over * 100 };
     });
     const { r, whole, coverage, normalWeight } = tries.reduce((a, b) => (b.score < a.score ? b : a));
     Object.assign(mesh, whole); groups.body = r.mesh.index.length / 3; errorM = Math.max(errorM, r.error);
     levels.push({ name: level.name, ...mesh, index: Uint32Array.from(mesh.index), triangles: mesh.index.length / 3, vertices: mesh.part.length, groups, bodyFrom: r.from, normalWeight, errorM: Math.round(errorM * 1e4) / 1e4, coverage,
-      ok: coverage.lostPct <= level.coverage.maxLostPct && coverage.largestCm2 <= level.coverage.maxPieceCm2 });
+      ok: covers(coverage, level.coverage) });
   }
   const report = {
     source: { triangles: full.part.length, shell: seen.shell.part.length, dropped: seen.dropped, turned: seen.turned, twins: seen.twins, wheels: wheels.length },
-    levels: levels.map(l => ({ name: l.name, triangles: l.triangles, vertices: l.vertices, groups: l.groups, bodyFrom: l.bodyFrom, normalWeight: l.normalWeight, errorM: l.errorM, ok: l.ok, lostPct: l.coverage.lostPct, largestCm2: l.coverage.largestCm2,
-      views: l.coverage.views.map(({ name, judged, lostPct, largestCm2 }) => ({ name, judged, lostPct, largestCm2 })) })),
+    levels: levels.map(l => ({ name: l.name, triangles: l.triangles, vertices: l.vertices, groups: l.groups, bodyFrom: l.bodyFrom, normalWeight: l.normalWeight, errorM: l.errorM, ok: l.ok, lostPct: l.coverage.lostPct, largestCm2: l.coverage.largestCm2, throughCm2: l.coverage.throughCm2,
+      views: l.coverage.views.map(({ name, judged, lostPct, largestCm2, throughCm2 }) => ({ name, judged, lostPct, largestCm2, throughCm2 })) })),
   };
   return { levels, reference, full, report, solid };
+}
+
+/** The x of the outermost surface from the left or right side at (y, z), null where there is none. */
+function sideSkin(tris) {
+  const box = boundsOf(tris), sides = new Map([-1, 1].map(side => { const f = frame(box, [side, 0, 0], 0.01); return [side, { f, depth: rasterize(tris, f, { sides: 'both' }).depth }]; }));
+  return (side, y, z) => {
+    const { f, depth } = sides.get(side), px = Math.floor((z * f.right[2] - f.originX) / f.metresPerPixel), py = Math.floor((f.originY - y * f.up[1]) / f.metresPerPixel);
+    const d = px >= 0 && py >= 0 && px < f.width && py < f.height ? depth[py * f.width + px] : -Infinity;
+    return d === -Infinity ? null : d * side;
+  };
 }
 
 const nearest = (wheels, tris, t) => {

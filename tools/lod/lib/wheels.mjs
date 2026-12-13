@@ -64,12 +64,15 @@ export function wheelRing(w, { segments = 24, bands = 4 } = {}) {
   return outwards({ positions, normals, part, index });
 }
 
-/** The plate behind the spokes, both sides, `dishM` inside the tyre's outer face. */
+/**
+ * The plate behind the spokes, both sides, `dishM` inside the tyre's outer face. It reaches to just under the tread: a low tyre
+ * has so little wall that a camera past the wheel's corner would look over a smaller plate's edge and out through the far side.
+ */
 export function wheelDisc(w, { segments = 24 } = {}) {
   const positions = [], normals = [], part = [], index = [], n = Math.max(8, Math.round(segments / 2));
   for (const s of [1, -1]) {
     const base = part.length;
-    for (let i = 0; i < n; i++) { positions.push(...spot(w, w.half - w.dishM - (s < 0 ? 0.002 : 0), (w.bore + w.radius) / 2, (i / n) * Math.PI * 2)); normals.push(s * w.side, 0, 0); part.push(w.discPart); }
+    for (let i = 0; i < n; i++) { positions.push(...spot(w, w.half - w.dishM - (s < 0 ? 0.002 : 0), w.radius * 0.96, (i / n) * Math.PI * 2)); normals.push(s * w.side, 0, 0); part.push(w.discPart); }
     for (let i = 1; i < n - 1; i++) index.push(base, base + i, base + i + 1);
   }
   return outwards({ positions, normals, part, index });
@@ -86,13 +89,21 @@ export function wheelCap(w, { spokes = 5, segments = 14 } = {}) {
   return outwards({ positions, normals, part, index });
 }
 
-/** A dark block between the two wheels of each axle: what stands behind the gap between a tyre and its arch. */
-export function wheelWells(wheels, { gapM = 0.18, drop = 0.3 } = {}) {
+/**
+ * A dark block between the two wheels of each axle: what stands behind the gap between a tyre and its arch. `skin(side, y, z)`,
+ * when given, is the x of the body's outermost surface there (null for none): the block stays `behindM` inside every panel it
+ * reaches behind, since a side that tucks in towards the sill would otherwise let its corners through.
+ */
+export function wheelWells(wheels, { gapM = 0.18, drop = 0.45, skin = null, behindM = 0.03, openM = 0.2 } = {}) {
   const out = { positions: [], normals: [], part: [], index: [] };
   for (const left of wheels) for (const right of wheels) {
     if (left.side > 0 || right.side < 0 || Math.abs(left.centre[2] - right.centre[2]) > left.radius) continue;
     const r = Math.max(left.radius, right.radius), [, y] = left.centre, z = (left.centre[2] + right.centre[2]) / 2;
     const lo = [left.centre[0] - left.half + left.dishM + 0.01, y - r * drop, z - r - gapM], hi = [right.centre[0] + right.half - right.dishM - 0.01, y + r + 0.05, z + r + gapM];
+    for (const [side, end] of skin ? [[-1, lo], [1, hi]] : []) {
+      const face = end[0];
+      for (let y = lo[1]; y <= hi[1] + 0.02; y += 0.02) for (let z = lo[2]; z <= hi[2] + 0.02; z += 0.02) { const x = skin(side, y, z); if (x !== null && (face - x) * side < openM && (end[0] - x) * side > -behindM) end[0] = x - side * behindM; }
+    }
     for (let axis = 0; axis < 3; axis++) for (const s of [0, 1]) {
       const u = (axis + 1) % 3, v = (axis + 2) % 3, base = out.part.length;
       for (const [a, b] of [[0, 0], [1, 0], [1, 1], [0, 1]]) { const p = [0, 0, 0], n = [0, 0, 0]; p[axis] = s ? hi[axis] : lo[axis]; p[u] = a ? hi[u] : lo[u]; p[v] = b ? hi[v] : lo[v]; n[axis] = s ? 1 : -1; out.positions.push(...p); out.normals.push(...n); out.part.push(left.discPart); }

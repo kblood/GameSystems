@@ -7,7 +7,7 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { compareCoverage, packReference, referenceViews } from './lib/coverage.mjs';
+import { compareCoverage, covers, packReference, referenceViews } from './lib/coverage.mjs';
 import { floats, getIO, readGlb } from './lib/inspect.mjs';
 import { buildShell, collect, resolveShellSpec, shellGlb } from './lib/shell.mjs';
 
@@ -17,7 +17,7 @@ export const USAGE = `usage:
 build writes <stem>.<level>.glb (POSITION, NORMAL, part id in COLOR_0 red) and <stem>.coverage.bin (the reference views).
 exit: 0 ok, 2 a level lost part of the surface (not written without --keep-failed), 1 usage or error`;
 
-const line = (name, l) => `${name}: ${l.triangles} triangles, ${l.ok ? 'ok' : 'LOST'}: ${l.lostPct} % of the worst view, largest piece ${l.largestCm2} cm2`;
+const line = (name, l) => `${name}: ${l.triangles} triangles, ${l.ok ? 'ok' : 'LOST'}: ${l.lostPct} % of the worst view, largest piece ${l.largestCm2} cm2, see-through ${l.throughCm2} cm2`;
 
 /** The triangles of a shell GLB (one mesh, part id in COLOR_0 red). */
 export function shellTriangles(doc, partScale = 25) {
@@ -41,7 +41,7 @@ export async function main(argv) {
     const spec = resolveShellSpec(raw), reference = referenceViews(collect(doc, spec), spec.coverage);
     for (const file of positional.slice(1)) {
       const tris = shellTriangles(await readGlb(io, await readFile(file), file), partScale), level = spec.levels.find(l => basename(file).includes(`.${l.name}.`));
-      const limit = { ...spec.coverage, ...level?.coverage }, c = compareCoverage(tris, reference, limit), pass = c.lostPct <= limit.maxLostPct && c.largestCm2 <= limit.maxPieceCm2;
+      const limit = { ...spec.coverage, ...level?.coverage }, c = compareCoverage(tris, reference, limit), pass = covers(c, limit);
       console.log(line(basename(file), { triangles: tris.part.length, ok: pass, ...c })); ok &&= pass;
     }
     return ok ? 0 : 2;

@@ -18,7 +18,7 @@ import { erode, modelSilhouette, partSilhouettes, popAtDistance, seeThrough } fr
 import { composeSheet } from './sheet.mjs';
 import { normalParts, shadingDiff, shadingViews } from './shading.mjs';
 
-export const KIT_VERSION = '0.6.0';
+export const KIT_VERSION = '0.6.1';
 export const GENERATOR = `gamesystems-lod-kit@${KIT_VERSION}`;
 
 const QUIET = new Logger(Logger.Verbosity.WARN);

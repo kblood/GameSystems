@@ -123,7 +123,7 @@ node shell.mjs check <lod0.glb> <level.glb> [...] --spec <shell.json>
 {
   "parts": [ { "part": 0, "material": "Paint" }, { "part": 2, "node": "Glass_*" }, { "part": 4, "material": "Lens_Red", "rear": true } ],
   "wheels": { "node": ["Wheel_*"], "tyre": ["Tire_*"], "rimPart": 10 },
-  "levels": [ { "name": "near", "triangles": 9000 }, { "name": "far", "method": "wrap", "triangles": 2000 } ]
+  "levels": [ { "name": "near", "triangles": 12000 }, { "name": "far", "method": "wrap", "triangles": 2000 } ]
 }
 ```
 
@@ -132,18 +132,25 @@ other key and its default is `SHELL_DEFAULTS` in `lib/shell.mjs`. What happens, 
 
 1. Every drawn triangle goes to world space with its part id. What no outside camera sees (an id buffer from 120 directions) is
    dropped, a triangle that shows its back is turned round, and a flap that shows both sides gets a twin. So the result is complete
-   with **back faces culled**, also where the model relied on double-sided materials.
+   with **back faces culled**, also where the model relied on double-sided materials. "Not seen" means under `see.minShare` of itself
+   and in under `see.minViews` of the views it faces; needles finer than the pixel grid follow the sheet they lie in.
 2. Tyres are lathed again from their own cross-section (a ring stays round at any budget), a dark disc stands behind the spokes and
-   dark wells close the arches.
+   dark wells close the arches, 3 cm inside the body's own side.
 3. A dark closed skin a few centimetres inside the body (`liner`) shows through the gaps between panels, never the street.
 4. `collapse` (default) reduces the panels with meshoptimizer, one vertex per position and part, so two parts that meet stay
-   joined. `"method": "wrap"` is for budgets where separate sheets tear (about 2,000 triangles for a car): the body's solid is
-   contoured as one closed surface, the parts are painted on, and the outlines between parts are held during the collapse.
+   joined. The needle triangles that leaves are turned away (`lib/needles.mjs`: their noise normal draws a dark scratch), and a flat
+   panel keeps a near flat normal at its outline. `"method": "wrap"` is for budgets where separate sheets tear (about 2,000 triangles
+   for a car): the body's solid is contoured as one closed surface, the parts are painted on, and the outlines between parts are held
+   during the collapse.
 5. **The check** (`lib/coverage.mjs`). Nine fixed inspection views (four sides, top, four raised quarters) at 2 cm a pixel, the level
    drawn one-sided against LOD0. A pixel is lost when the level shows nothing there, something more than 8 cm behind, or another
-   part inside a uniform area. Over `coverage.maxLostPct` (1 % of a view) or `maxPieceCm2` (60 cm2 in one piece), the level is not
-   written and the exit code is 2. The outline checks above cannot see this: `lib/raster.mjs` draws both sides of a triangle, so a
-   panel that only exists as its inner face passes there.
+   part inside a uniform area. Over `coverage.maxLostPct` (1 % of a view), `maxPieceCm2` (60 cm2 in one piece) or `maxThroughCm2`
+   (120 cm2 of a view where the background shows through the model, for slits too narrow to be a piece), the level is not written and
+   the exit code is 2. The outline checks above cannot see this: `lib/raster.mjs` draws both sides of a triangle, so a panel that only
+   exists as its inner face passes there.
+
+How many triangles a car needs is for the eye: a 4.5 m body holds its panels, bevels and lamps at 12,000 (near); at 9,000 the
+bevels start to facet in a close-up; 2,000 is for beyond about 40 m.
 
 `build` also writes `<stem>.coverage.bin`, the reference views (`packReference`, about 100 kB for a car; the format is in the
 function's comment), so an engine's own test can hold what it really imported to the full model. A car takes 30 to 60 s on one core.
@@ -157,7 +164,7 @@ const report = await runKit({ input: 'export/vehicles/skarv_gt.glb', hints: 'exp
 
 Also exported: `buildLevel`, `mergeGroups`, `runChecks`, `loadHints` / `resolveHints` / `validateHints`, `summarize`, `sceneParts`,
 `render`, `makeViews`, `modelSilhouette`, `partSilhouettes`, `popAtDistance`, `composeSheet`, `starterHints`; for shells `buildShell`,
-`shellGlb`, `soup`, `referenceViews`, `compareCoverage`, `packReference` / `unpackReference`.
+`shellGlb`, `soup`, `referenceViews`, `compareCoverage`, `covers`, `packReference` / `unpackReference`.
 
 ## `lod.mjs` and the profiles
 
