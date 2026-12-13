@@ -164,6 +164,7 @@ namespace GameSystems.Vehicles.Unity
         /// <summary>After the physics step: crashes of this tick, odometer, wheel spin, the poses for interpolation.</summary>
         public void AfterSimulate(double dt)
         {
+            stepSeconds = dt;
             ProcessContacts();
             Crumples.Clear();
             Crashes.EndTick(tick, Tuning.MassKg, Tuning, Crumples);
@@ -204,7 +205,11 @@ namespace GameSystems.Vehicles.Unity
 
         void OnCollisionEnter(Collision collision) => Contact(collision, false);
         void OnCollisionStay(Collision collision) => Contact(collision, true);
-        void OnCollisionExit(Collision collision) => touching.Remove(collision.collider);
+        void OnCollisionExit(Collision collision)
+        {
+            touching.Remove(collision.collider);
+            lastGap.Remove(collision.collider);
+        }
 
         /// <summary>Colliders this body has reported a pushing contact with since they last separated.</summary>
         readonly HashSet<Collider> touching = new HashSet<Collider>();
@@ -325,6 +330,16 @@ namespace GameSystems.Vehicles.Unity
         /// </summary>
         public const float ManifoldReductionCos = 0.9961947f;
 
+        /// <summary>
+        /// Per other collider: the tick of its last pushing report and the smallest gap (m) of the points kept then. PhysX's
+        /// speculative contact lets the car close that gap within the next step (gap / dt), so a wall stop that Jolt's estimate
+        /// predicted in full on the first tick is still closing on the second; <see cref="Report"/> takes that much closing speed
+        /// out of the next tick's estimate so it is not counted twice. Jolt mostly finds the contact already touching and stops
+        /// it at once, so its later ticks add little (the browser's wall crashes gain 0.1–0.2 m/s after the first tick).
+        /// </summary>
+        readonly Dictionary<Collider, (long tick, float gap)> lastGap = new Dictionary<Collider, (long, float)>();
+        double stepSeconds = 1.0 / 120.0;
+
         void Report(PendingContact pair)
         {
             int start = pair.First, end = pair.First + pair.Count;
@@ -347,6 +362,12 @@ namespace GameSystems.Vehicles.Unity
             reducedNormal.Clear();
             reducedPoints.Clear();
             reducedOf.Clear();
+            // the closing speed PhysX let through for last tick's gap (lastGap), and this tick's gap for the next
+            float gap = float.MaxValue;
+            for (int i = start; i < end; i++) gap = Mathf.Min(gap, pendingPoints[i].separation);
+            float allowance = pair.Continuation && lastGap.TryGetValue(otherCollider, out var last) && last.tick == tick - 1 && last.gap > 0f
+                ? last.gap / (float)stepSeconds : 0f;
+            lastGap[otherCollider] = (tick, gap);
             CollisionEstimate.Body self = EstimateBody(Body, preLinear, preAngular), them = default;
             bool themReady = false;
             for (int i = start; i < end; i++)
@@ -419,7 +440,10 @@ namespace GameSystems.Vehicles.Unity
                 estimatePoints.Clear();
                 for (int k = 0; k < reducedPoints.Count; k++) if (reducedOf[k] == g) estimatePoints.Add(reducedPoints[k]);
                 Vector3 n = reducedNormal[g].normalized;
-                double impulse = CollisionEstimate.Total(self, them, estimatePoints, new Vec3(n.x, n.y, n.z), ContactFriction, ContactRestitution);
+                CollisionEstimate.Body mover = self;
+                if (allowance > 0f)
+                    mover.Linear = new Vec3(self.Linear.X - n.x * allowance, self.Linear.Y - n.y * allowance, self.Linear.Z - n.z * allowance);
+                double impulse = CollisionEstimate.Total(mover, them, estimatePoints, new Vec3(n.x, n.y, n.z), ContactFriction, ContactRestitution);
                 if (impulse > 0 && !double.IsNaN(impulse)) { estimate += impulse; estimated += estimatePoints.Count; }
             }
             if (RecordContacts)
@@ -438,9 +462,9 @@ namespace GameSystems.Vehicles.Unity
                 }
             bool dynamicOther = other != null && !other.isKinematic;
             // physics-jolt.js: the estimate when it is positive, else the closing speed times the reduced mass; nothing to report
-            // without either
+            // without either. A tick whose estimate found nothing past PhysX's speculative allowance has nothing left to stop.
             double reduced = dynamicOther ? Tuning.MassKg * other.mass / (Tuning.MassKg + other.mass) : Tuning.MassKg;
-            double total = estimate > 0 ? estimate : Mathf.Max(0f, bestSpeed) * reduced;
+            double total = estimate > 0 ? estimate : allowance > 0f ? 0 : Mathf.Max(0f, bestSpeed) * reduced;
             if (!(total > 0)) return;
             LastEstimateNs = estimate;
             LastEstimatePoints = estimated;
