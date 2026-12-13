@@ -24,6 +24,14 @@ namespace GameSystems.TwoWheel.Unity
         public TwoWheelControls Controls { get; set; }
         public double SurfaceGrip { get; set; } = 1;
         public TwoWheelOutput Output => Solver.Output;
+        /// <summary>
+        /// Crown radius of each tyre's cross-section (m). The model leans about the ground line under the body origin, which
+        /// would sink a round-section tyre by crown x (1 - cos lean); <see cref="ModelPose"/> raises each axle by that much so
+        /// the leaned tyre stays on the road. Build sets half the tyre width (a fully round section); hosts whose tyre mesh has
+        /// a flatter or rounder crown set their own.
+        /// </summary>
+        public double FrontCrownRadiusM { get; set; }
+        public double RearCrownRadiusM { get; set; }
 
         /// <summary>Uses the colliders installed by the host. Model descendants animated by NodePose should be visual only.</summary>
         public void Build(string specJson, PhysxVehiclePhysics physics, int groundLayerMask = -1) =>
@@ -45,6 +53,8 @@ namespace GameSystems.TwoWheel.Unity
             PhysicsAdapter = physics;
             handle = physics.Register(Body);
             Solver = new TwoWheelSolver(spec, new RayFilter { Ignore = handle, Mask = groundLayerMask });
+            FrontCrownRadiusM = spec.FrontTyreWidthM * 0.5;
+            RearCrownRadiusM = spec.RearTyreWidthM * 0.5;
             // The two ray springs provide pitch support. Keep the yaw inertia consistent with the reference.
             float pitchInertia = (float)(spec.MassKg * spec.WheelbaseM * spec.WheelbaseM * 0.22);
             Body.inertiaTensorRotation = Quaternion.identity;
@@ -63,10 +73,14 @@ namespace GameSystems.TwoWheel.Unity
             previous = current = Solver.Output;
         }
 
-        /// <summary>Rebases the body and both visual interpolation samples by a world-space Unity displacement.</summary>
-        public void Shift(Vector3 delta)
+        /// <summary>
+        /// Rebases both visual interpolation samples by a world-space Unity displacement. A host's floating origin usually moves
+        /// the body itself with the rest of the world (OpenCity's FloatingOrigin moves every Rigidbody, as VehicleRig.Shift
+        /// expects); <paramref name="moveBody"/> has the rig move it too.
+        /// </summary>
+        public void Shift(Vector3 delta, bool moveBody = false)
         {
-            Body.position += delta;
+            if (moveBody) Body.position += delta;
             previousBody.position += delta;
             currentBody.position += delta;
         }
@@ -123,8 +137,18 @@ namespace GameSystems.TwoWheel.Unity
             Quaternion lift = Quaternion.AngleAxis(-pitch, Vector3.right);
             float contactZ = (float)(pitch > 0 ? Spec.RearAxle.Z : Spec.FrontAxle.Z);
             var pivot = new Vector3(0, 0, contactZ);
-            return new Pose(position + body * (pivot - lift * pivot), body * lift * roll);
+            // Crown: each axle rises by its tyre's crown x (1 - cos lean); the difference between the axles is a small pitch
+            // about the body origin (midway between the contacts).
+            double sag = 1 - Math.Cos(lean / ToDegrees);
+            float riseF = (float)(FrontCrownRadiusM * sag), riseR = (float)(RearCrownRadiusM * sag);
+            float span = (float)(Spec.FrontAxle.Z - Spec.RearAxle.Z);
+            Quaternion crown = Quaternion.AngleAxis(-Mathf.Atan2(riseF - riseR, span) * Mathf.Rad2Deg, Vector3.right);
+            Vector3 rise = Vector3.up * ((riseF + riseR) * 0.5f);
+            return new Pose(position + body * (rise + pivot - lift * pivot), body * crown * lift * roll);
         }
+
+        /// <summary>How far the crown lift raises the model's ground origin at a lean (m): the mean of both axles' lift.</summary>
+        public double CrownLiftM(double leanRad) => (FrontCrownRadiusM + RearCrownRadiusM) * 0.5 * (1 - Math.Cos(leanRad));
 
         /// <summary>Interpolated local node pose given the imported node's original local rest pose.</summary>
         public Pose NodePose(TwoWheelNode node, float alpha, Pose rest)

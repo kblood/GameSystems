@@ -37,6 +37,12 @@ body maintains pitch and yaw while the model adds lean and the solver's contact-
    The rig supplies the model root in Unity world space and each node in its parent's local space. Suspension
    travel is relative to the spec's laden ride height.
 
+The model leans about the ground line under the body origin. A round-section tyre rolled that way would sink
+by crown x (1 - cos lean), about 4 cm for a 0.115 m crown at 0.85 rad, so `ModelPose` raises each axle by its
+tyre's crown term (`FrontCrownRadiusM`, `RearCrownRadiusM`; half the tyre width unless the host sets the crown of
+its own tyre mesh). The physics body never rolls; the crown lift is visual only.
+
 The rig reports the horizontal impulse from Rigidbody collision callbacks to the core. A host relaying
 contacts from elsewhere can call `ReportImpact(impulseNs, frontalFraction)`. The next tick publishes the
-crash state. Use `Shift(delta)` to rebase the body and its interpolation samples with the rest of the world.
+crash state. When the host's floating origin has moved the body with the rest of the world, `Shift(delta)` rebases the
+interpolation samples; `Shift(delta, moveBody: true)` also moves the body.
