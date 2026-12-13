@@ -1,6 +1,6 @@
 {
   "name": "com.gamesystems.twowheel",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "displayName": "GameSystems Two Wheel",
   "description": "Two-wheel dynamics and a scripted PhysX adapter for OpenCity Unity.",
   "unity": "6000.0",

@@ -252,14 +252,85 @@ namespace GameSystems.TwoWheel.Tests
             var bike = new TwoWheelReferencePhysics(Spec(id));
             bike.Reset(1.45);
             var input = new TwoWheelControls { Steer = -0.8 };
-            Assert.That(bike.Tick(input).SteerRad, Is.LessThan(-0.4));
             for (int i = 0; i < 120; i++)
             {
                 Tow(bike, 1.45);
-                bike.Tick(input);
+                double steer = bike.Tick(input).SteerRad;
+                if (i == 30) Assert.That(steer, Is.LessThan(-0.4), "the bars are not round after a quarter of a second");
             }
             Assert.That(bike.YawRad, Is.LessThan(-0.15));
             NoCrash(bike);
+        }
+
+        /// <summary>The bars turn at an arm's speed, never from one tick to the next: pulling away with the steering held, stopping
+        /// with it held, from reverse to forward, and the other way over at walking pace and while riding.</summary>
+        [TestCase(Bicycle, false)]
+        [TestCase(Bicycle, true)]
+        [TestCase(Motorcycle, false)]
+        [TestCase(Motorcycle, true)]
+        public void TheBarsTurnAndNeverJump(string id, bool keyboard)
+        {
+            var bike = new TwoWheelReferencePhysics(Spec(id));
+            var aids = new TwoWheelAids(bike.Solver);
+            double previous = 0, slow = 0, riding = 0, widest = 0;
+            int stops = 0, reversed = 0;
+            for (int round = 0; round < 4; round++)
+            {
+                double side = round % 2 == 0 ? 1 : -1;
+                Ride(0.4, new TwoWheelControls { Steer = side });
+                Ride(1.5, new TwoWheelControls { Steer = side, Throttle = 0.4 });
+                Ride(0.5, new TwoWheelControls { Steer = -side, Throttle = 0.4 });
+                Ride(2.5, new TwoWheelControls { Steer = -side, FrontBrake = 0.5, RearBrake = 0.5 });
+                if (bike.Solver.Output.State == RiderState.FootDown) stops++;
+                Ride(1.5, new TwoWheelControls { Steer = side, WalkBack = true });
+                if (bike.ForwardSpeedMps < -0.3) reversed++;
+                Ride(1.5, new TwoWheelControls { Steer = side, Throttle = 1 });
+                Ride(3, new TwoWheelControls { Steer = side, FrontBrake = 0.5, RearBrake = 0.5 });
+            }
+            NoCrash(bike);
+            Assert.That(stops, Is.EqualTo(4));
+            Assert.That(reversed, Is.EqualTo(4));
+            Assert.That(widest, Is.GreaterThan(0.5), "the bars never went over");
+            // the bar angle is the road steer over the rake's cosine: at most 1.1 times as fast
+            Assert.That(slow, Is.LessThanOrEqualTo(TwoWheelSolver.SlowBarRateRadS * 1.12));
+            Assert.That(riding, Is.LessThanOrEqualTo(TwoWheelSolver.BalancingBarRateRadS * 1.12));
+
+            void Ride(double seconds, TwoWheelControls controls)
+            {
+                controls.Keyboard = keyboard;
+                for (int i = 0; i < seconds * 120; i++)
+                {
+                    var output = bike.Tick(aids.Apply(controls, bike.Solver.Output));
+                    double rate = Math.Abs(output.SteerRad - previous) * 120;
+                    previous = output.SteerRad;
+                    widest = Math.Max(widest, Math.Abs(previous));
+                    if (bike.ForwardSpeedMps < 1.55) slow = Math.Max(slow, rate); else riding = Math.Max(riding, rate);
+                }
+            }
+        }
+
+        /// <summary>Throttle and full steering held from a standstill or from a walk back, then the brakes with it still held: the
+        /// steering held at walking pace must not wind up a lean the bike cannot catch when it starts to balance.</summary>
+        [Test]
+        public void PullsAwayWithTheSteeringHeld([Values(Bicycle, Motorcycle)] string id, [Values(true, false)] bool keyboard,
+            [Values(0.15, 0.3, 0.6, 1)] double throttle, [Values(0, 1.5)] double walkBack, [Values(0.8, 1.2, 1.6, 2.5, 6)] double pull)
+        {
+            var bike = new TwoWheelReferencePhysics(Spec(id));
+            var aids = new TwoWheelAids(bike.Solver);
+            Ride(walkBack, new TwoWheelControls { Steer = 1, WalkBack = true });
+            Ride(pull, new TwoWheelControls { Steer = 1, Throttle = throttle });
+            Ride(4, new TwoWheelControls { Steer = 1, FrontBrake = 0.5, RearBrake = 0.5 });
+
+            void Ride(double seconds, TwoWheelControls controls)
+            {
+                controls.Keyboard = keyboard;
+                for (int i = 0; i < seconds * 120; i++)
+                {
+                    var o = bike.Tick(aids.Apply(controls, bike.Solver.Output));
+                    if (o.State == RiderState.Crashed)
+                        Assert.Fail($"{o.CrashCause} {i / 120.0:F2} s into throttle {controls.Throttle} at {o.SpeedMps:F2} m/s, lean {o.LeanRad:F2}, steer {o.SteerRad:F2}");
+                }
+            }
         }
 
         [Test]

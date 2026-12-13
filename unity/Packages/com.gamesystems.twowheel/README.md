@@ -25,6 +25,10 @@ load on the rear wheel to hold its end of the lean and eases a brake that starts
 brakes from 100 km/h: about 52 m, 7.4 m/s²). Held throttle, lean and
 brakes in any order then never slide the bike out on an even road (`AidsTests`). Without it the solver's own limits apply.
 
+The bars turn at an arm's speed (`SlowBarRateRadS` 3.5 rad/s at walking pace, easing into the angle; `BalancingBarRateRadS`
+12 rad/s once the steering balances the bike), so `SteerRad` never jumps when the bike pulls away with the steering held,
+stops, or goes from reverse to forward, and a rider's hands can follow the grips.
+
 `TwoWheelReferencePhysics` offers the same tick on a planar rigid body and includes both ground rays. The
 reference tests use 120 Hz. The spec supplies the static laden centre of mass. Under hard acceleration and
 braking, Basalt's rider changes posture and shifts the effective centre of mass for load transfer and pitch.

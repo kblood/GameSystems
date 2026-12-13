@@ -12,6 +12,10 @@ namespace GameSystems.TwoWheel
         /// <summary>A wall takes the speed over several ticks (the bike pitches about the contact): delta-v adds up over this time.</summary>
         const double ImpactMemoryS = 0.05;
         const double MaxGroundSteerRad = 0.56;
+        /// <summary>How fast arms turn the bars (rad/s): at walking pace, and with the bike balanced on its steering. At walking pace
+        /// they also ease into the angle asked for (<see cref="BarEasePerS"/>); balancing follows it at once.</summary>
+        public const double SlowBarRateRadS = 3.5, BalancingBarRateRadS = 12;
+        const double BarEasePerS = 16;
         const double CamberStiffness = 0.14;
         static readonly double[] TreadReach = { 0.33, 0.66, 0.97 };
         const double EdgeStepM = 0.015, ClimbShare = 0.62;
@@ -25,7 +29,7 @@ namespace GameSystems.TwoWheel
         TwoWheelOutput output;
         Vec3 frontVelocity, rearVelocity;
         bool seeded;
-        double longitudinalAcceleration, keyboardTarget, overGripTime, pendingImpactDeltaV, impactDeltaV;
+        double longitudinalAcceleration, keyboardTarget, barRad, overGripTime, pendingImpactDeltaV, impactDeltaV;
 
         public TwoWheelSpec Spec { get; }
         public TwoWheelOutput Output => output;
@@ -59,7 +63,7 @@ namespace GameSystems.TwoWheel
             };
             drive.Reset(signedSpeedMps);
             seeded = false;
-            longitudinalAcceleration = keyboardTarget = overGripTime = pendingImpactDeltaV = impactDeltaV = 0;
+            longitudinalAcceleration = keyboardTarget = barRad = overGripTime = pendingImpactDeltaV = impactDeltaV = 0;
         }
 
         /// <summary>The tyres' friction coefficient on dry asphalt (surfaceGrip 1).</summary>
@@ -104,9 +108,11 @@ namespace GameSystems.TwoWheel
             bool footDown = speed < 0.13 && !walkingBack;
             double steerInput = crashed ? 0 : Math.Clamp(controls.Steer, -1, 1);
             double move = controls.Keyboard ? 1.7 * dt : Spec.MaxLeanRad * 2;
-            keyboardTarget += Math.Clamp(steerInput * Spec.MaxLeanRad - keyboardTarget, -move, move);
-            output.LeanTargetRad = footDown ? FootLean : keyboardTarget;
             double balancing = SmoothStep(1.6, 2.4, Math.Max(0, forwardSpeed));
+            // At walking pace the steering asks for bars, not for lean: a target wound up there would throw the bike over the moment
+            // it starts to balance, at a speed whose steering cannot catch it again.
+            keyboardTarget += Math.Clamp(steerInput * Spec.MaxLeanRad * balancing - keyboardTarget, -move, move);
+            output.LeanTargetRad = footDown ? FootLean : keyboardTarget;
 
             double mass = Spec.MassKg;
             double weight = mass * Gravity;
@@ -160,7 +166,13 @@ namespace GameSystems.TwoWheel
                 roadSteer += (balanceSteer - roadSteer) * balancing;
             }
             if (footDown || crashed) roadSteer = 0;
+            // The bars have a rider's arms on them: pulling away with the steering held, coming to a stand or changing between
+            // reverse and forward asks for another angle from one tick to the next, the bars turn to it.
             roadSteer = Math.Clamp(roadSteer, -MaxGroundSteerRad, MaxGroundSteerRad);
+            double ease = 1 - Math.Exp(-dt * BarEasePerS);
+            double barStep = (SlowBarRateRadS + (BalancingBarRateRadS - SlowBarRateRadS) * balancing) * dt;
+            barRad += Math.Clamp((roadSteer - barRad) * (ease + (1 - ease) * balancing), -barStep, barStep);
+            roadSteer = barRad;
             output.SteerRad = Math.Atan(Math.Tan(roadSteer) / Math.Cos(Spec.RakeRad));
             Vec3 frontHeading = heading * Math.Cos(roadSteer) + left * Math.Sin(roadSteer);
             SampleSlip(front, frontHeading, loadF, lean, stiffness, balancing);
