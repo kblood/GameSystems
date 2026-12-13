@@ -289,8 +289,9 @@ namespace GameSystems.TwoWheel
         {
             if (footDown)
             {
-                output.LeanRad = FootLean;
-                output.LeanRateRadS = 0;
+                // The bike settles onto the planted foot in about 0.4 s (critically damped) instead of snapping over.
+                output.LeanRateRadS += (100 * (FootLean - output.LeanRad) - 20 * output.LeanRateRadS) * dt;
+                output.LeanRad += output.LeanRateRadS * dt;
                 return;
             }
             double lean = output.LeanRad, rate = output.LeanRateRadS;

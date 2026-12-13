@@ -180,6 +180,26 @@ namespace GameSystems.TwoWheel.Tests
 
         [TestCase(Bicycle)]
         [TestCase(Motorcycle)]
+        public void StopSettlesOntoTheFoot(string id)
+        {
+            var bike = new TwoWheelReferencePhysics(Spec(id));
+            var spec = bike.Solver.Spec;
+            bike.Reset(4);
+            double previous = bike.Solver.Output.LeanRad, largest = 0;
+            for (int i = 0; i < 5 * 120; i++)
+            {
+                double lean = bike.Tick(new TwoWheelControls { FrontBrake = 0.6, RearBrake = 0.6 }).LeanRad;
+                largest = Math.Max(largest, Math.Abs(lean - previous));
+                previous = lean;
+            }
+            NoCrash(bike);
+            Assert.That(bike.Solver.Output.State, Is.EqualTo(RiderState.FootDown));
+            Assert.That(previous, Is.EqualTo(spec.FootDownLeft ? spec.FootDownLeanRad : -spec.FootDownLeanRad).Within(1e-4));
+            Assert.That(largest, Is.LessThan(0.005), "the lean snapped at the stop");
+        }
+
+        [TestCase(Bicycle)]
+        [TestCase(Motorcycle)]
         public void WalkingSpeedSteersDirectly(string id)
         {
             var bike = new TwoWheelReferencePhysics(Spec(id));
