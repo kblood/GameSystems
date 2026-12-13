@@ -1,13 +1,14 @@
 {
   "name": "@gamesystems/lod",
-  "version": "0.5.2",
+  "version": "0.6.0",
   "private": true,
   "type": "module",
   "description": "LOD kit: LOD0 GLB + small hints file -> LOD1..N GLBs, one JSON report, one contact sheet; hard checks (exit 2). meshoptimizer attribute-aware simplification, material merging, locked nodes. Port of IWSDK assetctl lod/optimize.",
   "license": "MIT",
   "bin": {
     "gs-lod": "lod.mjs",
-    "gs-lod-kit": "lod-kit.mjs"
+    "gs-lod-kit": "lod-kit.mjs",
+    "gs-lod-shell": "shell.mjs"
   },
   "scripts": {
     "test": "node --test --test-concurrency=3 test/*.test.mjs",

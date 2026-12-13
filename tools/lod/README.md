@@ -7,11 +7,13 @@ level. Nothing is hand-modelled and there are no silhouette stand-ins; the only 
 dark boxes inside the shell that close gaps a reduced level opens (below). Far away, an octahedral impostor baked from the same
 model takes over (`extensions/impostors`).
 
-Two entry points:
+Three entry points:
 
 - **`lod-kit.mjs`, the LOD kit.** One command turns a LOD0 GLB and a small hints file into LOD1..N GLBs, **one compact JSON report**
   and **one contact sheet PNG**, and exits 2 when a hard check fails. An agent reviews a whole asset in one read, and steers it by
   editing a few lines of hints instead of iterating in Blender.
+- **`shell.mjs`, the shell** (0.6.0): a full model becomes one closed mesh with one material per level, for things drawn many at a
+  time (traffic, parked cars). See [Shell](#shell).
 - `lod.mjs`: the original batch tool (`--manifest vehicles`, the profiles below). It is unchanged.
 
 ```
@@ -107,6 +109,45 @@ bounds. For a shaded look, `render` sends the same cameras to Blender (Workbench
 GPU farm client (`scripts/gpu-run.mjs`, one job); the level GLBs travel in `renders/lod-kit/<job>/`, which is moved out of the
 checkout after the job (`--move-to`), and `<stem>.lod-sheet-blender.png` is written beside the report.
 
+## Shell
+
+The LOD kit keeps nodes, materials and cavities, because doors open and wheels turn. A traffic car needs none of that: it is one
+draw with one material and a small part id per vertex (paint, trim, glass, lamps). `shell.mjs` builds that straight from LOD0:
+
+```
+node shell.mjs build <lod0.glb> --spec <shell.json> [--out-dir D] [--report r.json] [--keep-failed]
+node shell.mjs check <lod0.glb> <level.glb> [...] --spec <shell.json>
+```
+
+```json
+{
+  "parts": [ { "part": 0, "material": "Paint" }, { "part": 2, "node": "Glass_*" }, { "part": 4, "material": "Lens_Red", "rear": true } ],
+  "wheels": { "node": ["Wheel_*"], "tyre": ["Tire_*"], "rimPart": 10 },
+  "levels": [ { "name": "near", "triangles": 9000 }, { "name": "far", "method": "wrap", "triangles": 2000 } ]
+}
+```
+
+`parts` rules are tried in order (`node`, `material` globs; `front` / `rear` by the sign of z), the rest is `defaultPart` (1). Every
+other key and its default is `SHELL_DEFAULTS` in `lib/shell.mjs`. What happens, in order:
+
+1. Every drawn triangle goes to world space with its part id. What no outside camera sees (an id buffer from 120 directions) is
+   dropped, a triangle that shows its back is turned round, and a flap that shows both sides gets a twin. So the result is complete
+   with **back faces culled**, also where the model relied on double-sided materials.
+2. Tyres are lathed again from their own cross-section (a ring stays round at any budget), a dark disc stands behind the spokes and
+   dark wells close the arches.
+3. A dark closed skin a few centimetres inside the body (`liner`) shows through the gaps between panels, never the street.
+4. `collapse` (default) reduces the panels with meshoptimizer, one vertex per position and part, so two parts that meet stay
+   joined. `"method": "wrap"` is for budgets where separate sheets tear (about 2,000 triangles for a car): the body's solid is
+   contoured as one closed surface, the parts are painted on, and the outlines between parts are held during the collapse.
+5. **The check** (`lib/coverage.mjs`). Nine fixed inspection views (four sides, top, four raised quarters) at 2 cm a pixel, the level
+   drawn one-sided against LOD0. A pixel is lost when the level shows nothing there, something more than 8 cm behind, or another
+   part inside a uniform area. Over `coverage.maxLostPct` (1 % of a view) or `maxPieceCm2` (60 cm2 in one piece), the level is not
+   written and the exit code is 2. The outline checks above cannot see this: `lib/raster.mjs` draws both sides of a triangle, so a
+   panel that only exists as its inner face passes there.
+
+`build` also writes `<stem>.coverage.bin`, the reference views (`packReference`, about 100 kB for a car; the format is in the
+function's comment), so an engine's own test can hold what it really imported to the full model. A car takes 30 to 60 s on one core.
+
 ## API
 
 ```js
@@ -115,7 +156,8 @@ const report = await runKit({ input: 'export/vehicles/skarv_gt.glb', hints: 'exp
 ```
 
 Also exported: `buildLevel`, `mergeGroups`, `runChecks`, `loadHints` / `resolveHints` / `validateHints`, `summarize`, `sceneParts`,
-`render`, `makeViews`, `modelSilhouette`, `partSilhouettes`, `popAtDistance`, `composeSheet`, `starterHints`.
+`render`, `makeViews`, `modelSilhouette`, `partSilhouettes`, `popAtDistance`, `composeSheet`, `starterHints`; for shells `buildShell`,
+`shellGlb`, `soup`, `referenceViews`, `compareCoverage`, `packReference` / `unpackReference`.
 
 ## `lod.mjs` and the profiles
 
