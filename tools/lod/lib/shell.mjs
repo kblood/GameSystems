@@ -24,8 +24,8 @@ import { turnNeedles } from './needles.mjs';
 import { findWheels, wheelRing, wheelDisc, wheelCap, wheelWells } from './wheels.mjs';
 
 export const SHELL_DEFAULTS = Object.freeze({
-  hidden: ['CargoVolume', '__*'], defaultPart: 1, parts: [], wheels: null,
-  see: { azimuths: 24, elevations: [-3, 6, 18, 34, 56], metresPerPixel: 0.005, minPixels: 3, minShare: 0.12, minViews: 0.25, twinShare: 0.2, judgePixels: 6, sheetCos: 0.985 },
+  hidden: ['CargoVolume', '__*'], defaultPart: 1, parts: [], move: [], wheels: null,
+  see: { azimuths: 24, elevations: [-3, 6, 18, 34, 56], metresPerPixel: 0.005, minPixels: 3, minShare: 0.12, minViews: 0.25, twinShare: 0.2, judgePixels: 6, sheetCos: 0.985, throughPixels: 4 },
   liner: { cellM: 0.025, closeM: 0.01, steps: 1, triangles: 480, part: 1 },
   wrap: { cellM: 0.025, closeM: 0.025, speckM2: 0.002 }, outline: [0.7, 1.5, 3], partWeights: {},
   errorM: 0.004, maxErrorM: 0.12, flags: ['Prune', 'Permissive'], normalWeight: [0.1, 0.2, 0.35, 0.6], creaseDeg: 42, maxNormalDeg: 38,
@@ -34,12 +34,17 @@ export const SHELL_DEFAULTS = Object.freeze({
 
 const merge = (a, b) => Object.fromEntries(Object.keys({ ...a, ...b }).map(k => [k, b?.[k] === undefined ? a[k] : a[k] && typeof a[k] === 'object' && !Array.isArray(a[k]) ? merge(a[k], b[k]) : b[k]]));
 
-/** A shell spec with the defaults filled in. Rules: `{ part, node?, material?, front?, rear? }`, the first that fits wins. */
+/**
+ * A shell spec with the defaults filled in. Rules: `{ part, node?, material?, front?, rear? }`, the first that fits wins.
+ * `move`: `{ node?, material?, within: [[x, y, z], [x, y, z]], by: [x, y, z] }` shifts the model's own points that stand wrong
+ * (a spike in a bumper's edge) before anything is measured, so the level and the reference both have them right.
+ */
 export function resolveShellSpec(raw = {}) {
   const spec = merge(SHELL_DEFAULTS, raw);
   if (!Array.isArray(raw.levels) || !raw.levels.length) throw new Error('shell spec: levels[] is required (each { name, triangles })');
   for (const [i, l] of raw.levels.entries()) if (!(l.triangles > 0)) throw new Error(`shell spec: levels[${i}].triangles must be a positive number`);
-  for (const r of [...spec.parts, ...(spec.wheels ? [{ node: spec.wheels.node }, { node: spec.wheels.tyre }] : [])]) for (const key of ['node', 'material']) if (r[key] !== undefined && !matcher(r[key])) throw new Error(`shell spec: bad pattern ${r[key]}`);
+  for (const [i, m] of spec.move.entries()) if (![m.within?.[0], m.within?.[1], m.by].every(v => v?.length === 3 && v.every(Number.isFinite))) throw new Error(`shell spec: move[${i}] needs within [[x, y, z], [x, y, z]] and by [x, y, z]`);
+  for (const r of [...spec.parts, ...spec.move, ...(spec.wheels ? [{ node: spec.wheels.node }, { node: spec.wheels.tyre }] : [])]) for (const key of ['node', 'material']) if (r[key] !== undefined && !matcher(r[key])) throw new Error(`shell spec: bad pattern ${r[key]}`);
   return spec;
 }
 
@@ -49,6 +54,7 @@ export function collect(doc, spec) {
   const test = rule => { const node = rule.node && matcher(rule.node), material = rule.material && matcher(rule.material);
     return (names, mat, z) => (!node || names.some(node)) && (!material || material(mat)) && (!rule.front || z >= 0) && (!rule.rear || z < 0); };
   const parts = spec.parts.map(r => ({ part: r.part, fits: test(r) }));
+  const moves = spec.move.map(r => ({ ...r, fits: test(r) }));
   const wheel = spec.wheels && matcher(spec.wheels.node), tyre = spec.wheels && matcher(spec.wheels.tyre);
   const positions = [], normals = [], part = [], group = [];
   for (const node of drawnNodes(doc)) {
@@ -66,7 +72,8 @@ export function collect(doc, spec) {
       const index = prim.getIndices()?.getArray() ?? Uint32Array.from({ length: p.length / 3 }, (_, i) => i);
       const wp = new Float64Array(p.length), wn = new Float64Array(p.length);
       for (let i = 0; i < p.length; i += 3) {
-        wp.set(transformPoint(w, p[i], p[i + 1], p[i + 2]), i);
+        const at = transformPoint(w, p[i], p[i + 1], p[i + 2]), m = moves.find(m => at.every((v, k) => v >= m.within[0][k] && v <= m.within[1][k]) && m.fits(names, material, at[2]));
+        wp.set(m ? at.map((v, k) => v + m.by[k]) : at, i);
         if (nn) { const s = flip ? -1 : 1; wn.set(normalize([s * (n[0] * nn[i] + n[3] * nn[i + 1] + n[6] * nn[i + 2]), s * (n[1] * nn[i] + n[4] * nn[i + 1] + n[7] * nn[i + 2]), s * (n[2] * nn[i] + n[5] * nn[i + 1] + n[8] * nn[i + 2])]), i); }
       }
       for (let t = 0; t + 2 < index.length; t += 3) {
@@ -105,7 +112,7 @@ const pick = (tris, list) => {
       out.normals[i * 9 + c * 3 + k] = n;
       out.positions[i * 9 + c * 3 + k] = tris.positions[o + order[c] + k] + (item.twin ? n * 4e-4 : 0);
     }
-    out.part[i] = tris.part[t]; out.group[i] = tris.group[t];
+    out.part[i] = item.part ?? tris.part[t]; out.group[i] = tris.group[t];
   });
   return out;
 };
@@ -117,17 +124,21 @@ const pick = (tris, list) => {
  * looks out over the sill is seen by half of them. One too small for the pixel grid to judge (the needles of a fan
  * round a panel's corner, less than `judgePixels` over all views) stays when it goes on from a shown one in the same plane,
  * and any (a bevel narrower than a pixel) when two edges join it to shown ones.
+ * Last, a view that would look out through what was kept (into an intake and on through the back of the bumper's skin) gets the
+ * face it lacks, in `backPart` where the model shows the back of a panel there.
  */
-export function visibleShell(tris, see, blockers = null) {
+export function visibleShell(tris, see, blockers = null, backPart = null) {
   const scene = blockers ? join(tris, blockers) : tris, box = boundsOf(scene), count = tris.part.length, p = tris.positions;
   const front = new Float64Array(count), back = new Float64Array(count), ahead = new Float64Array(count), behind = new Float64Array(count);
+  const seen = [];
   const area = new Float64Array(count * 3), facing = new Uint16Array(count), showing = new Uint16Array(count), now = new Uint32Array(count);
   for (let t = 0, o = 0; t < count; t++, o += 9) {
     const a = [p[o + 3] - p[o], p[o + 4] - p[o + 1], p[o + 5] - p[o + 2]], b = [p[o + 6] - p[o], p[o + 7] - p[o + 1], p[o + 8] - p[o + 2]];
     area.set(cross(a, b).map(v => v / 2 / (see.metresPerPixel * see.metresPerPixel)), t * 3);
   }
   for (const dir of outside(see)) {
-    const { triangle } = rasterize(scene, frame(box, dir, see.metresPerPixel), { sides: 'both' });
+    const view = frame(box, dir, see.metresPerPixel), { triangle } = rasterize(scene, view, { sides: 'both' });
+    seen.push({ view, triangle });
     now.fill(0);
     for (let i = 0; i < triangle.length; i++) { const t = Math.abs(triangle[i]); if (t && t <= count) { (triangle[i] > 0 ? front : back)[t - 1]++; now[t - 1]++; } }
     for (let t = 0; t < count; t++) {
@@ -177,7 +188,11 @@ export function visibleShell(tris, see, blockers = null) {
     }
     if (s === 2) { list.push({ t, flip: false }, { t, flip: true, twin: true }); twins++; } else { list.push({ t, flip: s < 0 }); if (s < 0) turned++; }
   }
-  return { shell: pick(tris, list), dropped: count + twins - list.length, turned, twins, grown };
+  const dropped = count + twins - list.length, kept = pick(tris, list), closed = blockers ? join(kept, blockers) : kept;
+  const through = [new Uint32Array(count), new Uint32Array(count)], patches = []; // pixels with nothing behind, by the side the model shows there
+  for (const { view, triangle } of seen) { const { triangle: own } = rasterize(closed, view); for (let i = 0; i < own.length; i++) { const t = Math.abs(triangle[i]); if (!own[i] && t && t <= count) through[triangle[i] > 0 ? 0 : 1][t - 1]++; } }
+  for (const side of [0, 1]) for (let t = 0; t < count; t++) if (through[side][t] >= see.throughPixels) patches.push({ t, flip: side === 1, twin: side === 1, part: side === 1 && backPart !== null ? backPart : tris.part[t] });
+  return { shell: pick(tris, [...list, ...patches]), dropped, turned, twins, grown, patched: patches.length };
 }
 
 /** One vertex per position and part, with its summed normal and the authored corner normals it stands for. */
@@ -325,7 +340,7 @@ export async function buildShell(doc, rawSpec, { simplifier = null } = {}) {
   const standIns = detail => wheels.flatMap(w => [wheelRing(w, detail), wheelDisc(w, detail)]);
   const rolling = wheels.length ? join(...standIns({ segments: 24, bands: 4 }).map(m => soup(m))) : null, outer = rolling && join(rolling, soup(wells)); // what stands before the body
   const blockers = [outer, liner && soup(liner)].filter(Boolean);
-  const seen = visibleShell(join(body, metal), spec.see, blockers.length ? join(...blockers) : null);
+  const seen = visibleShell(join(body, metal), spec.see, blockers.length ? join(...blockers) : null, spec.liner?.part ?? null);
   let solid = null; // the wrap's contour, made once
   const levels = [];
   for (const raw of spec.levels) {
@@ -372,7 +387,7 @@ export async function buildShell(doc, rawSpec, { simplifier = null } = {}) {
       ok: covers(coverage, level.coverage) });
   }
   const report = {
-    source: { triangles: full.part.length, shell: seen.shell.part.length, dropped: seen.dropped, turned: seen.turned, twins: seen.twins, wheels: wheels.length },
+    source: { triangles: full.part.length, shell: seen.shell.part.length, dropped: seen.dropped, turned: seen.turned, twins: seen.twins, patched: seen.patched, wheels: wheels.length },
     levels: levels.map(l => ({ name: l.name, triangles: l.triangles, vertices: l.vertices, groups: l.groups, bodyFrom: l.bodyFrom, normalWeight: l.normalWeight, errorM: l.errorM, ok: l.ok, lostPct: l.coverage.lostPct, largestCm2: l.coverage.largestCm2, throughCm2: l.coverage.throughCm2,
       views: l.coverage.views.map(({ name, judged, lostPct, largestCm2, throughCm2 }) => ({ name, judged, lostPct, largestCm2, throughCm2 })) })),
   };

@@ -127,13 +127,15 @@ node shell.mjs check <lod0.glb> <level.glb> [...] --spec <shell.json>
 }
 ```
 
-`parts` rules are tried in order (`node`, `material` globs; `front` / `rear` by the sign of z), the rest is `defaultPart` (1). Every
-other key and its default is `SHELL_DEFAULTS` in `lib/shell.mjs`. What happens, in order:
+`parts` rules are tried in order (`node`, `material` globs; `front` / `rear` by the sign of z), the rest is `defaultPart` (1).
+`move` (`{ "material": "Paint", "within": [[x, y, z], [x, y, z]], "by": [x, y, z] }`) puts right a point that stands wrong in the model
+itself, where no level could do better than its source. Every other key and its default is `SHELL_DEFAULTS` in `lib/shell.mjs`. What happens, in order:
 
 1. Every drawn triangle goes to world space with its part id. What no outside camera sees (an id buffer from 120 directions) is
    dropped, a triangle that shows its back is turned round, and a flap that shows both sides gets a twin. So the result is complete
    with **back faces culled**, also where the model relied on double-sided materials. "Not seen" means under `see.minShare` of itself
-   and in under `see.minViews` of the views it faces; needles finer than the pixel grid follow the sheet they lie in.
+   and in under `see.minViews` of the views it faces; needles finer than the pixel grid follow the sheet they lie in. Where a view would
+   then look out through the model (into an intake and on through the back of the bumper's skin), the face it lacks is put back.
 2. Tyres are lathed again from their own cross-section (a ring stays round at any budget), a dark disc stands behind the spokes and
    dark wells close the arches, 3 cm inside the body's own side.
 3. A dark closed skin a few centimetres inside the body (`liner`) shows through the gaps between panels, never the street.

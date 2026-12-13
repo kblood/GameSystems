@@ -8,7 +8,7 @@ import { buildShell, compareCoverage, covers, packReference, referenceViews, sou
 import { collapse } from '../lib/collapse.mjs';
 import { turnNeedles } from '../lib/needles.mjs';
 import { collect, only, resolveShellSpec, shade, visibleShell } from '../lib/shell.mjs';
-import { findWheels, wheelDisc, wheelRing, wheelWells } from '../lib/wheels.mjs';
+import { findWheels, wheelCap, wheelDisc, wheelRing, wheelWells } from '../lib/wheels.mjs';
 import { main } from '../shell.mjs';
 import { slitVan, sphere, writeGlb } from './fixtures.mjs';
 
@@ -77,6 +77,14 @@ test('a slit too narrow to be a lost piece still fails: the background shows thr
   assert.equal(c.ok, false);
 });
 
+test('a point that stands wrong in the model is moved for the levels and the reference alike', () => {
+  const at = move => collect(slitVan(), resolveShellSpec({ ...SPEC, move })), top = t => t.positions.reduce((m, v, i) => (i % 3 === 1 ? Math.max(m, v) : m), 0);
+  const before = at([]), roof = { material: 'Paint', within: [[-2, 1.335, -2], [2, 1.4, 2]], by: [0, 0.05, 0] };
+  assert.ok(Math.abs(top(at([roof])) - top(before) - 0.05) < 1e-6);
+  assert.deepEqual(at([{ ...roof, material: 'Trim_*' }]).positions, before.positions); // another material's points stay
+  assert.throws(() => resolveShellSpec({ ...SPEC, move: [{ material: 'Paint', by: [0, 1, 0] }] }), /move\[0\]/);
+});
+
 test('a panel in the wrong part is lost paint', () => {
   const tris = triangles(slitVan()), reference = referenceViews(tris);
   assert.equal(judge(tris, reference).ok, true);
@@ -117,6 +125,10 @@ test('a lathed tyre is round and closed at every budget, and its disc faces both
     const disc = soup(wheelDisc(w, { segments })); let left = 0, right = 0;
     for (let t = 0; t < disc.part.length; t++) { const o = t * 9, p = disc.positions; const nx = (p[o + 4] - p[o + 1]) * (p[o + 8] - p[o + 2]) - (p[o + 5] - p[o + 2]) * (p[o + 7] - p[o + 1]); if (nx > 0) left++; else right++; }
     assert.equal(left, right);
+    // a far level's rim reaches in behind the tyre's wall all the way round: past the bead's chord, short of the tread
+    const cap = wheelCap(w, { spokes: 5, segments }), edge = [];
+    for (let i = 0; i < cap.positions.length; i += 3) { const r = Math.hypot(cap.positions[i + 1] - w.centre[1], cap.positions[i + 2] - w.centre[2]); if (r > 0.01) edge.push(r); }
+    assert.ok(Math.min(...edge) * Math.cos(Math.PI / segments) > 0.25 && Math.max(...edge) < 0.3);
   }
 });
 
@@ -143,8 +155,24 @@ test('the needles of a panel corner stay with the panel, and what no camera look
   assert.ok(grown > 20, `${grown}`);
   // the same needles standing in the plane behind a wall do not come back through it
   const hidden = flat(fan, -0.2), wall = flat([[[-2, -2], [3, -2], [3, 3]], [[-2, -2], [3, 3], [-2, 3]]]), back = flat([[[-2, -2], [3, 3], [3, -2]], [[-2, -2], [-2, 3], [3, 3]]], -0.4);
-  const both = { positions: Float32Array.from([...wall.positions, ...back.positions, ...hidden.positions]), normals: Float32Array.from([...wall.normals, ...back.normals.map(v => -v), ...hidden.normals]), part: new Uint8Array(4 + fan.length), group: new Uint8Array(4 + fan.length) };
-  assert.ok(visibleShell(both, { ...SEE, metresPerPixel: 0.01 }).shell.part.length <= 6);
+  const both = { positions: Float32Array.from([...wall.positions, ...back.positions, ...hidden.positions]), normals: Float32Array.from([...wall.normals, ...back.normals.map(v => -v), ...hidden.normals]), part: Uint8Array.from({ length: 4 + fan.length }, (_, t) => (t < 4 ? 0 : 1)), group: new Uint8Array(4 + fan.length) };
+  assert.equal(visibleShell(both, { ...SEE, metresPerPixel: 0.01 }).shell.part.filter(v => v === 1).length, 0);
+});
+
+test('the back of a panel seen through an opening is closed there, and nowhere else', () => {
+  // a box of one-sided sheets with a hole in its front: the camera looks in through it at the insides of the others
+  const quad = (a, b, c, d) => [[a, b, c], [a, c, d]], P = (x, y, z) => [x, y, z], sheets = [
+    ...quad(P(-1, 0, 1), P(-0.3, 0, 1), P(-0.3, 1, 1), P(-1, 1, 1)), ...quad(P(0.3, 0, 1), P(1, 0, 1), P(1, 1, 1), P(0.3, 1, 1)), // the front, but for its middle
+    ...quad(P(1, 0, -1), P(-1, 0, -1), P(-1, 1, -1), P(1, 1, -1)), ...quad(P(-1, 0, -1), P(-1, 0, 1), P(-1, 1, 1), P(-1, 1, -1)), ...quad(P(1, 0, 1), P(1, 0, -1), P(1, 1, -1), P(1, 1, 1)),
+    ...quad(P(-1, 1, 1), P(1, 1, 1), P(1, 1, -1), P(-1, 1, -1)), ...quad(P(-1, 0, -1), P(1, 0, -1), P(1, 0, 1), P(-1, 0, 1))];
+  const tris = { positions: Float32Array.from(sheets.flat(2)), normals: new Float32Array(sheets.length * 9), part: new Uint8Array(sheets.length), group: new Uint8Array(sheets.length) };
+  const see = { ...SEE, metresPerPixel: 0.01, twinShare: 9 }; // no twins: the step under test is the only one that can close it
+  const { shell, patched } = visibleShell(tris, see, null, 7), reference = referenceViews(tris);
+  const backs = [...shell.part.keys()].filter(t => shell.part[t] === 7); // in the part asked for
+  assert.ok(backs.length >= 8 && backs.length <= patched && patched <= 10, `${backs.length} of ${patched}`); // the walls behind the hole
+  assert.ok(backs.every(t => ![2, 5, 8].every(k => shell.positions[t * 9 + k] > 0.9))); // not the front itself
+  assert.ok(compareCoverage(tris, reference).throughCm2 > 400);
+  assert.equal(compareCoverage(shell, reference).throughCm2, 0);
 });
 
 test('turning a needle closes the same surface without it', () => {

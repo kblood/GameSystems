@@ -78,12 +78,12 @@ export function wheelDisc(w, { segments = 24 } = {}) {
   return outwards({ positions, normals, part, index });
 }
 
-/** The rim of a far level: a fan with a metal sector per spoke. */
+/** The rim of a far level: a fan with a metal sector per spoke. Its edge lies inside the tyre's wall, or a slanting view looks in between the two. */
 export function wheelCap(w, { spokes = 5, segments = 14 } = {}) {
-  const positions = [], normals = [], part = [], index = [], n = Math.max(segments, spokes * 2), x = w.profile[0][0] - 0.012;
+  const positions = [], normals = [], part = [], index = [], n = Math.max(segments, spokes * 2), x = w.profile[0][0] - 0.012, r = (w.bore + w.radius) / 2;
   for (let i = 0; i < n; i++) {
     const p = Math.floor(((i + 0.5) / n) * spokes * 2) % 2 ? w.discPart : w.rimPart, base = part.length;
-    for (const q of [spot(w, x - 0.015, 0, 0), spot(w, x, w.bore + 0.01, (i / n) * Math.PI * 2), spot(w, x, w.bore + 0.01, ((i + 1) / n) * Math.PI * 2)]) { positions.push(...q); normals.push(w.side, 0, 0); part.push(p); }
+    for (const q of [spot(w, x - 0.015, 0, 0), spot(w, x, r, (i / n) * Math.PI * 2), spot(w, x, r, ((i + 1) / n) * Math.PI * 2)]) { positions.push(...q); normals.push(w.side, 0, 0); part.push(p); }
     index.push(base, base + 1, base + 2);
   }
   return outwards({ positions, normals, part, index });
