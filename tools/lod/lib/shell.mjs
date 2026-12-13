@@ -21,14 +21,14 @@ import { cross, dot, normalize } from './math.mjs';
 import { collapse, despeckle, trimUnseen } from './collapse.mjs';
 import { contour, erode, labelFaces, look, outside, settle, solidGrid, staysInside, straighten } from './solid.mjs';
 import { turnNeedles } from './needles.mjs';
-import { findWheels, wheelRing, wheelDisc, wheelCap, wheelWells } from './wheels.mjs';
+import { findWheels, wheelRing, wheelDisc, wheelHub, wheelCap, wheelWells } from './wheels.mjs';
 
 export const SHELL_DEFAULTS = Object.freeze({
   hidden: ['CargoVolume', '__*'], defaultPart: 1, parts: [], move: [], wheels: null,
   see: { azimuths: 24, elevations: [-3, 6, 18, 34, 56], metresPerPixel: 0.005, minPixels: 3, minShare: 0.12, minViews: 0.25, twinShare: 0.2, judgePixels: 6, sheetCos: 0.985, throughPixels: 4 },
   liner: { cellM: 0.025, closeM: 0.01, steps: 1, triangles: 480, part: 1 },
   wrap: { cellM: 0.025, closeM: 0.025, speckM2: 0.002 }, outline: [0.7, 1.5, 3], partWeights: {},
-  errorM: 0.004, maxErrorM: 0.12, flags: ['Prune', 'Permissive'], normalWeight: [0.1, 0.2, 0.35, 0.6], creaseDeg: 42, maxNormalDeg: 38,
+  errorM: 0.004, maxErrorM: 0.12, flags: ['Prune', 'Permissive'], normalWeight: [0.1, 0.2, 0.35, 0.6], creaseDeg: 42, maxNormalDeg: 38, nearM: 0.006,
   coverage: { metresPerPixel: 0.02, depthM: 0.08, edgePx: 2, stepM: 0.05, maxLostPct: 1, maxPieceCm2: 60, maxThroughCm2: 120 },
 });
 
@@ -220,8 +220,9 @@ function weld(tris, list, weldM) {
   return { index: Uint32Array.from(keep), positions: Float32Array.from(pos), normals, part, authored, lock };
 }
 
-/** Step 6. Splits each welded vertex by crease and gives every split the authored normal nearest its faces. */
-export function shade(mesh, index, { creaseDeg, maxNormalDeg }) {
+/** Step 6. Splits each welded vertex by crease and gives every split the authored normal nearest its faces, of all within `nearM` of it. */
+export function shade(mesh, index, { creaseDeg, maxNormalDeg, nearM = 0 }) {
+  const beside = nearM > 0 ? neighbours(mesh, nearM) : v => mesh.authored[v];
   index ??= mesh.index;
   const p = v => [mesh.positions[v * 3], mesh.positions[v * 3 + 1], mesh.positions[v * 3 + 2]];
   const cosCrease = Math.cos((creaseDeg * Math.PI) / 180), widest = (maxNormalDeg * Math.PI) / 180;
@@ -233,7 +234,7 @@ export function shade(mesh, index, { creaseDeg, maxNormalDeg }) {
   }
   const vertices = { positions: [], normals: [], part: [] }, out = new Uint32Array(index.length);
   for (const [v, list] of corners) {
-    const clusters = [];
+    const clusters = [], near = beside(v);
     for (const i of list.slice().sort((x, y) => Math.hypot(...face[(y / 3) | 0]) - Math.hypot(...face[(x / 3) | 0]))) {
       const f = face[(i / 3) | 0], l = Math.hypot(...f) || 1;
       let home = clusters.find(k => dot(k.sum, f) / ((Math.hypot(...k.sum) || 1) * l) >= cosCrease);
@@ -245,7 +246,7 @@ export function shade(mesh, index, { creaseDeg, maxNormalDeg }) {
       const g = normalize(sum);
       // the authored normals within the crease of this group, averaged: a welded hard edge the level flattened stays smooth
       let best = null, score = -2;
-      for (const n of mesh.authored[v]) { const s = dot(n, g); if (s > score) { score = s; best = n; } }
+      for (const n of near) { const s = dot(n, g); if (s > score) { score = s; best = n; } }
       let n = best ?? g, bend = 0, all = 0; // how much the faces of the group bend, by area
       for (const i of own) { const f = face[(i / 3) | 0], l = Math.hypot(...f); if (l > 0) { bend += l * Math.acos(Math.max(-1, Math.min(1, dot(f, g) / l))); all += l; } }
       // flat faces keep a near flat normal: where an outline settled on the rolled edge of a panel, the edge's own normal would smudge the panel
@@ -260,6 +261,19 @@ export function shade(mesh, index, { creaseDeg, maxNormalDeg }) {
     }
   }
   return { ...vertices, index: out };
+}
+
+/** The authored normals of the same part within `nearM` of a vertex: a collapse that stops on the 2 mm chamfer of a panel's edge may take the panel's own. */
+function neighbours(mesh, nearM) {
+  const p = mesh.positions, cells = new Map(), cell = v => [0, 1, 2].map(k => Math.floor(p[v * 3 + k] / nearM));
+  for (let v = 0; v < mesh.part.length; v++) { const k = cell(v).join(); if (!cells.has(k)) cells.set(k, []); cells.get(k).push(v); }
+  return v => {
+    const [x, y, z] = cell(v), found = [...mesh.authored[v]];
+    for (let i = x - 1; i <= x + 1; i++) for (let j = y - 1; j <= y + 1; j++) for (let k = z - 1; k <= z + 1; k++) for (const w of cells.get(`${i},${j},${k}`) ?? []) {
+      if (w !== v && mesh.part[w] === mesh.part[v] && Math.hypot(p[w * 3] - p[v * 3], p[w * 3 + 1] - p[v * 3 + 1], p[w * 3 + 2] - p[v * 3 + 2]) <= nearM) found.push(...mesh.authored[w]);
+    }
+    return found;
+  };
 }
 
 /** An indexed mesh as a triangle list for `coverage.mjs`. */
@@ -365,6 +379,7 @@ export async function buildShell(doc, rawSpec, { simplifier = null } = {}) {
       if (!mine.part.length) return;
       const r = reduce(simplifier, mine, detail.rimTriangles ?? 200, { ...level, normalWeight: 0.35, ...detail });
       add('rims', r.mesh); errorM = Math.max(errorM, r.error);
+      if (detail.hubM > 0) add('hubs', wheelHub(w, r.mesh, detail));
     });
     const target = level.triangles - mesh.index.length / 3;
     if (target < 12) throw new Error(`shell: ${mesh.index.length / 3} triangles of wheels and liner leave nothing for the body of ${level.name} (${level.triangles})`);

@@ -137,11 +137,11 @@ itself, where no level could do better than its source. Every other key and its 
    and in under `see.minViews` of the views it faces; needles finer than the pixel grid follow the sheet they lie in. Where a view would
    then look out through the model (into an intake and on through the back of the bumper's skin), the face it lacks is put back.
 2. Tyres are lathed again from their own cross-section (a ring stays round at any budget), a dark disc stands behind the spokes and
-   dark wells close the arches, 3 cm inside the body's own side.
+   dark wells close the arches, 3 cm inside the body's own side. `hubM` (metres) on a level's `wheels` caps the rim's bore.
 3. A dark closed skin a few centimetres inside the body (`liner`) shows through the gaps between panels, never the street.
 4. `collapse` (default) reduces the panels with meshoptimizer, one vertex per position and part, so two parts that meet stay
    joined. The needle triangles that leaves are turned away (`lib/needles.mjs`: their noise normal draws a dark scratch), and a flat
-   panel keeps a near flat normal at its outline. `"method": "wrap"` is for budgets where separate sheets tear (about 2,000 triangles
+   panel keeps a near flat normal at its outline (of the model's normals within `nearM`, 6 mm, the one that fits the new faces best). `"method": "wrap"` is for budgets where separate sheets tear (about 2,000 triangles
    for a car): the body's solid is contoured as one closed surface, the parts are painted on, and the outlines between parts are held
    during the collapse.
 5. **The check** (`lib/coverage.mjs`). Nine fixed inspection views (four sides, top, four raised quarters) at 2 cm a pixel, the level

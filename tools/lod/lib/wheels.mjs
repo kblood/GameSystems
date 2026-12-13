@@ -2,6 +2,7 @@
 // is spent. These rebuild it from its own cross-section with as many segments as the level can pay for.
 //   ring   the tyre, lathed from the outline of the model's tyre
 //   disc   a dark plate behind the spokes (both sides), which hides the barrel, the brake and the open axle behind it
+//   hub    a small cap over the rim's bore
 //   cap    far levels: the rim as one fan whose sectors alternate metal and dark, as many as the wheel has spokes
 // Axles run along x (the model faces +z). A wheel's outer face is the one away from the model's middle.
 import { normalize } from './math.mjs';
@@ -75,6 +76,17 @@ export function wheelDisc(w, { segments = 24 } = {}) {
     for (let i = 0; i < n; i++) { positions.push(...spot(w, w.half - w.dishM - (s < 0 ? 0.002 : 0), w.radius * 0.96, (i / n) * Math.PI * 2)); normals.push(s * w.side, 0, 0); part.push(w.discPart); }
     for (let i = 1; i < n - 1; i++) index.push(base, base + i, base + i + 1);
   }
+  return outwards({ positions, normals, part, index });
+}
+
+/** A cap over the bore of a rim, `hubM` in radius: a collapse leaves the round hole there as a ragged dark diamond. It stands on what the rim has round it. */
+export function wheelHub(w, rim, { hubM = 0.045, segments = 10 } = {}) {
+  let x = -Infinity;
+  for (let i = 0; i < rim.positions.length; i += 3) if (Math.hypot(rim.positions[i + 1] - w.centre[1], rim.positions[i + 2] - w.centre[2]) < hubM * 1.5) x = Math.max(x, (rim.positions[i] - w.centre[0]) * w.side);
+  const positions = [], normals = [], part = [], index = [], n = Math.max(6, Math.min(segments, 12));
+  if (x === -Infinity) return { positions, normals, part, index };
+  positions.push(...spot(w, x + 0.006, 0, 0)); normals.push(w.side, 0, 0); part.push(w.rimPart);
+  for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2; positions.push(...spot(w, x + 0.001, hubM, a)); normals.push(...normalize([w.side, 0.35 * Math.sin(a), 0.35 * Math.cos(a)])); part.push(w.rimPart); index.push(0, 1 + i, 1 + ((i + 1) % n)); }
   return outwards({ positions, normals, part, index });
 }
 

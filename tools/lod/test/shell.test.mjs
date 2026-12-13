@@ -8,7 +8,7 @@ import { buildShell, compareCoverage, covers, packReference, referenceViews, sou
 import { collapse } from '../lib/collapse.mjs';
 import { turnNeedles } from '../lib/needles.mjs';
 import { collect, only, resolveShellSpec, shade, visibleShell } from '../lib/shell.mjs';
-import { findWheels, wheelCap, wheelDisc, wheelRing, wheelWells } from '../lib/wheels.mjs';
+import { findWheels, wheelCap, wheelDisc, wheelHub, wheelRing, wheelWells } from '../lib/wheels.mjs';
 import { main } from '../shell.mjs';
 import { slitVan, sphere, writeGlb } from './fixtures.mjs';
 
@@ -198,6 +198,27 @@ test('a flat panel keeps its own normal at an outline that settled on its rolled
   const bent = shade({ positions: [0, 0, 0, 1, 0, -0.3, 1, 1, -0.3, 0, 1, 0, -1, 0, -0.3, -1, 1, -0.3], index: Uint32Array.from([0, 1, 2, 0, 2, 3, 4, 0, 3, 4, 3, 5]), part: new Array(6).fill(0), authored: [[[0.2, 0, 0.98]], [[0.5, 0, 0.87]], [[0.5, 0, 0.87]], [[0, 0, 1]], [[-0.5, 0, 0.87]], [[-0.5, 0, 0.87]]] }, null, { creaseDeg: 42, maxNormalDeg: 38 });
   const at0 = bent.positions.findIndex((_, i) => i % 3 === 0 && bent.positions[i] === 0 && bent.positions[i + 1] === 0);
   assert.ok(Math.abs(bent.normals[at0] - 0.2) < 0.01, `${bent.normals[at0]}`);
+});
+
+test('a corner that stopped on the chamfer of a panel\'s edge takes the panel\'s own normal from 2 mm away', () => {
+  // the source: a panel corner (vertex 4) and, 2 mm beside it, the chamfer the collapse kept (vertex 0); vertex 5 is as near, in another part
+  const s = Math.sin(0.4), c = Math.cos(0.4), lean = Math.sin(0.05), up = Math.cos(0.05);
+  const mesh = { positions: [0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0, 0.002, 0, 0, 0, 0.002, 0], index: Uint32Array.from([0, 1, 2, 0, 2, 3]), part: [0, 0, 0, 0, 0, 1], authored: [[[s, 0, c]], [[0, 0, 1]], [[0, 0, 1]], [[0, 0, 1]], [[lean, 0, up]], [[0, 0, 1]]] };
+  const at = nearM => { const r = shade(mesh, null, { creaseDeg: 42, maxNormalDeg: 38, nearM }), v = r.part.findIndex((_, i) => r.positions[i * 3] === 0 && r.positions[i * 3 + 1] === 0); return r.normals[v * 3]; };
+  assert.ok(at(0) > 0.09, 'without neighbours the chamfer bends it as far as the limit lets it');
+  assert.ok(Math.abs(at(0.006) - lean) < 1e-6, `${at(0.006)}`);
+  assert.equal(at(0.001), at(0), 'farther than nearM is not a neighbour');
+});
+
+test('the cap of a hub closes the bore of the rim and stands on it', () => {
+  const w = { centre: [0.8, 0.35, 1.3], side: 1, rimPart: 10 }, rim = { positions: [0.9, 0.39, 1.3, 0.89, 0.31, 1.3, 0.95, 0.35, 1.6] }; // the last one is the rim's edge, not the hub
+  for (const side of [1, -1]) {
+    const cap = wheelHub({ ...w, side, centre: [0.8 * side, 0.35, 1.3] }, { positions: rim.positions.map((v, i) => i % 3 ? v : v * side) }, { hubM: 0.045 });
+    assert.equal(cap.index.length / 3, 10);
+    for (let i = 0; i < cap.positions.length; i += 3) assert.ok((cap.positions[i] * side) >= 0.9 && (cap.positions[i] * side) < 0.91 && Math.hypot(cap.positions[i + 1] - 0.35, cap.positions[i + 2] - 1.3) < 0.0451);
+    for (let t = 0; t < cap.index.length; t += 3) { const p = k => cap.positions.slice(cap.index[t + k] * 3, cap.index[t + k] * 3 + 3), [a, b, c] = [p(0), p(1), p(2)]; assert.ok(((b[1] - a[1]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[1] - a[1])) * side > 0, 'faces outwards'); }
+  }
+  assert.equal(wheelHub(w, { positions: [0.9, 0.35, 1.7] }).index.length, 0);
 });
 
 test('the collapse keeps the outline between two parts', () => {
