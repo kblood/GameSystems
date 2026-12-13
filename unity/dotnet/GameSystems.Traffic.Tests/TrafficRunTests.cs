@@ -49,5 +49,30 @@ namespace GameSystems.Traffic.Tests
             Assert.That(SignalFaces.For(state, "x", amber: false), Is.EqualTo(SignalLamp.Green));
             Assert.That(SignalFaces.For(new SignalState { Green = null }, "x"), Is.EqualTo(SignalLamp.Red));
         }
+
+        [Test]
+        public void ProtectedLeftLightsOnlyTheTurningApproach()
+        {
+            // "x:1": the left stage of the cars travelling +x; the -x approach on the same axis is held
+            var state = new SignalState { Green = "x:1", Interval = "green" };
+            Assert.That(SignalFaces.For(state, "x", 1), Is.EqualTo(SignalLamp.Left));
+            Assert.That(SignalFaces.For(state, "x", -1), Is.EqualTo(SignalLamp.Red));
+            Assert.That(SignalFaces.For(state, "z", 1), Is.EqualTo(SignalLamp.Red));
+            Assert.That(SignalFaces.For(state, "z", -1), Is.EqualTo(SignalLamp.Red));
+            state = new SignalState { Green = "z:-1", Interval = "green" };
+            Assert.That(SignalFaces.For(state, "z", -1), Is.EqualTo(SignalLamp.Left));
+            Assert.That(SignalFaces.For(state, "z", 1), Is.EqualTo(SignalLamp.Red));
+            // the left's clearance: amber for the turning approach only, the held one stays red
+            state = new SignalState { Green = "z:-1", Interval = "clear" };
+            Assert.That(SignalFaces.For(state, "z", -1), Is.EqualTo(SignalLamp.Amber));
+            Assert.That(SignalFaces.For(state, "z", 1), Is.EqualTo(SignalLamp.Red));
+            // the through stage is green for both approaches
+            state = new SignalState { Green = "x", Interval = "green" };
+            Assert.That(SignalFaces.For(state, "x", 1), Is.EqualTo(SignalLamp.Green));
+            Assert.That(SignalFaces.For(state, "x", -1), Is.EqualTo(SignalLamp.Green));
+            Assert.That(SignalFaces.IsLeftOf("x:-1", "x", out int s) && s == -1, Is.True);
+            Assert.That(SignalFaces.IsLeftOf("x", "x", out _), Is.False);
+            Assert.That(SignalFaces.IsLeftOf("z:1", "x", out _), Is.False);
+        }
     }
 }
