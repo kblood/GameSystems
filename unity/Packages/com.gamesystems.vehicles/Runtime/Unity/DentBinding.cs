@@ -28,6 +28,10 @@ namespace GameSystems.Vehicles.Unity
     /// Upload fast path: a mesh whose vertex stream 0 is exactly position and normal (Float32 x3 each) gets the touched ranges
     /// through <see cref="Mesh.SetVertexBufferData{T}(T[], int, int, int, int, MeshUpdateFlags)"/>; any other layout gets whole-mesh
     /// SetVertices and SetNormals.
+    /// Crash marks (crumple.js markCrumple, drawn by the browser's paint program): a mesh that carries a mark channel (TexCoord3 as
+    /// UNorm8 x4, alone in its own vertex stream; the host's importer adds it, all zero, as vehicle-materials adds the `crumple`
+    /// attribute) gets, on every body part drawn with a wear material (<see cref="WearMaterial"/>), the crush facing the hit in x
+    /// and the bend in y, byte for byte as the browser's normalised Uint8 attribute, uploaded with the part's positions.
     /// </summary>
     public sealed class DentBinding
     {
@@ -42,6 +46,7 @@ namespace GameSystems.Vehicles.Unity
             public DentMesh Dent;
             public Matrix4x4 ToNode;     // Unity model space -> Unity node space
             public int Uploaded;         // Dent.Version last staged
+            public bool Marks;           // carries crash marks (Dent.Marks) into the mesh's mark stream
         }
 
         sealed class MeshState
@@ -52,6 +57,8 @@ namespace GameSystems.Vehicles.Unity
             public PosNormal[] Stream;   // fast path staging (only the parts' ranges are written)
             public Vector3[] V, N;       // fallback staging (the whole mesh)
             public bool Dirty;           // fallback: a part changed since the last upload
+            public int MarkStream = -1;  // the vertex stream holding only the crash marks (TexCoord3, UNorm8 x4), -1 for none
+            public uint[] MarkData;      // its staging (the marked parts' ranges)
         }
 
         [StructLayout(LayoutKind.Sequential)]
@@ -107,6 +114,8 @@ namespace GameSystems.Vehicles.Unity
         /// its material slot and the kind. A host holding lamp emission (CarkitVisual) keeps a broken lamp dark through it.
         /// </summary>
         public Action<Renderer, int, DentMeshKind> Broken;
+        /// <summary>Parts that carry crash marks into their mesh.</summary>
+        public int MarkedParts { get; }
         /// <summary>Worker milliseconds of the last crush (crumple and staging), off the main thread.</summary>
         public double LastWorkerMs { get; private set; }
         double workerMs;
@@ -127,6 +136,7 @@ namespace GameSystems.Vehicles.Unity
                 bool hasNormals = normals.Length == vertices.Length;
                 Matrix4x4 toModel = modelRoot.worldToLocalMatrix * filter.transform.localToWorldMatrix;
                 MeshState state = null;
+                int markStream = MarkStreamOf(mesh);
                 for (int s = 0; s < mesh.subMeshCount; s++)
                 {
                     var sub = mesh.GetSubMesh(s);
@@ -169,13 +179,16 @@ namespace GameSystems.Vehicles.Unity
                     dents.Add(dent);
                     if (state == null)
                     {
-                        state = new MeshState { Filter = filter, Source = mesh, Fast = FastLayout(mesh) };
+                        state = new MeshState { Filter = filter, Source = mesh, Fast = FastLayout(mesh), MarkStream = markStream };
                         meshes.Add(state);
                     }
+                    // vehicle-materials: the paint program's meshes carry the marks; crumple.js marks no lining
+                    bool marks = markStream >= 0 && kind.Value == DentMeshKind.Body && WearMaterial.Is(materialName);
+                    if (marks) { dent.CarryMarks(); MarkedParts++; }
                     var bound = new Part
                     {
                         Filter = filter, Renderer = renderer, Sub = s, State = state, First = first, Count = count, Twin = twin, Dent = dent,
-                        ToNode = toModel.inverse, Uploaded = dent.Version,
+                        ToNode = toModel.inverse, Uploaded = dent.Version, Marks = marks,
                     };
                     parts.Add(bound);
                     partOf[dent] = bound;
@@ -202,6 +215,16 @@ namespace GameSystems.Vehicles.Unity
                 if (Mathf.Abs(a.x + b.x) > 1e-4f || Mathf.Abs(a.y + b.y) > 1e-4f || Mathf.Abs(a.z + b.z) > 1e-4f) return false;
             }
             return true;
+        }
+
+        // The crash marks' stream: TexCoord3 as UNorm8 x4, the only attribute of its stream (4 bytes a vertex). -1 when absent.
+        static int MarkStreamOf(Mesh mesh)
+        {
+            if (!mesh.HasVertexAttribute(VertexAttribute.TexCoord3)) return -1;
+            int stream = mesh.GetVertexAttributeStream(VertexAttribute.TexCoord3);
+            if (mesh.GetVertexAttributeFormat(VertexAttribute.TexCoord3) != VertexAttributeFormat.UNorm8 ||
+                mesh.GetVertexAttributeDimension(VertexAttribute.TexCoord3) != 4 || mesh.GetVertexBufferStride(stream) != 4) return -1;
+            return stream;
         }
 
         static bool FastLayout(Mesh mesh)
@@ -250,6 +273,7 @@ namespace GameSystems.Vehicles.Unity
         {
             foreach (MeshState state in meshes)
             {
+                if (state.MarkStream >= 0 && state.MarkData == null) state.MarkData = new uint[state.Source.vertexCount];
                 if (state.Fast) { if (state.Stream == null) state.Stream = new PosNormal[state.Source.vertexCount]; }
                 else if (state.V == null)
                 {
@@ -395,13 +419,29 @@ namespace GameSystems.Vehicles.Unity
                         }
                     }
                 }
+                if (part.Marks) StageMarks(part);
                 if (state.Fast) workerStaged.Add(part);
                 else if (!state.Dirty) { state.Dirty = true; workerFallback.Add(state); }
             }
             jobMax = max;
         }
 
-        // Main thread: one part's range (and its twin) into the copy's vertex stream 0.
+        // Worker: a marked part's crash marks (x, y bytes) into the mark stream's staging, and its twin's.
+        static void StageMarks(Part part)
+        {
+            byte[] marks = part.Dent.Marks;
+            uint[] data = part.State.MarkData;
+            if (marks == null || data == null) return;
+            int twin = part.Twin ? part.Count : 0;
+            for (int i = 0; i < part.Count; i++)
+            {
+                uint value = marks[i * 2] | (uint)marks[i * 2 + 1] << 8;
+                data[part.First + i] = value;
+                if (twin > 0) data[part.First + i + twin] = value;
+            }
+        }
+
+        // Main thread: one part's range (and its twin) into the copy's vertex stream 0 (and its marks into the mark stream).
         // A part's range (its back-face twins follow it) goes up from `offset` for `count` vertices.
         void Upload(Part part, int offset, int count)
         {
@@ -409,6 +449,7 @@ namespace GameSystems.Vehicles.Unity
             Own(state);
             int first = part.First + offset;
             state.Copy.SetVertexBufferData(state.Stream, first, first, count, 0, UploadFlags);
+            if (part.Marks && state.MarkData != null) state.Copy.SetVertexBufferData(state.MarkData, first, first, count, state.MarkStream, UploadFlags);
         }
 
         void UploadWhole(MeshState state)
@@ -417,6 +458,7 @@ namespace GameSystems.Vehicles.Unity
             state.Dirty = false;
             state.Copy.SetVertices(state.V);
             if (state.N.Length == state.V.Length) state.Copy.SetNormals(state.N);
+            if (state.MarkData != null) state.Copy.SetVertexBufferData(state.MarkData, 0, 0, state.MarkData.Length, state.MarkStream, UploadFlags);
             state.Copy.RecalculateBounds();
         }
 
@@ -480,6 +522,7 @@ namespace GameSystems.Vehicles.Unity
                 if (state.Copy != null) { if (Application.isPlaying) Object.Destroy(state.Copy); else Object.DestroyImmediate(state.Copy); }
                 state.Copy = null;
                 state.Stream = null;
+                state.MarkData = null;
                 state.V = state.N = null;
                 state.Dirty = false;
             }

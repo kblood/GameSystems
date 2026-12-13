@@ -8,6 +8,7 @@
 //   steps.json     single stepChassis calls on states recorded from the scripted runs (forces and car state after)
 //   runs.json      scripted runs (launch, brake, slalom per slice car, plus extra coverage runs): controls, samples, end state
 //   dents.json     crush energy/depth curves, impact damage, zones, corner normals, the dent planner and whole crumple hits
+//                  (with the crash marks of the meshes that carry the attribute)
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -542,6 +543,8 @@ async function crumpleHits() {
     for (const spec of meshSpecs) {
       const geometry = new THREE.BoxGeometry(...spec.box, ...spec.segments);
       geometry.translate(...spec.at);
+      // The crash marks' attribute, as vehicle-materials adds it to a painted mesh: the body and the badge carry it.
+      if (spec.kind === 'body') geometry.setAttribute('crumple', new THREE.BufferAttribute(new Uint8Array(geometry.attributes.position.count * 2), 2, true));
       const material = new THREE.MeshStandardMaterial({ name: spec.material ?? spec.kind });
       const mesh = new THREE.Mesh(geometry, material);
       mesh.name = spec.name;
@@ -570,7 +573,17 @@ async function crumpleHits() {
         return out;
       });
       previous = now;
-      results.push({ hit, value, broken: broken.slice(before), dents: json(c.dents), moved,
+      // Crash marks (crumple.js markCrumple): the non-zero bytes of each marked mesh, [vertex, x, y] (null: no attribute).
+      const marks = meshes.map(mesh => {
+        const attribute = mesh.geometry.attributes.crumple;
+        if (!attribute) return null;
+        const out = [];
+        for (let v = 0; v < attribute.count; v++) {
+          if (attribute.array[2 * v] || attribute.array[2 * v + 1]) out.push(v, attribute.array[2 * v], attribute.array[2 * v + 1]);
+        }
+        return out;
+      });
+      results.push({ hit, value, broken: broken.slice(before), dents: json(c.dents), moved, marks,
         offsets: meshes.map(mesh => mesh.position.toArray()),
         crushAt: [[0, 0.7, 2.2], [-0.95, 0.8, 0.4], [0.5, 1.3, 1.0], [0.9, 0.6, -2.0]].map(p => ({ point: p, value: c.crushAt(p) })) });
     }

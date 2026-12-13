@@ -72,6 +72,31 @@ namespace GameSystems.Vehicles.Tests
         }
 
         [Test]
+        public void AStaticWallBoundsTheCrashToItsClosingSpeedSoItCrumplesOnce()
+        {
+            // physics-jolt.js maxDeltaV: the estimate stops the car on the first tick; the solver needs two more ticks, whose
+            // estimates would add again, but the crash never takes more than the speed it hit at, and the 0.32 m/s that is left
+            // is under the step that crumples again
+            var tuning = DynamicsTuning.Aster();
+            var t = new CrashTracker();
+            var events = new List<CrumpleEvent>();
+            double[] impulses = { 12.5 * 1500, 7.1 * 1500, 1.3 * 1500, 0.2 * 1500 };
+            for (int tick = 0; tick < impulses.Length; tick++)
+            {
+                var contact = Wall(tick == 0 ? 12.82 : 7.3, impulses[tick], continuation: tick > 0);
+                contact.MaxDeltaV = 12.82;
+                t.Report(contact, 1500);
+                events.AddRange(t.EndTick(tick, 1500, tuning));
+            }
+            Assert.That(events.FindAll(e => e.Crumple).Count, Is.EqualTo(1));
+            Assert.That(events[0].Crumple, Is.True);
+            Assert.That(events[0].DeltaV, Is.EqualTo(12.5).Within(1e-12));
+            Assert.That(t.PeakDeltaV, Is.EqualTo(12.82).Within(1e-12));
+            // the bound comes from the contact that started the crash; later ones do not move it
+            Assert.That(events[events.Count - 1].DeltaV, Is.EqualTo(12.82).Within(1e-12));
+        }
+
+        [Test]
         public void ContinuationWithoutACrashStartsNothing()
         {
             var t = new CrashTracker();
