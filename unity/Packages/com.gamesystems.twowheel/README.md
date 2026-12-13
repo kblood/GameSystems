@@ -14,6 +14,10 @@ forces and points, drag and a chassis torque, with steering, lean, pitch, suspen
 powertrain and rider telemetry. `ApplyForces(physics, bodyHandle)` applies the contact and drag forces.
 Apply `BodyTorqueNm` as a separate pure moment.
 
+Each wheel is round to the road: besides the ray through the hub, rays along the tread find a kerb's edge ahead of and behind it
+(up to 0.62 of the radius high), so the wheel rolls up and down a 16 cm kerb instead of stepping. Higher ground is a wall for
+the host's colliders, whose undersides should stay above a kerb.
+
 `TwoWheelAids` is optional. `aids.Apply(controls, solver.Output, surfaceGrip)` before each tick keeps all-or-nothing keys
 inside the tyres' grip: it caps the lean target (by grip, and at low speed by the bars), lets it lead the lean by 0.25 rad,
 and in a turn scales brakes and motorcycle throttle to a share of the friction circle that is left. Its anti-lock keeps enough

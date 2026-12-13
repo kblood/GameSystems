@@ -13,6 +13,8 @@ namespace GameSystems.TwoWheel
         const double ImpactMemoryS = 0.05;
         const double MaxGroundSteerRad = 0.56;
         const double CamberStiffness = 0.14;
+        static readonly double[] TreadReach = { 0.33, 0.66, 0.97 };
+        const double EdgeStepM = 0.015, ClimbShare = 0.62;
         static readonly Vec3 Forward = new Vec3(0, 0, 1);
 
         readonly TwoWheelDrive drive;
@@ -249,6 +251,16 @@ namespace GameSystems.TwoWheel
             wheel.Normal = wheel.Grounded ? hit.Normal : up;
             // The incline of a fork/swingarm ray shifts its hit fore/aft. Project the travelling hub back to the contact plane.
             double compression = wheel.Grounded ? rest + bump - hit.DistanceM : -droop;
+            double rolled = Envelope(wheel.RadiusM, start, axis, pose.Rotation.Rotate(Forward), up, bump,
+                wheel.Grounded ? hit.DistanceM : double.PositiveInfinity, bump + rest + droop, physics, out RayHit touch);
+            if (rolled > compression + 1e-6)
+            {
+                compression = rolled;
+                hit = touch;
+                wheel.Grounded = true;
+                wheel.Ground = hit.Handle;
+                wheel.Normal = hit.Normal;
+            }
             Vec3 hub = axle + axis * Math.Clamp(compression, -droop, bump);
             wheel.Point = wheel.Grounded ? hub - hit.Normal * Vec3.Dot(hub - hit.Point, hit.Normal) : hub - up * wheel.RadiusM;
             wheel.CompressionM = travel == 0 ? 0 : Math.Clamp(compression, -travel * 0.35, travel * 0.65);
@@ -260,6 +272,61 @@ namespace GameSystems.TwoWheel
             double damper = 1.2 * Math.Sqrt(spring * staticLoad / Gravity);
             return wheel.Grounded ? Math.Clamp(staticLoad + compression * spring - Vec3.Dot(relative, wheel.Normal) * damper,
                 0, staticLoad * 3) : 0;
+        }
+
+        /// <summary>
+        /// How far the round wheel itself is pushed up by ground ahead of and behind the ray through its hub: it meets a kerb
+        /// with the front of its tread well before the hub is over it, and rolls up instead of stepping up. Rays along the travel axis at
+        /// <see cref="TreadReach"/> of the radius find the ground; where two neighbours differ by a step, bisection finds its
+        /// edge. Ground higher than <see cref="ClimbShare"/> of the radius is a wall: the host's colliders meet it.
+        /// On even ground the hub's own ray is the highest and nothing changes.
+        /// </summary>
+        double Envelope(double radius, Vec3 start, Vec3 axis, Vec3 heading, Vec3 up, double bump, double middle, double length,
+            IVehiclePhysics physics, out RayHit best)
+        {
+            double skew = Vec3.Dot(heading, axis), most = double.NegativeInfinity;
+            RayHit found = default;
+            best = default;
+            for (int side = 1; side >= -1; side -= 2)
+            {
+                double near = 0, nearDistance = middle;
+                foreach (double share in TreadReach)
+                {
+                    // the rays lean back with the fork: centred on where they pass the tread's lower half
+                    double far = radius * (side * share + 0.7 * skew), farDistance = Probe(far);
+                    if (Math.Abs(farDistance - nearDistance) > EdgeStepM)
+                    {
+                        // an edge between the two: close in on it from its higher side
+                        double high = farDistance < nearDistance ? far : near, low = farDistance < nearDistance ? near : far;
+                        double split = (farDistance + nearDistance) * 0.5;
+                        if (double.IsInfinity(split)) split = length;
+                        for (int i = 0; i < 8; i++)
+                        {
+                            double between = (high + low) * 0.5;
+                            if (Probe(between) < split) high = between; else low = between;
+                        }
+                    }
+                    near = far;
+                    nearDistance = farDistance;
+                }
+            }
+            best = found;
+            return most;
+
+            double Probe(double offset)
+            {
+                Vec3 from = start + heading * offset;
+                // a kerb's face counts as the lower side of its edge
+                if (!physics.Raycast(from, from - axis * length, ray, out RayHit hit) || Vec3.Dot(hit.Normal, up) <= 0.24)
+                    return double.PositiveInfinity;
+                double below = hit.DistanceM - bump;
+                if (below < radius * (1 - ClimbShare)) return hit.DistanceM;
+                // the hub travel at which the wheel's rim touches this point
+                double along = offset * skew;
+                double rise = along + Math.Sqrt(Math.Max(0, radius * radius - offset * offset + along * along)) - below;
+                if (rise > most) { most = rise; found = hit; }
+                return hit.DistanceM;
+            }
         }
 
         void SampleSlip(WheelSample wheel, Vec3 heading, double load, double lean, double stiffness, double balancing)
