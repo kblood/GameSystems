@@ -161,6 +161,32 @@ namespace GameSystems.TwoWheel.Tests
             Assert.That(bike.Tick(default).CrashCause, Is.EqualTo(TwoWheelCrashCause.Impact));
         }
 
+        // A wall stops a pitching bike over several physics steps; pushing against it at walking pace never adds up to a crash.
+        [TestCase(Bicycle)]
+        [TestCase(Motorcycle)]
+        public void ImpactAddsUpOverConsecutiveTicks(string id)
+        {
+            var bike = new TwoWheelReferencePhysics(Spec(id));
+            var spec = bike.Solver.Spec;
+            bike.Reset(12);
+            for (int i = 0; i < 240; i++)
+            {
+                bike.Solver.ReportImpact(spec.MassKg * 6 * Dt); // 6 m/s2 of steady push
+                bike.Tick(default);
+                NoCrash(bike);
+            }
+            bike.Reset(12);
+            int ticks = 0;
+            while (bike.Output.State != RiderState.Crashed && ticks < 6)
+            {
+                bike.Solver.ReportImpact(spec.MassKg * spec.ImpactDeltaVMps * 0.3);
+                bike.Tick(default);
+                ticks++;
+            }
+            Assert.That(bike.Output.CrashCause, Is.EqualTo(TwoWheelCrashCause.Impact));
+            Assert.That(ticks, Is.GreaterThan(3));
+        }
+
         [TestCase(Bicycle)]
         [TestCase(Motorcycle)]
         public void FootDownAndWalkBack(string id)

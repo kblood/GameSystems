@@ -9,6 +9,8 @@ namespace GameSystems.TwoWheel
         public const double Gravity = 9.81;
         public const double FixedStep = VehicleDynamics.Step;
         const double LowsideDelayS = 0.21;
+        /// <summary>A wall takes the speed over several ticks (the bike pitches about the contact): delta-v adds up over this time.</summary>
+        const double ImpactMemoryS = 0.05;
         const double MaxGroundSteerRad = 0.56;
         const double CamberStiffness = 0.14;
         static readonly Vec3 Forward = new Vec3(0, 0, 1);
@@ -21,7 +23,7 @@ namespace GameSystems.TwoWheel
         TwoWheelOutput output;
         Vec3 frontVelocity, rearVelocity;
         bool seeded;
-        double longitudinalAcceleration, keyboardTarget, overGripTime, pendingImpactDeltaV;
+        double longitudinalAcceleration, keyboardTarget, overGripTime, pendingImpactDeltaV, impactDeltaV;
 
         public TwoWheelSpec Spec { get; }
         public TwoWheelOutput Output => output;
@@ -55,12 +57,16 @@ namespace GameSystems.TwoWheel
             };
             drive.Reset(signedSpeedMps);
             seeded = false;
-            longitudinalAcceleration = keyboardTarget = overGripTime = pendingImpactDeltaV = 0;
+            longitudinalAcceleration = keyboardTarget = overGripTime = pendingImpactDeltaV = impactDeltaV = 0;
         }
+
+        /// <summary>The tyres' friction coefficient on dry asphalt (surfaceGrip 1).</summary>
+        public double TyreGrip => grip;
 
         double FootLean => Spec.FootDownLeanRad * (Spec.FootDownLeft ? 1 : -1);
 
-        /// <summary>Queues an impact for the next tick. Head-on delta-v uses the class threshold; oblique hits are weighted down.</summary>
+        /// <summary>Queues an impact for the next tick. Head-on delta-v uses the class threshold; oblique hits are weighted down.
+        /// The largest report of a tick counts; consecutive ticks add up (<see cref="ImpactMemoryS"/>).</summary>
         public void ReportImpact(double impulseNs, double frontalFraction = 1)
         {
             if (!double.IsFinite(impulseNs) || !double.IsFinite(frontalFraction) || impulseNs <= 0) return;
@@ -74,7 +80,8 @@ namespace GameSystems.TwoWheel
             if (!(dt > 0) || !double.IsFinite(dt)) throw new ArgumentOutOfRangeException(nameof(dt));
             if (!double.IsFinite(surfaceGrip) || surfaceGrip < 0) throw new ArgumentOutOfRangeException(nameof(surfaceGrip));
             if (physics == null) throw new ArgumentNullException(nameof(physics));
-            if (pendingImpactDeltaV > Spec.ImpactDeltaVMps) Crash(TwoWheelCrashCause.Impact);
+            impactDeltaV = impactDeltaV * Math.Exp(-dt / ImpactMemoryS) + pendingImpactDeltaV;
+            if (impactDeltaV > Spec.ImpactDeltaVMps) Crash(TwoWheelCrashCause.Impact);
             pendingImpactDeltaV = 0;
 
             Vec3 heading = Vec3.Horizontal(modelPose.Rotation.Heading());
