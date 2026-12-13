@@ -94,7 +94,7 @@ export function wheelCap(w, { spokes = 5, segments = 14 } = {}) {
  * when given, is the x of the body's outermost surface there (null for none): the block stays `behindM` inside every panel it
  * reaches behind, since a side that tucks in towards the sill would otherwise let its corners through.
  */
-export function wheelWells(wheels, { gapM = 0.18, drop = 0.45, skin = null, behindM = 0.03, openM = 0.2 } = {}) {
+export function wheelWells(wheels, { gapM = 0.18, drop = 0.3, skin = null, behindM = 0.03, openM = 0.2 } = {}) {
   const out = { positions: [], normals: [], part: [], index: [] };
   for (const left of wheels) for (const right of wheels) {
     if (left.side > 0 || right.side < 0 || Math.abs(left.centre[2] - right.centre[2]) > left.radius) continue;

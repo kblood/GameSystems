@@ -53,7 +53,7 @@ export function findPatches(positions, index, part) {
 }
 
 /**
- * Collapses to `target` triangles. `outline` weighs the lines between parts (and open borders) against the surface; `partWeights`
+ * Collapses to `target` triangles. `outline` weighs the lines between parts (and open borders) against the surface, a metre of line as 250 cm2 of it; `partWeights`
  * can raise it per part id (lamps); `allow(face)` (nine numbers) can refuse a face. Returns { positions, index, part, errorM }, where errorM is the root of the largest mean squared distance.
  */
 export function collapse({ positions, index, part }, target, { outline = 1.5, partWeights = {}, maxErrorM = 0.2, minTurn = 0.25, allow = null } = {}) {
@@ -75,7 +75,7 @@ export function collapse({ positions, index, part }, target, { outline = 1.5, pa
     onLine[a] = onLine[b] = 1;
     if (!l) continue;
     const weight = outline * Math.max(...list.map(t => partWeights[part[t]] ?? 1));
-    for (const t of list) { const { n } = tri(p, face[t * 3] * 3, face[t * 3 + 1] * 3, face[t * 3 + 2] * 3), s = [(len[1] * n[2] - len[2] * n[1]) / l, (len[2] * n[0] - len[0] * n[2]) / l, (len[0] * n[1] - len[1] * n[0]) / l], d = -(s[0] * p[a * 3] + s[1] * p[a * 3 + 1] + s[2] * p[a * 3 + 2]); for (const v of [a, b]) plane(v, s, d, (weight * l * l) / list.length); }
+    for (const t of list) { const { n } = tri(p, face[t * 3] * 3, face[t * 3 + 1] * 3, face[t * 3 + 2] * 3), s = [(len[1] * n[2] - len[2] * n[1]) / l, (len[2] * n[0] - len[0] * n[2]) / l, (len[0] * n[1] - len[1] * n[0]) / l], d = -(s[0] * p[a * 3] + s[1] * p[a * 3 + 1] + s[2] * p[a * 3 + 2]); for (const v of [a, b]) plane(v, s, d, (weight * l * 0.025) / list.length); }
   }
   const stamp = new Int32Array(count), gone = new Uint8Array(count);
   const q = new Float64Array(11);
@@ -137,6 +137,8 @@ export function collapse({ positions, index, part }, target, { outline = 1.5, pa
         if (common !== shared.length) continue;
         const place = spots.find(({ s }) => fits(a, b, s, turn, sliver));
         if (!place || Math.sqrt(place.c / (weight || 1)) > maxErrorM) continue;
+        // the best place may fold a face over while the next one is far worse: it waits for its own turn, or it pulls a spike into an outline
+        if (place !== spots[0]) { push({ a, b, spots: spots.slice(spots.indexOf(place)), cost: place.c + weight * 1e-9, mean: Math.sqrt(place.c / (weight || 1)), weight, sa, sb }); continue; }
         for (const t of shared) { alive[t] = 0; left[of[t]]--; now--; for (let k = 0; k < 3; k++) around[face[t * 3 + k]].delete(t); }
         for (const t of around[b]) { for (let k = 0; k < 3; k++) if (face[t * 3 + k] === b) face[t * 3 + k] = a; around[a].add(t); }
         for (let k = 0; k < 11; k++) Q[a * 11 + k] += Q[b * 11 + k];

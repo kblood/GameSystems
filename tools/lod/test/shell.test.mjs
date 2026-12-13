@@ -211,6 +211,23 @@ test('the collapse keeps the outline between two parts', () => {
   assert.ok(Math.abs(after / before - 1) < 0.08, `${before} -> ${after}`);
 });
 
+test('the line between two parts keeps its shape however few triangles are left', () => {
+  // a wheel arch: a half ring in two parts, folded along the line between them at a radius of 0.4 m. A place that folds a face over must not be
+  // traded at once for a far worse one: that pulled spikes of 12 to 87 mm into this line
+  const rings = 24, segs = 72, positions = [], index = [], part = [];
+  for (let j = 0; j <= rings; j++) for (let i = 0; i <= segs; i++) {
+    const r = 0.2 + j * 0.4 / rings, a = Math.PI * i / segs, d = r - 0.4;
+    positions.push(r * Math.cos(a), r * Math.sin(a), d < 0 ? -0.5 * d : 0.15 * d * d);
+  }
+  for (let j = 0; j < rings; j++) for (let i = 0; i < segs; i++) { const a = j * (segs + 1) + i, b = a + 1, c = a + segs + 1, d = c + 1; index.push(a, c, d, a, d, b); part.push(j < rings / 2 ? 0 : 1, j < rings / 2 ? 0 : 1); }
+  for (const target of [600, 300, 150, 50]) {
+    const small = collapse({ positions: Float32Array.from(positions), index: Uint32Array.from(index), part: Uint8Array.from(part) }, target, { outline: 1.5, maxErrorM: 0.12 });
+    let off = 0; // how far a part reaches over the line
+    for (let t = 0; t < small.part.length; t++) for (let k = 0; k < 3; k++) { const v = small.index[t * 3 + k] * 3, r = Math.hypot(small.positions[v], small.positions[v + 1]); off = Math.max(off, small.part[t] ? 0.4 - r : r - 0.4); }
+    assert.ok(small.part.length <= target && off < 0.005, `${target}: ${small.part.length} triangles, ${(off * 1000).toFixed(1)} mm over the line`);
+  }
+});
+
 test('the CLI writes the levels, checks them, and refuses a level that lost a panel', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'gs-shell-'));
   try {
