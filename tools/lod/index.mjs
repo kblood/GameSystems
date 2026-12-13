@@ -18,3 +18,5 @@ export { normalParts, renderNormals, shadingDiff, shadingViews } from './lib/sha
 export { viewDirections, visibleParts } from './lib/visibility.mjs';
 export { composeSheet } from './lib/sheet.mjs';
 export { starterHints } from './lib/starter.mjs';
+export { buildShell, collect, resolveShellSpec, SHELL_DEFAULTS, shellGlb, soup } from './lib/shell.mjs';
+export { compareCoverage, covers, INSPECTION, packReference, rasterize, referenceViews, unpackReference } from './lib/coverage.mjs';
