@@ -166,6 +166,32 @@ namespace GameSystems.Vehicles.Unity
             }
         }
 
+        readonly HashSet<(Renderer, int)> broken = new HashSet<(Renderer, int)>();
+
+        /// <summary>Lamp slots broken by a crash (DentBinding.Broken): held dark whatever the channels say.</summary>
+        public int BrokenLampCount => broken.Count;
+
+        /// <summary>
+        /// A lamp the crush broke (crumple.js onBreak; visuals.js paints it #262626 with no emission): it stays dark from now on.
+        /// Slots that are not lamp channels are ignored (the break paint already darkened them).
+        /// </summary>
+        public void BreakLamp(Renderer renderer, int material)
+        {
+            bool known = false;
+            foreach (Lamp lamp in lamps) if (lamp.Renderer == renderer && lamp.Material == material) { known = true; break; }
+            if (!known || !broken.Add((renderer, material))) return;
+            renderer.GetPropertyBlock(block, material);
+            block.SetColor(EmissionId, Color.black);
+            renderer.SetPropertyBlock(block, material);
+        }
+
+        /// <summary>Every broken lamp lit again (the car was repaired; the host restores the paint).</summary>
+        public void RepairLamps()
+        {
+            broken.Clear();
+            litMask = -1;
+        }
+
         public void SetLamps(LampChannels c)
         {
             int mask = (c.Head ? 1 : 0) | (c.Tail ? 2 : 0) | (c.Brake ? 4 : 0) | (c.Reverse ? 8 : 0) | (c.Left ? 16 : 0) | (c.Right ? 32 : 0);
@@ -173,7 +199,7 @@ namespace GameSystems.Vehicles.Unity
             litMask = mask;
             foreach (Lamp lamp in lamps)
             {
-                bool on = (mask & (1 << lamp.Channel)) != 0;
+                bool on = (mask & (1 << lamp.Channel)) != 0 && !broken.Contains((lamp.Renderer, lamp.Material));
                 lamp.Renderer.GetPropertyBlock(block, lamp.Material);
                 // intensity on the linear colour (SetColor takes gamma-space colours: 3 x a gamma colour would be 3^2.2 x in linear)
                 block.SetColor(EmissionId, on ? (lamp.Emission.linear * LitIntensity).gamma : Color.black);

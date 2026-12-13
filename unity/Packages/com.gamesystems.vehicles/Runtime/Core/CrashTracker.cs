@@ -19,6 +19,12 @@ namespace GameSystems.Vehicles
         public double? OtherMass;
         /// <summary>True for a contact that already touched last tick (a persisting contact, not a new one).</summary>
         public bool Continuation;
+        /// <summary>
+        /// The most delta-v a crash this contact starts can reach (m/s), or null for no bound. physics-jolt.js gives a contact with a
+        /// static body whose impulse it estimated (1 + restitution) x the closing speed: an estimate summed over manifolds, or tick
+        /// after tick while the solver still stops the car, cannot make a wall stop harder than the speed it hit at.
+        /// </summary>
+        public double? MaxDeltaV;
     }
 
     /// <summary>A visible crush to apply (vehicle-dynamics 'vehicle:crumple'): the crash's delta-v so far, where and how hard.</summary>
@@ -96,7 +102,8 @@ namespace GameSystems.Vehicles
                 var (contact, impulse) = pair.Value;
                 bool continuing = crashes.TryGetValue(pair.Key, out Crash previous) && tick - previous.Last <= 1;
                 if (contact.Continuation && !continuing) continue;
-                Crash crash = continuing ? previous : new Crash { Id = ++serial, Start = tick };
+                Crash crash = continuing ? previous
+                    : new Crash { Id = ++serial, Start = tick, MaxDeltaV = contact.MaxDeltaV ?? double.PositiveInfinity };
                 if (!continuing) Impacts++;
                 crash.Last = tick;
                 crashes[pair.Key] = crash;
