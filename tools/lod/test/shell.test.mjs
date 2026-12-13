@@ -87,6 +87,16 @@ test('a point that stands wrong in the model is moved for the levels and the ref
   assert.throws(() => resolveShellSpec({ ...SPEC, move: [{ material: 'Paint', by: [0, 1, 0] }] }), /move\[0\]/);
 });
 
+test('a part rule can take only the triangles inside a box', () => {
+  const at = parts => collect(slitVan(), resolveShellSpec({ ...SPEC, parts: [...parts, ...SPEC.parts] })), plain = at([]);
+  const box = [[-2, 1.2, -3], [2, 2, 3]], roof = at([{ part: 7, material: 'Paint', within: box }]);
+  const held = t => [0, 1, 2].every(c => plain.positions[t * 9 + c * 3 + 1] >= 1.2), paint = SPEC.parts.find(r => r.material === 'Paint').part;
+  let moved = 0;
+  roof.part.forEach((p, t) => { const want = held(t) && plain.part[t] === paint ? 7 : plain.part[t]; assert.equal(p, want, `triangle ${t}`); moved += p === 7; });
+  assert.ok(moved > 0 && moved < plain.part.filter(p => p === paint).length, `${moved} triangles`); // some of the paint, not all
+  assert.throws(() => resolveShellSpec({ ...SPEC, parts: [{ part: 1, within: [[0, 0, 0]] }] }), /parts\[0\]/);
+});
+
 test('a panel in the wrong part is lost paint', () => {
   const tris = triangles(slitVan()), reference = referenceViews(tris);
   assert.equal(judge(tris, reference).ok, true);

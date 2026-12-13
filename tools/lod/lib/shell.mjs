@@ -35,7 +35,8 @@ export const SHELL_DEFAULTS = Object.freeze({
 const merge = (a, b) => Object.fromEntries(Object.keys({ ...a, ...b }).map(k => [k, b?.[k] === undefined ? a[k] : a[k] && typeof a[k] === 'object' && !Array.isArray(a[k]) ? merge(a[k], b[k]) : b[k]]));
 
 /**
- * A shell spec with the defaults filled in. Rules: `{ part, node?, material?, front?, rear? }`, the first that fits wins.
+ * A shell spec with the defaults filled in. Rules: `{ part, node?, material?, front?, rear?, within? }`, the first that fits wins;
+ * `within: [[x, y, z], [x, y, z]]` takes the triangles with all three corners in the box (body-coloured sheet inside a wheel arch).
  * `move`: `{ node?, material?, within: [[x, y, z], [x, y, z]], by: [x, y, z] }` shifts the model's own points that stand wrong
  * (a spike in a bumper's edge) before anything is measured, so the level and the reference both have them right.
  */
@@ -44,6 +45,7 @@ export function resolveShellSpec(raw = {}) {
   if (!Array.isArray(raw.levels) || !raw.levels.length) throw new Error('shell spec: levels[] is required (each { name, triangles })');
   for (const [i, l] of raw.levels.entries()) if (!(l.triangles > 0)) throw new Error(`shell spec: levels[${i}].triangles must be a positive number`);
   for (const [i, m] of spec.move.entries()) if (![m.within?.[0], m.within?.[1], m.by].every(v => v?.length === 3 && v.every(Number.isFinite))) throw new Error(`shell spec: move[${i}] needs within [[x, y, z], [x, y, z]] and by [x, y, z]`);
+  for (const [i, r] of spec.parts.entries()) if (r.within !== undefined && ![r.within?.[0], r.within?.[1]].every(v => v?.length === 3 && v.every(Number.isFinite))) throw new Error(`shell spec: parts[${i}].within must be [[x, y, z], [x, y, z]]`);
   for (const r of [...spec.parts, ...spec.move, ...(spec.wheels ? [{ node: spec.wheels.node }, { node: spec.wheels.tyre }] : [])]) for (const key of ['node', 'material']) if (r[key] !== undefined && !matcher(r[key])) throw new Error(`shell spec: bad pattern ${r[key]}`);
   return spec;
 }
@@ -53,7 +55,8 @@ export function collect(doc, spec) {
   const hidden = matcher(spec.hidden);
   const test = rule => { const node = rule.node && matcher(rule.node), material = rule.material && matcher(rule.material);
     return (names, mat, z) => (!node || names.some(node)) && (!material || material(mat)) && (!rule.front || z >= 0) && (!rule.rear || z < 0); };
-  const parts = spec.parts.map(r => ({ part: r.part, fits: test(r) }));
+  const inside = ([lo, hi], at) => at.every((v, k) => v >= lo[k] && v <= hi[k]);
+  const parts = spec.parts.map(r => { const fits = test(r); return { part: r.part, fits: (names, mat, z, corners) => fits(names, mat, z) && (!r.within || corners.every(at => inside(r.within, at))) }; });
   const moves = spec.move.map(r => ({ ...r, fits: test(r) }));
   const wheel = spec.wheels && matcher(spec.wheels.node), tyre = spec.wheels && matcher(spec.wheels.tyre);
   const positions = [], normals = [], part = [], group = [];
@@ -72,7 +75,7 @@ export function collect(doc, spec) {
       const index = prim.getIndices()?.getArray() ?? Uint32Array.from({ length: p.length / 3 }, (_, i) => i);
       const wp = new Float64Array(p.length), wn = new Float64Array(p.length);
       for (let i = 0; i < p.length; i += 3) {
-        const at = transformPoint(w, p[i], p[i + 1], p[i + 2]), m = moves.find(m => at.every((v, k) => v >= m.within[0][k] && v <= m.within[1][k]) && m.fits(names, material, at[2]));
+        const at = transformPoint(w, p[i], p[i + 1], p[i + 2]), m = moves.find(m => inside(m.within, at) && m.fits(names, material, at[2]));
         wp.set(m ? at.map((v, k) => v + m.by[k]) : at, i);
         if (nn) { const s = flip ? -1 : 1; wn.set(normalize([s * (n[0] * nn[i] + n[3] * nn[i + 1] + n[6] * nn[i + 2]), s * (n[1] * nn[i] + n[4] * nn[i + 1] + n[7] * nn[i + 2]), s * (n[2] * nn[i] + n[5] * nn[i + 1] + n[8] * nn[i + 2])]), i); }
       }
@@ -85,7 +88,7 @@ export function collect(doc, spec) {
         const z = (a[0][2] + a[1][2] + a[2][2]) / 3;
         positions.push(...a[0], ...a[1], ...a[2]);
         for (const i of v) { const m = nn ? [wn[i * 3], wn[i * 3 + 1], wn[i * 3 + 2]] : [0, 0, 0]; normals.push(...(Math.hypot(...m) > 0.5 ? m : face.map(x => x / l))); }
-        part.push(parts.find(r => r.fits(names, material, z))?.part ?? spec.defaultPart);
+        part.push(parts.find(r => r.fits(names, material, z, a))?.part ?? spec.defaultPart);
         group.push(kind);
       }
     }

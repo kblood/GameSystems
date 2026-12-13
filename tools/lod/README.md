@@ -127,7 +127,8 @@ node shell.mjs check <lod0.glb> <level.glb> [...] --spec <shell.json>
 }
 ```
 
-`parts` rules are tried in order (`node`, `material` globs; `front` / `rear` by the sign of z), the rest is `defaultPart` (1).
+`parts` rules are tried in order (`node`, `material` globs; `front` / `rear` by the sign of z; `within`, a box all three corners
+of a triangle lie in, for sheet that shares its mesh and material with the outside, like an inner wing), the rest is `defaultPart` (1).
 `move` (`{ "material": "Paint", "within": [[x, y, z], [x, y, z]], "by": [x, y, z] }`) puts right a point that stands wrong in the model
 itself, where no level could do better than its source. Every other key and its default is `SHELL_DEFAULTS` in `lib/shell.mjs`. What happens, in order:
 
