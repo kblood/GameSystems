@@ -37,7 +37,7 @@ namespace GameSystems.TwoWheel.Tests
             var root = manifest.RootElement;
             Assert.That(root.GetProperty("name").GetString(), Is.EqualTo(Name));
             Assert.That(root.GetProperty("version").GetString(), Is.EqualTo("0.1.1"));
-            Assert.That(root.GetProperty("dependencies").GetProperty("com.gamesystems.vehicles").GetString(), Is.EqualTo("0.4.1"));
+            Assert.That(root.GetProperty("dependencies").GetProperty("com.gamesystems.vehicles").GetString(), Is.EqualTo("0.6.2"));
         }
 
         [Test]
