@@ -313,6 +313,17 @@ namespace GameSystems.Vehicles.Unity
 
         readonly List<Vector3> manifold = new List<Vector3>(8);
         readonly List<Vec3> estimatePoints = new List<Vec3>(8);
+        // Jolt's manifold reduction, per body pair: each merged manifold's first normal, its summed normal, and the points of
+        // every manifold merged into it (reducedOf: the merged manifold a point belongs to)
+        readonly List<Vector3> reducedFirst = new List<Vector3>(4), reducedNormal = new List<Vector3>(4);
+        readonly List<Vec3> reducedPoints = new List<Vec3>(16);
+        readonly List<int> reducedOf = new List<int>(16);
+
+        /// <summary>
+        /// Jolt's PhysicsSettings.mContactNormalCosMaxDeltaRotation (cos 5°): with manifold reduction (a body's default) the
+        /// manifolds of one body pair whose normals agree this well are merged into one before the contact listener sees it.
+        /// </summary>
+        public const float ManifoldReductionCos = 0.9961947f;
 
         void Report(PendingContact pair)
         {
@@ -324,12 +335,18 @@ namespace GameSystems.Vehicles.Unity
             // manifolds the fastest closing one stands for the pair, and the pair's impulse is the sum of Jolt's collision response
             // estimate over its manifolds. Here a manifold is one chassis box's points within ManifoldSlackM of its deepest, clipped
             // to each face of the other shape they lie on. ContactPoint.normal points from the other collider towards this body; the
-            // crash normal points out of the car.
+            // crash normal points out of the car. Jolt reduces a pair's manifolds before the listener runs: those whose normals
+            // agree (ManifoldReductionCos) become one, so the two triangles of a flat wall give one estimate, not one each (summing
+            // both took every wall crash's delta-v to its cap, 12.83 m/s, where Jolt's estimate gives 12.36 to 12.58).
             Vector3 bestPoint = default, bestOutward = default;
             float bestSpeed = float.NegativeInfinity;
             Collider bestBox = null;
             double estimate = 0;
             int estimated = 0;
+            reducedFirst.Clear();
+            reducedNormal.Clear();
+            reducedPoints.Clear();
+            reducedOf.Clear();
             CollisionEstimate.Body self = EstimateBody(Body, preLinear, preAngular), them = default;
             bool themReady = false;
             for (int i = start; i < end; i++)
@@ -384,12 +401,26 @@ namespace GameSystems.Vehicles.Unity
                     // manifolds whose speeds differ by spin over a few centimetres only (under TieMps) keep the first one listed
                     if (speed > bestSpeed + TieMps) { bestSpeed = speed; bestPoint = at; bestOutward = outward; bestBox = box; }
                     if (!themReady) { them = OtherBody(other, pair.RelativeVelocity, outward); themReady = true; }
-                    estimatePoints.Clear();
-                    foreach (Vector3 m in manifold) estimatePoints.Add(new Vec3(m.x, m.y, m.z));
-                    double impulse = CollisionEstimate.Total(self, them, estimatePoints, new Vec3(outward.x, outward.y, outward.z),
-                        ContactFriction, ContactRestitution);
-                    if (impulse > 0 && !double.IsNaN(impulse)) { estimate += impulse; estimated += estimatePoints.Count; }
+                    // the manifold joins the pair's first merged one within 5° of its normal (the triangle's, else the box's)
+                    Vector3 faceNormal = FaceNormal(face, outward);
+                    int group = -1;
+                    for (int g = 0; g < reducedFirst.Count && group < 0; g++)
+                        if (Vector3.Dot(faceNormal, reducedFirst[g]) >= ManifoldReductionCos) group = g;
+                    if (group < 0) { group = reducedFirst.Count; reducedFirst.Add(faceNormal); reducedNormal.Add(Vector3.zero); }
+                    reducedNormal[group] += outward;
+                    foreach (Vector3 m in manifold) { reducedPoints.Add(new Vec3(m.x, m.y, m.z)); reducedOf.Add(group); }
                 }
+            }
+            // Jolt's estimate once per merged manifold, over all its points, along its mean normal (Jolt first prunes a merged
+            // manifold of more than 4 points to 4; every point stays here: a box edge clipped to two triangles gives 4 anyway, and
+            // more points on one face share the same impulse rather than add to it)
+            for (int g = 0; g < reducedFirst.Count; g++)
+            {
+                estimatePoints.Clear();
+                for (int k = 0; k < reducedPoints.Count; k++) if (reducedOf[k] == g) estimatePoints.Add(reducedPoints[k]);
+                Vector3 n = reducedNormal[g].normalized;
+                double impulse = CollisionEstimate.Total(self, them, estimatePoints, new Vec3(n.x, n.y, n.z), ContactFriction, ContactRestitution);
+                if (impulse > 0 && !double.IsNaN(impulse)) { estimate += impulse; estimated += estimatePoints.Count; }
             }
             if (RecordContacts)
                 for (int i = start; i < end && ContactLog.Count < ContactLogCap; i++)
@@ -582,6 +613,17 @@ namespace GameSystems.Vehicles.Unity
         }
 
         readonly List<Face> faces = new List<Face>(4);
+
+        /// <summary>A manifold's normal for Jolt's manifold reduction: its triangle's (turned to agree with
+        /// <paramref name="outward"/>) on a mesh, else <paramref name="outward"/>.</summary>
+        static Vector3 FaceNormal(Face face, Vector3 outward)
+        {
+            if (face.Triangle < 0) return outward;
+            Vector3 n = Vector3.Cross(face.B - face.A, face.C - face.A);
+            if (n.sqrMagnitude < 1e-12f) return outward;
+            n.Normalize();
+            return Vector3.Dot(n, outward) < 0f ? -n : n;
+        }
 
         /// <summary>
         /// The face of <paramref name="other"/> that <paramref name="point"/> lies on: on a mesh collider the triangle a short ray
