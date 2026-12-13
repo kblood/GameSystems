@@ -178,6 +178,13 @@ namespace GameSystems.TwoWheel
             double brakeF = frontBrake * mass * Spec.FrontBrakeMaxDecel *
                 (1 - SmoothStep(Spec.StoppieLimitRad * 0.25, Spec.StoppieLimitRad * 0.82, -predictedPitch));
             double brakeR = rearBrake * mass * Spec.RearBrakeMaxDecel;
+            if (motor < 0 && !walkingBack)
+            {
+                // Engine braking holds the rear wheel back as a brake does: it can stop the wheel, never turn it backwards. The
+                // clutch slips before the tyre does: it fades as the wheel falls behind the road.
+                brakeR -= motor * Math.Clamp(1.5 + rear.SlipRatio / 0.1, 0, 1);
+                motor = 0;
+            }
 
             double limitF = grip * surfaceGrip * loadF, limitR = grip * surfaceGrip * loadR;
             Vec3 tyreF = SolveWheel(front, 0, loadF, limitF, 0, brakeF, dt, ref output.Front);
@@ -212,7 +219,9 @@ namespace GameSystems.TwoWheel
                 bool overloaded = balancing > 0.8 && Math.Abs(output.LeanRad) > 0.16 &&
                     ((demand > available * 1.02 && requestingGrip) || (clipping && sliding && requestingGrip));
                 overGripTime = overloaded ? overGripTime + dt : Math.Max(0, overGripTime - 2 * dt);
-                if (overGripTime >= LowsideDelayS) Crash(TwoWheelCrashCause.Lowside);
+                // Sliding round: once it travels more sideways than ahead at speed nothing balances a bike.
+                bool sideways = speed > 3 && Math.Abs(forwardSpeed) < speed * 0.64;
+                if (overGripTime >= LowsideDelayS || sideways) Crash(TwoWheelCrashCause.Lowside);
                 else if (Math.Abs(output.LeanRad) > Spec.MaxLeanRad + 0.14) Crash(TwoWheelCrashCause.OverLean);
                 else if (output.PitchRad > Spec.WheelieLimitRad + 0.13 || output.PitchRad < -Spec.StoppieLimitRad - 0.13)
                     Crash(TwoWheelCrashCause.OverPitch);

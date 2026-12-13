@@ -16,7 +16,9 @@ Apply `BodyTorqueNm` as a separate pure moment.
 
 `TwoWheelAids` is optional. `aids.Apply(controls, solver.Output, surfaceGrip)` before each tick keeps all-or-nothing keys
 inside the tyres' grip: it caps the lean target (by grip, and at low speed by the bars), lets it lead the lean by 0.25 rad,
-and in a turn scales brakes and motorcycle throttle to a share of the friction circle that is left. Held throttle, lean and
+and in a turn scales brakes and motorcycle throttle to a share of the friction circle that is left. Its anti-lock keeps enough
+load on the rear wheel to hold its end of the lean and eases a brake that starts to lock or a rear end that steps out (full
+brakes from 100 km/h: about 52 m, 7.4 m/s²). Held throttle, lean and
 brakes in any order then never slide the bike out on an even road (`AidsTests`). Without it the solver's own limits apply.
 
 `TwoWheelReferencePhysics` offers the same tick on a planar rigid body and includes both ground rays. The

@@ -23,6 +23,12 @@ namespace GameSystems.TwoWheel
         public double BrakingLean = 0.75;
         /// <summary>The front wheel's share of its static load kept on the road by the throttle in a turn: it is what steers.</summary>
         public double FrontLoadKept = 0.8;
+        /// <summary>Anti-lock: the share of a tyre's remaining friction, at the load it carries now, that its brake may use, and the
+        /// slip ratio at which the brake lets go. Braking lightens the rear wheel; without this a held brake locks it and the bike
+        /// spins round.</summary>
+        public double AntiLockShare = 0.8, AntiLockSlip = 0.12;
+        /// <summary>The rear tyre's slip angle (rad) past which both brakes ease off, gone at twice it.</summary>
+        public double RearStepRad = 0.06;
 
         readonly TwoWheelSpec spec;
         readonly double grip;
@@ -54,6 +60,20 @@ namespace GameSystems.TwoWheel
             target = Math.Clamp(target, Math.Min(0, o.LeanRad - LeanLeadRad), Math.Max(0, o.LeanRad + LeanLeadRad));
             c.Steer = (asked + (target - asked) * moving) / spec.MaxLeanRad;
 
+            if (brake > 0)
+            {
+                double frontArm = spec.FrontAxle.Z - spec.ComM.Z, rearArm = spec.ComM.Z - spec.RearAxle.Z, span = frontArm + rearArm;
+                // together no more than leaves the rear tyre the load it needs to hold its end of the lean
+                double hold = Math.Tan(Math.Min(lean, 1.2)) / (0.85 * grip * Math.Max(0.1, surfaceGrip));
+                double allowed = g * (frontArm - (spec.IsBicycle ? 0 : 0.17)) / (spec.ComM.Y + (spec.IsBicycle ? 0 : 0.09)) * Math.Max(0.1, 0.9 - hold);
+                // a rear end that steps out gets its load back first
+                double steps = Math.Clamp(2 - Math.Abs(o.Rear.SlipAngleRad) / RearStepRad, 0, 1);
+                double share = Math.Min(1, allowed / brake) * (1 + (steps - 1) * moving);
+                c.FrontBrake = AntiLock(c.FrontBrake * share, spec.FrontBrakeMaxDecel, o.Front, rearArm / span, lean, surfaceGrip);
+                c.RearBrake = AntiLock(c.RearBrake * share, spec.RearBrakeMaxDecel, o.Rear, frontArm / span, lean, surfaceGrip);
+            }
+            brake = c.FrontBrake * spec.FrontBrakeMaxDecel + c.RearBrake * spec.RearBrakeMaxDecel;
+
             double turning = Math.Max(lean, Math.Abs(target));
             double leaned = Math.Clamp((turning - 0.05) / 0.07, 0, 1) * moving;
             if (leaned <= 0) return c;
@@ -75,6 +95,16 @@ namespace GameSystems.TwoWheel
                 c.Throttle *= 1 + (Math.Min(1, allowed / pull) - 1) * leaned;
             }
             return c;
+        }
+
+        double AntiLock(double lever, double maxDecel, in TwoWheelWheel wheel, double staticShare, double lean, double surfaceGrip)
+        {
+            if (!(lever > 0)) return lever;
+            double limit = grip * surfaceGrip * Math.Max(0, wheel.NormalLoadN);
+            double lateral = Math.Tan(Math.Min(lean, 1.2)) * staticShare * spec.MassKg * TwoWheelSolver.Gravity;
+            double left = Math.Sqrt(Math.Max(0, limit * limit - lateral * lateral));
+            double release = Math.Clamp(2 + wheel.SlipRatio / AntiLockSlip, 0, 1);
+            return Math.Min(lever, AntiLockShare * left / (spec.MassKg * maxDecel)) * release;
         }
     }
 }
