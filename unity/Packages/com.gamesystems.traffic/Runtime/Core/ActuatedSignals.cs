@@ -175,6 +175,8 @@ namespace GameSystems.Traffic
 
         // The car the player drives is not an ambient car, so the detector reads it from its pose: it calls and extends the stage of the lane it
         // is on, by the straight connector (or the right-turn or first one when the lane has none), the same way an ambient car heading on does.
+        // Nobody knows which way the player will turn, so a car of his that waits at the line (as a stop-line detector in a shared lane does)
+        // also calls the stage of every other movement of his lane: a protected left that no ambient car wanted otherwise never came.
         private void SenseDriver(JunctionInfo item, DriverReading player)
         {
             TrafficEdge bestLane = null;
@@ -195,7 +197,12 @@ namespace GameSystems.Traffic
             if (group == null) return;
             var reading = Reading(item, group);
             if (!reading.Extend && bestToEnd < ExtendRange(player.Speed) && (player.Speed > 1 || bestToEnd < 14)) reading.Extend = true;
+            if (player.Speed > WaitingSpeed || bestToEnd > WaitingRange) return;
+            foreach (var turn in turns) if (turn.Group != null && turn.Group != group) Reading(item, turn.Group);
         }
+
+        /// <summary>The player's car waits at the line below this speed (m/s) and within this of the lane's end (m).</summary>
+        public const double WaitingSpeed = 1, WaitingRange = 14;
 
         /// <summary>Run the junctions within <paramref name="range"/> of the observer up to <paramref name="now"/> (and any far one a car waits at).</summary>
         public void Update(double now, double observerX, double observerZ, double range, OrderedMap<string, List<TrafficCar>> laneCars, DriverReading? player = null)
