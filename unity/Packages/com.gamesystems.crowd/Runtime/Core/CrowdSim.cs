@@ -12,6 +12,15 @@ namespace GameSystems.Crowd
         bool CanCross(string crossing, bool jaywalk);
     }
 
+    /// <summary>
+    /// A gate that also knows which way the walker steps out (the crossing's direction, To - From): a junction whose crossings walk
+    /// beside the parallel car green asks only the head of that crossing. The crowd asks this overload when the gate has it.
+    /// </summary>
+    public interface ICrossingGateDirected : ICrossingGate
+    {
+        bool CanCross(string crossing, double dirX, double dirZ, bool jaywalk);
+    }
+
     /// <summary>The crowd part of a tier (combat/quality.js COMBAT_QUALITY): people, simulation near radius, draw radius, update rate.</summary>
     public sealed class CrowdQuality
     {
@@ -629,7 +638,13 @@ namespace GameSystems.Crowd
         private bool Blocked(double ax, double ay, double az, double bx, double by, double bz) =>
             Options.Obstacles != null && Options.Obstacles.Blocked(ax, ay, az, bx, by, bz);
 
-        private bool CanCross(string crossing, bool jaywalk) => Options.Crossings == null || Options.Crossings.CanCross(crossing, jaywalk);
+        private bool CanCross(WalkLink link, bool jaywalk)
+        {
+            var gate = Options.Crossings;
+            if (gate == null) return true;
+            if (gate is ICrossingGateDirected directed) return directed.CanCross(link.Crossing, link.To.X - link.From.X, link.To.Z - link.From.Z, jaywalk);
+            return gate.CanCross(link.Crossing, jaywalk);
+        }
 
         /// <summary>move(actor, dt, now): one walking step for a civilian. Returns whether the person tried to travel.</summary>
         private bool Move(CrowdActor actor, double dt, double now)
@@ -674,11 +689,11 @@ namespace GameSystems.Crowd
                     actor.Mode = actor.Activity ?? "idle";
                     return false;
                 }
-                if (link.IsCrossing && !CanCross(link.Crossing, false))
+                if (link.IsCrossing && !CanCross(link, false))
                 {
                     actor.CrossingWait ??= now;
                     bool jaywalk = quality.People >= 24 && now >= nextJaywalk && now - actor.CrossingWait.Value > 5 &&
-                        actor.Fixture == null && !actor.Reserved && !actor.HiddenSimulated && CanCross(link.Crossing, true);
+                        actor.Fixture == null && !actor.Reserved && !actor.HiddenSimulated && CanCross(link, true);
                     if (!jaywalk)
                     {
                         actor.Mode = "wait-crossing";
@@ -776,7 +791,7 @@ namespace GameSystems.Crowd
             WalkNode corner = actor.Goal;
             double toCorner = WalkGraph.Flat(actor.X, actor.Z, corner.X, corner.Z);
             WalkLink ahead = actor.Route.Count > 0 && actor.Route[0].From == corner ? actor.Route[0] : null;
-            if (!panic && !actor.HasSpot && !actor.OnCrossing && ahead != null && ahead.IsCrossing && toCorner < 2.5 && !CanCross(ahead.Crossing, false))
+            if (!panic && !actor.HasSpot && !actor.OnCrossing && ahead != null && ahead.IsCrossing && toCorner < 2.5 && !CanCross(ahead, false))
             {
                 actor.CrossingWait ??= now;
                 if (!body.TakeWaitSpot(actor, ahead) && actor.BodyBlocked > 0.5 && toCorner < 1.6)
@@ -797,11 +812,11 @@ namespace GameSystems.Crowd
                     if (!actor.HasSpot && actor.IdleUntil - now > 1.5) body.TakeAsideSpot(actor, actor.Goal);
                     return actor.HasSpot && body.GoToSpot(actor, dt, actor.Pace);
                 }
-                if (link.IsCrossing && !CanCross(link.Crossing, false))
+                if (link.IsCrossing && !CanCross(link, false))
                 {
                     actor.CrossingWait ??= now;
                     bool jaywalk = quality.People >= 24 && now >= nextJaywalk && now - actor.CrossingWait.Value > 5 &&
-                        actor.Fixture == null && !actor.Reserved && !actor.HiddenSimulated && CanCross(link.Crossing, true);
+                        actor.Fixture == null && !actor.Reserved && !actor.HiddenSimulated && CanCross(link, true);
                     if (!jaywalk)
                     {
                         actor.Mode = "wait-crossing";
