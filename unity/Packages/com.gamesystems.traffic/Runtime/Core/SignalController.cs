@@ -22,6 +22,8 @@ namespace GameSystems.Traffic
         public double? Walk, Clear, Lockout;
         public bool Concurrent;
         public double? ClearX, ClearZ, LateWalk;
+        /// <summary>After a concurrent walk the stage keeps its green this long more (s) while its cars still extend it: the turners who yielded to the walkers go.</summary>
+        public double? TurnAfter;
         public PedestrianConfig Clone() => (PedestrianConfig)MemberwiseClone();
     }
 
@@ -51,7 +53,7 @@ namespace GameSystems.Traffic
     {
         public double Walk, Clear, Lockout;
         public bool Concurrent;
-        public double ClearX, ClearZ, LateWalk;
+        public double ClearX, ClearZ, LateWalk, TurnAfter;
     }
 
     public sealed class Coordination { public double Cycle, Offset, Yield; public string Stage; }
@@ -113,7 +115,7 @@ namespace GameSystems.Traffic
         public long LastPed;
         public bool PedCallX, PedCallZ;
         public int Walk;
-        public long WalkElapsed;
+        public long WalkElapsed, WalkEnded;
         public bool[] Calls;
         public SignalHistoryRow[] History;
     }
@@ -153,7 +155,7 @@ namespace GameSystems.Traffic
         private readonly int restAt;
         private readonly bool concurrent;
         private readonly long[] walkClearT = new long[2];
-        private readonly long lateWalkT;
+        private readonly long lateWalkT, turnAfterT;
         // the stage whose green the walkers along x (0) and z (1) cross beside: the axis's through stage, else its first stage; -1: none
         private readonly int[] walkStage = { -1, -1 };
 
@@ -169,6 +171,7 @@ namespace GameSystems.Traffic
         private readonly bool[] pedAxis = new bool[2];
         private WalkLamp walk;
         private long walkElapsed;
+        private long walkEnded = -1000000000;
         private readonly bool[] calls;
         private readonly List<SignalHistoryRow> history = new List<SignalHistoryRow>();
 
@@ -196,7 +199,7 @@ namespace GameSystems.Traffic
             PedestrianTiming pedestrian = plan.NoPedestrian ? null : new PedestrianTiming
             {
                 Walk = plan.Pedestrian?.Walk ?? (concurrent ? 7 : 5), Clear = plan.Pedestrian?.Clear ?? 1, Lockout = plan.Pedestrian?.Lockout ?? 24,
-                Concurrent = concurrent, LateWalk = plan.Pedestrian?.LateWalk ?? 2,
+                Concurrent = concurrent, LateWalk = plan.Pedestrian?.LateWalk ?? 2, TurnAfter = plan.Pedestrian?.TurnAfter ?? 4,
             };
             if (pedestrian != null)
             {
@@ -247,6 +250,7 @@ namespace GameSystems.Traffic
                 walkClearT[0] = T(Plan.Pedestrian.ClearX);
                 walkClearT[1] = T(Plan.Pedestrian.ClearZ);
                 lateWalkT = T(Plan.Pedestrian.LateWalk);
+                turnAfterT = T(Plan.Pedestrian.TurnAfter);
                 for (int a = 0; a < 2; a++)
                 {
                     string axis = a == 0 ? "x" : "z";
@@ -302,7 +306,7 @@ namespace GameSystems.Traffic
 
         private void BeginGreen(int j)
         {
-            at = j; mode = "green"; elapsed = 0; conflictAt = null; lastExtend = tick; calls[j] = false; walk = WalkLamp.DontWalk; walkElapsed = 0;
+            at = j; mode = "green"; elapsed = 0; conflictAt = null; lastExtend = tick; calls[j] = false; walk = WalkLamp.DontWalk; walkElapsed = 0; walkEnded = -1000000000;
         }
 
         private int Home() => restAt >= 0 ? restAt : hasWave ? waveStage : at;
@@ -321,7 +325,7 @@ namespace GameSystems.Traffic
                 walkElapsed++;
                 int a = WalkAxis();
                 if (walk == WalkLamp.Walk && walkElapsed >= pedWalk) { walk = WalkLamp.Clear; walkElapsed = 0; }
-                if (walk == WalkLamp.Clear && walkElapsed >= (a >= 0 ? walkClearT[a] : pedClear)) { walk = WalkLamp.DontWalk; walkElapsed = 0; }
+                if (walk == WalkLamp.Clear && walkElapsed >= (a >= 0 ? walkClearT[a] : pedClear)) { walk = WalkLamp.DontWalk; walkElapsed = 0; walkEnded = tick; }
             }
             for (int a = 0; a < 2; a++)
             {
@@ -379,6 +383,8 @@ namespace GameSystems.Traffic
                 bool forced = maxT[at] != Never && tick - conflictAt.Value >= maxT[at];
                 bool end = idle || forced;
                 if (hasWave) end = at == waveStage ? end && Clock() >= waveYield : end || Clock() < waveYield;
+                // the turners who waited for the walkers beside this green get it a moment longer, while they still extend it
+                if (end && !idle && tick - walkEnded < turnAfterT) end = false;
                 if (end) { mode = "clear"; elapsed = 0; }
                 return;
             }
@@ -405,7 +411,7 @@ namespace GameSystems.Traffic
             tick = (long)Math.Floor(now / Step + 1e-9);
             at = restAt >= 0 ? restAt : hasWave ? waveStage : 0;
             mode = "green"; elapsed = minT[at]; conflictAt = null; lastExtend = tick - gapT[at];
-            walk = WalkLamp.DontWalk; walkElapsed = 0;
+            walk = WalkLamp.DontWalk; walkElapsed = 0; walkEnded = -1000000000;
             history.Clear();
             Record();
         }
@@ -485,7 +491,7 @@ namespace GameSystems.Traffic
         public SignalSnapshot Snapshot() => new SignalSnapshot
         {
             V = concurrent ? 2 : 1, Tick = tick, Started = started, At = at, Mode = mode, Elapsed = elapsed, ConflictAt = conflictAt, LastExtend = lastExtend,
-            PedCall = pedCall, LastPed = lastPed, PedCallX = pedAxis[0], PedCallZ = pedAxis[1], Walk = (int)walk, WalkElapsed = walkElapsed,
+            PedCall = pedCall, LastPed = lastPed, PedCallX = pedAxis[0], PedCallZ = pedAxis[1], Walk = (int)walk, WalkElapsed = walkElapsed, WalkEnded = walkEnded,
             Calls = (bool[])calls.Clone(), History = history.ToArray(),
         };
 
@@ -496,7 +502,7 @@ namespace GameSystems.Traffic
             lastExtend = saved.LastExtend; pedCall = saved.PedCall; lastPed = saved.LastPed;
             bool v2 = saved.V == 2;
             pedAxis[0] = v2 && saved.PedCallX; pedAxis[1] = v2 && saved.PedCallZ;
-            walk = v2 && saved.Walk >= 0 && saved.Walk <= 2 ? (WalkLamp)saved.Walk : WalkLamp.DontWalk; walkElapsed = v2 ? saved.WalkElapsed : 0;
+            walk = v2 && saved.Walk >= 0 && saved.Walk <= 2 ? (WalkLamp)saved.Walk : WalkLamp.DontWalk; walkElapsed = v2 ? saved.WalkElapsed : 0; walkEnded = v2 ? saved.WalkEnded : -1000000000;
             Array.Copy(saved.Calls, calls, count);
             history.Clear();
             history.AddRange(saved.History);
