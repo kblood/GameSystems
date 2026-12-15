@@ -48,6 +48,12 @@ namespace GameSystems.Traffic
         public ActuatedOptions Signals;
         /// <summary>Let cars whose paths do not meet share a stop or yield junction; null: on with actuated signals.</summary>
         public bool? UnsignalledGroups;
+        /// <summary>
+        /// Kinematic bicycle bodies (TrafficSystem.Bicycle.cs): a drawn car's pose is integrated from its speed, a bounded steering angle and
+        /// steer rate, and bounded braking, chasing its lane by pure pursuit, so it never moves sideways; people in the lane are braked for
+        /// and only passed by steering round at low speed where there is room. Off: the JS port's lane poses (the goldens).
+        /// </summary>
+        public bool Bicycle;
     }
 
     /// <summary>Spawn options (index.js create): role, speed (null: a random share of the limit), goal lane, explicit route and id, paint, lateral offset.</summary>
@@ -75,7 +81,7 @@ namespace GameSystems.Traffic
     /// the intercept planners (PIT / box), carjack and telemetry. <see cref="TrafficCar.Intercept"/> and the response / pursuit / criminal
     /// fields keep their effect on driving.
     /// </summary>
-    public sealed class TrafficSystem
+    public sealed partial class TrafficSystem
     {
         private const double LongLane = 110;
         private const double NearBand = 58;
@@ -128,6 +134,7 @@ namespace GameSystems.Traffic
             groupedJunctions = options.GroupedJunctions;
             classWeights = options.ClassWeights;
             unsignalledGroups = options.UnsignalledGroups ?? options.SignalControl == "actuated";
+            bicycle = options.Bicycle;
             Network = new TrafficGraph(options.Graph, new TrafficGraphOptions { ParallelSpacing = options.ParallelSpacing, LaneOffsets = options.LaneOffsets });
             var intersectionOf = new Dictionary<string, string>();
             foreach (var node in options.Graph.Nodes) intersectionOf[node.Id] = node.Intersection;
@@ -440,7 +447,9 @@ namespace GameSystems.Traffic
                 // A car that committed on green but then stopped at the line waits for the next green.
                 if (phase.Green == next.Group) car.GreenAt = now;
                 // R7-2: the exemption lasts only as long as the green it was committed on (the clearance interval).
-                return phase.Green == next.Group || (car.Committed == next.Id && car.Speed > 1 && now - car.GreenAt < 0.9) || Reckless(car);
+                return phase.Green == next.Group || (car.Committed == next.Id && car.Speed > 1 && now - car.GreenAt < 0.9) || Reckless(car) ||
+                    // bicycle bodies brake within a bound: one that can no longer stop at the line goes on, as a driver does at the amber's end
+                    bicycle && car.Committed == next.Id && now - car.GreenAt < 3 && car.Speed * car.Speed / (2 * MaxBrake) > remaining - StopMargin(car);
             }
             // Fleeing suspects and police in pursuit do not wait their turn at a stop sign either.
             if (Reckless(car)) return true;
@@ -524,6 +533,7 @@ namespace GameSystems.Traffic
                 var beforePose = TrafficGraph.SampleArc(edge, car.S);
                 var afterPose = TrafficGraph.SampleArc(lane, car.S);
                 car.Lateral = (afterPose.X - beforePose.X) * Math.Cos(afterPose.Yaw) - (afterPose.Z - beforePose.Z) * Math.Sin(afterPose.Yaw);
+                if (bicycle && car.Body) car.Lateral = 0; // the body stays where it is and steers over to the new lane
                 string destination = car.Route[car.Route.Count - 1];
                 car.Edge = lane.Id;
                 string third = car.Route.Count > 2 ? car.Route[2] : null;
@@ -647,10 +657,12 @@ namespace GameSystems.Traffic
             scheduler.Spatial.Query(car.Pose.X, car.Pose.Z, 29, (item, _) => item != car, nearby);
             double forward = Math.Sin(car.Pose.Yaw), along = Math.Cos(car.Pose.Yaw);
             double obstacle = double.PositiveInfinity, avoid = 0;
-            bool siren = false, playerBlocked = false;
+            bool siren = false, playerBlocked = false, avoiding = false;
+            if (bicycle && car.Body) Scan(car, edge, config, ref obstacle, ref playerBlocked, ref avoid, ref avoiding);
             foreach (var other in nearby)
             {
                 if ((other.Role == "police" && !other.Stationary || other.Siren) && car.Role == "civilian") siren = true;
+                if (bicycle && car.Body) continue;
                 if (!other.Obstacle && other.Kind != "pedestrian") continue;
                 var at = other.Pose;
                 if (Math.Abs((at.HasY ? at.Y : 0) - (car.Pose.HasY ? car.Pose.Y : 0)) > 2.6) continue;
@@ -675,6 +687,7 @@ namespace GameSystems.Traffic
             }
             double pace = car.Pursuit != null ? car.Pursuit.Pace : car.Role == "police" ? 1.12 : car.Criminal != null ? car.Criminal.Pace : car.EscapeUntil > now ? 1.14 : car.Pace;
             double target = edge.SpeedLimit * pace * (siren ? 0.53 : 1);
+            if (avoiding) target = JsMath.Min(target, AvoidSpeed);
             var changed = car.Response != null && car.Response.Edge == edge.Id ? null : LaneChange(car, edge, target, playerBlocked, siren);
             if (changed != null)
             {
@@ -742,9 +755,15 @@ namespace GameSystems.Traffic
             else
             {
                 double speed = JsMath.Max(0, JsMath.Min(target, cap, car.Speed + acceleration * dt));
+                double before = car.Speed;
+                if (bicycle) speed = JsMath.Max(speed, before - MaxBrake * dt);
                 car.Braking = speed < car.Speed - 0.18 * dt || speed < 0.4 && target < 0.4;
                 car.Speed = speed;
-                car.S += JsMath.Max(0, JsMath.Min(car.Speed * dt, gap.Value - 0.3));
+                double step = JsMath.Max(0, JsMath.Min(car.Speed * dt, gap.Value - 0.3));
+                // the bounded brake cannot stop it in the gap left (something stepped out right in front): it stops at the gap regardless
+                if (bicycle && dt > 0 && step < car.Speed * dt - 1e-9) { if (car.Speed - step / dt > 1) hardStops++; car.Speed = step / dt; }
+                if (bicycle && dt > 0) car.Accel = (car.Speed - before) / dt;
+                car.S += step;
                 if (permit && car.S >= edge.Length) Advance(car, edge, next);
                 car.Lateral *= Math.Exp(-3.2 * dt);
                 if (car.Layby != null || JsMath.Truthy(car.LaybyNow))
@@ -752,7 +771,8 @@ namespace GameSystems.Traffic
                     car.LaybyNow = car.LaybyNow + ((car.Layby ?? 0) - car.LaybyNow) * JsMath.Min(1, dt * 1.6);
                     if (Math.Abs(car.LaybyNow) < 0.02 && !JsMath.Truthy(car.Layby ?? 0)) car.LaybyNow = 0;
                 }
-                UpdatePose(car);
+                if (bicycle && driveBand != SimulationBand.Far) StepBody(car, dt, step);
+                else { UpdatePose(car); car.Body = false; car.Steer = 0; car.Curvature = 0; }
             }
             Index(car);
 
@@ -996,6 +1016,7 @@ namespace GameSystems.Traffic
                 double elapsed = JsMath.Truthy(dt) ? JsMath.Min(0.55, JsMath.Max(0, now - car.Last)) : 0;
                 car.Last = now;
                 car.Due = now + 1 / hz - 0.002;
+                driveBand = band;
                 Drive(car, elapsed);
             }
         }

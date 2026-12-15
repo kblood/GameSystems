@@ -60,6 +60,13 @@ namespace GameSystems.Traffic
         public bool CloseLane, Braking, Priority, Abandoning, Proxy;
         public IdmTuning Idm;
         public double Wheelbase, MaxSteer, Lookahead, Politeness;
+        /// <summary>
+        /// Bicycle bodies (<see cref="TrafficSystemOptions.Bicycle"/>): whether <see cref="SpatialAgent.Pose"/> is an integrated body (false: the
+        /// lane pose, set again from it), the front wheels' angle (rad, + turns to +yaw), the path curvature that gives (1/m) and the last
+        /// step's acceleration (m/s^2), so a view can carry the body on between steps.
+        /// </summary>
+        public bool Body;
+        public double Steer, Curvature, Accel;
         public ResponseState Response;
         public PursuitState Pursuit;
         public CriminalState Criminal;

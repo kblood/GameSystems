@@ -39,6 +39,8 @@ namespace GameSystems.Traffic
         public double StuckSeconds = 180, StuckMetres = 2;
         /// <summary>Called after every scheduler tick, with the step index (0-based) and the simulated time.</summary>
         public Action<TrafficSystem, int, double> OnStep;
+        /// <summary>Kinematic bicycle bodies (<see cref="TrafficSystemOptions.Bicycle"/>).</summary>
+        public bool Bicycle;
     }
 
     /// <summary>
@@ -76,7 +78,7 @@ namespace GameSystems.Traffic
             var traffic = new TrafficSystem(new TrafficSystemOptions
             {
                 Graph = o.Graph, Scheduler = scheduler, Random = Lcg(o.Seed), ParallelSpacing = 0, GroupedJunctions = true,
-                SignalControl = o.SignalControl, Adapter = new NearAdapter(o.ObserverX, o.ObserverZ, o.VisibleRadius),
+                SignalControl = o.SignalControl, Adapter = new NearAdapter(o.ObserverX, o.ObserverZ, o.VisibleRadius), Bicycle = o.Bicycle,
             });
             traffic.SetQuality(o.Quality);
             var report = new TrafficRunReport { Seconds = o.Seconds, Seed = o.Seed };
