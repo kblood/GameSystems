@@ -28,6 +28,8 @@ namespace GameSystems.Traffic
         public PedestrianConfig Pedestrian;
         public Func<TrafficIntersection, SignalPlanConfig, CoordinationConfig> Coordination;
         public SignalControllerOptions Controller;
+        /// <summary>The length of a junction's crossings walked along "x" or "z" (m), for a concurrent walk's clearance (ActuatedSignals.CrossingLength).</summary>
+        public Func<TrafficIntersection, string, double> CrossingLength;
     }
 
     public sealed class TrafficSystemOptions
@@ -149,6 +151,7 @@ namespace GameSystems.Traffic
             if (groupedJunctions && options.SignalControl == "actuated")
             {
                 actuated = new ActuatedSignals(Network, MajorOf, options.Signals?.Timing, options.Signals?.Pedestrian, options.Signals?.Coordination, options.Signals?.Controller);
+                actuated.CrossingLength = options.Signals?.CrossingLength;
             }
             unregister = scheduler.Register("traffic", (context, _) => context.Active ? TrafficQualityConfig.For(quality).Hz[0] : 0, Update);
         }
@@ -440,7 +443,7 @@ namespace GameSystems.Traffic
             string outgoing = next.Next[0];
             TrafficCar first = laneCars.TryGetValue(outgoing, out var queue) && queue.Count > 0 ? queue[0] : null;
             if (Network.IsClosed(outgoing) || (first != null ? first.S - Span(car, first) : double.PositiveInfinity) < 2.5) return false;
-            if (adapter.Crossing(intersection.Id)) return false;
+            if (adapter.Crossing(intersection.Id, next)) return false;
             if (intersection.Mode == "signal")
             {
                 var phase = SignalNow(intersection);
@@ -1265,6 +1268,8 @@ namespace GameSystems.Traffic
 
         /// <summary>A pedestrian waits at this junction's crossing: an actuated signal serves it with a pedestrian interval.</summary>
         public void CallPedestrian(string intersectionId) => actuated?.CallPedestrian(intersectionId);
+        /// <summary>A walker's press for the crossings of a junction walked along <paramref name="axis"/> ("x" or "z").</summary>
+        public void CallPedestrian(string intersectionId, string axis) => actuated?.CallPedestrian(intersectionId, axis);
         public bool Actuated => actuated != null;
         public ActuatedSignals Signals => actuated;
         /// <summary>The signal controllers' state (null for fixed-time signals), for save / load.</summary>

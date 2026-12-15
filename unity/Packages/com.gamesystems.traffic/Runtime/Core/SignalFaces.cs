@@ -47,6 +47,15 @@ namespace GameSystems.Traffic
             return lamp;
         }
 
+        /// <summary>
+        /// What a pedestrian head shows to walkers crossing along <paramref name="axis"/> ("x" or "z"): a crossing walked along x runs
+        /// beside the x through green (concurrent walk), and in an exclusive interval every crossing walks.
+        /// </summary>
+        public static WalkLamp Walker(SignalState phase, string axis) => axis == "x" ? phase.WalkX : axis == "z" ? phase.WalkZ : WalkLamp.DontWalk;
+
+        /// <summary>The walking axis of a step from (fromX, fromZ) by (dx, dz): its larger component.</summary>
+        public static string WalkAxis(double dx, double dz) => System.Math.Abs(dx) >= System.Math.Abs(dz) ? "x" : "z";
+
         /// <summary>Whether <paramref name="group"/> is a protected-left group "axis:s" of <paramref name="axis"/>, and its s.</summary>
         public static bool IsLeftOf(string group, string axis, out int sign)
         {

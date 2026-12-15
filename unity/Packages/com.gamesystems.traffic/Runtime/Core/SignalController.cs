@@ -11,7 +11,22 @@ namespace GameSystems.Traffic
         public bool Recall;
     }
 
-    public sealed class PedestrianConfig { public double? Walk, Clear, Lockout; }
+    /// <summary>
+    /// The pedestrian timing as a plan states it. Exclusive (the default, the JS kit): all cars red while every crossing walks, on demand.
+    /// <c>Concurrent</c>: walkers cross beside the parallel car green instead (WALK, then a flashing clearance, then DON'T WALK); a
+    /// walk on an axis starts only early in that axis's through stage (<c>LateWalk</c>) or while it rests uncontested, and holds the
+    /// stage until its clearance is over. <c>ClearX</c> / <c>ClearZ</c>: the clearance of the crossings walked along that axis (null or 0: <c>Clear</c>).
+    /// </summary>
+    public sealed class PedestrianConfig
+    {
+        public double? Walk, Clear, Lockout;
+        public bool Concurrent;
+        public double? ClearX, ClearZ, LateWalk;
+        public PedestrianConfig Clone() => (PedestrianConfig)MemberwiseClone();
+    }
+
+    /// <summary>A pedestrian signal head: the red standing figure, the green walking figure, or the green figure flashing (clearance).</summary>
+    public enum WalkLamp { DontWalk, Walk, Clear }
 
     public sealed class CoordinationConfig { public double? Cycle, Offset, Yield; public string Stage; }
 
@@ -32,7 +47,12 @@ namespace GameSystems.Traffic
         public bool Recall;
     }
 
-    public sealed class PedestrianTiming { public double Walk, Clear, Lockout; }
+    public sealed class PedestrianTiming
+    {
+        public double Walk, Clear, Lockout;
+        public bool Concurrent;
+        public double ClearX, ClearZ, LateWalk;
+    }
 
     public sealed class Coordination { public double Cycle, Offset, Yield; public string Stage; }
 
@@ -54,11 +74,15 @@ namespace GameSystems.Traffic
         public SignalReading(bool call, bool extend) { Call = call; Extend = extend; }
     }
 
-    /// <summary>The signal now. <c>Interval</c> is "green", "clear", "ped" or "pedclear"; <c>Remaining</c> only what is fixed.</summary>
+    /// <summary>
+    /// The signal now. <c>Interval</c> is "green", "clear", "ped" or "pedclear"; <c>Remaining</c> only what is fixed. <c>Pedestrian</c>:
+    /// the exclusive (scramble) interval. <c>WalkX</c> / <c>WalkZ</c>: the heads of the crossings walked along x / z (both walk in a scramble).
+    /// </summary>
     public struct SignalState
     {
         public string Green;
         public bool Pedestrian;
+        public WalkLamp WalkX, WalkZ;
         public string Stage;
         public string Interval;
         public double Remaining;
@@ -76,6 +100,7 @@ namespace GameSystems.Traffic
     /// <summary>The full controller state as plain data (snapshot / restore), field for field the JS snapshot.</summary>
     public sealed class SignalSnapshot
     {
+        /// <summary>1 as the JS; 2 (a concurrent plan) adds the walk (PedCallX/Z, Walk, WalkElapsed). A 1 restores with them clear.</summary>
         public int V = 1;
         public long Tick;
         public bool Started;
@@ -86,6 +111,9 @@ namespace GameSystems.Traffic
         public long LastExtend;
         public bool PedCall;
         public long LastPed;
+        public bool PedCallX, PedCallZ;
+        public int Walk;
+        public long WalkElapsed;
         public bool[] Calls;
         public SignalHistoryRow[] History;
     }
@@ -100,6 +128,8 @@ namespace GameSystems.Traffic
     /// <summary>
     /// Port of the GameSystems traffic-signals kit (extensions/traffic-signals/controller.js): an actuated, single-ring junction
     /// controller with minimum and maximum green, gap-out, recall, an exclusive pedestrian interval on demand and optional coordination.
+    /// With <see cref="PedestrianConfig.Concurrent"/> the walkers cross beside the parallel through green instead (no all-red scramble),
+    /// per axis; a junction axis that has no stage of its own falls back to the exclusive interval for its walkers.
     /// Time is an integer count of <c>Step</c> seconds, so the same readings at the same update times give the same phases everywhere.
     /// </summary>
     public sealed class SignalController
@@ -121,6 +151,11 @@ namespace GameSystems.Traffic
         private readonly long waveCycle, waveOffset, waveYield;
         private readonly int waveStage;
         private readonly int restAt;
+        private readonly bool concurrent;
+        private readonly long[] walkClearT = new long[2];
+        private readonly long lateWalkT;
+        // the stage whose green the walkers along x (0) and z (1) cross beside: the axis's through stage, else its first stage; -1: none
+        private readonly int[] walkStage = { -1, -1 };
 
         private long tick;
         private bool started;
@@ -131,6 +166,9 @@ namespace GameSystems.Traffic
         private long lastExtend;
         private bool pedCall;
         private long lastPed = -1000000000;
+        private readonly bool[] pedAxis = new bool[2];
+        private WalkLamp walk;
+        private long walkElapsed;
         private readonly bool[] calls;
         private readonly List<SignalHistoryRow> history = new List<SignalHistoryRow>();
 
@@ -154,10 +192,18 @@ namespace GameSystems.Traffic
             }
             string rest = plan.Rest ?? "last";
             if (rest != "last" && !seen.Contains(rest)) throw new ArgumentException($"rest stage {rest} is not a stage");
+            bool concurrent = plan.Pedestrian?.Concurrent == true;
             PedestrianTiming pedestrian = plan.NoPedestrian ? null : new PedestrianTiming
             {
-                Walk = plan.Pedestrian?.Walk ?? 5, Clear = plan.Pedestrian?.Clear ?? 1, Lockout = plan.Pedestrian?.Lockout ?? 24,
+                Walk = plan.Pedestrian?.Walk ?? (concurrent ? 7 : 5), Clear = plan.Pedestrian?.Clear ?? 1, Lockout = plan.Pedestrian?.Lockout ?? 24,
+                Concurrent = concurrent, LateWalk = plan.Pedestrian?.LateWalk ?? 2,
             };
+            if (pedestrian != null)
+            {
+                double clearX = plan.Pedestrian?.ClearX ?? 0, clearZ = plan.Pedestrian?.ClearZ ?? 0;
+                pedestrian.ClearX = clearX > 0 ? clearX : pedestrian.Clear;
+                pedestrian.ClearZ = clearZ > 0 ? clearZ : pedestrian.Clear;
+            }
             Coordination coordination = null;
             if (plan.Coordination != null)
             {
@@ -197,6 +243,16 @@ namespace GameSystems.Traffic
                 pedWalk = Math.Max(1, T(Plan.Pedestrian.Walk));
                 pedClear = T(Plan.Pedestrian.Clear);
                 pedLockout = T(Plan.Pedestrian.Lockout);
+                concurrent = Plan.Pedestrian.Concurrent;
+                walkClearT[0] = T(Plan.Pedestrian.ClearX);
+                walkClearT[1] = T(Plan.Pedestrian.ClearZ);
+                lateWalkT = T(Plan.Pedestrian.LateWalk);
+                for (int a = 0; a < 2; a++)
+                {
+                    string axis = a == 0 ? "x" : "z";
+                    for (int i = 0; i < count && walkStage[a] < 0; i++) if (stages[i].Green == axis) walkStage[a] = i;
+                    for (int i = 0; i < count && walkStage[a] < 0; i++) if (SignalFaces.IsLeftOf(stages[i].Green, axis, out _)) walkStage[a] = i;
+                }
             }
             if (Plan.Coordination != null)
             {
@@ -246,7 +302,7 @@ namespace GameSystems.Traffic
 
         private void BeginGreen(int j)
         {
-            at = j; mode = "green"; elapsed = 0; conflictAt = null; lastExtend = tick; calls[j] = false;
+            at = j; mode = "green"; elapsed = 0; conflictAt = null; lastExtend = tick; calls[j] = false; walk = WalkLamp.DontWalk; walkElapsed = 0;
         }
 
         private int Home() => restAt >= 0 ? restAt : hasWave ? waveStage : at;
@@ -254,16 +310,62 @@ namespace GameSystems.Traffic
         private static SignalReading Read(IReadOnlyDictionary<string, SignalReading> readings, string id) =>
             readings != null && readings.TryGetValue(id, out SignalReading reading) ? reading : null;
 
-        private void Run(IReadOnlyDictionary<string, SignalReading> readings, bool pedestrian)
+        private static int AxisIndex(string axis) => axis == "x" ? 0 : axis == "z" ? 1 : -1;
+
+        // Concurrent walk: the walk of the stage now green runs WALK then its clearance then DON'T WALK; a call on an axis starts it early in
+        // that axis's stage, or while the stage rests uncontested (or a coordinated stage still has the time), and otherwise calls the stage.
+        private void RunWalk(int other)
+        {
+            if (walk != WalkLamp.DontWalk)
+            {
+                walkElapsed++;
+                int a = WalkAxis();
+                if (walk == WalkLamp.Walk && walkElapsed >= pedWalk) { walk = WalkLamp.Clear; walkElapsed = 0; }
+                if (walk == WalkLamp.Clear && walkElapsed >= (a >= 0 ? walkClearT[a] : pedClear)) { walk = WalkLamp.DontWalk; walkElapsed = 0; }
+            }
+            for (int a = 0; a < 2; a++)
+            {
+                if (!pedAxis[a]) continue;
+                int s = walkStage[a];
+                if (s < 0) { pedCall = true; pedAxis[a] = false; continue; } // no stage of its own: the exclusive interval
+                if (mode == "green" && at == s)
+                {
+                    if (walk == WalkLamp.Walk) { pedAxis[a] = false; continue; }
+                    bool early = elapsed <= lateWalkT, resting = other == int.MinValue;
+                    bool wave = hasWave && at == waveStage && Clock() + pedWalk + walkClearT[a] < waveYield;
+                    if (walk == WalkLamp.DontWalk && (early || resting || wave)) { walk = WalkLamp.Walk; walkElapsed = 0; pedAxis[a] = false; continue; }
+                }
+                calls[s] = true;
+            }
+        }
+
+        // the axis whose walkers cross beside the green now: its through stage, or the stage that stands in for it; -1 none
+        private int WalkAxis()
+        {
+            if (mode != "green") return -1;
+            int a = AxisIndex(stages[at].Green);
+            if (a >= 0) return a;
+            return walkStage[0] == at ? 0 : walkStage[1] == at ? 1 : -1;
+        }
+
+        private void Run(IReadOnlyDictionary<string, SignalReading> readings, bool pedX, bool pedZ)
         {
             tick++;
             elapsed++;
-            if (pedestrian) pedCall = true;
+            if (concurrent) { pedAxis[0] |= pedX; pedAxis[1] |= pedZ; }
+            else if (pedX || pedZ) pedCall = true;
             if (readings != null) for (int j = 0; j < count; j++) if (Read(readings, stages[j].Id)?.Call == true) calls[j] = true;
+            if (concurrent && (mode == "green" || mode == "clear")) RunWalk(mode == "green" ? Pick(at) : int.MinValue);
             if (mode == "green")
             {
                 if (Read(readings, stages[at].Id)?.Extend == true) lastExtend = tick;
                 int other = Pick(at);
+                // the walkers beside this green finish their crossing first: no gap-out, max-out, rest change or wave end until it is clear
+                if (walk != WalkLamp.DontWalk)
+                {
+                    if (other != int.MinValue && conflictAt == null) conflictAt = tick;
+                    return;
+                }
                 bool idle = tick - lastExtend >= gapT[at];
                 if (other == int.MinValue)
                 {
@@ -303,18 +405,26 @@ namespace GameSystems.Traffic
             tick = (long)Math.Floor(now / Step + 1e-9);
             at = restAt >= 0 ? restAt : hasWave ? waveStage : 0;
             mode = "green"; elapsed = minT[at]; conflictAt = null; lastExtend = tick - gapT[at];
+            walk = WalkLamp.DontWalk; walkElapsed = 0;
             history.Clear();
             Record();
         }
 
         /// <summary>Run to <paramref name="now"/>. A first call, a long gap (nobody watched the junction) or time running backwards (a load) starts the junction at rest.</summary>
-        public SignalController Advance(double now, IReadOnlyDictionary<string, SignalReading> readings = null, bool pedestrian = false)
+        public SignalController Advance(double now, IReadOnlyDictionary<string, SignalReading> readings = null, bool pedestrian = false) =>
+            Advance(now, readings, pedestrian, pedestrian);
+
+        /// <summary>As <see cref="Advance(double, IReadOnlyDictionary{string, SignalReading}, bool)"/>, with the walkers' calls per axis: along x, along z.</summary>
+        public SignalController Advance(double now, IReadOnlyDictionary<string, SignalReading> readings, bool pedX, bool pedZ)
         {
             if (!started || now - tick * Step > maxCatchUp || now < tick * Step - 2 * Step) Begin(now);
             long target = (long)Math.Floor(now / Step + 1e-9);
-            while (tick < target) { Run(readings, pedestrian); Record(); }
+            while (tick < target) { Run(readings, pedX, pedZ); Record(); }
             return this;
         }
+
+        /// <summary>Whether this plan runs the walk beside the parallel green (<see cref="PedestrianConfig.Concurrent"/>).</summary>
+        public bool Concurrent => concurrent;
 
         public SignalState Phase()
         {
@@ -322,7 +432,16 @@ namespace GameSystems.Traffic
             if (mode == "clear") remaining = clearT[at] - elapsed;
             else if (mode == "ped") remaining = pedWalk - elapsed;
             else if (mode == "green") remaining = minT[at] - elapsed;
-            return new SignalState { Green = GreenNow(), Pedestrian = mode == "ped", Stage = stages[at].Id, Interval = mode, Remaining = Math.Max(0, remaining) * Step };
+            var state = new SignalState { Green = GreenNow(), Pedestrian = mode == "ped", Stage = stages[at].Id, Interval = mode, Remaining = Math.Max(0, remaining) * Step };
+            if (mode == "ped") { state.WalkX = WalkLamp.Walk; state.WalkZ = WalkLamp.Walk; }
+            else if (mode == "pedclear") { state.WalkX = WalkLamp.Clear; state.WalkZ = WalkLamp.Clear; }
+            else if (walk != WalkLamp.DontWalk)
+            {
+                int a = WalkAxis();
+                if (a == 0) state.WalkX = walk;
+                else if (a == 1) state.WalkZ = walk;
+            }
+            return state;
         }
 
         /// <summary>What the signal showed at <paramref name="time"/>, inside the kept history; null before it.</summary>
@@ -347,7 +466,17 @@ namespace GameSystems.Traffic
             return null;
         }
 
-        public void CallPedestrian() { if (hasPed) pedCall = true; }
+        public void CallPedestrian() { if (!hasPed) return; if (concurrent) { pedAxis[0] = true; pedAxis[1] = true; } else pedCall = true; }
+
+        /// <summary>A walker's press for the crossings walked along <paramref name="axis"/> ("x" or "z"; anything else: both).</summary>
+        public void CallPedestrian(string axis)
+        {
+            if (!hasPed) return;
+            int a = AxisIndex(axis);
+            if (!concurrent) pedCall = true;
+            else if (a < 0) { pedAxis[0] = true; pedAxis[1] = true; }
+            else pedAxis[a] = true;
+        }
 
         public void CallStage(string id) { if (index.TryGetValue(id, out int j)) calls[j] = true; }
 
@@ -355,15 +484,19 @@ namespace GameSystems.Traffic
 
         public SignalSnapshot Snapshot() => new SignalSnapshot
         {
-            V = 1, Tick = tick, Started = started, At = at, Mode = mode, Elapsed = elapsed, ConflictAt = conflictAt, LastExtend = lastExtend,
-            PedCall = pedCall, LastPed = lastPed, Calls = (bool[])calls.Clone(), History = history.ToArray(),
+            V = concurrent ? 2 : 1, Tick = tick, Started = started, At = at, Mode = mode, Elapsed = elapsed, ConflictAt = conflictAt, LastExtend = lastExtend,
+            PedCall = pedCall, LastPed = lastPed, PedCallX = pedAxis[0], PedCallZ = pedAxis[1], Walk = (int)walk, WalkElapsed = walkElapsed,
+            Calls = (bool[])calls.Clone(), History = history.ToArray(),
         };
 
         public SignalController Restore(SignalSnapshot saved)
         {
-            if (saved == null || saved.V != 1 || saved.Calls == null || saved.Calls.Length != count) throw new ArgumentException("signal snapshot does not match this plan");
+            if (saved == null || (saved.V != 1 && saved.V != 2) || saved.Calls == null || saved.Calls.Length != count) throw new ArgumentException("signal snapshot does not match this plan");
             tick = saved.Tick; started = saved.Started; at = saved.At; mode = saved.Mode; elapsed = saved.Elapsed; conflictAt = saved.ConflictAt;
             lastExtend = saved.LastExtend; pedCall = saved.PedCall; lastPed = saved.LastPed;
+            bool v2 = saved.V == 2;
+            pedAxis[0] = v2 && saved.PedCallX; pedAxis[1] = v2 && saved.PedCallZ;
+            walk = v2 && saved.Walk >= 0 && saved.Walk <= 2 ? (WalkLamp)saved.Walk : WalkLamp.DontWalk; walkElapsed = v2 ? saved.WalkElapsed : 0;
             Array.Copy(saved.Calls, calls, count);
             history.Clear();
             history.AddRange(saved.History);

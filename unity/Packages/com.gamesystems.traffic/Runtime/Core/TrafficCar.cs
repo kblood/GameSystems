@@ -95,6 +95,12 @@ namespace GameSystems.Traffic
         public virtual bool? Loaded(TrafficPose pose) => null;
         /// <summary>Is a pedestrian on this junction's crossing (cars wait)?</summary>
         public virtual bool Crossing(string intersectionId) => false;
+        /// <summary>
+        /// Is a walker on a crossing in the way of a car taking <paramref name="way"/> (a connector) through this junction? A host that
+        /// knows which crossing a walker is on holds only the movements that cut it (a turner yields, the through cars beside the walk go
+        /// on). Default: <see cref="Crossing(string)"/>.
+        /// </summary>
+        public virtual bool Crossing(string intersectionId, TrafficEdge way) => Crossing(intersectionId);
         /// <summary>Pull a parked car out into traffic near the observer; null: the host has no parked cars.</summary>
         public virtual bool? PullOut(double observerX, double observerZ) => null;
 

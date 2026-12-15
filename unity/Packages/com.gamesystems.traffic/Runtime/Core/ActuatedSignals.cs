@@ -97,6 +97,13 @@ namespace GameSystems.Traffic
         private readonly PedestrianConfig pedestrian;
         private readonly Func<TrafficIntersection, SignalPlanConfig, CoordinationConfig> coordination;
         private readonly SignalControllerOptions options;
+        /// <summary>
+        /// The length (m) of a junction's crossings walked along an axis ("x" or "z"), for a concurrent walk's clearance (length /
+        /// <see cref="ClearanceSpeed"/> + 1 s); null, or a length not above 0: the plan's own clearance.
+        /// </summary>
+        public Func<TrafficIntersection, string, double> CrossingLength;
+        /// <summary>The walking speed the clearance is timed for (m/s).</summary>
+        public double ClearanceSpeed = 1.4;
         public readonly OrderedMap<string, SignalController> Controllers = new OrderedMap<string, SignalController>();
         private readonly HashSet<string> pedestrians = new HashSet<string>();
         public readonly List<TrafficIntersection> Signalled = new List<TrafficIntersection>();
@@ -130,7 +137,15 @@ namespace GameSystems.Traffic
         {
             if (!Controllers.TryGetValue(intersection.Id, out SignalController controller))
             {
-                var plan = ActuatedPlan(Info.Get(intersection.Id).GroupSet, majorOf(intersection), timing, pedestrian);
+                var walkers = pedestrian;
+                if (walkers != null && walkers.Concurrent && CrossingLength != null)
+                {
+                    walkers = walkers.Clone();
+                    double x = CrossingLength(intersection, "x"), z = CrossingLength(intersection, "z");
+                    if (x > 0) walkers.ClearX = x / ClearanceSpeed + 1;
+                    if (z > 0) walkers.ClearZ = z / ClearanceSpeed + 1;
+                }
+                var plan = ActuatedPlan(Info.Get(intersection.Id).GroupSet, majorOf(intersection), timing, walkers);
                 if (coordination != null)
                 {
                     var wave = coordination(intersection, plan);
@@ -219,7 +234,8 @@ namespace GameSystems.Traffic
                 }
                 var controller = ControllerOf(intersection);
                 var readings = Sense(info, laneCars, player);
-                controller.Advance(now, readings, pedestrians.Remove(id));
+                bool both = pedestrians.Remove(id), x = pedestrians.Remove(id + "|x"), z = pedestrians.Remove(id + "|z");
+                controller.Advance(now, readings, both || x, both || z);
             }
         }
 
@@ -233,6 +249,9 @@ namespace GameSystems.Traffic
         public double? SinceGreen(TrafficIntersection intersection, string group, double now) => ControllerOf(intersection).SinceGreen(group, now);
 
         public void CallPedestrian(string id) => pedestrians.Add(id);
+
+        /// <summary>A walker's press at junction <paramref name="id"/> for the crossings walked along <paramref name="axis"/> ("x" or "z").</summary>
+        public void CallPedestrian(string id, string axis) => pedestrians.Add(axis == "x" || axis == "z" ? id + "|" + axis : id);
 
         public ActuatedSnapshot Snapshot()
         {
