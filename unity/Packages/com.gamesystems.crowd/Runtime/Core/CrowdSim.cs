@@ -858,10 +858,12 @@ namespace GameSystems.Crowd
                     }
                 }
             }
-            if (actor.BodyBlocked > 2.5 && !actor.HasSpot && !actor.OnCrossing && !actor.HasEntry && actor.Fixture == null)
+            // a walker just over a crossing turns back over it only when the crossing lets it (it was a step-out on red); it is on the crossing then
+            if (actor.BodyBlocked > 2.5 && !actor.HasSpot && !actor.OnCrossing && !actor.HasEntry && actor.Fixture == null && (!actor.Edge.IsCrossing || CanCross(actor.Edge.Twin, false)))
             {
                 // Held up for good (a jam on a narrow path): turn back and go another way.
                 var back = actor.Edge.Twin;
+                if (back.IsCrossing) actor.Crossing = back.Crossing;
                 actor.Edge = back;
                 actor.Goal = back.To;
                 actor.Escape.Clear();
