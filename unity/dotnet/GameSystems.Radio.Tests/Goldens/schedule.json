@@ -1,0 +1,5307 @@
+{
+ "hashes": {
+  "": 2166136261,
+  "a": 3826002220,
+  "chrome-hours": 269927425,
+  "Car Mote 1": 3954710607,
+  "ÆØÅ": 1375904962
+ },
+ "manifests": [
+  {
+   "name": "shipped",
+   "raw": {
+    "version": 1,
+    "note": "Stations without a placeholder- prefix are ACE-Step v1 output (see provenance.json). The placeholder-* stations and all dj/ ads/ clips are test signals.",
+    "stations": [
+     {
+      "id": "chrome-hours",
+      "name": "Chrome Hours",
+      "frequency": "107.3",
+      "genre": "Synthwave",
+      "mood": "Neon night drive",
+      "color": "#c06bff",
+      "gain": 1,
+      "placeholder": false,
+      "tracks": [
+       {
+        "title": "Night Lane",
+        "artist": "AI-generated (ACE-Step)",
+        "src": [
+         "tracks/chrome-hours/night-lane.ogg"
+        ],
+        "duration": 108.745
+       },
+       {
+        "title": "Afterglow District",
+        "artist": "AI-generated (ACE-Step)",
+        "src": [
+         "tracks/chrome-hours/afterglow-district.ogg"
+        ],
+        "duration": 109.97
+       }
+      ]
+     },
+     {
+      "id": "low-tide",
+      "name": "Low Tide",
+      "frequency": "93.9",
+      "genre": "Lo-fi hip hop",
+      "mood": "Rainy-window chill",
+      "color": "#7fd1b9",
+      "gain": 1,
+      "placeholder": false,
+      "tracks": [
+       {
+        "title": "Red Light Rain",
+        "artist": "AI-generated (ACE-Step)",
+        "src": [
+         "tracks/low-tide/red-light-rain.ogg"
+        ],
+        "duration": 108.435
+       },
+       {
+        "title": "Corner Store Sunrise",
+        "artist": "AI-generated (ACE-Step)",
+        "src": [
+         "tracks/low-tide/corner-store-sunrise.ogg"
+        ],
+        "duration": 109.803
+       }
+      ]
+     },
+     {
+      "id": "rustline",
+      "name": "Rustline",
+      "frequency": "89.5",
+      "genre": "Rock",
+      "mood": "Gritty and loud",
+      "color": "#ff7a3d",
+      "gain": 1,
+      "placeholder": false,
+      "tracks": [
+       {
+        "title": "Last Bus Home",
+        "artist": "AI-generated (ACE-Step)",
+        "src": [
+         "tracks/rustline/last-bus-home.ogg"
+        ],
+        "duration": 107.8
+       },
+       {
+        "title": "Highway Nine",
+        "artist": "AI-generated (ACE-Step)",
+        "src": [
+         "tracks/rustline/highway-nine.ogg"
+        ],
+        "duration": 109.173
+       }
+      ]
+     },
+     {
+      "id": "sol-y-asfalto",
+      "name": "Sol y Asfalto",
+      "frequency": "97.7",
+      "genre": "Latin urban (instrumental)",
+      "mood": "Sunny street party",
+      "color": "#ffd23f",
+      "gain": 1,
+      "placeholder": false,
+      "tracks": [
+       {
+        "title": "Calle Verano",
+        "artist": "AI-generated (ACE-Step)",
+        "src": [
+         "tracks/sol-y-asfalto/calle-verano.ogg"
+        ],
+        "duration": 108.374
+       },
+       {
+        "title": "Malecon Nocturno",
+        "artist": "AI-generated (ACE-Step)",
+        "src": [
+         "tracks/sol-y-asfalto/malecon-nocturno.ogg"
+        ],
+        "duration": 107.845
+       }
+      ]
+     },
+     {
+      "id": "quiet-hours",
+      "name": "Quiet Hours",
+      "frequency": "105.9",
+      "genre": "Ambient / chill",
+      "mood": "Empty highway at 3 a.m.",
+      "color": "#8fb8ff",
+      "gain": 1,
+      "placeholder": false,
+      "tracks": [
+       {
+        "title": "Empty Overpass",
+        "artist": "AI-generated (ACE-Step)",
+        "src": [
+         "tracks/quiet-hours/empty-overpass.ogg"
+        ],
+        "duration": 109.933
+       },
+       {
+        "title": "Harbour Haze",
+        "artist": "AI-generated (ACE-Step)",
+        "src": [
+         "tracks/quiet-hours/harbour-haze.ogg"
+        ],
+        "duration": 109.622
+       }
+      ]
+     },
+     {
+      "id": "placeholder-pulse",
+      "name": "Placeholder Pulse",
+      "frequency": "88.1",
+      "genre": "Test grooves",
+      "mood": "Test signal",
+      "color": "#ff4fd8",
+      "placeholder": true,
+      "tracks": [
+       {
+        "title": "Test Groove A",
+        "artist": "Placeholder",
+        "src": [
+         "tracks/pulse-a.ogg"
+        ],
+        "duration": 18.461
+       },
+       {
+        "title": "Test Groove B",
+        "artist": "Placeholder",
+        "src": [
+         "tracks/pulse-b.ogg"
+        ],
+        "duration": 17.143
+       }
+      ],
+      "dj": [
+       {
+        "title": "Placeholder Pulse ID (test chime)",
+        "src": [
+         "dj/pulse-id.ogg"
+        ],
+        "duration": 2.6
+       }
+      ],
+      "ads": [
+       {
+        "title": "Test ad spot",
+        "src": [
+         "ads/pulse-ad.ogg"
+        ],
+        "duration": 4.2
+       }
+      ],
+      "rotation": {
+       "tracksPerBreak": 1,
+       "adEvery": 3
+      }
+     },
+     {
+      "id": "placeholder-pad",
+      "name": "Placeholder Pad",
+      "frequency": "94.7",
+      "genre": "Test pads",
+      "mood": "Test signal",
+      "color": "#5cd2ff",
+      "placeholder": true,
+      "tracks": [
+       {
+        "title": "Test Pad A",
+        "artist": "Placeholder",
+        "src": [
+         "tracks/pad-a.ogg"
+        ],
+        "duration": 21.818
+       },
+       {
+        "title": "Test Pad B",
+        "artist": "Placeholder",
+        "src": [
+         "tracks/pad-b.ogg"
+        ],
+        "duration": 20
+       }
+      ],
+      "dj": [
+       {
+        "title": "Placeholder Pad ID (test chime)",
+        "src": [
+         "dj/pad-id.ogg"
+        ],
+        "duration": 2.6
+       }
+      ],
+      "ads": [
+       {
+        "title": "Test ad spot",
+        "src": [
+         "ads/pad-ad.ogg"
+        ],
+        "duration": 4.2
+       }
+      ],
+      "rotation": {
+       "tracksPerBreak": 1,
+       "adEvery": 3
+      }
+     },
+     {
+      "id": "placeholder-blips",
+      "name": "Placeholder Blips",
+      "frequency": "101.3",
+      "genre": "Test blips",
+      "mood": "Test signal",
+      "color": "#9dff6b",
+      "placeholder": true,
+      "tracks": [
+       {
+        "title": "Test Blips A",
+        "artist": "Placeholder",
+        "src": [
+         "tracks/blips-a.ogg"
+        ],
+        "duration": 16
+       },
+       {
+        "title": "Test Blips B",
+        "artist": "Placeholder",
+        "src": [
+         "tracks/blips-b.ogg"
+        ],
+        "duration": 19.2
+       }
+      ],
+      "dj": [
+       {
+        "title": "Placeholder Blips ID (test chime)",
+        "src": [
+         "dj/blips-id.ogg"
+        ],
+        "duration": 2.6
+       }
+      ],
+      "ads": [
+       {
+        "title": "Test ad spot",
+        "src": [
+         "ads/blips-ad.ogg"
+        ],
+        "duration": 4.2
+       }
+      ],
+      "rotation": {
+       "tracksPerBreak": 1,
+       "adEvery": 3
+      }
+     }
+    ]
+   },
+   "problems": [],
+   "stations": [
+    {
+     "id": "chrome-hours",
+     "name": "Chrome Hours",
+     "frequency": "107.3",
+     "color": "#c06bff",
+     "gain": 1,
+     "placeholder": false,
+     "tracks": 2,
+     "dj": 0,
+     "ads": 0,
+     "rotation": {
+      "tracksPerBreak": 2,
+      "adEvery": 3
+     },
+     "length": 218.715,
+     "phase": 13.745663864276139,
+     "locate": [
+      {
+       "unix": 0,
+       "t": 13.745663864276139,
+       "cycle": 0,
+       "index": 0,
+       "title": "Night Lane",
+       "offset": 13.745663864276139,
+       "startsAt": 0,
+       "endsAt": 108.745,
+       "chain": [
+        {
+         "cycle": 0,
+         "index": 0,
+         "title": "Night Lane",
+         "kind": "track",
+         "startsAt": 0,
+         "endsAt": 108.745
+        },
+        {
+         "cycle": 0,
+         "index": 1,
+         "title": "Afterglow District",
+         "kind": "track",
+         "startsAt": 108.745,
+         "endsAt": 218.715
+        },
+        {
+         "cycle": 1,
+         "index": 0,
+         "title": "Night Lane",
+         "kind": "track",
+         "startsAt": 218.715,
+         "endsAt": 327.46000000000004
+        },
+        {
+         "cycle": 1,
+         "index": 1,
+         "title": "Afterglow District",
+         "kind": "track",
+         "startsAt": 327.46000000000004,
+         "endsAt": 437.43000000000006
+        },
+        {
+         "cycle": 2,
+         "index": 0,
+         "title": "Night Lane",
+         "kind": "track",
+         "startsAt": 437.43000000000006,
+         "endsAt": 546.1750000000001
+        },
+        {
+         "cycle": 2,
+         "index": 1,
+         "title": "Afterglow District",
+         "kind": "track",
+         "startsAt": 546.1750000000001,
+         "endsAt": 656.1450000000001
+        }
+       ]
+      },
+      {
+       "unix": 1,
+       "t": 14.745663864276139,
+       "cycle": 0,
+       "index": 0,
+       "title": "Night Lane",
+       "offset": 14.745663864276139,
+       "startsAt": 0,
+       "endsAt": 108.745,
+       "chain": [
+        {
+         "cycle": 0,
+         "index": 0,
+         "title": "Night Lane",
+         "kind": "track",
+         "startsAt": 0,
+         "endsAt": 108.745
+        },
+        {
+         "cycle": 0,
+         "index": 1,
+         "title": "Afterglow District",
+         "kind": "track",
+         "startsAt": 108.745,
+         "endsAt": 218.715
+        },
+        {
+         "cycle": 1,
+         "index": 0,
+         "title": "Night Lane",
+         "kind": "track",
+         "startsAt": 218.715,
+         "endsAt": 327.46000000000004
+        },
+        {
+         "cycle": 1,
+         "index": 1,
+         "title": "Afterglow District",
+         "kind": "track",
+         "startsAt": 327.46000000000004,
+         "endsAt": 437.43000000000006
+        },
+        {
+         "cycle": 2,
+         "index": 0,
+         "title": "Night Lane",
+         "kind": "track",
+         "startsAt": 437.43000000000006,
+         "endsAt": 546.1750000000001
+        },
+        {
+         "cycle": 2,
+         "index": 1,
+         "title": "Afterglow District",
+         "kind": "track",
+         "startsAt": 546.1750000000001,
+         "endsAt": 656.1450000000001
+        }
+       ]
+      },
+      {
+       "unix": 59.5,
+       "t": 73.24566386427614,
+       "cycle": 0,
+       "index": 0,
+       "title": "Night Lane",
+       "offset": 73.24566386427614,
+       "startsAt": 0,
+       "endsAt": 108.745,
+       "chain": [
+        {
+         "cycle": 0,
+         "index": 0,
+         "title": "Night Lane",
+         "kind": "track",
+         "startsAt": 0,
+         "endsAt": 108.745
+        },
+        {
+         "cycle": 0,
+         "index": 1,
+         "title": "Afterglow District",
+         "kind": "track",
+         "startsAt": 108.745,
+         "endsAt": 218.715
+        },
+        {
+         "cycle": 1,
+         "index": 0,
+         "title": "Night Lane",
+         "kind": "track",
+         "startsAt": 218.715,
+         "endsAt": 327.46000000000004
+        },
+        {
+         "cycle": 1,
+         "index": 1,
+         "title": "Afterglow District",
+         "kind": "track",
+         "startsAt": 327.46000000000004,
+         "endsAt": 437.43000000000006
+        },
+        {
+         "cycle": 2,
+         "index": 0,
+         "title": "Night Lane",
+         "kind": "track",
+         "startsAt": 437.43000000000006,
+         "endsAt": 546.1750000000001
+        },
+        {
+         "cycle": 2,
+         "index": 1,
+         "title": "Afterglow District",
+         "kind": "track",
+         "startsAt": 546.1750000000001,
+         "endsAt": 656.1450000000001
+        }
+       ]
+      },
+      {
+       "unix": 1234.567,
+       "t": 1248.3126638642761,
+       "cycle": 5,
+       "index": 1,
+       "title": "Afterglow District",
+       "offset": 45.992663864276096,
+       "startsAt": 1202.3200000000002,
+       "endsAt": 1312.2900000000002,
+       "chain": [
+        {
+         "cycle": 5,
+         "index": 1,
+         "title": "Afterglow District",
+         "kind": "track",
+         "startsAt": 1202.3200000000002,
+         "endsAt": 1312.2900000000002
+        },
+        {
+         "cycle": 6,
+         "index": 0,
+         "title": "Night Lane",
+         "kind": "track",
+         "startsAt": 1312.2900000000002,
+         "endsAt": 1421.0350000000003
+        },
+        {
+         "cycle": 6,
+         "index": 1,
+         "title": "Afterglow District",
+         "kind": "track",
+         "startsAt": 1421.0350000000003,
+         "endsAt": 1531.0050000000003
+        },
+        {
+         "cycle": 7,
+         "index": 0,
+         "title": "Night Lane",
+         "kind": "track",
+         "startsAt": 1531.0050000000003,
+         "endsAt": 1639.7500000000005
+        },
+        {
+         "cycle": 7,
+         "index": 1,
+         "title": "Afterglow District",
+         "kind": "track",
+         "startsAt": 1639.7500000000005,
+         "endsAt": 1749.7200000000005
+        },
+        {
+         "cycle": 8,
+         "index": 0,
+         "title": "Night Lane",
+         "kind": "track",
+         "startsAt": 1749.7200000000005,
+         "endsAt": 1858.4650000000006
+        }
+       ]
+      },
+      {
+       "unix": 1765900800,
+       "t": 1765900813.745664,
+       "cycle": 8073981,
+       "index": 0,
+       "title": "Night Lane",
+       "offset": 59.33066391944885,
+       "startsAt": 1765900754.415,
+       "endsAt": 1765900863.1599998,
+       "chain": [
+        {
+         "cycle": 8073981,
+         "index": 0,
+         "title": "Night Lane",
+         "kind": "track",
+         "startsAt": 1765900754.415,
+         "endsAt": 1765900863.1599998
+        },
+        {
+         "cycle": 8073981,
+         "index": 1,
+         "title": "Afterglow District",
+         "kind": "track",
+         "startsAt": 1765900863.1599998,
+         "endsAt": 1765900973.1299999
+        },
+        {
+         "cycle": 8073982,
+         "index": 0,
+         "title": "Night Lane",
+         "kind": "track",
+         "startsAt": 1765900973.1299999,
+         "endsAt": 1765901081.8749998
+        },
+        {
+         "cycle": 8073982,
+         "index": 1,
+         "title": "Afterglow District",
+         "kind": "track",
+         "startsAt": 1765901081.8749998,
+         "endsAt": 1765901191.8449998
+        },
+        {
+         "cycle": 8073983,
+         "index": 0,
+         "title": "Night Lane",
+         "kind": "track",
+         "startsAt": 1765901191.8449998,
+         "endsAt": 1765901300.5899997
+        },
+        {
+         "cycle": 8073983,
+         "index": 1,
+         "title": "Afterglow District",
+         "kind": "track",
+         "startsAt": 1765901300.5899997,
+         "endsAt": 1765901410.5599997
+        }
+       ]
+      },
+      {
+       "unix": 1765926000.25,
+       "t": 1765926013.995664,
+       "cycle": 8074096,
+       "index": 0,
+       "title": "Night Lane",
+       "offset": 107.3556637763977,
+       "startsAt": 1765925906.64,
+       "endsAt": 1765926015.385,
+       "chain": [
+        {
+         "cycle": 8074096,
+         "index": 0,
+         "title": "Night Lane",
+         "kind": "track",
+         "startsAt": 1765925906.64,
+         "endsAt": 1765926015.385
+        },
+        {
+         "cycle": 8074096,
+         "index": 1,
+         "title": "Afterglow District",
+         "kind": "track",
+         "startsAt": 1765926015.385,
+         "endsAt": 1765926125.355
+        },
+        {
+         "cycle": 8074097,
+         "index": 0,
+         "title": "Night Lane",
+         "kind": "track",
+         "startsAt": 1765926125.355,
+         "endsAt": 1765926234.1
+        },
+        {
+         "cycle": 8074097,
+         "index": 1,
+         "title": "Afterglow District",
+         "kind": "track",
+         "startsAt": 1765926234.1,
+         "endsAt": 1765926344.07
+        },
+        {
+         "cycle": 8074098,
+         "index": 0,
+         "title": "Night Lane",
+         "kind": "track",
+         "startsAt": 1765926344.07,
+         "endsAt": 1765926452.8149998
+        },
+        {
+         "cycle": 8074098,
+         "index": 1,
+         "title": "Afterglow District",
+         "kind": "track",
+         "startsAt": 1765926452.8149998,
+         "endsAt": 1765926562.7849998
+        }
+       ]
+      },
+      {
+       "unix": 1765987654.321,
+       "t": 1765987668.066664,
+       "cycle": 8074378,
+       "index": 0,
+       "title": "Night Lane",
+       "offset": 83.7966639995575,
+       "startsAt": 1765987584.27,
+       "endsAt": 1765987693.0149999,
+       "chain": [
+        {
+         "cycle": 8074378,
+         "index": 0,
+         "title": "Night Lane",
+         "kind": "track",
+         "startsAt": 1765987584.27,
+         "endsAt": 1765987693.0149999
+        },
+        {
+         "cycle": 8074378,
+         "index": 1,
+         "title": "Afterglow District",
+         "kind": "track",
+         "startsAt": 1765987693.0149999,
+         "endsAt": 1765987802.985
+        },
+        {
+         "cycle": 8074379,
+         "index": 0,
+         "title": "Night Lane",
+         "kind": "track",
+         "startsAt": 1765987802.985,
+         "endsAt": 1765987911.7299998
+        },
+        {
+         "cycle": 8074379,
+         "index": 1,
+         "title": "Afterglow District",
+         "kind": "track",
+         "startsAt": 1765987911.7299998,
+         "endsAt": 1765988021.6999998
+        },
+        {
+         "cycle": 8074380,
+         "index": 0,
+         "title": "Night Lane",
+         "kind": "track",
+         "startsAt": 1765988021.6999998,
+         "endsAt": 1765988130.4449997
+        },
+        {
+         "cycle": 8074380,
+         "index": 1,
+         "title": "Afterglow District",
+         "kind": "track",
+         "startsAt": 1765988130.4449997,
+         "endsAt": 1765988240.4149997
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "low-tide",
+     "name": "Low Tide",
+     "frequency": "93.9",
+     "color": "#7fd1b9",
+     "gain": 1,
+     "placeholder": false,
+     "tracks": 2,
+     "dj": 0,
+     "ads": 0,
+     "rotation": {
+      "tracksPerBreak": 2,
+      "adEvery": 3
+     },
+     "length": 218.238,
+     "phase": 75.93956944901123,
+     "locate": [
+      {
+       "unix": 0,
+       "t": 75.93956944901123,
+       "cycle": 0,
+       "index": 0,
+       "title": "Red Light Rain",
+       "offset": 75.93956944901123,
+       "startsAt": 0,
+       "endsAt": 108.435,
+       "chain": [
+        {
+         "cycle": 0,
+         "index": 0,
+         "title": "Red Light Rain",
+         "kind": "track",
+         "startsAt": 0,
+         "endsAt": 108.435
+        },
+        {
+         "cycle": 0,
+         "index": 1,
+         "title": "Corner Store Sunrise",
+         "kind": "track",
+         "startsAt": 108.435,
+         "endsAt": 218.238
+        },
+        {
+         "cycle": 1,
+         "index": 0,
+         "title": "Red Light Rain",
+         "kind": "track",
+         "startsAt": 218.238,
+         "endsAt": 326.673
+        },
+        {
+         "cycle": 1,
+         "index": 1,
+         "title": "Corner Store Sunrise",
+         "kind": "track",
+         "startsAt": 326.673,
+         "endsAt": 436.476
+        },
+        {
+         "cycle": 2,
+         "index": 0,
+         "title": "Red Light Rain",
+         "kind": "track",
+         "startsAt": 436.476,
+         "endsAt": 544.9110000000001
+        },
+        {
+         "cycle": 2,
+         "index": 1,
+         "title": "Corner Store Sunrise",
+         "kind": "track",
+         "startsAt": 544.9110000000001,
+         "endsAt": 654.714
+        }
+       ]
+      },
+      {
+       "unix": 1,
+       "t": 76.93956944901123,
+       "cycle": 0,
+       "index": 0,
+       "title": "Red Light Rain",
+       "offset": 76.93956944901123,
+       "startsAt": 0,
+       "endsAt": 108.435,
+       "chain": [
+        {
+         "cycle": 0,
+         "index": 0,
+         "title": "Red Light Rain",
+         "kind": "track",
+         "startsAt": 0,
+         "endsAt": 108.435
+        },
+        {
+         "cycle": 0,
+         "index": 1,
+         "title": "Corner Store Sunrise",
+         "kind": "track",
+         "startsAt": 108.435,
+         "endsAt": 218.238
+        },
+        {
+         "cycle": 1,
+         "index": 0,
+         "title": "Red Light Rain",
+         "kind": "track",
+         "startsAt": 218.238,
+         "endsAt": 326.673
+        },
+        {
+         "cycle": 1,
+         "index": 1,
+         "title": "Corner Store Sunrise",
+         "kind": "track",
+         "startsAt": 326.673,
+         "endsAt": 436.476
+        },
+        {
+         "cycle": 2,
+         "index": 0,
+         "title": "Red Light Rain",
+         "kind": "track",
+         "startsAt": 436.476,
+         "endsAt": 544.9110000000001
+        },
+        {
+         "cycle": 2,
+         "index": 1,
+         "title": "Corner Store Sunrise",
+         "kind": "track",
+         "startsAt": 544.9110000000001,
+         "endsAt": 654.714
+        }
+       ]
+      },
+      {
+       "unix": 59.5,
+       "t": 135.43956944901123,
+       "cycle": 0,
+       "index": 1,
+       "title": "Corner Store Sunrise",
+       "offset": 27.00456944901123,
+       "startsAt": 108.435,
+       "endsAt": 218.238,
+       "chain": [
+        {
+         "cycle": 0,
+         "index": 1,
+         "title": "Corner Store Sunrise",
+         "kind": "track",
+         "startsAt": 108.435,
+         "endsAt": 218.238
+        },
+        {
+         "cycle": 1,
+         "index": 0,
+         "title": "Red Light Rain",
+         "kind": "track",
+         "startsAt": 218.238,
+         "endsAt": 326.673
+        },
+        {
+         "cycle": 1,
+         "index": 1,
+         "title": "Corner Store Sunrise",
+         "kind": "track",
+         "startsAt": 326.673,
+         "endsAt": 436.476
+        },
+        {
+         "cycle": 2,
+         "index": 0,
+         "title": "Red Light Rain",
+         "kind": "track",
+         "startsAt": 436.476,
+         "endsAt": 544.9110000000001
+        },
+        {
+         "cycle": 2,
+         "index": 1,
+         "title": "Corner Store Sunrise",
+         "kind": "track",
+         "startsAt": 544.9110000000001,
+         "endsAt": 654.714
+        },
+        {
+         "cycle": 3,
+         "index": 0,
+         "title": "Red Light Rain",
+         "kind": "track",
+         "startsAt": 654.714,
+         "endsAt": 763.1490000000001
+        }
+       ]
+      },
+      {
+       "unix": 1234.567,
+       "t": 1310.5065694490113,
+       "cycle": 6,
+       "index": 0,
+       "title": "Red Light Rain",
+       "offset": 1.078569449011411,
+       "startsAt": 1309.4279999999999,
+       "endsAt": 1417.8629999999998,
+       "chain": [
+        {
+         "cycle": 6,
+         "index": 0,
+         "title": "Red Light Rain",
+         "kind": "track",
+         "startsAt": 1309.4279999999999,
+         "endsAt": 1417.8629999999998
+        },
+        {
+         "cycle": 6,
+         "index": 1,
+         "title": "Corner Store Sunrise",
+         "kind": "track",
+         "startsAt": 1417.8629999999998,
+         "endsAt": 1527.6659999999997
+        },
+        {
+         "cycle": 7,
+         "index": 0,
+         "title": "Red Light Rain",
+         "kind": "track",
+         "startsAt": 1527.6659999999997,
+         "endsAt": 1636.1009999999997
+        },
+        {
+         "cycle": 7,
+         "index": 1,
+         "title": "Corner Store Sunrise",
+         "kind": "track",
+         "startsAt": 1636.1009999999997,
+         "endsAt": 1745.9039999999995
+        },
+        {
+         "cycle": 8,
+         "index": 0,
+         "title": "Red Light Rain",
+         "kind": "track",
+         "startsAt": 1745.9039999999995,
+         "endsAt": 1854.3389999999995
+        },
+        {
+         "cycle": 8,
+         "index": 1,
+         "title": "Corner Store Sunrise",
+         "kind": "track",
+         "startsAt": 1854.3389999999995,
+         "endsAt": 1964.1419999999994
+        }
+       ]
+      },
+      {
+       "unix": 1765900800,
+       "t": 1765900875.9395695,
+       "cycle": 8091628,
+       "index": 1,
+       "title": "Corner Store Sunrise",
+       "offset": 56.04056948661804,
+       "startsAt": 1765900819.899,
+       "endsAt": 1765900929.702,
+       "chain": [
+        {
+         "cycle": 8091628,
+         "index": 1,
+         "title": "Corner Store Sunrise",
+         "kind": "track",
+         "startsAt": 1765900819.899,
+         "endsAt": 1765900929.702
+        },
+        {
+         "cycle": 8091629,
+         "index": 0,
+         "title": "Red Light Rain",
+         "kind": "track",
+         "startsAt": 1765900929.702,
+         "endsAt": 1765901038.1369998
+        },
+        {
+         "cycle": 8091629,
+         "index": 1,
+         "title": "Corner Store Sunrise",
+         "kind": "track",
+         "startsAt": 1765901038.1369998,
+         "endsAt": 1765901147.9399998
+        },
+        {
+         "cycle": 8091630,
+         "index": 0,
+         "title": "Red Light Rain",
+         "kind": "track",
+         "startsAt": 1765901147.9399998,
+         "endsAt": 1765901256.3749998
+        },
+        {
+         "cycle": 8091630,
+         "index": 1,
+         "title": "Corner Store Sunrise",
+         "kind": "track",
+         "startsAt": 1765901256.3749998,
+         "endsAt": 1765901366.1779997
+        },
+        {
+         "cycle": 8091631,
+         "index": 0,
+         "title": "Red Light Rain",
+         "kind": "track",
+         "startsAt": 1765901366.1779997,
+         "endsAt": 1765901474.6129997
+        }
+       ]
+      },
+      {
+       "unix": 1765926000.25,
+       "t": 1765926076.1895695,
+       "cycle": 8091744,
+       "index": 0,
+       "title": "Red Light Rain",
+       "offset": 49.11756944656372,
+       "startsAt": 1765926027.072,
+       "endsAt": 1765926135.507,
+       "chain": [
+        {
+         "cycle": 8091744,
+         "index": 0,
+         "title": "Red Light Rain",
+         "kind": "track",
+         "startsAt": 1765926027.072,
+         "endsAt": 1765926135.507
+        },
+        {
+         "cycle": 8091744,
+         "index": 1,
+         "title": "Corner Store Sunrise",
+         "kind": "track",
+         "startsAt": 1765926135.507,
+         "endsAt": 1765926245.31
+        },
+        {
+         "cycle": 8091745,
+         "index": 0,
+         "title": "Red Light Rain",
+         "kind": "track",
+         "startsAt": 1765926245.31,
+         "endsAt": 1765926353.745
+        },
+        {
+         "cycle": 8091745,
+         "index": 1,
+         "title": "Corner Store Sunrise",
+         "kind": "track",
+         "startsAt": 1765926353.745,
+         "endsAt": 1765926463.5479999
+        },
+        {
+         "cycle": 8091746,
+         "index": 0,
+         "title": "Red Light Rain",
+         "kind": "track",
+         "startsAt": 1765926463.5479999,
+         "endsAt": 1765926571.9829998
+        },
+        {
+         "cycle": 8091746,
+         "index": 1,
+         "title": "Corner Store Sunrise",
+         "kind": "track",
+         "startsAt": 1765926571.9829998,
+         "endsAt": 1765926681.7859998
+        }
+       ]
+      },
+      {
+       "unix": 1765987654.321,
+       "t": 1765987730.2605696,
+       "cycle": 8092026,
+       "index": 1,
+       "title": "Corner Store Sunrise",
+       "offset": 51.63756960868835,
+       "startsAt": 1765987678.623,
+       "endsAt": 1765987788.4259999,
+       "chain": [
+        {
+         "cycle": 8092026,
+         "index": 1,
+         "title": "Corner Store Sunrise",
+         "kind": "track",
+         "startsAt": 1765987678.623,
+         "endsAt": 1765987788.4259999
+        },
+        {
+         "cycle": 8092027,
+         "index": 0,
+         "title": "Red Light Rain",
+         "kind": "track",
+         "startsAt": 1765987788.4259999,
+         "endsAt": 1765987896.8609998
+        },
+        {
+         "cycle": 8092027,
+         "index": 1,
+         "title": "Corner Store Sunrise",
+         "kind": "track",
+         "startsAt": 1765987896.8609998,
+         "endsAt": 1765988006.6639998
+        },
+        {
+         "cycle": 8092028,
+         "index": 0,
+         "title": "Red Light Rain",
+         "kind": "track",
+         "startsAt": 1765988006.6639998,
+         "endsAt": 1765988115.0989997
+        },
+        {
+         "cycle": 8092028,
+         "index": 1,
+         "title": "Corner Store Sunrise",
+         "kind": "track",
+         "startsAt": 1765988115.0989997,
+         "endsAt": 1765988224.9019997
+        },
+        {
+         "cycle": 8092029,
+         "index": 0,
+         "title": "Red Light Rain",
+         "kind": "track",
+         "startsAt": 1765988224.9019997,
+         "endsAt": 1765988333.3369997
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "rustline",
+     "name": "Rustline",
+     "frequency": "89.5",
+     "color": "#ff7a3d",
+     "gain": 1,
+     "placeholder": false,
+     "tracks": 2,
+     "dj": 0,
+     "ads": 0,
+     "rotation": {
+      "tracksPerBreak": 2,
+      "adEvery": 3
+     },
+     "length": 216.973,
+     "phase": 21.6385582882429,
+     "locate": [
+      {
+       "unix": 0,
+       "t": 21.6385582882429,
+       "cycle": 0,
+       "index": 0,
+       "title": "Last Bus Home",
+       "offset": 21.6385582882429,
+       "startsAt": 0,
+       "endsAt": 107.8,
+       "chain": [
+        {
+         "cycle": 0,
+         "index": 0,
+         "title": "Last Bus Home",
+         "kind": "track",
+         "startsAt": 0,
+         "endsAt": 107.8
+        },
+        {
+         "cycle": 0,
+         "index": 1,
+         "title": "Highway Nine",
+         "kind": "track",
+         "startsAt": 107.8,
+         "endsAt": 216.973
+        },
+        {
+         "cycle": 1,
+         "index": 0,
+         "title": "Last Bus Home",
+         "kind": "track",
+         "startsAt": 216.973,
+         "endsAt": 324.773
+        },
+        {
+         "cycle": 1,
+         "index": 1,
+         "title": "Highway Nine",
+         "kind": "track",
+         "startsAt": 324.773,
+         "endsAt": 433.946
+        },
+        {
+         "cycle": 2,
+         "index": 0,
+         "title": "Last Bus Home",
+         "kind": "track",
+         "startsAt": 433.946,
+         "endsAt": 541.746
+        },
+        {
+         "cycle": 2,
+         "index": 1,
+         "title": "Highway Nine",
+         "kind": "track",
+         "startsAt": 541.746,
+         "endsAt": 650.919
+        }
+       ]
+      },
+      {
+       "unix": 1,
+       "t": 22.6385582882429,
+       "cycle": 0,
+       "index": 0,
+       "title": "Last Bus Home",
+       "offset": 22.6385582882429,
+       "startsAt": 0,
+       "endsAt": 107.8,
+       "chain": [
+        {
+         "cycle": 0,
+         "index": 0,
+         "title": "Last Bus Home",
+         "kind": "track",
+         "startsAt": 0,
+         "endsAt": 107.8
+        },
+        {
+         "cycle": 0,
+         "index": 1,
+         "title": "Highway Nine",
+         "kind": "track",
+         "startsAt": 107.8,
+         "endsAt": 216.973
+        },
+        {
+         "cycle": 1,
+         "index": 0,
+         "title": "Last Bus Home",
+         "kind": "track",
+         "startsAt": 216.973,
+         "endsAt": 324.773
+        },
+        {
+         "cycle": 1,
+         "index": 1,
+         "title": "Highway Nine",
+         "kind": "track",
+         "startsAt": 324.773,
+         "endsAt": 433.946
+        },
+        {
+         "cycle": 2,
+         "index": 0,
+         "title": "Last Bus Home",
+         "kind": "track",
+         "startsAt": 433.946,
+         "endsAt": 541.746
+        },
+        {
+         "cycle": 2,
+         "index": 1,
+         "title": "Highway Nine",
+         "kind": "track",
+         "startsAt": 541.746,
+         "endsAt": 650.919
+        }
+       ]
+      },
+      {
+       "unix": 59.5,
+       "t": 81.1385582882429,
+       "cycle": 0,
+       "index": 0,
+       "title": "Last Bus Home",
+       "offset": 81.1385582882429,
+       "startsAt": 0,
+       "endsAt": 107.8,
+       "chain": [
+        {
+         "cycle": 0,
+         "index": 0,
+         "title": "Last Bus Home",
+         "kind": "track",
+         "startsAt": 0,
+         "endsAt": 107.8
+        },
+        {
+         "cycle": 0,
+         "index": 1,
+         "title": "Highway Nine",
+         "kind": "track",
+         "startsAt": 107.8,
+         "endsAt": 216.973
+        },
+        {
+         "cycle": 1,
+         "index": 0,
+         "title": "Last Bus Home",
+         "kind": "track",
+         "startsAt": 216.973,
+         "endsAt": 324.773
+        },
+        {
+         "cycle": 1,
+         "index": 1,
+         "title": "Highway Nine",
+         "kind": "track",
+         "startsAt": 324.773,
+         "endsAt": 433.946
+        },
+        {
+         "cycle": 2,
+         "index": 0,
+         "title": "Last Bus Home",
+         "kind": "track",
+         "startsAt": 433.946,
+         "endsAt": 541.746
+        },
+        {
+         "cycle": 2,
+         "index": 1,
+         "title": "Highway Nine",
+         "kind": "track",
+         "startsAt": 541.746,
+         "endsAt": 650.919
+        }
+       ]
+      },
+      {
+       "unix": 1234.567,
+       "t": 1256.2055582882429,
+       "cycle": 5,
+       "index": 1,
+       "title": "Highway Nine",
+       "offset": 63.54055828824285,
+       "startsAt": 1192.665,
+       "endsAt": 1301.838,
+       "chain": [
+        {
+         "cycle": 5,
+         "index": 1,
+         "title": "Highway Nine",
+         "kind": "track",
+         "startsAt": 1192.665,
+         "endsAt": 1301.838
+        },
+        {
+         "cycle": 6,
+         "index": 0,
+         "title": "Last Bus Home",
+         "kind": "track",
+         "startsAt": 1301.838,
+         "endsAt": 1409.638
+        },
+        {
+         "cycle": 6,
+         "index": 1,
+         "title": "Highway Nine",
+         "kind": "track",
+         "startsAt": 1409.638,
+         "endsAt": 1518.811
+        },
+        {
+         "cycle": 7,
+         "index": 0,
+         "title": "Last Bus Home",
+         "kind": "track",
+         "startsAt": 1518.811,
+         "endsAt": 1626.6109999999999
+        },
+        {
+         "cycle": 7,
+         "index": 1,
+         "title": "Highway Nine",
+         "kind": "track",
+         "startsAt": 1626.6109999999999,
+         "endsAt": 1735.7839999999999
+        },
+        {
+         "cycle": 8,
+         "index": 0,
+         "title": "Last Bus Home",
+         "kind": "track",
+         "startsAt": 1735.7839999999999,
+         "endsAt": 1843.5839999999998
+        }
+       ]
+      },
+      {
+       "unix": 1765900800,
+       "t": 1765900821.6385584,
+       "cycle": 8138804,
+       "index": 0,
+       "title": "Last Bus Home",
+       "offset": 101.34655833244324,
+       "startsAt": 1765900720.292,
+       "endsAt": 1765900828.092,
+       "chain": [
+        {
+         "cycle": 8138804,
+         "index": 0,
+         "title": "Last Bus Home",
+         "kind": "track",
+         "startsAt": 1765900720.292,
+         "endsAt": 1765900828.092
+        },
+        {
+         "cycle": 8138804,
+         "index": 1,
+         "title": "Highway Nine",
+         "kind": "track",
+         "startsAt": 1765900828.092,
+         "endsAt": 1765900937.265
+        },
+        {
+         "cycle": 8138805,
+         "index": 0,
+         "title": "Last Bus Home",
+         "kind": "track",
+         "startsAt": 1765900937.265,
+         "endsAt": 1765901045.065
+        },
+        {
+         "cycle": 8138805,
+         "index": 1,
+         "title": "Highway Nine",
+         "kind": "track",
+         "startsAt": 1765901045.065,
+         "endsAt": 1765901154.2380002
+        },
+        {
+         "cycle": 8138806,
+         "index": 0,
+         "title": "Last Bus Home",
+         "kind": "track",
+         "startsAt": 1765901154.2380002,
+         "endsAt": 1765901262.038
+        },
+        {
+         "cycle": 8138806,
+         "index": 1,
+         "title": "Highway Nine",
+         "kind": "track",
+         "startsAt": 1765901262.038,
+         "endsAt": 1765901371.2110002
+        }
+       ]
+      },
+      {
+       "unix": 1765926000.25,
+       "t": 1765926021.8885584,
+       "cycle": 8138920,
+       "index": 1,
+       "title": "Highway Nine",
+       "offset": 24.928558301925662,
+       "startsAt": 1765925996.96,
+       "endsAt": 1765926106.1330001,
+       "chain": [
+        {
+         "cycle": 8138920,
+         "index": 1,
+         "title": "Highway Nine",
+         "kind": "track",
+         "startsAt": 1765925996.96,
+         "endsAt": 1765926106.1330001
+        },
+        {
+         "cycle": 8138921,
+         "index": 0,
+         "title": "Last Bus Home",
+         "kind": "track",
+         "startsAt": 1765926106.1330001,
+         "endsAt": 1765926213.933
+        },
+        {
+         "cycle": 8138921,
+         "index": 1,
+         "title": "Highway Nine",
+         "kind": "track",
+         "startsAt": 1765926213.933,
+         "endsAt": 1765926323.1060002
+        },
+        {
+         "cycle": 8138922,
+         "index": 0,
+         "title": "Last Bus Home",
+         "kind": "track",
+         "startsAt": 1765926323.1060002,
+         "endsAt": 1765926430.9060001
+        },
+        {
+         "cycle": 8138922,
+         "index": 1,
+         "title": "Highway Nine",
+         "kind": "track",
+         "startsAt": 1765926430.9060001,
+         "endsAt": 1765926540.0790002
+        },
+        {
+         "cycle": 8138923,
+         "index": 0,
+         "title": "Last Bus Home",
+         "kind": "track",
+         "startsAt": 1765926540.0790002,
+         "endsAt": 1765926647.8790002
+        }
+       ]
+      },
+      {
+       "unix": 1765987654.321,
+       "t": 1765987675.9595585,
+       "cycle": 8139204,
+       "index": 1,
+       "title": "Highway Nine",
+       "offset": 58.66755838394165,
+       "startsAt": 1765987617.292,
+       "endsAt": 1765987726.4650002,
+       "chain": [
+        {
+         "cycle": 8139204,
+         "index": 1,
+         "title": "Highway Nine",
+         "kind": "track",
+         "startsAt": 1765987617.292,
+         "endsAt": 1765987726.4650002
+        },
+        {
+         "cycle": 8139205,
+         "index": 0,
+         "title": "Last Bus Home",
+         "kind": "track",
+         "startsAt": 1765987726.4650002,
+         "endsAt": 1765987834.265
+        },
+        {
+         "cycle": 8139205,
+         "index": 1,
+         "title": "Highway Nine",
+         "kind": "track",
+         "startsAt": 1765987834.265,
+         "endsAt": 1765987943.4380002
+        },
+        {
+         "cycle": 8139206,
+         "index": 0,
+         "title": "Last Bus Home",
+         "kind": "track",
+         "startsAt": 1765987943.4380002,
+         "endsAt": 1765988051.2380002
+        },
+        {
+         "cycle": 8139206,
+         "index": 1,
+         "title": "Highway Nine",
+         "kind": "track",
+         "startsAt": 1765988051.2380002,
+         "endsAt": 1765988160.4110003
+        },
+        {
+         "cycle": 8139207,
+         "index": 0,
+         "title": "Last Bus Home",
+         "kind": "track",
+         "startsAt": 1765988160.4110003,
+         "endsAt": 1765988268.2110002
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "sol-y-asfalto",
+     "name": "Sol y Asfalto",
+     "frequency": "97.7",
+     "color": "#ffd23f",
+     "gain": 1,
+     "placeholder": false,
+     "tracks": 2,
+     "dj": 0,
+     "ads": 0,
+     "rotation": {
+      "tracksPerBreak": 2,
+      "adEvery": 3
+     },
+     "length": 216.219,
+     "phase": 36.76271932016127,
+     "locate": [
+      {
+       "unix": 0,
+       "t": 36.76271932016127,
+       "cycle": 0,
+       "index": 0,
+       "title": "Calle Verano",
+       "offset": 36.76271932016127,
+       "startsAt": 0,
+       "endsAt": 108.374,
+       "chain": [
+        {
+         "cycle": 0,
+         "index": 0,
+         "title": "Calle Verano",
+         "kind": "track",
+         "startsAt": 0,
+         "endsAt": 108.374
+        },
+        {
+         "cycle": 0,
+         "index": 1,
+         "title": "Malecon Nocturno",
+         "kind": "track",
+         "startsAt": 108.374,
+         "endsAt": 216.219
+        },
+        {
+         "cycle": 1,
+         "index": 0,
+         "title": "Calle Verano",
+         "kind": "track",
+         "startsAt": 216.219,
+         "endsAt": 324.59299999999996
+        },
+        {
+         "cycle": 1,
+         "index": 1,
+         "title": "Malecon Nocturno",
+         "kind": "track",
+         "startsAt": 324.59299999999996,
+         "endsAt": 432.438
+        },
+        {
+         "cycle": 2,
+         "index": 0,
+         "title": "Calle Verano",
+         "kind": "track",
+         "startsAt": 432.438,
+         "endsAt": 540.812
+        },
+        {
+         "cycle": 2,
+         "index": 1,
+         "title": "Malecon Nocturno",
+         "kind": "track",
+         "startsAt": 540.812,
+         "endsAt": 648.657
+        }
+       ]
+      },
+      {
+       "unix": 1,
+       "t": 37.76271932016127,
+       "cycle": 0,
+       "index": 0,
+       "title": "Calle Verano",
+       "offset": 37.76271932016127,
+       "startsAt": 0,
+       "endsAt": 108.374,
+       "chain": [
+        {
+         "cycle": 0,
+         "index": 0,
+         "title": "Calle Verano",
+         "kind": "track",
+         "startsAt": 0,
+         "endsAt": 108.374
+        },
+        {
+         "cycle": 0,
+         "index": 1,
+         "title": "Malecon Nocturno",
+         "kind": "track",
+         "startsAt": 108.374,
+         "endsAt": 216.219
+        },
+        {
+         "cycle": 1,
+         "index": 0,
+         "title": "Calle Verano",
+         "kind": "track",
+         "startsAt": 216.219,
+         "endsAt": 324.59299999999996
+        },
+        {
+         "cycle": 1,
+         "index": 1,
+         "title": "Malecon Nocturno",
+         "kind": "track",
+         "startsAt": 324.59299999999996,
+         "endsAt": 432.438
+        },
+        {
+         "cycle": 2,
+         "index": 0,
+         "title": "Calle Verano",
+         "kind": "track",
+         "startsAt": 432.438,
+         "endsAt": 540.812
+        },
+        {
+         "cycle": 2,
+         "index": 1,
+         "title": "Malecon Nocturno",
+         "kind": "track",
+         "startsAt": 540.812,
+         "endsAt": 648.657
+        }
+       ]
+      },
+      {
+       "unix": 59.5,
+       "t": 96.26271932016127,
+       "cycle": 0,
+       "index": 0,
+       "title": "Calle Verano",
+       "offset": 96.26271932016127,
+       "startsAt": 0,
+       "endsAt": 108.374,
+       "chain": [
+        {
+         "cycle": 0,
+         "index": 0,
+         "title": "Calle Verano",
+         "kind": "track",
+         "startsAt": 0,
+         "endsAt": 108.374
+        },
+        {
+         "cycle": 0,
+         "index": 1,
+         "title": "Malecon Nocturno",
+         "kind": "track",
+         "startsAt": 108.374,
+         "endsAt": 216.219
+        },
+        {
+         "cycle": 1,
+         "index": 0,
+         "title": "Calle Verano",
+         "kind": "track",
+         "startsAt": 216.219,
+         "endsAt": 324.59299999999996
+        },
+        {
+         "cycle": 1,
+         "index": 1,
+         "title": "Malecon Nocturno",
+         "kind": "track",
+         "startsAt": 324.59299999999996,
+         "endsAt": 432.438
+        },
+        {
+         "cycle": 2,
+         "index": 0,
+         "title": "Calle Verano",
+         "kind": "track",
+         "startsAt": 432.438,
+         "endsAt": 540.812
+        },
+        {
+         "cycle": 2,
+         "index": 1,
+         "title": "Malecon Nocturno",
+         "kind": "track",
+         "startsAt": 540.812,
+         "endsAt": 648.657
+        }
+       ]
+      },
+      {
+       "unix": 1234.567,
+       "t": 1271.3297193201613,
+       "cycle": 5,
+       "index": 1,
+       "title": "Malecon Nocturno",
+       "offset": 81.86071932016128,
+       "startsAt": 1189.469,
+       "endsAt": 1297.314,
+       "chain": [
+        {
+         "cycle": 5,
+         "index": 1,
+         "title": "Malecon Nocturno",
+         "kind": "track",
+         "startsAt": 1189.469,
+         "endsAt": 1297.314
+        },
+        {
+         "cycle": 6,
+         "index": 0,
+         "title": "Calle Verano",
+         "kind": "track",
+         "startsAt": 1297.314,
+         "endsAt": 1405.688
+        },
+        {
+         "cycle": 6,
+         "index": 1,
+         "title": "Malecon Nocturno",
+         "kind": "track",
+         "startsAt": 1405.688,
+         "endsAt": 1513.5330000000001
+        },
+        {
+         "cycle": 7,
+         "index": 0,
+         "title": "Calle Verano",
+         "kind": "track",
+         "startsAt": 1513.5330000000001,
+         "endsAt": 1621.9070000000002
+        },
+        {
+         "cycle": 7,
+         "index": 1,
+         "title": "Malecon Nocturno",
+         "kind": "track",
+         "startsAt": 1621.9070000000002,
+         "endsAt": 1729.7520000000002
+        },
+        {
+         "cycle": 8,
+         "index": 0,
+         "title": "Calle Verano",
+         "kind": "track",
+         "startsAt": 1729.7520000000002,
+         "endsAt": 1838.1260000000002
+        }
+       ]
+      },
+      {
+       "unix": 1765900800,
+       "t": 1765900836.7627194,
+       "cycle": 8167186,
+       "index": 0,
+       "title": "Calle Verano",
+       "offset": 47.028719425201416,
+       "startsAt": 1765900789.734,
+       "endsAt": 1765900898.108,
+       "chain": [
+        {
+         "cycle": 8167186,
+         "index": 0,
+         "title": "Calle Verano",
+         "kind": "track",
+         "startsAt": 1765900789.734,
+         "endsAt": 1765900898.108
+        },
+        {
+         "cycle": 8167186,
+         "index": 1,
+         "title": "Malecon Nocturno",
+         "kind": "track",
+         "startsAt": 1765900898.108,
+         "endsAt": 1765901005.953
+        },
+        {
+         "cycle": 8167187,
+         "index": 0,
+         "title": "Calle Verano",
+         "kind": "track",
+         "startsAt": 1765901005.953,
+         "endsAt": 1765901114.3270001
+        },
+        {
+         "cycle": 8167187,
+         "index": 1,
+         "title": "Malecon Nocturno",
+         "kind": "track",
+         "startsAt": 1765901114.3270001,
+         "endsAt": 1765901222.1720002
+        },
+        {
+         "cycle": 8167188,
+         "index": 0,
+         "title": "Calle Verano",
+         "kind": "track",
+         "startsAt": 1765901222.1720002,
+         "endsAt": 1765901330.5460002
+        },
+        {
+         "cycle": 8167188,
+         "index": 1,
+         "title": "Malecon Nocturno",
+         "kind": "track",
+         "startsAt": 1765901330.5460002,
+         "endsAt": 1765901438.3910003
+        }
+       ]
+      },
+      {
+       "unix": 1765926000.25,
+       "t": 1765926037.0127194,
+       "cycle": 8167302,
+       "index": 1,
+       "title": "Malecon Nocturno",
+       "offset": 57.5007193813324,
+       "startsAt": 1765925979.512,
+       "endsAt": 1765926087.357,
+       "chain": [
+        {
+         "cycle": 8167302,
+         "index": 1,
+         "title": "Malecon Nocturno",
+         "kind": "track",
+         "startsAt": 1765925979.512,
+         "endsAt": 1765926087.357
+        },
+        {
+         "cycle": 8167303,
+         "index": 0,
+         "title": "Calle Verano",
+         "kind": "track",
+         "startsAt": 1765926087.357,
+         "endsAt": 1765926195.7310002
+        },
+        {
+         "cycle": 8167303,
+         "index": 1,
+         "title": "Malecon Nocturno",
+         "kind": "track",
+         "startsAt": 1765926195.7310002,
+         "endsAt": 1765926303.5760002
+        },
+        {
+         "cycle": 8167304,
+         "index": 0,
+         "title": "Calle Verano",
+         "kind": "track",
+         "startsAt": 1765926303.5760002,
+         "endsAt": 1765926411.9500003
+        },
+        {
+         "cycle": 8167304,
+         "index": 1,
+         "title": "Malecon Nocturno",
+         "kind": "track",
+         "startsAt": 1765926411.9500003,
+         "endsAt": 1765926519.7950003
+        },
+        {
+         "cycle": 8167305,
+         "index": 0,
+         "title": "Calle Verano",
+         "kind": "track",
+         "startsAt": 1765926519.7950003,
+         "endsAt": 1765926628.1690004
+        }
+       ]
+      },
+      {
+       "unix": 1765987654.321,
+       "t": 1765987691.0837195,
+       "cycle": 8167587,
+       "index": 1,
+       "title": "Malecon Nocturno",
+       "offset": 89.1567195186615,
+       "startsAt": 1765987601.927,
+       "endsAt": 1765987709.772,
+       "chain": [
+        {
+         "cycle": 8167587,
+         "index": 1,
+         "title": "Malecon Nocturno",
+         "kind": "track",
+         "startsAt": 1765987601.927,
+         "endsAt": 1765987709.772
+        },
+        {
+         "cycle": 8167588,
+         "index": 0,
+         "title": "Calle Verano",
+         "kind": "track",
+         "startsAt": 1765987709.772,
+         "endsAt": 1765987818.1460001
+        },
+        {
+         "cycle": 8167588,
+         "index": 1,
+         "title": "Malecon Nocturno",
+         "kind": "track",
+         "startsAt": 1765987818.1460001,
+         "endsAt": 1765987925.9910002
+        },
+        {
+         "cycle": 8167589,
+         "index": 0,
+         "title": "Calle Verano",
+         "kind": "track",
+         "startsAt": 1765987925.9910002,
+         "endsAt": 1765988034.3650002
+        },
+        {
+         "cycle": 8167589,
+         "index": 1,
+         "title": "Malecon Nocturno",
+         "kind": "track",
+         "startsAt": 1765988034.3650002,
+         "endsAt": 1765988142.2100003
+        },
+        {
+         "cycle": 8167590,
+         "index": 0,
+         "title": "Calle Verano",
+         "kind": "track",
+         "startsAt": 1765988142.2100003,
+         "endsAt": 1765988250.5840003
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "quiet-hours",
+     "name": "Quiet Hours",
+     "frequency": "105.9",
+     "color": "#8fb8ff",
+     "gain": 1,
+     "placeholder": false,
+     "tracks": 2,
+     "dj": 0,
+     "ads": 0,
+     "rotation": {
+      "tracksPerBreak": 2,
+      "adEvery": 3
+     },
+     "length": 219.555,
+     "phase": 131.23106836921886,
+     "locate": [
+      {
+       "unix": 0,
+       "t": 131.23106836921886,
+       "cycle": 0,
+       "index": 1,
+       "title": "Harbour Haze",
+       "offset": 21.298068369218853,
+       "startsAt": 109.933,
+       "endsAt": 219.555,
+       "chain": [
+        {
+         "cycle": 0,
+         "index": 1,
+         "title": "Harbour Haze",
+         "kind": "track",
+         "startsAt": 109.933,
+         "endsAt": 219.555
+        },
+        {
+         "cycle": 1,
+         "index": 0,
+         "title": "Empty Overpass",
+         "kind": "track",
+         "startsAt": 219.555,
+         "endsAt": 329.488
+        },
+        {
+         "cycle": 1,
+         "index": 1,
+         "title": "Harbour Haze",
+         "kind": "track",
+         "startsAt": 329.488,
+         "endsAt": 439.11
+        },
+        {
+         "cycle": 2,
+         "index": 0,
+         "title": "Empty Overpass",
+         "kind": "track",
+         "startsAt": 439.11,
+         "endsAt": 549.043
+        },
+        {
+         "cycle": 2,
+         "index": 1,
+         "title": "Harbour Haze",
+         "kind": "track",
+         "startsAt": 549.043,
+         "endsAt": 658.665
+        },
+        {
+         "cycle": 3,
+         "index": 0,
+         "title": "Empty Overpass",
+         "kind": "track",
+         "startsAt": 658.665,
+         "endsAt": 768.598
+        }
+       ]
+      },
+      {
+       "unix": 1,
+       "t": 132.23106836921886,
+       "cycle": 0,
+       "index": 1,
+       "title": "Harbour Haze",
+       "offset": 22.298068369218853,
+       "startsAt": 109.933,
+       "endsAt": 219.555,
+       "chain": [
+        {
+         "cycle": 0,
+         "index": 1,
+         "title": "Harbour Haze",
+         "kind": "track",
+         "startsAt": 109.933,
+         "endsAt": 219.555
+        },
+        {
+         "cycle": 1,
+         "index": 0,
+         "title": "Empty Overpass",
+         "kind": "track",
+         "startsAt": 219.555,
+         "endsAt": 329.488
+        },
+        {
+         "cycle": 1,
+         "index": 1,
+         "title": "Harbour Haze",
+         "kind": "track",
+         "startsAt": 329.488,
+         "endsAt": 439.11
+        },
+        {
+         "cycle": 2,
+         "index": 0,
+         "title": "Empty Overpass",
+         "kind": "track",
+         "startsAt": 439.11,
+         "endsAt": 549.043
+        },
+        {
+         "cycle": 2,
+         "index": 1,
+         "title": "Harbour Haze",
+         "kind": "track",
+         "startsAt": 549.043,
+         "endsAt": 658.665
+        },
+        {
+         "cycle": 3,
+         "index": 0,
+         "title": "Empty Overpass",
+         "kind": "track",
+         "startsAt": 658.665,
+         "endsAt": 768.598
+        }
+       ]
+      },
+      {
+       "unix": 59.5,
+       "t": 190.73106836921886,
+       "cycle": 0,
+       "index": 1,
+       "title": "Harbour Haze",
+       "offset": 80.79806836921885,
+       "startsAt": 109.933,
+       "endsAt": 219.555,
+       "chain": [
+        {
+         "cycle": 0,
+         "index": 1,
+         "title": "Harbour Haze",
+         "kind": "track",
+         "startsAt": 109.933,
+         "endsAt": 219.555
+        },
+        {
+         "cycle": 1,
+         "index": 0,
+         "title": "Empty Overpass",
+         "kind": "track",
+         "startsAt": 219.555,
+         "endsAt": 329.488
+        },
+        {
+         "cycle": 1,
+         "index": 1,
+         "title": "Harbour Haze",
+         "kind": "track",
+         "startsAt": 329.488,
+         "endsAt": 439.11
+        },
+        {
+         "cycle": 2,
+         "index": 0,
+         "title": "Empty Overpass",
+         "kind": "track",
+         "startsAt": 439.11,
+         "endsAt": 549.043
+        },
+        {
+         "cycle": 2,
+         "index": 1,
+         "title": "Harbour Haze",
+         "kind": "track",
+         "startsAt": 549.043,
+         "endsAt": 658.665
+        },
+        {
+         "cycle": 3,
+         "index": 0,
+         "title": "Empty Overpass",
+         "kind": "track",
+         "startsAt": 658.665,
+         "endsAt": 768.598
+        }
+       ]
+      },
+      {
+       "unix": 1234.567,
+       "t": 1365.798068369219,
+       "cycle": 6,
+       "index": 0,
+       "title": "Empty Overpass",
+       "offset": 48.468068369219054,
+       "startsAt": 1317.33,
+       "endsAt": 1427.263,
+       "chain": [
+        {
+         "cycle": 6,
+         "index": 0,
+         "title": "Empty Overpass",
+         "kind": "track",
+         "startsAt": 1317.33,
+         "endsAt": 1427.263
+        },
+        {
+         "cycle": 6,
+         "index": 1,
+         "title": "Harbour Haze",
+         "kind": "track",
+         "startsAt": 1427.263,
+         "endsAt": 1536.885
+        },
+        {
+         "cycle": 7,
+         "index": 0,
+         "title": "Empty Overpass",
+         "kind": "track",
+         "startsAt": 1536.885,
+         "endsAt": 1646.818
+        },
+        {
+         "cycle": 7,
+         "index": 1,
+         "title": "Harbour Haze",
+         "kind": "track",
+         "startsAt": 1646.818,
+         "endsAt": 1756.44
+        },
+        {
+         "cycle": 8,
+         "index": 0,
+         "title": "Empty Overpass",
+         "kind": "track",
+         "startsAt": 1756.44,
+         "endsAt": 1866.373
+        },
+        {
+         "cycle": 8,
+         "index": 1,
+         "title": "Harbour Haze",
+         "kind": "track",
+         "startsAt": 1866.373,
+         "endsAt": 1975.9950000000001
+        }
+       ]
+      },
+      {
+       "unix": 1765900800,
+       "t": 1765900931.2310684,
+       "cycle": 8043091,
+       "index": 0,
+       "title": "Empty Overpass",
+       "offset": 86.72606825828552,
+       "startsAt": 1765900844.505,
+       "endsAt": 1765900954.4380002,
+       "chain": [
+        {
+         "cycle": 8043091,
+         "index": 0,
+         "title": "Empty Overpass",
+         "kind": "track",
+         "startsAt": 1765900844.505,
+         "endsAt": 1765900954.4380002
+        },
+        {
+         "cycle": 8043091,
+         "index": 1,
+         "title": "Harbour Haze",
+         "kind": "track",
+         "startsAt": 1765900954.4380002,
+         "endsAt": 1765901064.0600002
+        },
+        {
+         "cycle": 8043092,
+         "index": 0,
+         "title": "Empty Overpass",
+         "kind": "track",
+         "startsAt": 1765901064.0600002,
+         "endsAt": 1765901173.9930003
+        },
+        {
+         "cycle": 8043092,
+         "index": 1,
+         "title": "Harbour Haze",
+         "kind": "track",
+         "startsAt": 1765901173.9930003,
+         "endsAt": 1765901283.6150002
+        },
+        {
+         "cycle": 8043093,
+         "index": 0,
+         "title": "Empty Overpass",
+         "kind": "track",
+         "startsAt": 1765901283.6150002,
+         "endsAt": 1765901393.5480003
+        },
+        {
+         "cycle": 8043093,
+         "index": 1,
+         "title": "Harbour Haze",
+         "kind": "track",
+         "startsAt": 1765901393.5480003,
+         "endsAt": 1765901503.1700003
+        }
+       ]
+      },
+      {
+       "unix": 1765926000.25,
+       "t": 1765926131.4810684,
+       "cycle": 8043206,
+       "index": 0,
+       "title": "Empty Overpass",
+       "offset": 38.15106821060181,
+       "startsAt": 1765926093.3300002,
+       "endsAt": 1765926203.2630002,
+       "chain": [
+        {
+         "cycle": 8043206,
+         "index": 0,
+         "title": "Empty Overpass",
+         "kind": "track",
+         "startsAt": 1765926093.3300002,
+         "endsAt": 1765926203.2630002
+        },
+        {
+         "cycle": 8043206,
+         "index": 1,
+         "title": "Harbour Haze",
+         "kind": "track",
+         "startsAt": 1765926203.2630002,
+         "endsAt": 1765926312.8850002
+        },
+        {
+         "cycle": 8043207,
+         "index": 0,
+         "title": "Empty Overpass",
+         "kind": "track",
+         "startsAt": 1765926312.8850002,
+         "endsAt": 1765926422.8180003
+        },
+        {
+         "cycle": 8043207,
+         "index": 1,
+         "title": "Harbour Haze",
+         "kind": "track",
+         "startsAt": 1765926422.8180003,
+         "endsAt": 1765926532.4400003
+        },
+        {
+         "cycle": 8043208,
+         "index": 0,
+         "title": "Empty Overpass",
+         "kind": "track",
+         "startsAt": 1765926532.4400003,
+         "endsAt": 1765926642.3730004
+        },
+        {
+         "cycle": 8043208,
+         "index": 1,
+         "title": "Harbour Haze",
+         "kind": "track",
+         "startsAt": 1765926642.3730004,
+         "endsAt": 1765926751.9950004
+        }
+       ]
+      },
+      {
+       "unix": 1765987654.321,
+       "t": 1765987785.5520685,
+       "cycle": 8043486,
+       "index": 1,
+       "title": "Harbour Haze",
+       "offset": 106.88906845283508,
+       "startsAt": 1765987678.663,
+       "endsAt": 1765987788.285,
+       "chain": [
+        {
+         "cycle": 8043486,
+         "index": 1,
+         "title": "Harbour Haze",
+         "kind": "track",
+         "startsAt": 1765987678.663,
+         "endsAt": 1765987788.285
+        },
+        {
+         "cycle": 8043487,
+         "index": 0,
+         "title": "Empty Overpass",
+         "kind": "track",
+         "startsAt": 1765987788.285,
+         "endsAt": 1765987898.2180002
+        },
+        {
+         "cycle": 8043487,
+         "index": 1,
+         "title": "Harbour Haze",
+         "kind": "track",
+         "startsAt": 1765987898.2180002,
+         "endsAt": 1765988007.8400002
+        },
+        {
+         "cycle": 8043488,
+         "index": 0,
+         "title": "Empty Overpass",
+         "kind": "track",
+         "startsAt": 1765988007.8400002,
+         "endsAt": 1765988117.7730002
+        },
+        {
+         "cycle": 8043488,
+         "index": 1,
+         "title": "Harbour Haze",
+         "kind": "track",
+         "startsAt": 1765988117.7730002,
+         "endsAt": 1765988227.3950002
+        },
+        {
+         "cycle": 8043489,
+         "index": 0,
+         "title": "Empty Overpass",
+         "kind": "track",
+         "startsAt": 1765988227.3950002,
+         "endsAt": 1765988337.3280003
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "placeholder-pulse",
+     "name": "Placeholder Pulse",
+     "frequency": "88.1",
+     "color": "#ff4fd8",
+     "gain": 1,
+     "placeholder": true,
+     "tracks": 2,
+     "dj": 1,
+     "ads": 1,
+     "rotation": {
+      "tracksPerBreak": 1,
+      "adEvery": 3
+     },
+     "length": 40.804,
+     "phase": 16.380474108753727,
+     "locate": [
+      {
+       "unix": 0,
+       "t": 16.380474108753727,
+       "cycle": 0,
+       "index": 0,
+       "title": "Test Groove A",
+       "offset": 16.380474108753727,
+       "startsAt": 0,
+       "endsAt": 18.461,
+       "chain": [
+        {
+         "cycle": 0,
+         "index": 0,
+         "title": "Test Groove A",
+         "kind": "track",
+         "startsAt": 0,
+         "endsAt": 18.461
+        },
+        {
+         "cycle": 0,
+         "index": 1,
+         "title": "Placeholder Pulse ID (test chime)",
+         "kind": "dj",
+         "startsAt": 18.461,
+         "endsAt": 21.061
+        },
+        {
+         "cycle": 0,
+         "index": 2,
+         "title": "Test Groove B",
+         "kind": "track",
+         "startsAt": 21.061,
+         "endsAt": 38.204
+        },
+        {
+         "cycle": 0,
+         "index": 3,
+         "title": "Placeholder Pulse ID (test chime)",
+         "kind": "dj",
+         "startsAt": 38.204,
+         "endsAt": 40.804
+        },
+        {
+         "cycle": 1,
+         "index": 0,
+         "title": "Test Groove A",
+         "kind": "track",
+         "startsAt": 40.804,
+         "endsAt": 59.265
+        },
+        {
+         "cycle": 1,
+         "index": 1,
+         "title": "Placeholder Pulse ID (test chime)",
+         "kind": "dj",
+         "startsAt": 59.265,
+         "endsAt": 61.865
+        }
+       ]
+      },
+      {
+       "unix": 1,
+       "t": 17.380474108753727,
+       "cycle": 0,
+       "index": 0,
+       "title": "Test Groove A",
+       "offset": 17.380474108753727,
+       "startsAt": 0,
+       "endsAt": 18.461,
+       "chain": [
+        {
+         "cycle": 0,
+         "index": 0,
+         "title": "Test Groove A",
+         "kind": "track",
+         "startsAt": 0,
+         "endsAt": 18.461
+        },
+        {
+         "cycle": 0,
+         "index": 1,
+         "title": "Placeholder Pulse ID (test chime)",
+         "kind": "dj",
+         "startsAt": 18.461,
+         "endsAt": 21.061
+        },
+        {
+         "cycle": 0,
+         "index": 2,
+         "title": "Test Groove B",
+         "kind": "track",
+         "startsAt": 21.061,
+         "endsAt": 38.204
+        },
+        {
+         "cycle": 0,
+         "index": 3,
+         "title": "Placeholder Pulse ID (test chime)",
+         "kind": "dj",
+         "startsAt": 38.204,
+         "endsAt": 40.804
+        },
+        {
+         "cycle": 1,
+         "index": 0,
+         "title": "Test Groove A",
+         "kind": "track",
+         "startsAt": 40.804,
+         "endsAt": 59.265
+        },
+        {
+         "cycle": 1,
+         "index": 1,
+         "title": "Placeholder Pulse ID (test chime)",
+         "kind": "dj",
+         "startsAt": 59.265,
+         "endsAt": 61.865
+        }
+       ]
+      },
+      {
+       "unix": 59.5,
+       "t": 75.88047410875373,
+       "cycle": 1,
+       "index": 2,
+       "title": "Test Groove B",
+       "offset": 14.015474108753729,
+       "startsAt": 61.865,
+       "endsAt": 79.00800000000001,
+       "chain": [
+        {
+         "cycle": 1,
+         "index": 2,
+         "title": "Test Groove B",
+         "kind": "track",
+         "startsAt": 61.865,
+         "endsAt": 79.00800000000001
+        },
+        {
+         "cycle": 1,
+         "index": 3,
+         "title": "Placeholder Pulse ID (test chime)",
+         "kind": "dj",
+         "startsAt": 79.00800000000001,
+         "endsAt": 81.608
+        },
+        {
+         "cycle": 2,
+         "index": 0,
+         "title": "Test Groove A",
+         "kind": "track",
+         "startsAt": 81.608,
+         "endsAt": 100.069
+        },
+        {
+         "cycle": 2,
+         "index": 1,
+         "title": "Placeholder Pulse ID (test chime)",
+         "kind": "dj",
+         "startsAt": 100.069,
+         "endsAt": 102.669
+        },
+        {
+         "cycle": 2,
+         "index": 2,
+         "title": "Test Groove B",
+         "kind": "track",
+         "startsAt": 102.669,
+         "endsAt": 119.812
+        },
+        {
+         "cycle": 2,
+         "index": 3,
+         "title": "Placeholder Pulse ID (test chime)",
+         "kind": "dj",
+         "startsAt": 119.812,
+         "endsAt": 122.41199999999999
+        }
+       ]
+      },
+      {
+       "unix": 1234.567,
+       "t": 1250.9474741087538,
+       "cycle": 30,
+       "index": 2,
+       "title": "Test Groove B",
+       "offset": 5.766474108753677,
+       "startsAt": 1245.181,
+       "endsAt": 1262.324,
+       "chain": [
+        {
+         "cycle": 30,
+         "index": 2,
+         "title": "Test Groove B",
+         "kind": "track",
+         "startsAt": 1245.181,
+         "endsAt": 1262.324
+        },
+        {
+         "cycle": 30,
+         "index": 3,
+         "title": "Placeholder Pulse ID (test chime)",
+         "kind": "dj",
+         "startsAt": 1262.324,
+         "endsAt": 1264.924
+        },
+        {
+         "cycle": 31,
+         "index": 0,
+         "title": "Test Groove A",
+         "kind": "track",
+         "startsAt": 1264.924,
+         "endsAt": 1283.385
+        },
+        {
+         "cycle": 31,
+         "index": 1,
+         "title": "Placeholder Pulse ID (test chime)",
+         "kind": "dj",
+         "startsAt": 1283.385,
+         "endsAt": 1285.985
+        },
+        {
+         "cycle": 31,
+         "index": 2,
+         "title": "Test Groove B",
+         "kind": "track",
+         "startsAt": 1285.985,
+         "endsAt": 1303.128
+        },
+        {
+         "cycle": 31,
+         "index": 3,
+         "title": "Placeholder Pulse ID (test chime)",
+         "kind": "dj",
+         "startsAt": 1303.128,
+         "endsAt": 1305.7279999999998
+        }
+       ]
+      },
+      {
+       "unix": 1765900800,
+       "t": 1765900816.380474,
+       "cycle": 43277639,
+       "index": 2,
+       "title": "Test Groove B",
+       "offset": 13.563474048614502,
+       "startsAt": 1765900802.8170002,
+       "endsAt": 1765900819.96,
+       "chain": [
+        {
+         "cycle": 43277639,
+         "index": 2,
+         "title": "Test Groove B",
+         "kind": "track",
+         "startsAt": 1765900802.8170002,
+         "endsAt": 1765900819.96
+        },
+        {
+         "cycle": 43277639,
+         "index": 3,
+         "title": "Placeholder Pulse ID (test chime)",
+         "kind": "dj",
+         "startsAt": 1765900819.96,
+         "endsAt": 1765900822.56
+        },
+        {
+         "cycle": 43277640,
+         "index": 0,
+         "title": "Test Groove A",
+         "kind": "track",
+         "startsAt": 1765900822.56,
+         "endsAt": 1765900841.021
+        },
+        {
+         "cycle": 43277640,
+         "index": 1,
+         "title": "Placeholder Pulse ID (test chime)",
+         "kind": "dj",
+         "startsAt": 1765900841.021,
+         "endsAt": 1765900843.6209998
+        },
+        {
+         "cycle": 43277640,
+         "index": 2,
+         "title": "Test Groove B",
+         "kind": "track",
+         "startsAt": 1765900843.6209998,
+         "endsAt": 1765900860.7639997
+        },
+        {
+         "cycle": 43277640,
+         "index": 3,
+         "title": "Placeholder Pulse ID (test chime)",
+         "kind": "dj",
+         "startsAt": 1765900860.7639997,
+         "endsAt": 1765900863.3639996
+        }
+       ]
+      },
+      {
+       "unix": 1765926000.25,
+       "t": 1765926016.630474,
+       "cycle": 43278257,
+       "index": 0,
+       "title": "Test Groove A",
+       "offset": 18.002474069595337,
+       "startsAt": 1765925998.628,
+       "endsAt": 1765926017.089,
+       "chain": [
+        {
+         "cycle": 43278257,
+         "index": 0,
+         "title": "Test Groove A",
+         "kind": "track",
+         "startsAt": 1765925998.628,
+         "endsAt": 1765926017.089
+        },
+        {
+         "cycle": 43278257,
+         "index": 1,
+         "title": "Placeholder Pulse ID (test chime)",
+         "kind": "dj",
+         "startsAt": 1765926017.089,
+         "endsAt": 1765926019.689
+        },
+        {
+         "cycle": 43278257,
+         "index": 2,
+         "title": "Test Groove B",
+         "kind": "track",
+         "startsAt": 1765926019.689,
+         "endsAt": 1765926036.8319998
+        },
+        {
+         "cycle": 43278257,
+         "index": 3,
+         "title": "Placeholder Pulse ID (test chime)",
+         "kind": "dj",
+         "startsAt": 1765926036.8319998,
+         "endsAt": 1765926039.4319997
+        },
+        {
+         "cycle": 43278258,
+         "index": 0,
+         "title": "Test Groove A",
+         "kind": "track",
+         "startsAt": 1765926039.4319997,
+         "endsAt": 1765926057.8929996
+        },
+        {
+         "cycle": 43278258,
+         "index": 1,
+         "title": "Placeholder Pulse ID (test chime)",
+         "kind": "dj",
+         "startsAt": 1765926057.8929996,
+         "endsAt": 1765926060.4929996
+        }
+       ]
+      },
+      {
+       "unix": 1765987654.321,
+       "t": 1765987670.7014742,
+       "cycle": 43279768,
+       "index": 0,
+       "title": "Test Groove A",
+       "offset": 17.22947406768799,
+       "startsAt": 1765987653.4720001,
+       "endsAt": 1765987671.933,
+       "chain": [
+        {
+         "cycle": 43279768,
+         "index": 0,
+         "title": "Test Groove A",
+         "kind": "track",
+         "startsAt": 1765987653.4720001,
+         "endsAt": 1765987671.933
+        },
+        {
+         "cycle": 43279768,
+         "index": 1,
+         "title": "Placeholder Pulse ID (test chime)",
+         "kind": "dj",
+         "startsAt": 1765987671.933,
+         "endsAt": 1765987674.533
+        },
+        {
+         "cycle": 43279768,
+         "index": 2,
+         "title": "Test Groove B",
+         "kind": "track",
+         "startsAt": 1765987674.533,
+         "endsAt": 1765987691.6759999
+        },
+        {
+         "cycle": 43279768,
+         "index": 3,
+         "title": "Placeholder Pulse ID (test chime)",
+         "kind": "dj",
+         "startsAt": 1765987691.6759999,
+         "endsAt": 1765987694.2759998
+        },
+        {
+         "cycle": 43279769,
+         "index": 0,
+         "title": "Test Groove A",
+         "kind": "track",
+         "startsAt": 1765987694.2759998,
+         "endsAt": 1765987712.7369998
+        },
+        {
+         "cycle": 43279769,
+         "index": 1,
+         "title": "Placeholder Pulse ID (test chime)",
+         "kind": "dj",
+         "startsAt": 1765987712.7369998,
+         "endsAt": 1765987715.3369997
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "placeholder-pad",
+     "name": "Placeholder Pad",
+     "frequency": "94.7",
+     "color": "#5cd2ff",
+     "gain": 1,
+     "placeholder": true,
+     "tracks": 2,
+     "dj": 1,
+     "ads": 1,
+     "rotation": {
+      "tracksPerBreak": 1,
+      "adEvery": 3
+     },
+     "length": 47.018,
+     "phase": 21.511323961914517,
+     "locate": [
+      {
+       "unix": 0,
+       "t": 21.511323961914517,
+       "cycle": 0,
+       "index": 0,
+       "title": "Test Pad A",
+       "offset": 21.511323961914517,
+       "startsAt": 0,
+       "endsAt": 21.818,
+       "chain": [
+        {
+         "cycle": 0,
+         "index": 0,
+         "title": "Test Pad A",
+         "kind": "track",
+         "startsAt": 0,
+         "endsAt": 21.818
+        },
+        {
+         "cycle": 0,
+         "index": 1,
+         "title": "Placeholder Pad ID (test chime)",
+         "kind": "dj",
+         "startsAt": 21.818,
+         "endsAt": 24.418000000000003
+        },
+        {
+         "cycle": 0,
+         "index": 2,
+         "title": "Test Pad B",
+         "kind": "track",
+         "startsAt": 24.418000000000003,
+         "endsAt": 44.418000000000006
+        },
+        {
+         "cycle": 0,
+         "index": 3,
+         "title": "Placeholder Pad ID (test chime)",
+         "kind": "dj",
+         "startsAt": 44.418000000000006,
+         "endsAt": 47.01800000000001
+        },
+        {
+         "cycle": 1,
+         "index": 0,
+         "title": "Test Pad A",
+         "kind": "track",
+         "startsAt": 47.01800000000001,
+         "endsAt": 68.83600000000001
+        },
+        {
+         "cycle": 1,
+         "index": 1,
+         "title": "Placeholder Pad ID (test chime)",
+         "kind": "dj",
+         "startsAt": 68.83600000000001,
+         "endsAt": 71.436
+        }
+       ]
+      },
+      {
+       "unix": 1,
+       "t": 22.511323961914517,
+       "cycle": 0,
+       "index": 1,
+       "title": "Placeholder Pad ID (test chime)",
+       "offset": 0.6933239619145155,
+       "startsAt": 21.818,
+       "endsAt": 24.418000000000003,
+       "chain": [
+        {
+         "cycle": 0,
+         "index": 1,
+         "title": "Placeholder Pad ID (test chime)",
+         "kind": "dj",
+         "startsAt": 21.818,
+         "endsAt": 24.418000000000003
+        },
+        {
+         "cycle": 0,
+         "index": 2,
+         "title": "Test Pad B",
+         "kind": "track",
+         "startsAt": 24.418000000000003,
+         "endsAt": 44.418000000000006
+        },
+        {
+         "cycle": 0,
+         "index": 3,
+         "title": "Placeholder Pad ID (test chime)",
+         "kind": "dj",
+         "startsAt": 44.418000000000006,
+         "endsAt": 47.01800000000001
+        },
+        {
+         "cycle": 1,
+         "index": 0,
+         "title": "Test Pad A",
+         "kind": "track",
+         "startsAt": 47.01800000000001,
+         "endsAt": 68.83600000000001
+        },
+        {
+         "cycle": 1,
+         "index": 1,
+         "title": "Placeholder Pad ID (test chime)",
+         "kind": "dj",
+         "startsAt": 68.83600000000001,
+         "endsAt": 71.436
+        },
+        {
+         "cycle": 1,
+         "index": 2,
+         "title": "Test Pad B",
+         "kind": "track",
+         "startsAt": 71.436,
+         "endsAt": 91.436
+        }
+       ]
+      },
+      {
+       "unix": 59.5,
+       "t": 81.01132396191451,
+       "cycle": 1,
+       "index": 2,
+       "title": "Test Pad B",
+       "offset": 9.57532396191451,
+       "startsAt": 71.436,
+       "endsAt": 91.436,
+       "chain": [
+        {
+         "cycle": 1,
+         "index": 2,
+         "title": "Test Pad B",
+         "kind": "track",
+         "startsAt": 71.436,
+         "endsAt": 91.436
+        },
+        {
+         "cycle": 1,
+         "index": 3,
+         "title": "Placeholder Pad ID (test chime)",
+         "kind": "dj",
+         "startsAt": 91.436,
+         "endsAt": 94.036
+        },
+        {
+         "cycle": 2,
+         "index": 0,
+         "title": "Test Pad A",
+         "kind": "track",
+         "startsAt": 94.036,
+         "endsAt": 115.854
+        },
+        {
+         "cycle": 2,
+         "index": 1,
+         "title": "Placeholder Pad ID (test chime)",
+         "kind": "dj",
+         "startsAt": 115.854,
+         "endsAt": 118.454
+        },
+        {
+         "cycle": 2,
+         "index": 2,
+         "title": "Test Pad B",
+         "kind": "track",
+         "startsAt": 118.454,
+         "endsAt": 138.454
+        },
+        {
+         "cycle": 2,
+         "index": 3,
+         "title": "Placeholder Pad ID (test chime)",
+         "kind": "dj",
+         "startsAt": 138.454,
+         "endsAt": 141.054
+        }
+       ]
+      },
+      {
+       "unix": 1234.567,
+       "t": 1256.0783239619145,
+       "cycle": 26,
+       "index": 2,
+       "title": "Test Pad B",
+       "offset": 9.192323961914443,
+       "startsAt": 1246.886,
+       "endsAt": 1266.886,
+       "chain": [
+        {
+         "cycle": 26,
+         "index": 2,
+         "title": "Test Pad B",
+         "kind": "track",
+         "startsAt": 1246.886,
+         "endsAt": 1266.886
+        },
+        {
+         "cycle": 26,
+         "index": 3,
+         "title": "Placeholder Pad ID (test chime)",
+         "kind": "dj",
+         "startsAt": 1266.886,
+         "endsAt": 1269.4859999999999
+        },
+        {
+         "cycle": 27,
+         "index": 0,
+         "title": "Test Pad A",
+         "kind": "track",
+         "startsAt": 1269.4859999999999,
+         "endsAt": 1291.3039999999999
+        },
+        {
+         "cycle": 27,
+         "index": 1,
+         "title": "Placeholder Pad ID (test chime)",
+         "kind": "dj",
+         "startsAt": 1291.3039999999999,
+         "endsAt": 1293.9039999999998
+        },
+        {
+         "cycle": 27,
+         "index": 2,
+         "title": "Test Pad B",
+         "kind": "track",
+         "startsAt": 1293.9039999999998,
+         "endsAt": 1313.9039999999998
+        },
+        {
+         "cycle": 27,
+         "index": 3,
+         "title": "Placeholder Pad ID (test chime)",
+         "kind": "dj",
+         "startsAt": 1313.9039999999998,
+         "endsAt": 1316.5039999999997
+        }
+       ]
+      },
+      {
+       "unix": 1765900800,
+       "t": 1765900821.511324,
+       "cycle": 37557973,
+       "index": 3,
+       "title": "Placeholder Pad ID (test chime)",
+       "offset": 2.5793239898681577,
+       "startsAt": 1765900818.932,
+       "endsAt": 1765900821.5319998,
+       "chain": [
+        {
+         "cycle": 37557973,
+         "index": 3,
+         "title": "Placeholder Pad ID (test chime)",
+         "kind": "dj",
+         "startsAt": 1765900818.932,
+         "endsAt": 1765900821.5319998
+        },
+        {
+         "cycle": 37557974,
+         "index": 0,
+         "title": "Test Pad A",
+         "kind": "track",
+         "startsAt": 1765900821.5319998,
+         "endsAt": 1765900843.35
+        },
+        {
+         "cycle": 37557974,
+         "index": 1,
+         "title": "Placeholder Pad ID (test chime)",
+         "kind": "dj",
+         "startsAt": 1765900843.35,
+         "endsAt": 1765900845.9499998
+        },
+        {
+         "cycle": 37557974,
+         "index": 2,
+         "title": "Test Pad B",
+         "kind": "track",
+         "startsAt": 1765900845.9499998,
+         "endsAt": 1765900865.9499998
+        },
+        {
+         "cycle": 37557974,
+         "index": 3,
+         "title": "Placeholder Pad ID (test chime)",
+         "kind": "dj",
+         "startsAt": 1765900865.9499998,
+         "endsAt": 1765900868.5499997
+        },
+        {
+         "cycle": 37557975,
+         "index": 0,
+         "title": "Test Pad A",
+         "kind": "track",
+         "startsAt": 1765900868.5499997,
+         "endsAt": 1765900890.3679998
+        }
+       ]
+      },
+      {
+       "unix": 1765926000.25,
+       "t": 1765926021.761324,
+       "cycle": 37558509,
+       "index": 3,
+       "title": "Placeholder Pad ID (test chime)",
+       "offset": 1.181323987960809,
+       "startsAt": 1765926020.58,
+       "endsAt": 1765926023.1799998,
+       "chain": [
+        {
+         "cycle": 37558509,
+         "index": 3,
+         "title": "Placeholder Pad ID (test chime)",
+         "kind": "dj",
+         "startsAt": 1765926020.58,
+         "endsAt": 1765926023.1799998
+        },
+        {
+         "cycle": 37558510,
+         "index": 0,
+         "title": "Test Pad A",
+         "kind": "track",
+         "startsAt": 1765926023.1799998,
+         "endsAt": 1765926044.998
+        },
+        {
+         "cycle": 37558510,
+         "index": 1,
+         "title": "Placeholder Pad ID (test chime)",
+         "kind": "dj",
+         "startsAt": 1765926044.998,
+         "endsAt": 1765926047.5979998
+        },
+        {
+         "cycle": 37558510,
+         "index": 2,
+         "title": "Test Pad B",
+         "kind": "track",
+         "startsAt": 1765926047.5979998,
+         "endsAt": 1765926067.5979998
+        },
+        {
+         "cycle": 37558510,
+         "index": 3,
+         "title": "Placeholder Pad ID (test chime)",
+         "kind": "dj",
+         "startsAt": 1765926067.5979998,
+         "endsAt": 1765926070.1979997
+        },
+        {
+         "cycle": 37558511,
+         "index": 0,
+         "title": "Test Pad A",
+         "kind": "track",
+         "startsAt": 1765926070.1979997,
+         "endsAt": 1765926092.0159998
+        }
+       ]
+      },
+      {
+       "unix": 1765987654.321,
+       "t": 1765987675.832324,
+       "cycle": 37559821,
+       "index": 0,
+       "title": "Test Pad A",
+       "offset": 12.05432391166687,
+       "startsAt": 1765987663.778,
+       "endsAt": 1765987685.5960002,
+       "chain": [
+        {
+         "cycle": 37559821,
+         "index": 0,
+         "title": "Test Pad A",
+         "kind": "track",
+         "startsAt": 1765987663.778,
+         "endsAt": 1765987685.5960002
+        },
+        {
+         "cycle": 37559821,
+         "index": 1,
+         "title": "Placeholder Pad ID (test chime)",
+         "kind": "dj",
+         "startsAt": 1765987685.5960002,
+         "endsAt": 1765987688.196
+        },
+        {
+         "cycle": 37559821,
+         "index": 2,
+         "title": "Test Pad B",
+         "kind": "track",
+         "startsAt": 1765987688.196,
+         "endsAt": 1765987708.196
+        },
+        {
+         "cycle": 37559821,
+         "index": 3,
+         "title": "Placeholder Pad ID (test chime)",
+         "kind": "dj",
+         "startsAt": 1765987708.196,
+         "endsAt": 1765987710.796
+        },
+        {
+         "cycle": 37559822,
+         "index": 0,
+         "title": "Test Pad A",
+         "kind": "track",
+         "startsAt": 1765987710.796,
+         "endsAt": 1765987732.614
+        },
+        {
+         "cycle": 37559822,
+         "index": 1,
+         "title": "Placeholder Pad ID (test chime)",
+         "kind": "dj",
+         "startsAt": 1765987732.614,
+         "endsAt": 1765987735.214
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "placeholder-blips",
+     "name": "Placeholder Blips",
+     "frequency": "101.3",
+     "color": "#9dff6b",
+     "gain": 1,
+     "placeholder": true,
+     "tracks": 2,
+     "dj": 1,
+     "ads": 1,
+     "rotation": {
+      "tracksPerBreak": 1,
+      "adEvery": 3
+     },
+     "length": 40.400000000000006,
+     "phase": 33.55587901165709,
+     "locate": [
+      {
+       "unix": 0,
+       "t": 33.55587901165709,
+       "cycle": 0,
+       "index": 2,
+       "title": "Test Blips B",
+       "offset": 14.955879011657089,
+       "startsAt": 18.6,
+       "endsAt": 37.8,
+       "chain": [
+        {
+         "cycle": 0,
+         "index": 2,
+         "title": "Test Blips B",
+         "kind": "track",
+         "startsAt": 18.6,
+         "endsAt": 37.8
+        },
+        {
+         "cycle": 0,
+         "index": 3,
+         "title": "Placeholder Blips ID (test chime)",
+         "kind": "dj",
+         "startsAt": 37.8,
+         "endsAt": 40.4
+        },
+        {
+         "cycle": 1,
+         "index": 0,
+         "title": "Test Blips A",
+         "kind": "track",
+         "startsAt": 40.4,
+         "endsAt": 56.4
+        },
+        {
+         "cycle": 1,
+         "index": 1,
+         "title": "Placeholder Blips ID (test chime)",
+         "kind": "dj",
+         "startsAt": 56.4,
+         "endsAt": 59
+        },
+        {
+         "cycle": 1,
+         "index": 2,
+         "title": "Test Blips B",
+         "kind": "track",
+         "startsAt": 59,
+         "endsAt": 78.2
+        },
+        {
+         "cycle": 1,
+         "index": 3,
+         "title": "Placeholder Blips ID (test chime)",
+         "kind": "dj",
+         "startsAt": 78.2,
+         "endsAt": 80.8
+        }
+       ]
+      },
+      {
+       "unix": 1,
+       "t": 34.55587901165709,
+       "cycle": 0,
+       "index": 2,
+       "title": "Test Blips B",
+       "offset": 15.955879011657089,
+       "startsAt": 18.6,
+       "endsAt": 37.8,
+       "chain": [
+        {
+         "cycle": 0,
+         "index": 2,
+         "title": "Test Blips B",
+         "kind": "track",
+         "startsAt": 18.6,
+         "endsAt": 37.8
+        },
+        {
+         "cycle": 0,
+         "index": 3,
+         "title": "Placeholder Blips ID (test chime)",
+         "kind": "dj",
+         "startsAt": 37.8,
+         "endsAt": 40.4
+        },
+        {
+         "cycle": 1,
+         "index": 0,
+         "title": "Test Blips A",
+         "kind": "track",
+         "startsAt": 40.4,
+         "endsAt": 56.4
+        },
+        {
+         "cycle": 1,
+         "index": 1,
+         "title": "Placeholder Blips ID (test chime)",
+         "kind": "dj",
+         "startsAt": 56.4,
+         "endsAt": 59
+        },
+        {
+         "cycle": 1,
+         "index": 2,
+         "title": "Test Blips B",
+         "kind": "track",
+         "startsAt": 59,
+         "endsAt": 78.2
+        },
+        {
+         "cycle": 1,
+         "index": 3,
+         "title": "Placeholder Blips ID (test chime)",
+         "kind": "dj",
+         "startsAt": 78.2,
+         "endsAt": 80.8
+        }
+       ]
+      },
+      {
+       "unix": 59.5,
+       "t": 93.05587901165708,
+       "cycle": 2,
+       "index": 0,
+       "title": "Test Blips A",
+       "offset": 12.255879011657072,
+       "startsAt": 80.80000000000001,
+       "endsAt": 96.80000000000001,
+       "chain": [
+        {
+         "cycle": 2,
+         "index": 0,
+         "title": "Test Blips A",
+         "kind": "track",
+         "startsAt": 80.80000000000001,
+         "endsAt": 96.80000000000001
+        },
+        {
+         "cycle": 2,
+         "index": 1,
+         "title": "Placeholder Blips ID (test chime)",
+         "kind": "dj",
+         "startsAt": 96.80000000000001,
+         "endsAt": 99.4
+        },
+        {
+         "cycle": 2,
+         "index": 2,
+         "title": "Test Blips B",
+         "kind": "track",
+         "startsAt": 99.4,
+         "endsAt": 118.60000000000001
+        },
+        {
+         "cycle": 2,
+         "index": 3,
+         "title": "Placeholder Blips ID (test chime)",
+         "kind": "dj",
+         "startsAt": 118.60000000000001,
+         "endsAt": 121.2
+        },
+        {
+         "cycle": 3,
+         "index": 0,
+         "title": "Test Blips A",
+         "kind": "track",
+         "startsAt": 121.2,
+         "endsAt": 137.2
+        },
+        {
+         "cycle": 3,
+         "index": 1,
+         "title": "Placeholder Blips ID (test chime)",
+         "kind": "dj",
+         "startsAt": 137.2,
+         "endsAt": 139.79999999999998
+        }
+       ]
+      },
+      {
+       "unix": 1234.567,
+       "t": 1268.122879011657,
+       "cycle": 31,
+       "index": 0,
+       "title": "Test Blips A",
+       "offset": 15.722879011656914,
+       "startsAt": 1252.4,
+       "endsAt": 1268.4,
+       "chain": [
+        {
+         "cycle": 31,
+         "index": 0,
+         "title": "Test Blips A",
+         "kind": "track",
+         "startsAt": 1252.4,
+         "endsAt": 1268.4
+        },
+        {
+         "cycle": 31,
+         "index": 1,
+         "title": "Placeholder Blips ID (test chime)",
+         "kind": "dj",
+         "startsAt": 1268.4,
+         "endsAt": 1271
+        },
+        {
+         "cycle": 31,
+         "index": 2,
+         "title": "Test Blips B",
+         "kind": "track",
+         "startsAt": 1271,
+         "endsAt": 1290.2
+        },
+        {
+         "cycle": 31,
+         "index": 3,
+         "title": "Placeholder Blips ID (test chime)",
+         "kind": "dj",
+         "startsAt": 1290.2,
+         "endsAt": 1292.8
+        },
+        {
+         "cycle": 32,
+         "index": 0,
+         "title": "Test Blips A",
+         "kind": "track",
+         "startsAt": 1292.8,
+         "endsAt": 1308.8
+        },
+        {
+         "cycle": 32,
+         "index": 1,
+         "title": "Placeholder Blips ID (test chime)",
+         "kind": "dj",
+         "startsAt": 1308.8,
+         "endsAt": 1311.3999999999999
+        }
+       ]
+      },
+      {
+       "unix": 1765900800,
+       "t": 1765900833.555879,
+       "cycle": 43710416,
+       "index": 2,
+       "title": "Test Blips B",
+       "offset": 8.555878782272337,
+       "startsAt": 1765900825.0000002,
+       "endsAt": 1765900844.2000003,
+       "chain": [
+        {
+         "cycle": 43710416,
+         "index": 2,
+         "title": "Test Blips B",
+         "kind": "track",
+         "startsAt": 1765900825.0000002,
+         "endsAt": 1765900844.2000003
+        },
+        {
+         "cycle": 43710416,
+         "index": 3,
+         "title": "Placeholder Blips ID (test chime)",
+         "kind": "dj",
+         "startsAt": 1765900844.2000003,
+         "endsAt": 1765900846.8000002
+        },
+        {
+         "cycle": 43710417,
+         "index": 0,
+         "title": "Test Blips A",
+         "kind": "track",
+         "startsAt": 1765900846.8000002,
+         "endsAt": 1765900862.8000002
+        },
+        {
+         "cycle": 43710417,
+         "index": 1,
+         "title": "Placeholder Blips ID (test chime)",
+         "kind": "dj",
+         "startsAt": 1765900862.8000002,
+         "endsAt": 1765900865.4
+        },
+        {
+         "cycle": 43710417,
+         "index": 2,
+         "title": "Test Blips B",
+         "kind": "track",
+         "startsAt": 1765900865.4,
+         "endsAt": 1765900884.6000001
+        },
+        {
+         "cycle": 43710417,
+         "index": 3,
+         "title": "Placeholder Blips ID (test chime)",
+         "kind": "dj",
+         "startsAt": 1765900884.6000001,
+         "endsAt": 1765900887.2
+        }
+       ]
+      },
+      {
+       "unix": 1765926000.25,
+       "t": 1765926033.805879,
+       "cycle": 43711040,
+       "index": 1,
+       "title": "Placeholder Blips ID (test chime)",
+       "offset": 1.8058788776397705,
+       "startsAt": 1765926032.0000002,
+       "endsAt": 1765926034.6000001,
+       "chain": [
+        {
+         "cycle": 43711040,
+         "index": 1,
+         "title": "Placeholder Blips ID (test chime)",
+         "kind": "dj",
+         "startsAt": 1765926032.0000002,
+         "endsAt": 1765926034.6000001
+        },
+        {
+         "cycle": 43711040,
+         "index": 2,
+         "title": "Test Blips B",
+         "kind": "track",
+         "startsAt": 1765926034.6000001,
+         "endsAt": 1765926053.8000002
+        },
+        {
+         "cycle": 43711040,
+         "index": 3,
+         "title": "Placeholder Blips ID (test chime)",
+         "kind": "dj",
+         "startsAt": 1765926053.8000002,
+         "endsAt": 1765926056.4
+        },
+        {
+         "cycle": 43711041,
+         "index": 0,
+         "title": "Test Blips A",
+         "kind": "track",
+         "startsAt": 1765926056.4,
+         "endsAt": 1765926072.4
+        },
+        {
+         "cycle": 43711041,
+         "index": 1,
+         "title": "Placeholder Blips ID (test chime)",
+         "kind": "dj",
+         "startsAt": 1765926072.4,
+         "endsAt": 1765926075
+        },
+        {
+         "cycle": 43711041,
+         "index": 2,
+         "title": "Test Blips B",
+         "kind": "track",
+         "startsAt": 1765926075,
+         "endsAt": 1765926094.2
+        }
+       ]
+      },
+      {
+       "unix": 1765987654.321,
+       "t": 1765987687.8768792,
+       "cycle": 43712566,
+       "index": 2,
+       "title": "Test Blips B",
+       "offset": 2.8768788814544664,
+       "startsAt": 1765987685.0000002,
+       "endsAt": 1765987704.2000003,
+       "chain": [
+        {
+         "cycle": 43712566,
+         "index": 2,
+         "title": "Test Blips B",
+         "kind": "track",
+         "startsAt": 1765987685.0000002,
+         "endsAt": 1765987704.2000003
+        },
+        {
+         "cycle": 43712566,
+         "index": 3,
+         "title": "Placeholder Blips ID (test chime)",
+         "kind": "dj",
+         "startsAt": 1765987704.2000003,
+         "endsAt": 1765987706.8000002
+        },
+        {
+         "cycle": 43712567,
+         "index": 0,
+         "title": "Test Blips A",
+         "kind": "track",
+         "startsAt": 1765987706.8000002,
+         "endsAt": 1765987722.8000002
+        },
+        {
+         "cycle": 43712567,
+         "index": 1,
+         "title": "Placeholder Blips ID (test chime)",
+         "kind": "dj",
+         "startsAt": 1765987722.8000002,
+         "endsAt": 1765987725.4
+        },
+        {
+         "cycle": 43712567,
+         "index": 2,
+         "title": "Test Blips B",
+         "kind": "track",
+         "startsAt": 1765987725.4,
+         "endsAt": 1765987744.6000001
+        },
+        {
+         "cycle": 43712567,
+         "index": 3,
+         "title": "Placeholder Blips ID (test chime)",
+         "kind": "dj",
+         "startsAt": 1765987744.6000001,
+         "endsAt": 1765987747.2
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "synthetic",
+   "raw": {
+    "stations": [
+     {
+      "id": "breaks",
+      "name": "  Breaks FM  ",
+      "frequency": "99.9",
+      "color": "not-a-colour",
+      "gain": 3,
+      "tracks": [
+       {
+        "title": "a",
+        "src": [
+         "a.ogg"
+        ],
+        "duration": 30
+       },
+       {
+        "title": "b",
+        "src": [
+         "b.ogg"
+        ],
+        "duration": 41.5
+       },
+       {
+        "title": "c",
+        "src": [
+         "c.ogg"
+        ],
+        "duration": 12.25
+       },
+       {
+        "title": "d",
+        "src": [
+         "d.ogg"
+        ],
+        "duration": 60
+       },
+       {
+        "title": "e",
+        "src": [
+         "e.ogg"
+        ],
+        "duration": 7
+       }
+      ],
+      "dj": [
+       {
+        "title": "dj1",
+        "src": [
+         "dj1.ogg"
+        ],
+        "duration": 4
+       },
+       {
+        "title": "dj2",
+        "src": [
+         "dj2.ogg"
+        ],
+        "duration": 5.5
+       }
+      ],
+      "ads": [
+       {
+        "title": "ad1",
+        "src": [
+         "ad1.ogg"
+        ],
+        "duration": 9
+       }
+      ],
+      "rotation": {
+       "tracksPerBreak": 2,
+       "adEvery": 2
+      }
+     },
+     {
+      "id": "one",
+      "tracks": [
+       {
+        "title": "only",
+        "src": [
+         "only.ogg"
+        ],
+        "duration": 100
+       }
+      ]
+     },
+     {
+      "id": "bad",
+      "tracks": [
+       {
+        "title": "x",
+        "src": [],
+        "duration": 3
+       },
+       {
+        "title": "y",
+        "src": [
+         "y.ogg"
+        ],
+        "duration": 0.1
+       }
+      ]
+     },
+     {
+      "id": "one",
+      "tracks": [
+       {
+        "title": "dup",
+        "src": [
+         "dup.ogg"
+        ],
+        "duration": 10
+       }
+      ]
+     },
+     {
+      "id": "rot",
+      "tracks": [
+       {
+        "title": "r1",
+        "src": [
+         "r1.ogg"
+        ],
+        "duration": 10
+       },
+       {
+        "title": "r2",
+        "src": [
+         "r2.ogg"
+        ],
+        "duration": 11
+       },
+       {
+        "title": "r3",
+        "src": [
+         "r3.ogg"
+        ],
+        "duration": 12
+       }
+      ],
+      "dj": [
+       {
+        "title": "d",
+        "src": [
+         "d.ogg"
+        ],
+        "duration": 2
+       }
+      ],
+      "rotation": {
+       "tracksPerBreak": 0.4,
+       "adEvery": 99
+      }
+     }
+    ]
+   },
+   "problems": [
+    "station bad tracks[0]: no src",
+    "station bad tracks[1]: duration must be a number of seconds, got 0.1",
+    "station bad: no playable tracks",
+    "station one: missing or repeated id"
+   ],
+   "stations": [
+    {
+     "id": "breaks",
+     "name": "Breaks FM",
+     "frequency": "99.9",
+     "color": "#f0c77e",
+     "gain": 2,
+     "placeholder": false,
+     "tracks": 5,
+     "dj": 2,
+     "ads": 1,
+     "rotation": {
+      "tracksPerBreak": 2,
+      "adEvery": 2
+     },
+     "length": 169.25,
+     "phase": 13.365062865719665,
+     "locate": [
+      {
+       "unix": 0,
+       "t": 13.365062865719665,
+       "cycle": 0,
+       "index": 0,
+       "title": "d",
+       "offset": 13.365062865719665,
+       "startsAt": 0,
+       "endsAt": 60,
+       "chain": [
+        {
+         "cycle": 0,
+         "index": 0,
+         "title": "d",
+         "kind": "track",
+         "startsAt": 0,
+         "endsAt": 60
+        },
+        {
+         "cycle": 0,
+         "index": 1,
+         "title": "b",
+         "kind": "track",
+         "startsAt": 60,
+         "endsAt": 101.5
+        },
+        {
+         "cycle": 0,
+         "index": 2,
+         "title": "dj1",
+         "kind": "dj",
+         "startsAt": 101.5,
+         "endsAt": 105.5
+        },
+        {
+         "cycle": 0,
+         "index": 3,
+         "title": "a",
+         "kind": "track",
+         "startsAt": 105.5,
+         "endsAt": 135.5
+        },
+        {
+         "cycle": 0,
+         "index": 4,
+         "title": "c",
+         "kind": "track",
+         "startsAt": 135.5,
+         "endsAt": 147.75
+        },
+        {
+         "cycle": 0,
+         "index": 5,
+         "title": "ad1",
+         "kind": "ad",
+         "startsAt": 147.75,
+         "endsAt": 156.75
+        }
+       ]
+      },
+      {
+       "unix": 1,
+       "t": 14.365062865719665,
+       "cycle": 0,
+       "index": 0,
+       "title": "d",
+       "offset": 14.365062865719665,
+       "startsAt": 0,
+       "endsAt": 60,
+       "chain": [
+        {
+         "cycle": 0,
+         "index": 0,
+         "title": "d",
+         "kind": "track",
+         "startsAt": 0,
+         "endsAt": 60
+        },
+        {
+         "cycle": 0,
+         "index": 1,
+         "title": "b",
+         "kind": "track",
+         "startsAt": 60,
+         "endsAt": 101.5
+        },
+        {
+         "cycle": 0,
+         "index": 2,
+         "title": "dj1",
+         "kind": "dj",
+         "startsAt": 101.5,
+         "endsAt": 105.5
+        },
+        {
+         "cycle": 0,
+         "index": 3,
+         "title": "a",
+         "kind": "track",
+         "startsAt": 105.5,
+         "endsAt": 135.5
+        },
+        {
+         "cycle": 0,
+         "index": 4,
+         "title": "c",
+         "kind": "track",
+         "startsAt": 135.5,
+         "endsAt": 147.75
+        },
+        {
+         "cycle": 0,
+         "index": 5,
+         "title": "ad1",
+         "kind": "ad",
+         "startsAt": 147.75,
+         "endsAt": 156.75
+        }
+       ]
+      },
+      {
+       "unix": 59.5,
+       "t": 72.86506286571966,
+       "cycle": 0,
+       "index": 1,
+       "title": "b",
+       "offset": 12.865062865719665,
+       "startsAt": 60,
+       "endsAt": 101.5,
+       "chain": [
+        {
+         "cycle": 0,
+         "index": 1,
+         "title": "b",
+         "kind": "track",
+         "startsAt": 60,
+         "endsAt": 101.5
+        },
+        {
+         "cycle": 0,
+         "index": 2,
+         "title": "dj1",
+         "kind": "dj",
+         "startsAt": 101.5,
+         "endsAt": 105.5
+        },
+        {
+         "cycle": 0,
+         "index": 3,
+         "title": "a",
+         "kind": "track",
+         "startsAt": 105.5,
+         "endsAt": 135.5
+        },
+        {
+         "cycle": 0,
+         "index": 4,
+         "title": "c",
+         "kind": "track",
+         "startsAt": 135.5,
+         "endsAt": 147.75
+        },
+        {
+         "cycle": 0,
+         "index": 5,
+         "title": "ad1",
+         "kind": "ad",
+         "startsAt": 147.75,
+         "endsAt": 156.75
+        },
+        {
+         "cycle": 0,
+         "index": 6,
+         "title": "e",
+         "kind": "track",
+         "startsAt": 156.75,
+         "endsAt": 163.75
+        }
+       ]
+      },
+      {
+       "unix": 1234.567,
+       "t": 1247.9320628657197,
+       "cycle": 7,
+       "index": 4,
+       "title": "d",
+       "offset": 9.932062865719672,
+       "startsAt": 1238,
+       "endsAt": 1298,
+       "chain": [
+        {
+         "cycle": 7,
+         "index": 4,
+         "title": "d",
+         "kind": "track",
+         "startsAt": 1238,
+         "endsAt": 1298
+        },
+        {
+         "cycle": 7,
+         "index": 5,
+         "title": "ad1",
+         "kind": "ad",
+         "startsAt": 1298,
+         "endsAt": 1307
+        },
+        {
+         "cycle": 7,
+         "index": 6,
+         "title": "b",
+         "kind": "track",
+         "startsAt": 1307,
+         "endsAt": 1348.5
+        },
+        {
+         "cycle": 7,
+         "index": 7,
+         "title": "dj2",
+         "kind": "dj",
+         "startsAt": 1348.5,
+         "endsAt": 1354
+        },
+        {
+         "cycle": 8,
+         "index": 0,
+         "title": "e",
+         "kind": "track",
+         "startsAt": 1354,
+         "endsAt": 1361
+        },
+        {
+         "cycle": 8,
+         "index": 1,
+         "title": "d",
+         "kind": "track",
+         "startsAt": 1361,
+         "endsAt": 1421
+        }
+       ]
+      },
+      {
+       "unix": 1765900800,
+       "t": 1765900813.365063,
+       "cycle": 10433682,
+       "index": 6,
+       "title": "b",
+       "offset": 12.615062952041626,
+       "startsAt": 1765900800.75,
+       "endsAt": 1765900842.25,
+       "chain": [
+        {
+         "cycle": 10433682,
+         "index": 6,
+         "title": "b",
+         "kind": "track",
+         "startsAt": 1765900800.75,
+         "endsAt": 1765900842.25
+        },
+        {
+         "cycle": 10433682,
+         "index": 7,
+         "title": "dj2",
+         "kind": "dj",
+         "startsAt": 1765900842.25,
+         "endsAt": 1765900847.75
+        },
+        {
+         "cycle": 10433683,
+         "index": 0,
+         "title": "d",
+         "kind": "track",
+         "startsAt": 1765900847.75,
+         "endsAt": 1765900907.75
+        },
+        {
+         "cycle": 10433683,
+         "index": 1,
+         "title": "e",
+         "kind": "track",
+         "startsAt": 1765900907.75,
+         "endsAt": 1765900914.75
+        },
+        {
+         "cycle": 10433683,
+         "index": 2,
+         "title": "dj1",
+         "kind": "dj",
+         "startsAt": 1765900914.75,
+         "endsAt": 1765900918.75
+        },
+        {
+         "cycle": 10433683,
+         "index": 3,
+         "title": "a",
+         "kind": "track",
+         "startsAt": 1765900918.75,
+         "endsAt": 1765900948.75
+        }
+       ]
+      },
+      {
+       "unix": 1765926000.25,
+       "t": 1765926013.615063,
+       "cycle": 10433831,
+       "index": 5,
+       "title": "ad1",
+       "offset": 3.615062952041626,
+       "startsAt": 1765926010,
+       "endsAt": 1765926019,
+       "chain": [
+        {
+         "cycle": 10433831,
+         "index": 5,
+         "title": "ad1",
+         "kind": "ad",
+         "startsAt": 1765926010,
+         "endsAt": 1765926019
+        },
+        {
+         "cycle": 10433831,
+         "index": 6,
+         "title": "b",
+         "kind": "track",
+         "startsAt": 1765926019,
+         "endsAt": 1765926060.5
+        },
+        {
+         "cycle": 10433831,
+         "index": 7,
+         "title": "dj2",
+         "kind": "dj",
+         "startsAt": 1765926060.5,
+         "endsAt": 1765926066
+        },
+        {
+         "cycle": 10433832,
+         "index": 0,
+         "title": "d",
+         "kind": "track",
+         "startsAt": 1765926066,
+         "endsAt": 1765926126
+        },
+        {
+         "cycle": 10433832,
+         "index": 1,
+         "title": "e",
+         "kind": "track",
+         "startsAt": 1765926126,
+         "endsAt": 1765926133
+        },
+        {
+         "cycle": 10433832,
+         "index": 2,
+         "title": "dj1",
+         "kind": "dj",
+         "startsAt": 1765926133,
+         "endsAt": 1765926137
+        }
+       ]
+      },
+      {
+       "unix": 1765987654.321,
+       "t": 1765987667.686063,
+       "cycle": 10434195,
+       "index": 7,
+       "title": "dj2",
+       "offset": 0.18606305122375488,
+       "startsAt": 1765987667.5,
+       "endsAt": 1765987673,
+       "chain": [
+        {
+         "cycle": 10434195,
+         "index": 7,
+         "title": "dj2",
+         "kind": "dj",
+         "startsAt": 1765987667.5,
+         "endsAt": 1765987673
+        },
+        {
+         "cycle": 10434196,
+         "index": 0,
+         "title": "b",
+         "kind": "track",
+         "startsAt": 1765987673,
+         "endsAt": 1765987714.5
+        },
+        {
+         "cycle": 10434196,
+         "index": 1,
+         "title": "a",
+         "kind": "track",
+         "startsAt": 1765987714.5,
+         "endsAt": 1765987744.5
+        },
+        {
+         "cycle": 10434196,
+         "index": 2,
+         "title": "dj1",
+         "kind": "dj",
+         "startsAt": 1765987744.5,
+         "endsAt": 1765987748.5
+        },
+        {
+         "cycle": 10434196,
+         "index": 3,
+         "title": "d",
+         "kind": "track",
+         "startsAt": 1765987748.5,
+         "endsAt": 1765987808.5
+        },
+        {
+         "cycle": 10434196,
+         "index": 4,
+         "title": "c",
+         "kind": "track",
+         "startsAt": 1765987808.5,
+         "endsAt": 1765987820.75
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "one",
+     "name": "one",
+     "frequency": "",
+     "color": "#f0c77e",
+     "gain": 1,
+     "placeholder": false,
+     "tracks": 1,
+     "dj": 0,
+     "ads": 0,
+     "rotation": {
+      "tracksPerBreak": 2,
+      "adEvery": 3
+     },
+     "length": 100,
+     "phase": 72.71591385360807,
+     "locate": [
+      {
+       "unix": 0,
+       "t": 72.71591385360807,
+       "cycle": 0,
+       "index": 0,
+       "title": "only",
+       "offset": 72.71591385360807,
+       "startsAt": 0,
+       "endsAt": 100,
+       "chain": [
+        {
+         "cycle": 0,
+         "index": 0,
+         "title": "only",
+         "kind": "track",
+         "startsAt": 0,
+         "endsAt": 100
+        },
+        {
+         "cycle": 1,
+         "index": 0,
+         "title": "only",
+         "kind": "track",
+         "startsAt": 100,
+         "endsAt": 200
+        },
+        {
+         "cycle": 2,
+         "index": 0,
+         "title": "only",
+         "kind": "track",
+         "startsAt": 200,
+         "endsAt": 300
+        },
+        {
+         "cycle": 3,
+         "index": 0,
+         "title": "only",
+         "kind": "track",
+         "startsAt": 300,
+         "endsAt": 400
+        },
+        {
+         "cycle": 4,
+         "index": 0,
+         "title": "only",
+         "kind": "track",
+         "startsAt": 400,
+         "endsAt": 500
+        },
+        {
+         "cycle": 5,
+         "index": 0,
+         "title": "only",
+         "kind": "track",
+         "startsAt": 500,
+         "endsAt": 600
+        }
+       ]
+      },
+      {
+       "unix": 1,
+       "t": 73.71591385360807,
+       "cycle": 0,
+       "index": 0,
+       "title": "only",
+       "offset": 73.71591385360807,
+       "startsAt": 0,
+       "endsAt": 100,
+       "chain": [
+        {
+         "cycle": 0,
+         "index": 0,
+         "title": "only",
+         "kind": "track",
+         "startsAt": 0,
+         "endsAt": 100
+        },
+        {
+         "cycle": 1,
+         "index": 0,
+         "title": "only",
+         "kind": "track",
+         "startsAt": 100,
+         "endsAt": 200
+        },
+        {
+         "cycle": 2,
+         "index": 0,
+         "title": "only",
+         "kind": "track",
+         "startsAt": 200,
+         "endsAt": 300
+        },
+        {
+         "cycle": 3,
+         "index": 0,
+         "title": "only",
+         "kind": "track",
+         "startsAt": 300,
+         "endsAt": 400
+        },
+        {
+         "cycle": 4,
+         "index": 0,
+         "title": "only",
+         "kind": "track",
+         "startsAt": 400,
+         "endsAt": 500
+        },
+        {
+         "cycle": 5,
+         "index": 0,
+         "title": "only",
+         "kind": "track",
+         "startsAt": 500,
+         "endsAt": 600
+        }
+       ]
+      },
+      {
+       "unix": 59.5,
+       "t": 132.21591385360807,
+       "cycle": 1,
+       "index": 0,
+       "title": "only",
+       "offset": 32.21591385360807,
+       "startsAt": 100,
+       "endsAt": 200,
+       "chain": [
+        {
+         "cycle": 1,
+         "index": 0,
+         "title": "only",
+         "kind": "track",
+         "startsAt": 100,
+         "endsAt": 200
+        },
+        {
+         "cycle": 2,
+         "index": 0,
+         "title": "only",
+         "kind": "track",
+         "startsAt": 200,
+         "endsAt": 300
+        },
+        {
+         "cycle": 3,
+         "index": 0,
+         "title": "only",
+         "kind": "track",
+         "startsAt": 300,
+         "endsAt": 400
+        },
+        {
+         "cycle": 4,
+         "index": 0,
+         "title": "only",
+         "kind": "track",
+         "startsAt": 400,
+         "endsAt": 500
+        },
+        {
+         "cycle": 5,
+         "index": 0,
+         "title": "only",
+         "kind": "track",
+         "startsAt": 500,
+         "endsAt": 600
+        },
+        {
+         "cycle": 6,
+         "index": 0,
+         "title": "only",
+         "kind": "track",
+         "startsAt": 600,
+         "endsAt": 700
+        }
+       ]
+      },
+      {
+       "unix": 1234.567,
+       "t": 1307.282913853608,
+       "cycle": 13,
+       "index": 0,
+       "title": "only",
+       "offset": 7.282913853608079,
+       "startsAt": 1300,
+       "endsAt": 1400,
+       "chain": [
+        {
+         "cycle": 13,
+         "index": 0,
+         "title": "only",
+         "kind": "track",
+         "startsAt": 1300,
+         "endsAt": 1400
+        },
+        {
+         "cycle": 14,
+         "index": 0,
+         "title": "only",
+         "kind": "track",
+         "startsAt": 1400,
+         "endsAt": 1500
+        },
+        {
+         "cycle": 15,
+         "index": 0,
+         "title": "only",
+         "kind": "track",
+         "startsAt": 1500,
+         "endsAt": 1600
+        },
+        {
+         "cycle": 16,
+         "index": 0,
+         "title": "only",
+         "kind": "track",
+         "startsAt": 1600,
+         "endsAt": 1700
+        },
+        {
+         "cycle": 17,
+         "index": 0,
+         "title": "only",
+         "kind": "track",
+         "startsAt": 1700,
+         "endsAt": 1800
+        },
+        {
+         "cycle": 18,
+         "index": 0,
+         "title": "only",
+         "kind": "track",
+         "startsAt": 1800,
+         "endsAt": 1900
+        }
+       ]
+      },
+      {
+       "unix": 1765900800,
+       "t": 1765900872.7159138,
+       "cycle": 17659008,
+       "index": 0,
+       "title": "only",
+       "offset": 72.71591377258301,
+       "startsAt": 1765900800,
+       "endsAt": 1765900900,
+       "chain": [
+        {
+         "cycle": 17659008,
+         "index": 0,
+         "title": "only",
+         "kind": "track",
+         "startsAt": 1765900800,
+         "endsAt": 1765900900
+        },
+        {
+         "cycle": 17659009,
+         "index": 0,
+         "title": "only",
+         "kind": "track",
+         "startsAt": 1765900900,
+         "endsAt": 1765901000
+        },
+        {
+         "cycle": 17659010,
+         "index": 0,
+         "title": "only",
+         "kind": "track",
+         "startsAt": 1765901000,
+         "endsAt": 1765901100
+        },
+        {
+         "cycle": 17659011,
+         "index": 0,
+         "title": "only",
+         "kind": "track",
+         "startsAt": 1765901100,
+         "endsAt": 1765901200
+        },
+        {
+         "cycle": 17659012,
+         "index": 0,
+         "title": "only",
+         "kind": "track",
+         "startsAt": 1765901200,
+         "endsAt": 1765901300
+        },
+        {
+         "cycle": 17659013,
+         "index": 0,
+         "title": "only",
+         "kind": "track",
+         "startsAt": 1765901300,
+         "endsAt": 1765901400
+        }
+       ]
+      },
+      {
+       "unix": 1765926000.25,
+       "t": 1765926072.9659138,
+       "cycle": 17659260,
+       "index": 0,
+       "title": "only",
+       "offset": 72.96591377258301,
+       "startsAt": 1765926000,
+       "endsAt": 1765926100,
+       "chain": [
+        {
+         "cycle": 17659260,
+         "index": 0,
+         "title": "only",
+         "kind": "track",
+         "startsAt": 1765926000,
+         "endsAt": 1765926100
+        },
+        {
+         "cycle": 17659261,
+         "index": 0,
+         "title": "only",
+         "kind": "track",
+         "startsAt": 1765926100,
+         "endsAt": 1765926200
+        },
+        {
+         "cycle": 17659262,
+         "index": 0,
+         "title": "only",
+         "kind": "track",
+         "startsAt": 1765926200,
+         "endsAt": 1765926300
+        },
+        {
+         "cycle": 17659263,
+         "index": 0,
+         "title": "only",
+         "kind": "track",
+         "startsAt": 1765926300,
+         "endsAt": 1765926400
+        },
+        {
+         "cycle": 17659264,
+         "index": 0,
+         "title": "only",
+         "kind": "track",
+         "startsAt": 1765926400,
+         "endsAt": 1765926500
+        },
+        {
+         "cycle": 17659265,
+         "index": 0,
+         "title": "only",
+         "kind": "track",
+         "startsAt": 1765926500,
+         "endsAt": 1765926600
+        }
+       ]
+      },
+      {
+       "unix": 1765987654.321,
+       "t": 1765987727.0369139,
+       "cycle": 17659877,
+       "index": 0,
+       "title": "only",
+       "offset": 27.036913871765137,
+       "startsAt": 1765987700,
+       "endsAt": 1765987800,
+       "chain": [
+        {
+         "cycle": 17659877,
+         "index": 0,
+         "title": "only",
+         "kind": "track",
+         "startsAt": 1765987700,
+         "endsAt": 1765987800
+        },
+        {
+         "cycle": 17659878,
+         "index": 0,
+         "title": "only",
+         "kind": "track",
+         "startsAt": 1765987800,
+         "endsAt": 1765987900
+        },
+        {
+         "cycle": 17659879,
+         "index": 0,
+         "title": "only",
+         "kind": "track",
+         "startsAt": 1765987900,
+         "endsAt": 1765988000
+        },
+        {
+         "cycle": 17659880,
+         "index": 0,
+         "title": "only",
+         "kind": "track",
+         "startsAt": 1765988000,
+         "endsAt": 1765988100
+        },
+        {
+         "cycle": 17659881,
+         "index": 0,
+         "title": "only",
+         "kind": "track",
+         "startsAt": 1765988100,
+         "endsAt": 1765988200
+        },
+        {
+         "cycle": 17659882,
+         "index": 0,
+         "title": "only",
+         "kind": "track",
+         "startsAt": 1765988200,
+         "endsAt": 1765988300
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "rot",
+     "name": "rot",
+     "frequency": "",
+     "color": "#f0c77e",
+     "gain": 1,
+     "placeholder": false,
+     "tracks": 3,
+     "dj": 1,
+     "ads": 0,
+     "rotation": {
+      "tracksPerBreak": 2,
+      "adEvery": 8
+     },
+     "length": 37,
+     "phase": 9.980628789868206,
+     "locate": [
+      {
+       "unix": 0,
+       "t": 9.980628789868206,
+       "cycle": 0,
+       "index": 0,
+       "title": "r3",
+       "offset": 9.980628789868206,
+       "startsAt": 0,
+       "endsAt": 12,
+       "chain": [
+        {
+         "cycle": 0,
+         "index": 0,
+         "title": "r3",
+         "kind": "track",
+         "startsAt": 0,
+         "endsAt": 12
+        },
+        {
+         "cycle": 0,
+         "index": 1,
+         "title": "r1",
+         "kind": "track",
+         "startsAt": 12,
+         "endsAt": 22
+        },
+        {
+         "cycle": 0,
+         "index": 2,
+         "title": "d",
+         "kind": "dj",
+         "startsAt": 22,
+         "endsAt": 24
+        },
+        {
+         "cycle": 0,
+         "index": 3,
+         "title": "r2",
+         "kind": "track",
+         "startsAt": 24,
+         "endsAt": 35
+        },
+        {
+         "cycle": 0,
+         "index": 4,
+         "title": "d",
+         "kind": "dj",
+         "startsAt": 35,
+         "endsAt": 37
+        },
+        {
+         "cycle": 1,
+         "index": 0,
+         "title": "r1",
+         "kind": "track",
+         "startsAt": 37,
+         "endsAt": 47
+        }
+       ]
+      },
+      {
+       "unix": 1,
+       "t": 10.980628789868206,
+       "cycle": 0,
+       "index": 0,
+       "title": "r3",
+       "offset": 10.980628789868206,
+       "startsAt": 0,
+       "endsAt": 12,
+       "chain": [
+        {
+         "cycle": 0,
+         "index": 0,
+         "title": "r3",
+         "kind": "track",
+         "startsAt": 0,
+         "endsAt": 12
+        },
+        {
+         "cycle": 0,
+         "index": 1,
+         "title": "r1",
+         "kind": "track",
+         "startsAt": 12,
+         "endsAt": 22
+        },
+        {
+         "cycle": 0,
+         "index": 2,
+         "title": "d",
+         "kind": "dj",
+         "startsAt": 22,
+         "endsAt": 24
+        },
+        {
+         "cycle": 0,
+         "index": 3,
+         "title": "r2",
+         "kind": "track",
+         "startsAt": 24,
+         "endsAt": 35
+        },
+        {
+         "cycle": 0,
+         "index": 4,
+         "title": "d",
+         "kind": "dj",
+         "startsAt": 35,
+         "endsAt": 37
+        },
+        {
+         "cycle": 1,
+         "index": 0,
+         "title": "r1",
+         "kind": "track",
+         "startsAt": 37,
+         "endsAt": 47
+        }
+       ]
+      },
+      {
+       "unix": 59.5,
+       "t": 69.4806287898682,
+       "cycle": 1,
+       "index": 3,
+       "title": "r2",
+       "offset": 8.480628789868206,
+       "startsAt": 61,
+       "endsAt": 72,
+       "chain": [
+        {
+         "cycle": 1,
+         "index": 3,
+         "title": "r2",
+         "kind": "track",
+         "startsAt": 61,
+         "endsAt": 72
+        },
+        {
+         "cycle": 1,
+         "index": 4,
+         "title": "d",
+         "kind": "dj",
+         "startsAt": 72,
+         "endsAt": 74
+        },
+        {
+         "cycle": 2,
+         "index": 0,
+         "title": "r1",
+         "kind": "track",
+         "startsAt": 74,
+         "endsAt": 84
+        },
+        {
+         "cycle": 2,
+         "index": 1,
+         "title": "r3",
+         "kind": "track",
+         "startsAt": 84,
+         "endsAt": 96
+        },
+        {
+         "cycle": 2,
+         "index": 2,
+         "title": "d",
+         "kind": "dj",
+         "startsAt": 96,
+         "endsAt": 98
+        },
+        {
+         "cycle": 2,
+         "index": 3,
+         "title": "r2",
+         "kind": "track",
+         "startsAt": 98,
+         "endsAt": 109
+        }
+       ]
+      },
+      {
+       "unix": 1234.567,
+       "t": 1244.5476287898682,
+       "cycle": 33,
+       "index": 2,
+       "title": "d",
+       "offset": 1.547628789868213,
+       "startsAt": 1243,
+       "endsAt": 1245,
+       "chain": [
+        {
+         "cycle": 33,
+         "index": 2,
+         "title": "d",
+         "kind": "dj",
+         "startsAt": 1243,
+         "endsAt": 1245
+        },
+        {
+         "cycle": 33,
+         "index": 3,
+         "title": "r2",
+         "kind": "track",
+         "startsAt": 1245,
+         "endsAt": 1256
+        },
+        {
+         "cycle": 33,
+         "index": 4,
+         "title": "d",
+         "kind": "dj",
+         "startsAt": 1256,
+         "endsAt": 1258
+        },
+        {
+         "cycle": 34,
+         "index": 0,
+         "title": "r1",
+         "kind": "track",
+         "startsAt": 1258,
+         "endsAt": 1268
+        },
+        {
+         "cycle": 34,
+         "index": 1,
+         "title": "r3",
+         "kind": "track",
+         "startsAt": 1268,
+         "endsAt": 1280
+        },
+        {
+         "cycle": 34,
+         "index": 2,
+         "title": "d",
+         "kind": "dj",
+         "startsAt": 1280,
+         "endsAt": 1282
+        }
+       ]
+      },
+      {
+       "unix": 1765900800,
+       "t": 1765900809.9806287,
+       "cycle": 47727048,
+       "index": 3,
+       "title": "r2",
+       "offset": 9.980628728866577,
+       "startsAt": 1765900800,
+       "endsAt": 1765900811,
+       "chain": [
+        {
+         "cycle": 47727048,
+         "index": 3,
+         "title": "r2",
+         "kind": "track",
+         "startsAt": 1765900800,
+         "endsAt": 1765900811
+        },
+        {
+         "cycle": 47727048,
+         "index": 4,
+         "title": "d",
+         "kind": "dj",
+         "startsAt": 1765900811,
+         "endsAt": 1765900813
+        },
+        {
+         "cycle": 47727049,
+         "index": 0,
+         "title": "r3",
+         "kind": "track",
+         "startsAt": 1765900813,
+         "endsAt": 1765900825
+        },
+        {
+         "cycle": 47727049,
+         "index": 1,
+         "title": "r1",
+         "kind": "track",
+         "startsAt": 1765900825,
+         "endsAt": 1765900835
+        },
+        {
+         "cycle": 47727049,
+         "index": 2,
+         "title": "d",
+         "kind": "dj",
+         "startsAt": 1765900835,
+         "endsAt": 1765900837
+        },
+        {
+         "cycle": 47727049,
+         "index": 3,
+         "title": "r2",
+         "kind": "track",
+         "startsAt": 1765900837,
+         "endsAt": 1765900848
+        }
+       ]
+      },
+      {
+       "unix": 1765926000.25,
+       "t": 1765926010.2306287,
+       "cycle": 47727730,
+       "index": 0,
+       "title": "r3",
+       "offset": 0.23062872886657715,
+       "startsAt": 1765926010,
+       "endsAt": 1765926022,
+       "chain": [
+        {
+         "cycle": 47727730,
+         "index": 0,
+         "title": "r3",
+         "kind": "track",
+         "startsAt": 1765926010,
+         "endsAt": 1765926022
+        },
+        {
+         "cycle": 47727730,
+         "index": 1,
+         "title": "r2",
+         "kind": "track",
+         "startsAt": 1765926022,
+         "endsAt": 1765926033
+        },
+        {
+         "cycle": 47727730,
+         "index": 2,
+         "title": "d",
+         "kind": "dj",
+         "startsAt": 1765926033,
+         "endsAt": 1765926035
+        },
+        {
+         "cycle": 47727730,
+         "index": 3,
+         "title": "r1",
+         "kind": "track",
+         "startsAt": 1765926035,
+         "endsAt": 1765926045
+        },
+        {
+         "cycle": 47727730,
+         "index": 4,
+         "title": "d",
+         "kind": "dj",
+         "startsAt": 1765926045,
+         "endsAt": 1765926047
+        },
+        {
+         "cycle": 47727731,
+         "index": 0,
+         "title": "r2",
+         "kind": "track",
+         "startsAt": 1765926047,
+         "endsAt": 1765926058
+        }
+       ]
+      },
+      {
+       "unix": 1765987654.321,
+       "t": 1765987664.3016288,
+       "cycle": 47729396,
+       "index": 1,
+       "title": "r1",
+       "offset": 1.301628828048706,
+       "startsAt": 1765987663,
+       "endsAt": 1765987673,
+       "chain": [
+        {
+         "cycle": 47729396,
+         "index": 1,
+         "title": "r1",
+         "kind": "track",
+         "startsAt": 1765987663,
+         "endsAt": 1765987673
+        },
+        {
+         "cycle": 47729396,
+         "index": 2,
+         "title": "d",
+         "kind": "dj",
+         "startsAt": 1765987673,
+         "endsAt": 1765987675
+        },
+        {
+         "cycle": 47729396,
+         "index": 3,
+         "title": "r3",
+         "kind": "track",
+         "startsAt": 1765987675,
+         "endsAt": 1765987687
+        },
+        {
+         "cycle": 47729396,
+         "index": 4,
+         "title": "d",
+         "kind": "dj",
+         "startsAt": 1765987687,
+         "endsAt": 1765987689
+        },
+        {
+         "cycle": 47729397,
+         "index": 0,
+         "title": "r1",
+         "kind": "track",
+         "startsAt": 1765987689,
+         "endsAt": 1765987699
+        },
+        {
+         "cycle": 47729397,
+         "index": 1,
+         "title": "r3",
+         "kind": "track",
+         "startsAt": 1765987699,
+         "endsAt": 1765987711
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}
