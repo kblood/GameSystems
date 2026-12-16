@@ -67,6 +67,13 @@ namespace GameSystems.Traffic
         /// </summary>
         public bool Body;
         public double Steer, Curvature, Accel;
+        /// <summary>
+        /// A standoff with the player's vehicle (<see cref="TrafficSystem.PlayerVehicle"/>): since when it has stood in this car's way, the
+        /// metres the car still reverses to give it room, and whether it has reversed in this standoff already.
+        /// </summary>
+        public double? StandoffSince;
+        public double BackLeft;
+        public bool BackedOff;
         public ResponseState Response;
         public PursuitState Pursuit;
         public CriminalState Criminal;
