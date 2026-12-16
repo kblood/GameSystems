@@ -183,13 +183,18 @@ export function buildManifest({ catalog, glbs, validation, credits = null }) {
       entry.sounds = meleeSounds(m);
     } else if (kind === 'firearm') {
       const f = weapon.firearm;
-      entry.firearm = { ammo: f.ammo, capacity: f.capacity, feed: f.feed, action: f.action, modes: f.modes, interval: f.interval,
-        reload: f.reload, damage: f.damage, pellets: f.pellets, range: f.range, falloff: f.falloff, impulse: f.impulse,
+      entry.firearm = { ammo: f.ammo, capacity: f.capacity, feed: f.feed, action: f.action, modes: f.modes,
+        defaultMode: f.defaultMode ?? f.modes[0], ...(f.burst ? { burst: f.burst } : {}), interval: f.interval,
+        reload: f.reload, ...(f.reloadPerRound ? { reloadPerRound: true } : {}), damage: f.damage, pellets: f.pellets,
+        range: f.range, falloff: f.falloff, impulse: f.impulse, vehicleDamage: f.vehicleDamage, tireDamage: f.tireDamage,
         spread: f.spread, recoil: f.recoil, handling: f.handling, flash: f.flash,
         mechanismAxis: f.mechanism_axis_local, magazineAxis: f.magazine_insertion_axis_local };
       const profile = catalog.soundProfiles?.[f.sound?.kind];
       entry.sounds = { shot: f.sound?.kind ?? null, bank: profile?.bank ?? null, mechanism: profile?.mechanism ?? null,
-        loudness: f.sound?.loudness ?? null, casing: f.feed === 'cylinder' ? null : 'casing-tap', dry: 'dry-fire' };
+        loudness: f.sound?.loudness ?? null, casing: f.feed === 'cylinder' ? null : 'casing-tap', dry: 'dry-fire',
+        // the layer mix (gunshot-audio mix.js): gains per layer, pitch and gain jitter, the far band-pass centre (Hz)
+        mix: profile ? { crack: profile.crack, body: profile.body, mech: profile.mech, tail: profile.tail, pitch: profile.pitch,
+          gain: profile.gain, farPop: profile.farPop } : null };
       entry.slots = weapon.slots ?? {};
     } else {
       const t = weapon.throwable;
