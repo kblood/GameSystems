@@ -736,7 +736,7 @@ namespace GameSystems.Traffic
                 // A player's vehicle that may never move does not keep this car's turn at the junction: the others go on in turn.
                 car.Waited = null; car.Granted = null; car.Committed = null; car.Gate = null;
             }
-            if (standoff && held > StandoffHonk && (facing || permit) && now >= car.HonkAt)
+            if (standoff && held > StandoffHonk && (facing || permit && !Waiting(edge, next, car.S + obstacle, ahead.Value - obstacle)) && now >= car.HonkAt)
             {
                 car.HonkAt = now + 3 + random() * 2;
                 adapter.Emit("traffic:honk", car);

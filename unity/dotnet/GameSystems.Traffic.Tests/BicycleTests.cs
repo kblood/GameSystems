@@ -220,7 +220,7 @@ namespace GameSystems.Traffic.Tests
             scheduler.Dispose();
         }
 
-        /// <summary>Behind the player's vehicle waiting the same way (at the line, say) a car does not back (it honks only when it could go on).</summary>
+        /// <summary>Behind the player's vehicle queued the same way a car neither backs nor honks.</summary>
         [Test]
         public void CarWaitsQuietlyBehindThePlayersVehicleGoingItsWay()
         {
@@ -233,9 +233,11 @@ namespace GameSystems.Traffic.Tests
             });
             traffic.SetQuality(Quality.High);
             var lane = traffic.Network.Lanes.Where(l => l.Length > 80 && l.Segments.Count == 1).OrderByDescending(l => l.Length).First();
-            var car = traffic.Spawn(lane.Id, lane.Length - 40, new SpawnOptions { Speed = 0 });
-            // the player's car waits at the lane's end, the way it goes
-            var at = TrafficGraph.SampleArc(lane, lane.Length - 3);
+            var car = traffic.Spawn(lane.Id, lane.Length - 70, new SpawnOptions { Speed = 0 });
+            // the player's car waits in a queue the way it goes: a car stands 8 m beyond him
+            var queue = traffic.Spawn(lane.Id, lane.Length - 22, new SpawnOptions { Speed = 0 });
+            traffic.MakeStationary(queue.Id);
+            var at = TrafficGraph.SampleArc(lane, lane.Length - 30);
             var mine = new SpatialAgent { Id = "player-car", Kind = "player-car", Obstacle = true, Stationary = true, Length = 4.4, Pose = new TrafficPose(at.X, at.Z, at.Yaw) };
             scheduler.Spatial.Set(mine.Id, at.X, at.Z, mine);
             var context = new SchedulerContext { Active = true, Ambient = false, ObserverX = at.X, ObserverZ = at.Z };
@@ -249,6 +251,7 @@ namespace GameSystems.Traffic.Tests
             TestContext.Progress.WriteLine($"same way: {traffic.Reversals} reversals, {honker.Honks} honks, backed {stoppedS - leastS:0.00} m");
             Assert.That(traffic.Reversals, Is.Zero);
             Assert.That(stoppedS - leastS, Is.LessThan(0.05));
+            Assert.That(honker.Honks, Is.Zero, "he is queued: nobody honks at him");
             traffic.Dispose();
             scheduler.Dispose();
         }

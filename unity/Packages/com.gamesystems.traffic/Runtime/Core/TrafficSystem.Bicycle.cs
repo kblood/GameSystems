@@ -137,6 +137,19 @@ namespace GameSystems.Traffic
             return on;
         }
 
+        /// <summary>
+        /// Does the player's vehicle going this car's way, <paramref name="at"/> m along its lane, wait for a reason: a traffic car within
+        /// 12 m beyond him (<paramref name="beyond"/>: the gap from him to the car ahead), or the line of a signal that is not green for
+        /// this lane's movement within 12 m? A car behind him then waits quietly; it honks only at one who stands for nothing.
+        /// </summary>
+        private bool Waiting(TrafficEdge edge, TrafficEdge next, double at, double beyond)
+        {
+            if (beyond < 12) return true;
+            if (next == null || !edge.IsLane || next.IsLane || edge.Length - at > 12) return false;
+            var intersection = Network.Intersections.Get(next.Intersection);
+            return intersection != null && intersection.Mode == "signal" && SignalNow(intersection).Green != next.Group;
+        }
+
         /// <summary>One step of backing off along its lane (straight back along the heading, at <see cref="BackSpeed"/>); false when there is no room.</summary>
         private bool Reverse(TrafficCar car, double dt)
         {
