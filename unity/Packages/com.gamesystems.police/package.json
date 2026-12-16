@@ -1,6 +1,6 @@
 {
   "name": "com.gamesystems.police",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "displayName": "GameSystems Police",
   "description": "Engine-free police ported from the OpenCity browser build (life.js updatePolice, traffic dispatch / approachLane, crime-world PURSUIT, economy arrestEligible and bail) on top of com.gamesystems.traffic: patrol cars in traffic, a unit dispatched to the wanted suspect's last sighting (a patrol nearby first, else a lane 40-190 m out), pursuit at pace 1.3 running signals, a fresh approach lane every 1.2 s aimed 14 m ahead of a fleeing car, arrival, an officer out on foot, the unit whose siren a listener hears, every unit back on patrol when the stars clear; the arrest rule, $150 bail, and the siren's wail / yelp / hi-lo sweep and doppler. Runtime/Core has no UnityEngine reference and is tested with dotnet test.",
   "unity": "6000.3",
