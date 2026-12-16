@@ -150,6 +150,112 @@ namespace GameSystems.Traffic.Tests
             Assert.That(maxSlip, Is.LessThan(0.02));
         }
 
+        sealed class Honker : TrafficAdapter
+        {
+            public int Honks;
+            /// <summary>In the player's sight, as a standoff is: no gridlock recovery takes the car away.</summary>
+            public override bool? Visible(TrafficPose pose) => true;
+            public override void Emit(string name, TrafficCar car, string reason = null) { if (name == "traffic:honk") Honks++; }
+        }
+
+        /// <summary>
+        /// The player's vehicle (a motorcycle, "player-car") stands head on in a car's lane 45 m ahead: the car stops short, honks, backs
+        /// off about 2.5 m once and stays there while he stands; with a car close behind it backs only into the room there is; when he rides
+        /// off it goes on.
+        /// </summary>
+        [TestCase(false)]
+        [TestCase(true)]
+        public void CarBacksOffFromThePlayersVehicleHeadOn(bool carBehind)
+        {
+            var graph = Golden.LaneGraph(Golden.Load("graph.json").P("laneGraph"));
+            var scheduler = new SimulationScheduler(() => 0);
+            var honker = new Honker();
+            var traffic = new TrafficSystem(new TrafficSystemOptions
+            {
+                Graph = graph, Scheduler = scheduler, Random = TrafficRun.Lcg(3), ParallelSpacing = 0, GroupedJunctions = true, Bicycle = true, Adapter = honker,
+            });
+            traffic.SetQuality(Quality.High);
+            var lane = traffic.Network.Lanes.Where(l => l.Length > 80 && l.Segments.Count == 1).OrderByDescending(l => l.Length).First();
+            var car = traffic.Spawn(lane.Id, 12, new SpawnOptions { Speed = lane.SpeedLimit });
+            var behind = carBehind ? traffic.Spawn(lane.Id, 4, new SpawnOptions { Speed = lane.SpeedLimit }) : null;
+            var at = TrafficGraph.SampleArc(lane, 12 + 45);
+            var bike = new SpatialAgent { Id = "player-car", Kind = "player-car", Obstacle = true, Stationary = true, Length = 2.1, Pose = new TrafficPose(at.X, at.Z, at.Yaw + Math.PI) };
+            scheduler.Spatial.Set(bike.Id, at.X, at.Z, bike);
+            var context = new SchedulerContext { Active = true, Ambient = false, ObserverX = at.X, ObserverZ = at.Z };
+            double stoppedS = double.NaN, leastS = double.PositiveInfinity, minGap = double.PositiveInfinity, behindS = 0;
+            int step = 1;
+            for (; step <= 20 * 25; step++)
+            {
+                scheduler.Tick(step / 20.0, context);
+                if (double.IsNaN(stoppedS) && car.Speed < 0.05 && step > 40) stoppedS = car.S;
+                if (!double.IsNaN(stoppedS) && car.S < leastS) { leastS = car.S; behindS = behind?.S ?? 0; }
+                double dx = at.X - car.Pose.X, dz = at.Z - car.Pose.Z;
+                minGap = Math.Min(minGap, dx * Math.Sin(car.Pose.Yaw) + dz * Math.Cos(car.Pose.Yaw) - car.Length / 2 - 1.05);
+            }
+            double backed = stoppedS - leastS, standS = car.S;
+            int honks = honker.Honks;
+            // he rides off
+            scheduler.Spatial.Remove(bike.Id);
+            double goneAt = car.S;
+            for (int end = step + 20 * 10; step <= end; step++) scheduler.Tick(step / 20.0, context);
+            TestContext.Progress.WriteLine($"car behind {carBehind}: bumper gap {minGap:0.00} m, backed {backed:0.00} m, stands {standS - leastS:0.00} m on from there, {honks} honks, {traffic.Reversals} reversals, then {car.S - goneAt:0} m on");
+            Assert.That(minGap, Is.GreaterThanOrEqualTo(0.5), "stops short of him");
+            Assert.That(honks, Is.GreaterThanOrEqualTo(1), "honks at him");
+            if (carBehind)
+            {
+                // it backs only into the room there is: it keeps 1 m to the car behind
+                double clear = leastS - behindS - (car.Length + behind.Length) / 2;
+                TestContext.Progress.WriteLine($"  {clear:0.00} m to the car behind");
+                Assert.That(clear, Is.GreaterThanOrEqualTo(0.7), "keeps about 1 m to the car behind (by body, not lane S)");
+                Assert.That(backed, Is.LessThan(2.0), "less than the whole 2.5 m");
+            }
+            else
+            {
+                Assert.That(backed, Is.InRange(2.0, 2.6), "backs off once, about 2.5 m");
+                Assert.That(traffic.Reversals, Is.EqualTo(1));
+                Assert.That(standS - leastS, Is.LessThan(0.3), "and does not creep back up to him");
+            }
+            Assert.That(car.S - goneAt, Is.GreaterThan(10), "goes on when he has gone");
+            traffic.Dispose();
+            scheduler.Dispose();
+        }
+
+        /// <summary>Behind the player's vehicle queued the same way a car neither backs nor honks.</summary>
+        [Test]
+        public void CarWaitsQuietlyBehindThePlayersVehicleGoingItsWay()
+        {
+            var graph = Golden.LaneGraph(Golden.Load("graph.json").P("laneGraph"));
+            var scheduler = new SimulationScheduler(() => 0);
+            var honker = new Honker();
+            var traffic = new TrafficSystem(new TrafficSystemOptions
+            {
+                Graph = graph, Scheduler = scheduler, Random = TrafficRun.Lcg(3), ParallelSpacing = 0, GroupedJunctions = true, Bicycle = true, Adapter = honker,
+            });
+            traffic.SetQuality(Quality.High);
+            var lane = traffic.Network.Lanes.Where(l => l.Length > 80 && l.Segments.Count == 1).OrderByDescending(l => l.Length).First();
+            var car = traffic.Spawn(lane.Id, lane.Length - 70, new SpawnOptions { Speed = 0 });
+            // the player's car waits in a queue the way it goes: a car stands 8 m beyond him
+            var queue = traffic.Spawn(lane.Id, lane.Length - 22, new SpawnOptions { Speed = 0 });
+            traffic.MakeStationary(queue.Id);
+            var at = TrafficGraph.SampleArc(lane, lane.Length - 30);
+            var mine = new SpatialAgent { Id = "player-car", Kind = "player-car", Obstacle = true, Stationary = true, Length = 4.4, Pose = new TrafficPose(at.X, at.Z, at.Yaw) };
+            scheduler.Spatial.Set(mine.Id, at.X, at.Z, mine);
+            var context = new SchedulerContext { Active = true, Ambient = false, ObserverX = at.X, ObserverZ = at.Z };
+            double leastS = double.PositiveInfinity, stoppedS = double.NaN;
+            for (int step = 1; step <= 20 * 20; step++)
+            {
+                scheduler.Tick(step / 20.0, context);
+                if (double.IsNaN(stoppedS) && car.Speed < 0.05 && step > 40) stoppedS = car.S;
+                if (!double.IsNaN(stoppedS)) leastS = Math.Min(leastS, car.S);
+            }
+            TestContext.Progress.WriteLine($"same way: {traffic.Reversals} reversals, {honker.Honks} honks, backed {stoppedS - leastS:0.00} m");
+            Assert.That(traffic.Reversals, Is.Zero);
+            Assert.That(stoppedS - leastS, Is.LessThan(0.05));
+            Assert.That(honker.Honks, Is.Zero, "he is queued: nobody honks at him");
+            traffic.Dispose();
+            scheduler.Dispose();
+        }
+
         [Test]
         public void PlainRunsAreUnchanged()
         {

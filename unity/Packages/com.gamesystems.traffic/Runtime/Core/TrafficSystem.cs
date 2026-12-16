@@ -661,7 +661,8 @@ namespace GameSystems.Traffic
             double forward = Math.Sin(car.Pose.Yaw), along = Math.Cos(car.Pose.Yaw);
             double obstacle = double.PositiveInfinity, avoid = 0;
             bool siren = false, playerBlocked = false, avoiding = false;
-            if (bicycle && car.Body) Scan(car, edge, config, ref obstacle, ref playerBlocked, ref avoid, ref avoiding);
+            SpatialAgent blocker = null;
+            if (bicycle && car.Body) Scan(car, edge, config, ref obstacle, ref playerBlocked, ref avoid, ref avoiding, ref blocker);
             foreach (var other in nearby)
             {
                 if ((other.Role == "police" && !other.Stationary || other.Siren) && car.Role == "civilian") siren = true;
@@ -675,6 +676,7 @@ namespace GameSystems.Traffic
                 double side = Math.Abs(signedSide);
                 if (front < 0 || front >= 19 || side > (other.Kind == "pedestrian" ? 1.15 : 2.05)) continue;
                 double gapTo = JsMath.Max(0, front - (other.Kind == "pedestrian" || other.Kind == "player" ? car.Length / 2 + 0.325 : Span(car, other)));
+                if (gapTo < obstacle) blocker = other;
                 obstacle = JsMath.Min(obstacle, gapTo);
                 if (other.Kind == "player" && gapTo < 12)
                 {
@@ -683,6 +685,10 @@ namespace GameSystems.Traffic
                 }
             }
             car.Avoid = car.Avoid + (avoid - car.Avoid) * JsMath.Min(1, dt * 5);
+            bool standoff = Standoff(car, blocker, obstacle);
+            double held = car.StandoffSince == null ? 0 : now - car.StandoffSince.Value;
+            // head on, or across its lane: it will not drive round this one where it stands
+            bool facing = standoff && Math.Cos(blocker.Pose.Yaw - car.Pose.Yaw) < 0.5;
             if (playerBlocked && now >= car.HonkAt)
             {
                 car.HonkAt = now + 3 + random() * 2;
@@ -691,7 +697,7 @@ namespace GameSystems.Traffic
             double pace = car.Pursuit != null ? car.Pursuit.Pace : car.Role == "police" ? 1.12 : car.Criminal != null ? car.Criminal.Pace : car.EscapeUntil > now ? 1.14 : car.Pace;
             double target = edge.SpeedLimit * pace * (siren ? 0.53 : 1);
             if (avoiding) target = JsMath.Min(target, AvoidSpeed);
-            var changed = car.Response != null && car.Response.Edge == edge.Id ? null : LaneChange(car, edge, target, playerBlocked, siren);
+            var changed = car.Response != null && car.Response.Edge == edge.Id ? null : LaneChange(car, edge, target, playerBlocked || standoff && held > StandoffHonk, siren);
             if (changed != null)
             {
                 edge = changed;
@@ -725,6 +731,16 @@ namespace GameSystems.Traffic
                     gap.Speed = beyond.Speed;
                 }
             }
+            if (standoff && held > StandoffRelease && edge.IsLane)
+            {
+                // A player's vehicle that may never move does not keep this car's turn at the junction: the others go on in turn.
+                car.Waited = null; car.Granted = null; car.Committed = null; car.Gate = null;
+            }
+            if (standoff && held > StandoffHonk && (facing || permit && !Waiting(edge, next, car.S + obstacle, ahead.Value - obstacle)) && now >= car.HonkAt)
+            {
+                car.HonkAt = now + 3 + random() * 2;
+                adapter.Emit("traffic:honk", car);
+            }
             double stop = edge.Length - car.S - StopMargin(car);
             if (!permit && stop < gap.Value)
             {
@@ -744,7 +760,8 @@ namespace GameSystems.Traffic
                 if (gapToStop < gap.Value) { gap.Value = gapToStop; gap.Speed = 0; }
                 car.StopAt.Reached = car.Speed < 0.35 && car.StopAt.S - car.S < 2.4;
             }
-            if (car.HaltUntil > now)
+            // halted, or face to face with the player's vehicle: it does not creep up on it
+            if (car.HaltUntil > now || facing && held > StandoffRelease || car.BackLeft > 0)
             {
                 gap.Value = JsMath.Min(gap.Value, JsMath.Max(0.5, car.Speed * car.Speed / 9));
                 gap.Speed = 0;
@@ -757,6 +774,9 @@ namespace GameSystems.Traffic
             }
             else
             {
+                // after a short wait it backs off a little, where there is room behind, so the player can get by
+                if (facing && !car.BackedOff && held > StandoffBack) { car.BackLeft = BackDistance; car.BackedOff = true; }
+                if (car.BackLeft > 0 && Reverse(car, dt)) { Index(car); return; }
                 double speed = JsMath.Max(0, JsMath.Min(target, cap, car.Speed + acceleration * dt));
                 double before = car.Speed;
                 if (bicycle) speed = JsMath.Max(speed, before - MaxBrake * dt);

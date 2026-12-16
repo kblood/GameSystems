@@ -62,7 +62,7 @@ namespace GameSystems.Traffic
         /// its own line ahead; the car brakes to stop short of him. The player on foot near the lane's edge is passed by moving over at most
         /// <see cref="MaxAvoid"/>, only below <see cref="AvoidStart"/> and only where nothing is on that side.
         /// </summary>
-        private void Scan(TrafficCar car, TrafficEdge edge, TrafficQualityConfig config, ref double obstacle, ref bool playerBlocked, ref double avoid, ref bool avoiding)
+        private void Scan(TrafficCar car, TrafficEdge edge, TrafficQualityConfig config, ref double obstacle, ref bool playerBlocked, ref double avoid, ref bool avoiding, ref SpatialAgent blocker)
         {
             double forward = Math.Sin(car.Pose.Yaw), along = Math.Cos(car.Pose.Yaw);
             double carY = car.Pose.HasY ? car.Pose.Y : 0;
@@ -78,7 +78,8 @@ namespace GameSystems.Traffic
                 if (!player && other.Kind != "pedestrian")
                 {
                     if (front < 0 || front >= 19 || Math.Abs(signedSide) > 2.05) continue;
-                    obstacle = JsMath.Min(obstacle, JsMath.Max(0, front - Span(car, other)));
+                    double g = JsMath.Max(0, front - Span(car, other));
+                    if (g < obstacle) { obstacle = g; blocker = other; }
                     continue;
                 }
                 // a player being passed keeps the car over until its tail is by him
@@ -106,9 +107,83 @@ namespace GameSystems.Traffic
                 bool inLine = Math.Abs(signedSide) < (player ? PlayerBody : WalkerPath);
                 if (!inPath && !inLine) continue;
                 double gapTo = JsMath.Max(0, front - (car.Length / 2 + 0.325));
-                obstacle = JsMath.Min(obstacle, gapTo);
+                if (gapTo < obstacle) { obstacle = gapTo; blocker = other; }
                 if (player && gapTo < 12) playerBlocked = true;
             }
+        }
+
+        /// <summary>The player's vehicle in the spatial hash: OpenCity's "player-car" and the corners of a wide one ("player-car-corner").</summary>
+        public static bool PlayerVehicle(string kind) => kind == "player-car" || kind == "player-car-corner";
+
+        /// <summary>
+        /// A standoff: the player's vehicle stands (under 0.6 m/s) closer than <see cref="StandoffNear"/> in front of a stopped car (further
+        /// once it has begun, so backing off does not end it). After <see cref="StandoffRelease"/> s the car gives up its turn at the
+        /// junction (a player may never move, and the other approaches must not wait on him), after <see cref="StandoffHonk"/> s it honks
+        /// (only when it could go on but for him, or he faces it) and looks for a lane change round him, and when he faces it (head on, or
+        /// across its lane) it backs <see cref="BackDistance"/> m after <see cref="StandoffBack"/> s, once, where there is room behind.
+        /// </summary>
+        public const double StandoffNear = 3, StandoffRelease = 1, StandoffHonk = 2, StandoffBack = 3, BackDistance = 2.5, BackSpeed = 1.2, BackClear = 1;
+        private int reversals;
+        /// <summary>Standoffs in which a car backed off for the player's vehicle.</summary>
+        public int Reversals => reversals;
+
+        private bool Standoff(TrafficCar car, SpatialAgent blocker, double obstacle)
+        {
+            double reach = car.StandoffSince != null ? StandoffNear + BackDistance + 1 : StandoffNear;
+            bool on = blocker != null && PlayerVehicle(blocker.Kind) && obstacle < reach && blocker.Speed < 0.6 && car.Speed < 0.5 &&
+                car.Pursuit == null && car.Criminal == null && !car.Stationary;
+            if (on) { if (car.StandoffSince == null) car.StandoffSince = now; }
+            else { car.StandoffSince = null; car.BackedOff = false; car.BackLeft = 0; }
+            return on;
+        }
+
+        /// <summary>
+        /// Does the player's vehicle going this car's way, <paramref name="at"/> m along its lane, wait for a reason: a traffic car within
+        /// 12 m beyond him (<paramref name="beyond"/>: the gap from him to the car ahead), or the line of a signal that is not green for
+        /// this lane's movement within 12 m? A car behind him then waits quietly; it honks only at one who stands for nothing.
+        /// </summary>
+        private bool Waiting(TrafficEdge edge, TrafficEdge next, double at, double beyond)
+        {
+            if (beyond < 12) return true;
+            if (next == null || !edge.IsLane || next.IsLane || edge.Length - at > 12) return false;
+            var intersection = Network.Intersections.Get(next.Intersection);
+            return intersection != null && intersection.Mode == "signal" && SignalNow(intersection).Green != next.Group;
+        }
+
+        /// <summary>One step of backing off along its lane (straight back along the heading, at <see cref="BackSpeed"/>); false when there is no room.</summary>
+        private bool Reverse(TrafficCar car, double dt)
+        {
+            double back = JsMath.Min(JsMath.Min(BackSpeed * dt, car.BackLeft), JsMath.Min(car.S, RoomBehind(car)));
+            if (!(back > 1e-4)) { car.BackLeft = 0; return false; }
+            if (car.BackLeft == BackDistance) reversals++;
+            car.S -= back;
+            car.BackLeft -= back;
+            if (car.BackLeft < 1e-3) car.BackLeft = 0;
+            car.Speed = 0; car.Accel = 0; car.Braking = false;
+            if (car.Body)
+            {
+                car.Pose.X -= Math.Sin(car.Pose.Yaw) * back;
+                car.Pose.Z -= Math.Cos(car.Pose.Yaw) * back;
+            }
+            else UpdatePose(car);
+            return true;
+        }
+
+        /// <summary>How far a car can back before it comes within <see cref="BackClear"/> m of a car, a vehicle or a person behind it (m).</summary>
+        private double RoomBehind(TrafficCar car)
+        {
+            double forward = Math.Sin(car.Pose.Yaw), along = Math.Cos(car.Pose.Yaw), carY = car.Pose.HasY ? car.Pose.Y : 0, room = double.PositiveInfinity;
+            foreach (var other in nearby)
+            {
+                if (!other.Obstacle && other.Kind != "pedestrian" && !Ordinary(other)) continue;
+                if (Math.Abs((other.Pose.HasY ? other.Pose.Y : 0) - carY) > 2.6) continue;
+                double dx = other.Pose.X - car.Pose.X, dz = other.Pose.Z - car.Pose.Z;
+                double behind = -(dx * forward + dz * along), side = Math.Abs(dx * along - dz * forward);
+                if (behind <= 0 || side > 1.8) continue;
+                double reach = Ordinary(other) ? other.Length / 2 : 0.5;
+                room = JsMath.Min(room, behind - car.Length / 2 - reach - BackClear);
+            }
+            return JsMath.Max(0, room);
         }
 
         /// <summary>Is the side a car would move over to (<paramref name="sign"/> as the person's side, so it moves the other way) clear?</summary>
