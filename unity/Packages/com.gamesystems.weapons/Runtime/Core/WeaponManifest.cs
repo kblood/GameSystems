@@ -11,7 +11,7 @@ namespace GameSystems.Weapons
         public override string ToString() => FormattableString.Invariant($"({X}, {Y}, {Z})");
     }
 
-    /// <summary>One weapon of the manifest: what a host needs to show, hold and switch it (no shot model yet).</summary>
+    /// <summary>One weapon of the manifest: what a host needs to show, hold, switch and fire it.</summary>
     public sealed class WeaponInfo
     {
         public string Id, Name, Kind, Class, Slot, AnimClass, Holster, Licence;
@@ -29,6 +29,13 @@ namespace GameSystems.Weapons
         public double Interval;
         /// <summary>The sound bank names (shot, mechanism, dry) the host maps to its clips; null when absent.</summary>
         public string ShotSound, MechanismSound, DrySound;
+        /// <summary>The gunshot bank (audio/gunshots layer files) and the hearing radius in metres (catalog sound.loudness; 0: none).</summary>
+        public string SoundBank;
+        public double Loudness;
+        /// <summary>The gunshot layer mix (null: <see cref="GunshotProfile.Default"/>).</summary>
+        public GunshotProfile SoundMix;
+        /// <summary>Firearm only: how it shoots (null for weapons without a firearm block).</summary>
+        public FirearmStats Fire;
         public bool Firearm => Kind == "firearm";
 
         public bool TryAnchor(string role, out WeaponPoint point) => Anchors.TryGetValue(role, out point);
@@ -99,6 +106,7 @@ namespace GameSystems.Weapons
             {
                 info.Capacity = (int)Num(f, "capacity", 0);
                 info.Interval = Num(f, "interval", 0);
+                info.Fire = FirearmStats.Read(f, info.Capacity, info.Interval);
                 if (Opt(f, "handling") is Dictionary<string, object> h)
                 {
                     info.AimTime = Num(h, "aimTime", 0);
@@ -111,14 +119,17 @@ namespace GameSystems.Weapons
                 info.ShotSound = Str(s, "shot");
                 info.MechanismSound = Str(s, "mechanism");
                 info.DrySound = Str(s, "dry");
+                info.SoundBank = Str(s, "bank");
+                info.Loudness = Num(s, "loudness", 0);
+                if (Opt(s, "mix") is Dictionary<string, object> mix) info.SoundMix = GunshotProfile.Read(mix);
             }
             if (info.Firearm && !info.Anchors.ContainsKey("grip_primary")) throw new FormatException($"weapon manifest: firearm {id} has no grip_primary socket");
             return info;
         }
 
-        static object Opt(Dictionary<string, object> o, string key) => o.TryGetValue(key, out object v) ? v : null;
-        static string Str(Dictionary<string, object> o, string key) => Opt(o, key) as string;
-        static double Num(Dictionary<string, object> o, string key, double fallback) => Opt(o, key) is double d ? d : fallback;
+        internal static object Opt(Dictionary<string, object> o, string key) => o.TryGetValue(key, out object v) ? v : null;
+        internal static string Str(Dictionary<string, object> o, string key) => Opt(o, key) as string;
+        internal static double Num(Dictionary<string, object> o, string key, double fallback) => Opt(o, key) is double d ? d : fallback;
 
         static WeaponPoint? Point(object o)
         {
