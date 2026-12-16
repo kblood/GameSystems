@@ -1,0 +1,9 @@
+{
+  "name": "com.gamesystems.weapons",
+  "version": "0.1.0",
+  "displayName": "GameSystems Weapons",
+  "description": "Engine-free weapon core for a third-person game: the GameSystems weapon manifest reader (export/weapons/manifest.json, gamesystems.weapon-manifest.v1: ids, classes and slot groups, sockets such as grip_primary and muzzle, bounds, model files per LOD, firearm handling), GTA-style weapon slots (keys 1..N draw or holster, wheel or d-pad cycling round holstered and the filled slots, holstered by default) and the over-the-shoulder aim state (eased weight in and out, shoulder swap) with the browser build's follow and aim camera framings (OpenCity src/game/camera.js). Runtime/Core has no UnityEngine reference and is tested with dotnet test. No models: the host ships the export/weapons GLBs it uses.",
+  "unity": "6000.3",
+  "license": "MIT",
+  "author": { "name": "GameSystems" }
+}
