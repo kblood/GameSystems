@@ -11,6 +11,8 @@ namespace GameSystems.Police
         public bool Responding, Arrived, Lights, Siren;
         public int Officers;
         public double DispatchedAt, RetargetAt;
+        /// <summary>Since when the responding car has stood (NaN while it moves).</summary>
+        public double StillSince = double.NaN;
         public string Approach;
         public override string ToString() => $"{Id} {(Responding ? "responding" : "patrol")}{(Arrived ? " arrived" : "")}{(Siren ? " siren" : "")}";
     }
@@ -197,14 +199,17 @@ namespace GameSystems.Police
                 }
                 else if (car.Response != null) car.Response.Siren = unit.Siren;
 
+                if (Math.Abs(car.Speed) >= PoliceRules.StuckSpeed) unit.StillSince = double.NaN;
+                else if (double.IsNaN(unit.StillSince)) unit.StillSince = now;
+                bool stuck = !double.IsNaN(unit.StillSince) && now - unit.StillSince >= PoliceRules.StuckAfter;
                 double dy = car.Pose.HasY ? Math.Abs(car.Pose.Y - s.PlayerY) : 0;
                 double dPlayer = PoliceDispatch.Dist(car.Pose.X, car.Pose.Z, s.PlayerX, s.PlayerZ);
                 double near = Math.Min(dPlayer, s.HasTarget ? PoliceDispatch.Dist(car.Pose.X, car.Pose.Z, s.TargetX, s.TargetZ) : double.PositiveInfinity);
-                bool arrived = dy < PoliceRules.Level && (near < PoliceRules.ArriveNear ||
+                bool arrived = dy < PoliceRules.Level && (near < PoliceRules.ArriveNear || stuck && dPlayer < PoliceRules.StuckRange ||
                     now - unit.DispatchedAt > PoliceRules.ArriveSeenAfter && near < PoliceRules.ArriveSeen && (Sees == null || Sees(car.Pose.X, car.Pose.Z, s.PlayerX, s.PlayerZ)));
                 if (arrived && !unit.Arrived) { unit.Arrived = true; Arrived?.Invoke(unit); }
                 if (unit.Arrived && unit.Officers == 0 && officers < s.MaxOfficers && (!s.Driving || Math.Abs(s.PlayerSpeed) < PoliceRules.DeploySuspectSpeed) &&
-                    (Math.Abs(car.Speed) < PoliceRules.DeployCarSpeed || now - unit.DispatchedAt > PoliceRules.DeployAfter) && dPlayer < PoliceRules.DeployRange)
+                    (Math.Abs(car.Speed) < PoliceRules.DeployCarSpeed || now - unit.DispatchedAt > PoliceRules.DeployAfter) && dPlayer < (stuck ? PoliceRules.StuckRange : PoliceRules.DeployRange))
                 {
                     traffic.Halt(unit.Id, 1e6);
                     unit.Officers = 1;
@@ -257,6 +262,7 @@ namespace GameSystems.Police
             unit.Responding = true;
             unit.Arrived = false;
             unit.Officers = 0;
+            unit.StillSince = double.NaN;
             unit.DispatchedAt = now;
             unit.RetargetAt = now;
             unit.Lights = true;

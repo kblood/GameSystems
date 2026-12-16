@@ -118,6 +118,26 @@ namespace GameSystems.Police.Tests
             Assert.That(w.Force.Responding, Is.LessThanOrEqualTo(1), "one star calls one unit");
         }
 
+        /// <summary>A unit held in a jam within 65 m of the suspect does not wait for the road: after 5 s standing the officer gets out.</summary>
+        [Test]
+        public void AUnitStuckInAJamNearTheSuspectPutsTheOfficerOutToRun()
+        {
+            using var w = new World { Patrols = 0 };
+            int deployed = 0;
+            w.Force.Deploy += (_, __, ___, ____) => deployed++;
+            PoliceUnit unit = null;
+            double Gap() { var c = w.Force.Car(unit); return Hyp(c.Pose.X - w.Player.X, c.Pose.Z - w.Player.Z); }
+            w.Run(45, () => w.Wanted(1), () => (unit = w.Force.Units.FirstOrDefault(u => u.Responding)) != null && Gap() < 60 && Gap() > PoliceRules.ArriveSeen + 4);
+            Assert.That(unit, Is.Not.Null, "a unit responds");
+            double at = Gap();
+            Assert.That(at, Is.InRange(PoliceRules.ArriveSeen + 4, 60.0), "caught on the way in");
+            w.Traffic.Halt(unit.Id, 30); // the jam
+            w.Run(PoliceRules.StuckAfter + 2, () => w.Wanted(1), () => deployed > 0);
+            TestContext.Progress.WriteLine($"{unit} held {at:0.0} m out, officer out at {w.Now:0.0} s");
+            Assert.That(unit.Arrived, Is.True, "there, as far as it can get");
+            Assert.That(deployed, Is.EqualTo(1), "the officer runs the rest");
+        }
+
         [Test]
         public void SirenOnlyWhileRespondingAndBackOnPatrolWhenTheStarsClear()
         {
