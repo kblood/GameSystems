@@ -1,0 +1,16 @@
+{
+    "name": "GameSystems.Police",
+    "rootNamespace": "GameSystems.Police",
+    "references": [
+        "GameSystems.Traffic"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": true
+}
