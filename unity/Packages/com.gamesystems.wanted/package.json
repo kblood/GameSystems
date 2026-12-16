@@ -1,0 +1,9 @@
+{
+  "name": "com.gamesystems.wanted",
+  "version": "0.1.0",
+  "displayName": "GameSystems Wanted",
+  "description": "Engine-free wanted level ported from the OpenCity browser build (src/systems/wanted/index.js and the police-response search): crime kinds with their heat (carjack 36, gunshot 24, killing 46...), witnesses who call a crime in after a delay (civilians 1.25-1.9 s, victims 2.05 s, officers 0.32 s) when they can still call, 0-5 stars (20/52/94/146/205 heat), pursuit, search round the last sighting, cool-down once outside the escape radius and unseen for 12 s, the suspect vehicle's description (model, paint, colour word) and a broken description, events for every change, and the police numbers per quality tier for a police layer to read. Runtime/Core has no UnityEngine reference and is tested with dotnet test.",
+  "unity": "6000.3",
+  "license": "MIT",
+  "author": { "name": "GameSystems" }
+}
