@@ -1,0 +1,9 @@
+{
+  "name": "com.gamesystems.radio",
+  "version": "0.1.0",
+  "displayName": "GameSystems Radio",
+  "description": "Engine-free car radio core ported from the OpenCity browser build (src/game/sound/radio-schedule.js and the tuning of radio.js, goal C9): the station manifest's validation, the shared live schedule (every station an endless programme of seeded-shuffled tracks with DJ and ad breaks at fixed slots, so tuning in lands mid-song on the wall clock and no two stations run in step) and the dial (a ring of off and every station, a station remembered per car). Runtime/Core has no UnityEngine reference and is checked bit for bit against JS goldens with dotnet test. No audio content: the host plays the clips.",
+  "unity": "6000.3",
+  "license": "MIT",
+  "author": { "name": "GameSystems" }
+}
