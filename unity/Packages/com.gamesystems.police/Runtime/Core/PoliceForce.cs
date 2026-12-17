@@ -20,8 +20,8 @@ namespace GameSystems.Police
         /// there. <see cref="Goal"/> is the speed it was last asked for.
         /// </summary>
         public bool Closing, PulledUp;
-        /// <summary>Pulled up past <see cref="PoliceRules.DeployRange"/> of the suspect (the last sighting was stale, he moved on): it
-        /// closes in on the suspect himself from then on, until it closes in afresh.</summary>
+        /// <summary>Pulled up past <see cref="PoliceRules.DeployRange"/> of the suspect but within <see cref="PoliceRules.OnSuspectRange"/>
+        /// (the last sighting was stale, he moved on a little): it closes in on the suspect himself while he stays that near.</summary>
         public bool OnSuspect;
         public RoadPath Path;
         public double PathAt, ReplanAt, PlanX, PlanZ, Goal;
@@ -230,7 +230,8 @@ namespace GameSystems.Police
                 if (!held) unit.StillSince = double.NaN;
                 else if (double.IsNaN(unit.StillSince)) unit.StillSince = now;
                 double heldFor = double.IsNaN(unit.StillSince) ? 0 : now - unit.StillSince;
-                if (short_ && !unit.OnSuspect && (Sees == null || Sees(car.Pose.X, car.Pose.Z, s.PlayerX, s.PlayerZ) || heldFor >= PoliceRules.StuckAfter))
+                if (unit.OnSuspect && dPlayer > PoliceRules.OnSuspectRange) unit.OnSuspect = false; // he got away: back to the sighting
+                if (short_ && !unit.OnSuspect && dPlayer < PoliceRules.OnSuspectRange && (Sees == null || Sees(car.Pose.X, car.Pose.Z, s.PlayerX, s.PlayerZ) || heldFor >= PoliceRules.StuckAfter))
                 {
                     // the sighting it drove to is stale: drive on to where he is
                     unit.OnSuspect = true;

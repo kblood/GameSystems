@@ -22,6 +22,9 @@ namespace GameSystems.Police
         /// abandoned car blocks; not in the browser build, whose cars rarely queue that long). Farther out it keeps trying. A car in its
         /// lane standing (slower than <see cref="StuckSpeed"/>) for <see cref="LaneStuck"/> s closes in instead of waiting.</summary>
         public const double StuckSpeed = 0.5, StuckAfter = 5, StuckRange = 45, LaneStuck = 3;
+        /// <summary>A unit pulled up at a stale sighting past <see cref="DeployRange"/> of the suspect goes on to him (seen, or after
+        /// <see cref="StuckAfter"/> s) while he is within this; farther off he got away and it stays with the sighting.</summary>
+        public const double OnSuspectRange = 70;
         /// <summary>A unit this near the suspect (straight line, m) leaves its lane and closes in along the roads either way
         /// (<see cref="RoadPaths"/>); it pulls up <see cref="PullUp"/> m of road short of the point nearest him, never nearer him than
         /// <see cref="PullUpNear"/>, at up to <see cref="ClosingSpeed"/> m/s braking at <see cref="ClosingBrake"/> m/s^2, and plans its
