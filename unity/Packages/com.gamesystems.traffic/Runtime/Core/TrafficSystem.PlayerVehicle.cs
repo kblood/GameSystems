@@ -137,6 +137,38 @@ namespace GameSystems.Traffic
         }
 
         /// <summary>
+        /// Is another traffic car's body inside the junction across this movement? A body follows its lane progress a little behind and
+        /// cuts its corners, so one that has just left its connector (no longer a crosser) can still stand in the way of another.
+        /// </summary>
+        private bool BodyInJunction(TrafficEdge next, TrafficCar car)
+        {
+            if (next == null || next.Length <= 0) return false;
+            var mid = TrafficGraph.SampleArc(next, next.Length / 2);
+            playerNear.Clear();
+            scheduler.Spatial.Query(mid.X, mid.Z, next.Length / 2 + 6, (item, _) => item != car && Ordinary(item), playerNear);
+            foreach (var item in playerNear)
+            {
+                if (!(item is TrafficCar other) || other.Edge == car.Edge || other.Edge == next.Id) continue;
+                double length = double.IsNaN(other.Length) ? TrafficModel.CarLength : other.Length;
+                double fx = Math.Sin(other.Pose.Yaw), fz = Math.Cos(other.Pose.Yaw);
+                for (int i = 0; i <= 4; i++)
+                {
+                    double f = -length / 2 + length * i / 4;
+                    for (int k = -1; k <= 1; k++)
+                    {
+                        double x = other.Pose.X + fx * f + fz * k * HalfWidth, z = other.Pose.Z + fz * f - fx * k * HalfWidth;
+                        var at = TrafficGraph.ProjectArc(next, x, z);
+                        if (at.S > 0.05 && at.S < next.Length - 0.05 && at.Distance < HalfWidth + BodyClearance) return true;
+                    }
+                }
+            }
+            return false;
+        }
+
+        /// <summary>The room a car entering a junction wants between its way and another car's body there (m).</summary>
+        public const double BodyClearance = 0.3;
+
+        /// <summary>
         /// Signalled junctions: a car still on its lane that took its movement on a green that has ended and can no longer stop
         /// (it is committed and under way) enters as surely as one already inside, so a movement of the new green that crosses it waits.
         /// </summary>

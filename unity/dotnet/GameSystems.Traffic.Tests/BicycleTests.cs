@@ -54,9 +54,11 @@ namespace GameSystems.Traffic.Tests
             var plain = TrafficRun.Run(new TrafficRunOptions { Graph = graph, Seconds = 300, Seed = seed, Quality = Quality.High });
             int entries = report.Entries.Values.Sum(), plainEntries = plain.Entries.Values.Sum();
             TestContext.Progress.WriteLine($"seed {seed}: max rear-axle slip {maxSlip:0.0000} m/s ({worst}), max brake {maxBrake:0.0} m/s2, snaps {snaps}, hard stops {hard}, " +
-                $"entries {entries} (lane poses {plainEntries}), conflicts {report.Conflicts}, red {report.RedLight}, stuck {report.StuckCars.Count}, lane changes {report.Stats.LaneChanges}");
+                $"entries {entries} (lane poses {plainEntries}), conflicts {report.Conflicts} (lane poses {plain.Conflicts}), red {report.RedLight}, stuck {report.StuckCars.Count}, lane changes {report.Stats.LaneChanges}");
             Assert.That(maxSlip, Is.LessThan(0.05), "rear axle moves along the heading");
             Assert.That(report.RedLight, Is.Zero);
+            // traffic 0.7.0: a body still in the junction and a car running the end of its green hold a crossing movement (6-7 before)
+            Assert.That(report.Conflicts, Is.LessThanOrEqualTo(2), "cars entering across another in a junction");
             Assert.That(report.StuckCars, Is.Empty);
             Assert.That(entries, Is.GreaterThan(plainEntries * 0.8), "traffic keeps flowing");
         }

@@ -359,10 +359,12 @@ namespace GameSystems.Traffic
         {
             // the player's vehicle moving through the junction across this movement, by its outline
             if (PlayerInJunction(next)) return true;
+            // and any car's body still in there across it (one just out of its connector, a body behind its lane progress)
+            if (bicycle && BodyInJunction(next, car)) return true;
             if (groupedJunctions && intersection.Mode == "signal")
             {
                 // one still on its lane that runs the end of its green crosses as surely as one inside
-                if (RunnerCrosses(intersection, car, next, SignalNow(intersection).Green)) return true;
+                if (bicycle && RunnerCrosses(intersection, car, next, SignalNow(intersection).Green)) return true;
                 if (!crossers.TryGetValue(intersection.Id, out var list)) return false;
                 foreach (var other in list)
                 {
