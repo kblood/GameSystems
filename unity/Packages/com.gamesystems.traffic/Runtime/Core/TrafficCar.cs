@@ -13,6 +13,8 @@ namespace GameSystems.Traffic
         public bool Stationary, Obstacle;
         public TrafficPose Pose;
         public double Length = double.NaN, Speed;
+        /// <summary>The width of the player's vehicle (m; NaN: none given). With it a "player-car" is seen by its outline (TrafficSystem.PlayerVehicle.cs).</summary>
+        public double Width = double.NaN;
         public virtual bool Siren => false;
     }
 

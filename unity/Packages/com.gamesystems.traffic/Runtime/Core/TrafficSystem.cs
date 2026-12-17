@@ -357,8 +357,12 @@ namespace GameSystems.Traffic
         /// <summary>Is another car in the junction in a way that stops <paramref name="car"/> entering by <paramref name="next"/>?</summary>
         private bool JunctionBusy(TrafficIntersection intersection, TrafficCar car, TrafficEdge next)
         {
+            // the player's vehicle moving through the junction across this movement, by its outline
+            if (PlayerInJunction(next)) return true;
             if (groupedJunctions && intersection.Mode == "signal")
             {
+                // one still on its lane that runs the end of its green crosses as surely as one inside
+                if (RunnerCrosses(intersection, car, next, SignalNow(intersection).Green)) return true;
                 if (!crossers.TryGetValue(intersection.Id, out var list)) return false;
                 foreach (var other in list)
                 {
@@ -518,7 +522,15 @@ namespace GameSystems.Traffic
                 Neighbors(id, car.S, car, out _, out TrafficCar follower);
                 Neighbors(edge.Id, car.S, car, out TrafficCar leader, out TrafficCar oldFollower);
                 var candidate = Clearance(car, lane, car.S);
-                double before = TrafficModel.IdmAcceleration(car.Speed, pole, leader != null ? leader.S - car.S - Span(car, leader) : double.PositiveInfinity, leader?.Speed, car.Idm);
+                // the player's vehicle: never into it or just in front of it, and it is the vehicle ahead where it is nearer than the leader
+                if (PlayerBlocksChange(car, lane)) continue;
+                PlayerOnLane(lane, car.S, car.Length, out double mineAhead, out double mineSpeed, out _, out _);
+                if (mineAhead < candidate.Value) { candidate.Value = mineAhead; candidate.Speed = mineSpeed; }
+                double leaderGap = leader != null ? leader.S - car.S - Span(car, leader) : double.PositiveInfinity;
+                double? leaderSpeed = leader?.Speed;
+                PlayerOnLane(edge, car.S, car.Length, out double ownAhead, out double ownSpeed, out _, out _);
+                if (ownAhead < leaderGap) { leaderGap = ownAhead; leaderSpeed = ownSpeed; }
+                double before = TrafficModel.IdmAcceleration(car.Speed, pole, leaderGap, leaderSpeed, car.Idm);
                 double after = TrafficModel.IdmAcceleration(car.Speed, pole, candidate.Value, candidate.Speed, car.Idm);
                 if (candidate.Value < 2.2 || (follower != null && car.S - follower.S < Span(car, follower) + 2.3)) continue;
                 double followerTarget = follower != null ? lane.SpeedLimit * follower.Pace : 0;
@@ -677,6 +689,7 @@ namespace GameSystems.Traffic
                 if (!other.Obstacle && other.Kind != "pedestrian") continue;
                 var at = other.Pose;
                 if (Math.Abs((at.HasY ? at.Y : 0) - (car.Pose.HasY ? car.Pose.Y : 0)) > 2.6) continue;
+                if (PlayerVehicleAhead(car, other, ref obstacle, ref blocker)) continue;
                 double dx = at.X - car.Pose.X, dz = at.Z - car.Pose.Z;
                 double front = dx * forward + dz * along;
                 double signedSide = dx * along - dz * forward;

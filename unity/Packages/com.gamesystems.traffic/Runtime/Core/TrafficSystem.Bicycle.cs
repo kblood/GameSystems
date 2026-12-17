@@ -77,6 +77,7 @@ namespace GameSystems.Traffic
                 bool player = other.Kind == "player";
                 if (!player && other.Kind != "pedestrian")
                 {
+                    if (PlayerVehicleAhead(car, other, ref obstacle, ref blocker)) continue;
                     if (front < 0 || front >= 19 || Math.Abs(signedSide) > 2.05) continue;
                     double g = JsMath.Max(0, front - Span(car, other));
                     if (g < obstacle) { obstacle = g; blocker = other; }
