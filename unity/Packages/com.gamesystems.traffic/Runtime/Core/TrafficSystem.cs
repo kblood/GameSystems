@@ -613,6 +613,13 @@ namespace GameSystems.Traffic
         private void Drive(TrafficCar car, double dt)
         {
             if (car.Stationary) return;
+            if (car.Physics == PhysicsTier.None && car.Intercept != null)
+            {
+                // a steered car (TrafficSystem.Steered.cs): driven to its goal off the lane while it has one
+                var steer = car.Intercept(car);
+                if (steer.HasValue) { Steered(car, steer.Value, dt); return; }
+            }
+            if (car.Steered) Reseat(car);
             var edge = Network.Edge(car.Edge);
             var next = NextEdge(car);
             var config = TrafficQualityConfig.For(quality);

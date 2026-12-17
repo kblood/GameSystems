@@ -14,7 +14,15 @@ namespace GameSystems.Police
         /// <summary>Since when the responding car has stood (NaN while it moves).</summary>
         public double StillSince = double.NaN;
         public string Approach;
-        public override string ToString() => $"{Id} {(Responding ? "responding" : "patrol")}{(Arrived ? " arrived" : "")}{(Siren ? " siren" : "")}";
+        /// <summary>
+        /// Closing in: driven off its lane along <see cref="Path"/> (the roads either way, <see cref="RoadPaths"/>) to pull up short of
+        /// the road point nearest the suspect; <see cref="PathAt"/> is how far along it the car is, <see cref="PulledUp"/> once it stands
+        /// there. <see cref="Goal"/> is the speed it was last asked for.
+        /// </summary>
+        public bool Closing, PulledUp;
+        public RoadPath Path;
+        public double PathAt, ReplanAt, PlanX, PlanZ, Goal;
+        public override string ToString() => $"{Id} {(Responding ? "responding" : "patrol")}{(Closing ? " closing" : "")}{(Arrived ? " arrived" : "")}{(PulledUp ? " pulled-up" : "")}{(Siren ? " siren" : "")}";
     }
 
     /// <summary>What the force reads every tick, in the traffic frame (the JS frame).</summary>
@@ -43,6 +51,11 @@ namespace GameSystems.Police
     /// sighting while the suspect is wanted (a patrol nearby first), pursuit (pace 1.3, runs signals, priority), a fresh approach lane
     /// every 1.2 s aimed 14 m ahead of a fleeing suspect, arrival, an officer out on foot, the unit whose siren a listener hears, and
     /// every unit back on patrol when the stars clear. Engine-free; the host draws the cars, runs the officers and plays the sounds.
+    /// Within <see cref="PoliceRules.CloseIn"/> of the suspect (or held up on its lane for <see cref="PoliceRules.LaneStuck"/> s) a unit
+    /// closes in: off its lane along the roads either way (<see cref="RoadPaths"/>, the traffic's steered cars), round what stands in its
+    /// way, to pull up <see cref="PoliceRules.PullUp"/> m short of the road point nearest him, never nearer him than
+    /// <see cref="PoliceRules.PullUpNear"/>. Held up there by something in its way for <see cref="PoliceRules.StuckAfter"/> s within
+    /// <see cref="PoliceRules.StuckRange"/> of him, it counts as there and the officer runs the rest.
     /// </summary>
     public sealed class PoliceForce
     {
@@ -53,6 +66,8 @@ namespace GameSystems.Police
         private readonly Random random;
         private readonly List<PoliceUnit> units = new List<PoliceUnit>();
         private double nextDispatch, nextPatrol;
+        private RoadPaths paths;
+        private double playerX, playerZ, playerY;
 
         /// <summary>Rejects a spawn point (in view, not loaded), traffic frame.</summary>
         public Func<double, double, bool> Avoid;
@@ -79,10 +94,13 @@ namespace GameSystems.Police
         public int Officers { get { int n = 0; foreach (var u in units) n += u.Officers; return n; } }
         public TrafficCar Car(PoliceUnit unit) => unit == null ? null : traffic.Get(unit.Id);
         public PoliceUnit Unit(string id) { foreach (var u in units) if (u.Id == id) return u; return null; }
+        /// <summary>The roads either way (built on first use).</summary>
+        public RoadPaths Paths => paths ??= new RoadPaths(traffic.Network);
 
         public void Update(in PoliceSituation s)
         {
             double now = traffic.Now;
+            playerX = s.PlayerX; playerZ = s.PlayerZ; playerY = s.PlayerY;
             for (int i = units.Count - 1; i >= 0; i--)
             {
                 if (traffic.Get(units[i].Id) != null) continue;
@@ -114,6 +132,7 @@ namespace GameSystems.Police
                 unit.Responding = unit.Arrived = unit.Lights = unit.Siren = false;
                 unit.Officers = 0;
                 unit.Approach = null;
+                Open(unit);
                 if (car != null)
                 {
                     traffic.Halt(unit.Id, 0);
@@ -127,6 +146,21 @@ namespace GameSystems.Police
                 Released?.Invoke(unit);
             }
             nextDispatch = 0;
+        }
+
+        /// <summary>
+        /// A unit sent from a lane of the host's choosing (a scripted response, a test): a police car spawned there responding at once.
+        /// It counts against the stars' units like any other. Null when the lane cannot take a car.
+        /// </summary>
+        public PoliceUnit SendFrom(string laneId, double s)
+        {
+            var car = traffic.Spawn(laneId, s, new SpawnOptions { Role = UnitRole, ModelId = ModelId });
+            if (car == null) return null;
+            var unit = new PoliceUnit { Id = car.Id };
+            units.Add(unit);
+            Enlist(unit, traffic.Now);
+            Dispatched?.Invoke(unit);
+            return unit;
         }
 
         /// <summary>The unit's officer is back in (or gone): the car may drive again.</summary>
@@ -184,11 +218,27 @@ namespace GameSystems.Police
                 unit.Lights = true;
                 unit.Siren = siren;
                 traffic.SetPursuit(unit.Id, unit.Siren ? new PursuitState { Pace = PoliceRules.PursuitPace, Reckless = true } : null);
-                if (s.HasTarget && unit.Officers == 0 && now >= unit.RetargetAt)
+                double lead = s.Pursuit && s.Driving ? PoliceRules.Lead : 0;
+                double ax = s.TargetX + s.HeadingX * lead, az = s.TargetZ + s.HeadingZ * lead;
+                bool held = unit.Closing ? car.Blocked : Math.Abs(car.Speed) < PoliceRules.StuckSpeed && !unit.Arrived;
+                if (!held) unit.StillSince = double.NaN;
+                else if (double.IsNaN(unit.StillSince)) unit.StillSince = now;
+                double heldFor = double.IsNaN(unit.StillSince) ? 0 : now - unit.StillSince;
+                if (!unit.Closing && s.HasTarget && unit.Officers == 0 &&
+                    (PoliceDispatch.Dist(car.Pose.X, car.Pose.Z, ax, az) < PoliceRules.CloseIn || heldFor >= PoliceRules.LaneStuck || unit.Approach == null && now - unit.DispatchedAt > 2))
+                {
+                    Close(unit);
+                    heldFor = 0;
+                }
+                if (unit.Closing)
+                {
+                    if (s.HasTarget && (now >= unit.ReplanAt || PoliceDispatch.Dist(unit.PlanX, unit.PlanZ, ax, az) > 4)) Plan(unit, car, ax, az, s.TargetY);
+                    if (car.Response == null) car.Response = new ResponseState { Edge = null, S = 0, Siren = unit.Siren };
+                    else car.Response.Siren = unit.Siren;
+                }
+                else if (s.HasTarget && unit.Officers == 0 && now >= unit.RetargetAt)
                 {
                     unit.RetargetAt = now + PoliceRules.RetargetEvery;
-                    double lead = s.Pursuit && s.Driving ? PoliceRules.Lead : 0;
-                    double ax = s.TargetX + s.HeadingX * lead, az = s.TargetZ + s.HeadingZ * lead;
                     var lane = PoliceDispatch.ApproachLane(traffic, car, ax, az);
                     if (lane != null)
                     {
@@ -199,9 +249,7 @@ namespace GameSystems.Police
                 }
                 else if (car.Response != null) car.Response.Siren = unit.Siren;
 
-                if (Math.Abs(car.Speed) >= PoliceRules.StuckSpeed) unit.StillSince = double.NaN;
-                else if (double.IsNaN(unit.StillSince)) unit.StillSince = now;
-                bool stuck = !double.IsNaN(unit.StillSince) && now - unit.StillSince >= PoliceRules.StuckAfter;
+                bool stuck = unit.Closing && heldFor >= PoliceRules.StuckAfter;
                 double dy = car.Pose.HasY ? Math.Abs(car.Pose.Y - s.PlayerY) : 0;
                 double dPlayer = PoliceDispatch.Dist(car.Pose.X, car.Pose.Z, s.PlayerX, s.PlayerZ);
                 double near = Math.Min(dPlayer, s.HasTarget ? PoliceDispatch.Dist(car.Pose.X, car.Pose.Z, s.TargetX, s.TargetZ) : double.PositiveInfinity);
@@ -209,7 +257,8 @@ namespace GameSystems.Police
                     now - unit.DispatchedAt > PoliceRules.ArriveSeenAfter && near < PoliceRules.ArriveSeen && (Sees == null || Sees(car.Pose.X, car.Pose.Z, s.PlayerX, s.PlayerZ)));
                 if (arrived && !unit.Arrived) { unit.Arrived = true; Arrived?.Invoke(unit); }
                 if (unit.Arrived && unit.Officers == 0 && officers < s.MaxOfficers && (!s.Driving || Math.Abs(s.PlayerSpeed) < PoliceRules.DeploySuspectSpeed) &&
-                    (Math.Abs(car.Speed) < PoliceRules.DeployCarSpeed || now - unit.DispatchedAt > PoliceRules.DeployAfter) && dPlayer < (stuck ? PoliceRules.StuckRange : PoliceRules.DeployRange))
+                    (unit.Closing ? unit.PulledUp || stuck : Math.Abs(car.Speed) < PoliceRules.DeployCarSpeed || now - unit.DispatchedAt > PoliceRules.DeployAfter) &&
+                    dPlayer < (stuck ? PoliceRules.StuckRange : PoliceRules.DeployRange))
                 {
                     traffic.Halt(unit.Id, 1e6);
                     unit.Officers = 1;
@@ -266,6 +315,75 @@ namespace GameSystems.Police
             unit.DispatchedAt = now;
             unit.RetargetAt = now;
             unit.Lights = true;
+            Open(unit);
+        }
+
+        /// <summary>The unit closes in off its lane: the traffic steers it to <see cref="Goal"/> from now on.</summary>
+        private void Close(PoliceUnit unit)
+        {
+            unit.Closing = true;
+            unit.PulledUp = false;
+            unit.Path = null;
+            unit.PathAt = 0;
+            unit.ReplanAt = 0;
+            unit.StillSince = double.NaN;
+            traffic.Halt(unit.Id, 0);
+            traffic.SetIntercept(unit.Id, c => Goal(unit, c));
+        }
+
+        /// <summary>Back to driving in its lane (patrol, or a fresh dispatch).</summary>
+        private void Open(PoliceUnit unit)
+        {
+            if (unit.Closing) traffic.SetIntercept(unit.Id, null);
+            unit.Closing = unit.PulledUp = false;
+            unit.Path = null;
+        }
+
+        private void Plan(PoliceUnit unit, TrafficCar car, double ax, double az, double ay)
+        {
+            unit.ReplanAt = traffic.Now + PoliceRules.ReplanEvery;
+            unit.PlanX = ax; unit.PlanZ = az;
+            var path = Paths.Find(car.Pose.X, car.Pose.Z, car.Pose.Yaw, ax, az, car.Pose.HasY ? car.Pose.Y : (double?)null, ay);
+            if (path == null) return;
+            unit.Path = path;
+            unit.PathAt = path.Project(car.Pose.X, car.Pose.Z, 0, 12);
+        }
+
+        /// <summary>
+        /// Where a closing unit's car steers and how fast: a point a little ahead along its path; up to <see cref="PoliceRules.ClosingSpeed"/>,
+        /// slower into a turn, braking to stand <see cref="PoliceRules.PullUp"/> m short of the path's end and no nearer the suspect than
+        /// <see cref="PoliceRules.PullUpNear"/>; standing while its officer is out.
+        /// </summary>
+        public InterceptGoal? Goal(PoliceUnit unit, TrafficCar car)
+        {
+            if (!unit.Closing) return null;
+            double toPlayer = PoliceDispatch.Dist(car.Pose.X, car.Pose.Z, playerX, playerZ);
+            double v;
+            double gx, gz;
+            var path = unit.Path;
+            double stopIn = toPlayer - PoliceRules.PullUpNear;
+            if (path == null || path.Points.Count < 2)
+            {
+                // no road path (yet): straight at him, slowly
+                gx = unit.PlanX; gz = unit.PlanZ;
+                v = Math.Min(6, Math.Sqrt(2 * PoliceRules.ClosingBrake * Math.Max(0, stopIn)));
+            }
+            else
+            {
+                double at = path.Project(car.Pose.X, car.Pose.Z, unit.PathAt - 4, unit.PathAt + 25, car.Pose.HasY ? car.Pose.Y : (double?)null);
+                unit.PathAt = at;
+                double look = Math.Max(5, Math.Min(13, 4.5 + car.Speed * 0.55));
+                var carrot = path.Sample(at + look);
+                gx = carrot.X; gz = carrot.Z;
+                stopIn = Math.Min(stopIn, path.Length - at - PoliceRules.PullUp);
+                v = Math.Min(PoliceRules.ClosingSpeed, Math.Sqrt(2 * PoliceRules.ClosingBrake * Math.Max(0, stopIn)));
+                double off = Math.Abs(Math.Atan2(Math.Sin(Math.Atan2(gx - car.Pose.X, gz - car.Pose.Z) - car.Pose.Yaw), Math.Cos(Math.Atan2(gx - car.Pose.X, gz - car.Pose.Z) - car.Pose.Yaw)));
+                if (off > 0.3) v = Math.Min(v, Math.Max(3.5, 13 - 9 * off));
+            }
+            if (unit.Officers > 0 || stopIn <= 0.3) v = 0;
+            unit.Goal = v;
+            unit.PulledUp = v == 0 && car.Speed < 0.5;
+            return new InterceptGoal { X = gx, Z = gz, Speed = v };
         }
     }
 }

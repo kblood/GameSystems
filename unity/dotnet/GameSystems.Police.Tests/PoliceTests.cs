@@ -118,24 +118,112 @@ namespace GameSystems.Police.Tests
             Assert.That(w.Force.Responding, Is.LessThanOrEqualTo(1), "one star calls one unit");
         }
 
-        /// <summary>A unit held in a jam within 120 m of the suspect does not wait for the road: after 6 s standing the officer gets out.</summary>
+        /// <summary>A unit sent from 300 m out closes in along the roads and pulls up 9-25 m from a suspect on the road, then the officer gets out.</summary>
         [Test]
-        public void AUnitStuckInAJamNearTheSuspectPutsTheOfficerOutToRun()
+        public void AUnitFrom300MetresPullsUpWithin25MetresOfTheSuspect()
+        {
+            using var w = new World { Patrols = 0 };
+            var from = w.Traffic.Network.Lanes.Where(l => !w.Traffic.Network.IsClosed(l.Id))
+                .Select(l => (lane: l, at: TrafficGraph.SampleArc(l, l.Length * 0.5)))
+                .OrderBy(x => Math.Abs(Hyp(x.at.X - w.Player.X, x.at.Z - w.Player.Z) - 300)).First();
+            double deployedAt = double.NaN;
+            PoliceUnit unit = null;
+            double Gap() { var c = w.Force.Car(unit); return Hyp(c.Pose.X - w.Player.X, c.Pose.Z - w.Player.Z); }
+            w.Force.Deploy += (u, __, ___, ____) => { if (u == unit) deployedAt = Gap(); };
+            // the stars, but no dispatch of its own: the window round the suspect is 40-190 m
+            var situation = new Func<PoliceSituation>(() => { var s = w.Wanted(1); s.MaxUnits = 1; return s; });
+            w.Run(0.1, situation);
+            unit = w.Force.SendFrom(from.lane.Id, from.lane.Length * 0.5);
+            Assert.That(unit, Is.Not.Null);
+            TestContext.Progress.WriteLine($"sent from {Gap():0} m");
+            bool closed = false;
+            w.Run(90, situation, () => { closed |= unit.Closing; return !double.IsNaN(deployedAt); });
+            var car = w.Force.Car(unit);
+            TestContext.Progress.WriteLine($"{unit} at {w.Now:0.0} s, {Gap():0.0} m from the suspect, path wrong way {unit.Path?.WrongWay:0} m, steered {w.Traffic.SteeredSteps}");
+            Assert.That(closed, Is.True, "it closed in off its lane");
+            Assert.That(deployedAt, Is.InRange(8.0, 25.0), "pulled up 8-25 m from him when the officer got out");
+            Assert.That(car.Speed, Is.LessThan(0.5), "standing");
+        }
+
+        /// <summary>A unit held up by something in its way near the suspect (under 45 m) counts as there after 5 s and the officer runs the rest.</summary>
+        [Test]
+        public void AUnitBlockedNearTheSuspectPutsTheOfficerOutToRun()
         {
             using var w = new World { Patrols = 0 };
             int deployed = 0;
             w.Force.Deploy += (_, __, ___, ____) => deployed++;
             PoliceUnit unit = null;
             double Gap() { var c = w.Force.Car(unit); return Hyp(c.Pose.X - w.Player.X, c.Pose.Z - w.Player.Z); }
-            w.Run(45, () => w.Wanted(1), () => (unit = w.Force.Units.FirstOrDefault(u => u.Responding)) != null && Gap() < 110 && Gap() > PoliceRules.ArriveSeen + 4);
+            w.Run(60, () => w.Wanted(1), () => (unit = w.Force.Units.FirstOrDefault(u => u.Responding)) != null && unit.Closing && Gap() < 42 && Gap() > PoliceRules.ArriveNear + 6 && w.Force.Car(unit).Speed > 1);
             Assert.That(unit, Is.Not.Null, "a unit responds");
+            Assert.That(unit.Arrived, Is.False);
             double at = Gap();
-            Assert.That(at, Is.InRange(PoliceRules.ArriveSeen + 4, 110.0), "caught on the way in");
-            w.Traffic.Halt(unit.Id, 30); // the jam
-            w.Run(PoliceRules.StuckAfter + 2, () => w.Wanted(1), () => deployed > 0);
-            TestContext.Progress.WriteLine($"{unit} held {at:0.0} m out, officer out at {w.Now:0.0} s");
+            Wall(w, w.Force.Car(unit), 7);
+            w.Run(PoliceRules.StuckAfter + 3, () => w.Wanted(1), () => deployed > 0);
+            TestContext.Progress.WriteLine($"{unit} held {at:0.0} m out ({Gap():0.0} m now), officer out at {w.Now:0.0} s");
             Assert.That(unit.Arrived, Is.True, "there, as far as it can get");
             Assert.That(deployed, Is.EqualTo(1), "the officer runs the rest");
+        }
+
+        /// <summary>Held up far from the suspect (over 45 m) it does not count as there: it keeps its officer in.</summary>
+        [Test]
+        public void AUnitBlockedFarOutKeepsTrying()
+        {
+            using var w = new World { Patrols = 0 };
+            int deployed = 0;
+            w.Force.Deploy += (_, __, ___, ____) => deployed++;
+            PoliceUnit unit = null;
+            double Gap() { var c = w.Force.Car(unit); return Hyp(c.Pose.X - w.Player.X, c.Pose.Z - w.Player.Z); }
+            w.Run(60, () => w.Wanted(1), () => (unit = w.Force.Units.FirstOrDefault(u => u.Responding)) != null && unit.Closing && Gap() > 70 && w.Force.Car(unit).Speed > 1);
+            Assert.That(unit, Is.Not.Null, "a unit closing in from afar");
+            Wall(w, w.Force.Car(unit), 7);
+            w.Run(PoliceRules.StuckAfter * 2, () => w.Wanted(1));
+            TestContext.Progress.WriteLine($"{unit} {Gap():0.0} m out");
+            Assert.That(unit.Arrived, Is.False);
+            Assert.That(deployed, Is.EqualTo(0));
+        }
+
+        /// <summary>Obstacles across the road <paramref name="ahead"/> m in front of a car, every 2 m over 16 m: nothing gets by.</summary>
+        static void Wall(World w, TrafficCar car, double ahead)
+        {
+            double fx = Math.Sin(car.Pose.Yaw), fz = Math.Cos(car.Pose.Yaw);
+            for (int i = -4; i <= 4; i++)
+            {
+                double x = car.Pose.X + fx * ahead + fz * i * 2, z = car.Pose.Z + fz * ahead - fx * i * 2;
+                var block = new SpatialAgent { Id = "wall-" + i, Kind = "barrier", Obstacle = true, Stationary = true, Pose = new TrafficPose(x, z, 0) { Y = car.Pose.Y, HasY = car.Pose.HasY } };
+                w.Scheduler.Spatial.Set(block.Id, x, z, block);
+            }
+        }
+
+        /// <summary>The roads either way: a path from any lane to any other, wrong-way stretches included, from end to end.</summary>
+        [Test]
+        public void RoadPathsJoinTheCityEitherWay()
+        {
+            using var w = new World();
+            var paths = w.Force.Paths;
+            var lanes = w.Traffic.Network.Lanes;
+            var rng = new Random(3);
+            int joined = 0, found = 0;
+            for (int i = 0; i < 60; i++)
+            {
+                var a = lanes[rng.Next(lanes.Count)];
+                var b = lanes[rng.Next(lanes.Count)];
+                // the golden graph's districts are not all joined: only pairs the traffic itself can drive between count
+                if (w.Traffic.Network.Route(a.Id, b.Id) == null) continue;
+                joined++;
+                var pa = TrafficGraph.SampleArc(a, a.Length / 2);
+                var pb = TrafficGraph.SampleArc(b, b.Length / 3);
+                var path = paths.Find(pa.X, pa.Z, pa.Yaw + Math.PI, pb.X, pb.Z);
+                if (path == null) continue;
+                found++;
+                Assert.That(Hyp(path.Points[0].X - pa.X, path.Points[0].Z - pa.Z), Is.LessThan(4.5), "starts at the car (its lane or the one beside)");
+                Assert.That(Hyp(path.End.X - pb.X, path.End.Z - pb.Z), Is.LessThan(3.5), "ends at the road point (that lane or the one beside)");
+                Assert.That(path.Length, Is.GreaterThanOrEqualTo(Hyp(pa.X - pb.X, pa.Z - pb.Z) - 1));
+                for (int k = 1; k < path.Points.Count; k++)
+                    Assert.That(Hyp(path.Points[k].X - path.Points[k - 1].X, path.Points[k].Z - path.Points[k - 1].Z), Is.LessThan(RoadPaths.Spacing + 2.5), "no jumps");
+            }
+            Assert.That(joined, Is.GreaterThan(10));
+            Assert.That(found, Is.EqualTo(joined), "wherever the traffic drives, the roads join either way");
         }
 
         [Test]

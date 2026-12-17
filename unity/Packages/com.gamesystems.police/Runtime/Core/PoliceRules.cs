@@ -17,14 +17,21 @@ namespace GameSystems.Police
         /// <summary>An officer gets out when the suspect is on foot or slower than this, the car slower than <see cref="DeployCarSpeed"/>
         /// (or <see cref="DeployAfter"/> s after dispatch) and the suspect within <see cref="DeployRange"/>; he steps out this far to the side.</summary>
         public const double DeploySuspectSpeed = 1.2, DeployCarSpeed = 3.2, DeployAfter = 16, DeployRange = 35, OfficerSide = 1.84;
-        /// <summary>A responding car that has stood (slower than <see cref="StuckSpeed"/>) for <see cref="StuckAfter"/> s within
-        /// <see cref="StuckRange"/> of the suspect counts as there and puts the officer out to run (a jam, or a turn into a street the
-        /// suspect's abandoned car blocks; not in the browser build, whose cars rarely queue that long).</summary>
-        public const double StuckSpeed = 0.5, StuckAfter = 6, StuckRange = 120;
+        /// <summary>A closing car held up by something in its way (TrafficCar.Blocked) for <see cref="StuckAfter"/> s within
+        /// <see cref="StuckRange"/> of the suspect counts as there and puts the officer out to run (a jam, or a street the suspect's
+        /// abandoned car blocks; not in the browser build, whose cars rarely queue that long). Farther out it keeps trying. A car in its
+        /// lane standing (slower than <see cref="StuckSpeed"/>) for <see cref="LaneStuck"/> s closes in instead of waiting.</summary>
+        public const double StuckSpeed = 0.5, StuckAfter = 5, StuckRange = 45, LaneStuck = 3;
+        /// <summary>A unit this near the suspect (straight line, m) leaves its lane and closes in along the roads either way
+        /// (<see cref="RoadPaths"/>); it pulls up <see cref="PullUp"/> m of road short of the point nearest him, never nearer him than
+        /// <see cref="PullUpNear"/>, at up to <see cref="ClosingSpeed"/> m/s braking at <see cref="ClosingBrake"/> m/s^2, and plans its
+        /// path again every <see cref="ReplanEvery"/> s (or when he has moved 4 m).</summary>
+        public const double CloseIn = 120, PullUp = 9, PullUpNear = 11, ClosingSpeed = 16, ClosingBrake = 3.2, ReplanEvery = 1.2;
         /// <summary>An officer on foot (response.js officerSpeed).</summary>
         public const double OfficerSpeed = 4.3;
-        /// <summary>The siren a listener hears: the nearest unit in a car within this range.</summary>
-        public const double SirenRange = 70;
+        /// <summary>The siren a listener hears: the nearest unit in a car within this range (the browser's 70 m left a unit unheard until
+        /// seconds before it pulled up; a real siren carries much farther).</summary>
+        public const double SirenRange = 120;
         /// <summary>economy/model.js arrestEligible: this close, and on foot or the car almost stopped.</summary>
         public const double ArrestRange = 2.6, ArrestSpeed = 1.2;
         /// <summary>PRICES.bail, taken from cash (partially when short), and the respawn delay of the busted screen.</summary>

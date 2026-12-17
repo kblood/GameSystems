@@ -79,6 +79,11 @@ namespace GameSystems.Traffic
         public CriminalState Criminal;
         public StopAtState StopAt;
         public System.Func<TrafficCar, InterceptGoal?> Intercept;
+        /// <summary>
+        /// A body-less car driven off its lane by its <see cref="Intercept"/> goal (TrafficSystem.Steered.cs), and whether something in
+        /// its corridor holds it up just now (it wants to go, and an obstacle within 6 m stops it).
+        /// </summary>
+        public bool Steered, Blocked;
 
         public TrafficCar() { Kind = "traffic"; }
         public override bool Siren => Response != null && Response.Siren;
