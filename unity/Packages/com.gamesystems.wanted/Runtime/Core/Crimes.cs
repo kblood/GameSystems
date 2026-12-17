@@ -59,8 +59,9 @@ namespace GameSystems.Wanted
 
     /// <summary>
     /// Who sees a crime and how long they take to call it in: the browser's numbers (src/game/city/life.js witnesses() and crime(),
-    /// src/game/combat/pedestrians.js hear()). The host finds the people (its crowd, its officers) and checks the line of sight;
-    /// these say how far to look and what delay each one gets.
+    /// src/game/combat/pedestrians.js hear(): the instant delays), and since 0.2.0 the staged call (<see cref="Staged"/>: react, take
+    /// the phone out, talk; 6-12 s) that gives the player a chance to stop it. The host finds the people (its crowd, its officers)
+    /// and checks the line of sight; these say how far to look and what delay each one gets.
     /// </summary>
     public static class WitnessRules
     {
@@ -82,6 +83,53 @@ namespace GameSystems.Wanted
         public static double Civilian(double r01) => CivilianDelay + Clamp01(r01) * CivilianSpread;
         /// <summary>The delay of someone who heard a shot, for a random draw <paramref name="r01"/> in [0, 1).</summary>
         public static double Heard(double r01) => HeardDelay + Clamp01(r01) * HeardSpread;
+
+        // ---- staged calls (0.2.0): a witness reacts, takes the phone out, then the call takes time ---------------------------------
+
+        /// <summary>Reacting (startled, a few steps away or down if a gun is out): 1.1 s plus up to 0.8 s, plus 1 s per 30 m to the crime.</summary>
+        public const double ReactBase = 1.1, ReactSpread = 0.8, ReactPer30m = 1.0;
+        /// <summary>Someone who only heard a shot takes this much longer to react (finding where it came from).</summary>
+        public const double HeardReactExtra = 0.4;
+        /// <summary>Taking the phone out and dialling: 1.4 s plus up to 0.6 s.</summary>
+        public const double DialBase = 1.4, DialSpread = 0.6;
+        /// <summary>The call itself: <see cref="TalkSeconds"/> of the kind plus up to 1.2 s, plus 1.5 s per 30 m (more to explain).</summary>
+        public const double TalkSpread = 1.2, TalkPer30m = 1.5;
+        /// <summary>The victim of a crime against them (a carjacked driver on the ground): gets up 1.8-2.6 s, dials 1.0-1.4 s, calls 2.4-3.4 s.</summary>
+        public const double VictimReact = 1.8, VictimReactSpread = 0.8, VictimDial = 1.0, VictimDialSpread = 0.4, VictimTalk = 2.4, VictimTalkSpread = 1.0;
+        /// <summary>A witness who loses sight of the player this long (s) while still reacting makes no call (see <see cref="WantedObservation.WitnessSees"/>).</summary>
+        public const double SightGrace = 0.5;
+
+        /// <summary>How long the call itself takes for a crime of <paramref name="kind"/> (s, before the spread and the distance): the
+        /// gravest are the quickest to tell.</summary>
+        public static double TalkSeconds(string kind) => kind switch
+        {
+            Crimes.Killing => 3.0,
+            Crimes.PoliceAssault => 3.0,
+            Crimes.Gunshot => 3.2,
+            Crimes.Assault => 3.6,
+            Crimes.StoreRobbery => 3.4,
+            Crimes.Carjack => 4.0,
+            Crimes.Mugging => 3.8,
+            Crimes.Menacing => 4.2,
+            _ => 3.8,
+        };
+
+        /// <summary>
+        /// The staged call of a civilian who saw (or, with <paramref name="heard"/>, heard) a crime of <paramref name="kind"/>
+        /// <paramref name="distance"/> m away, for three random draws in [0, 1): about 6-12 s in all.
+        /// </summary>
+        public static CallTimeline Staged(string kind, double distance, double r1, double r2, double r3, bool heard = false)
+        {
+            double near = Math.Min(Math.Max(distance, 0), Radius) / 30.0;
+            double react = ReactBase + Clamp01(r1) * ReactSpread + near * ReactPer30m + (heard ? HeardReactExtra : 0);
+            double dial = DialBase + Clamp01(r2) * DialSpread;
+            double talk = TalkSeconds(kind) + Clamp01(r3) * TalkSpread + near * TalkPer30m;
+            return new CallTimeline(react, dial, talk);
+        }
+
+        /// <summary>The staged call of the victim of a crime against them (5.2-7.4 s), for three random draws in [0, 1).</summary>
+        public static CallTimeline Victim(double r1, double r2, double r3) =>
+            new CallTimeline(VictimReact + Clamp01(r1) * VictimReactSpread, VictimDial + Clamp01(r2) * VictimDialSpread, VictimTalk + Clamp01(r3) * VictimTalkSpread);
 
         static double Clamp01(double v) => v < 0 ? 0 : v > 1 ? 1 : v;
     }

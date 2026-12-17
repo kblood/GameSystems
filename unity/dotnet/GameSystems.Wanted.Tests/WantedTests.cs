@@ -227,5 +227,140 @@ namespace GameSystems.Wanted.Tests
             w.Tick(10, At(0, 0));
             Assert.AreEqual(0, w.Stars);
         }
+        }
+
+    public class StagedCallTests
+    {
+        static readonly WantedPoint Scene = new WantedPoint(0, 0, 0);
+        static readonly CallTimeline Eight = new CallTimeline(2, 2, 4);
+
+        static WantedObservation At(double x, double z) =>
+            new WantedObservation { HasPosition = true, Position = new WantedPoint(x, 0, z), Visible = (u, p) => true };
+
+        [Test]
+        public void StagedTimesAreSixToTwelveSeconds()
+        {
+            foreach (string kind in new[] { Crimes.Carjack, Crimes.Gunshot, Crimes.Killing, Crimes.Assault, Crimes.Menacing })
+            {
+                var quick = WitnessRules.Staged(kind, 0, 0, 0, 0);
+                var slow = WitnessRules.Staged(kind, 30, 1, 1, 1, heard: true);
+                Assert.That(quick.Total, Is.InRange(5.4, 7.0), kind + " quickest " + quick);
+                Assert.That(slow.Total, Is.InRange(9.0, 12.5), kind + " slowest " + slow);
+                Assert.Less(quick.React, quick.Total);
+            }
+            Assert.That(WitnessRules.Staged(Crimes.Carjack, 500, 0.5, 0.5, 0.5).Total, Is.EqualTo(WitnessRules.Staged(Crimes.Carjack, 30, 0.5, 0.5, 0.5).Total), "distance capped at the radius");
+            Assert.That(WitnessRules.Victim(0, 0, 0).Total, Is.InRange(5.0, 5.5));
+            Assert.That(WitnessRules.Victim(1, 1, 1).Total, Is.InRange(7.0, 8.0));
+            var w = new Witness("a", Eight);
+            Assert.AreEqual(8, w.Delay, 1e-9);
+            Assert.AreEqual(0, new Witness("b", 1.5).Call.React, "the old constructor is an instant call");
+        }
+
+        [Test]
+        public void NoStarUntilTheCallEndsAndTheStagesFollowTheTimeline()
+        {
+            var w = new WantedLevel();
+            Assert.IsTrue(w.Crime(Crimes.Carjack, Scene, new[] { new Witness("a", Eight) }, 10));
+            var calls = new List<CallInfo>();
+            w.Tick(11, At(0, 0));
+            w.Calls(calls);
+            Assert.AreEqual(1, calls.Count);
+            Assert.AreEqual(CallStage.Reacting, calls[0].Stage(11));
+            Assert.AreEqual(CallStage.Dialing, calls[0].Stage(12.5));
+            Assert.AreEqual(CallStage.Talking, calls[0].Stage(15));
+            Assert.AreEqual(0.5, calls[0].Progress(14), 1e-9);
+            w.Tick(17.9, At(0, 0));
+            Assert.AreEqual(0, w.Stars);
+            w.Tick(18, At(0, 0));
+            Assert.AreEqual(1, w.Stars);
+        }
+
+        [Test]
+        public void ACancelledCallReportsNothingButAnOfficialOneCannotBeStopped()
+        {
+            var w = new WantedLevel();
+            var stopped = new List<(string, CallStop)>();
+            w.CallStopped += (who, kind, why) => stopped.Add((who.Id, why));
+            w.Crime(Crimes.Carjack, Scene, new[] { new Witness("a", Eight) }, 0);
+            w.Tick(5, At(0, 0));
+            Assert.IsTrue(w.TryCall("a", out var call));
+            Assert.AreEqual(CallStage.Talking, call.Stage(5));
+            Assert.IsTrue(w.Cancel("a", CallStop.Threatened));
+            Assert.IsFalse(w.Cancel("a", CallStop.Threatened), "nothing left to stop");
+            w.Tick(20, At(0, 0));
+            Assert.AreEqual(0, w.Stars);
+            Assert.AreEqual(1, w.StoppedCount);
+            CollectionAssert.AreEqual(new[] { ("a", CallStop.Threatened) }, stopped);
+            w.Crime(Crimes.Carjack, Scene, new[] { new Witness("officer", 0.32, official: true) }, 21);
+            Assert.IsFalse(w.Cancel("officer", CallStop.Hit));
+            w.Tick(22, At(0, 0));
+            Assert.AreEqual(1, w.Stars);
+            Assert.IsFalse(w.Cancel("a", CallStop.Hit), "a call that went through is not taken back");
+        }
+
+        [Test]
+        public void LosingSightBeforeThePhoneIsOutMeansNoCallAfterItTheCallGoesOn()
+        {
+            var w = new WantedLevel();
+            bool sees = true;
+            var seen = At(0, 0);
+            seen.WitnessSees = who => sees;
+            w.Crime(Crimes.Carjack, Scene, new[] { new Witness("a", Eight) }, 0);
+            w.Tick(0.5, seen);
+            sees = false;
+            w.Tick(0.8, seen);
+            Assert.AreEqual(1, w.PendingCount, "a moment out of sight is not enough");
+            sees = true;
+            w.Tick(1.0, seen);
+            sees = false;
+            w.Tick(1.3, seen);
+            w.Tick(1.6, seen);
+            Assert.AreEqual(0, w.PendingCount, "out of sight 0.6 s while reacting: no call");
+            w.Tick(10, seen);
+            Assert.AreEqual(0, w.Stars);
+
+            // once the phone is out the call goes through whatever the witness sees
+            var w2 = new WantedLevel();
+            sees = true;
+            w2.Crime(Crimes.Carjack, Scene, new[] { new Witness("a", Eight) }, 0);
+            w2.Tick(2.1, seen);
+            sees = false;
+            for (double t = 2.2; t <= 8.5; t += 0.1) w2.Tick(t, seen);
+            Assert.AreEqual(1, w2.Stars);
+        }
+
+        [Test]
+        public void SeveralCallersTheFirstThroughCountsTheOthersAddLittle()
+        {
+            var w = new WantedLevel { MaxCallers = 2 };
+            var reports = new List<WantedReport>();
+            w.Reported += r => reports.Add(r);
+            Assert.IsTrue(w.Crime(Crimes.Carjack, Scene, new[] { new Witness("a", Eight), new Witness("b", new CallTimeline(3, 2, 4)), new Witness("c", Eight) }, 0));
+            Assert.AreEqual(2, w.PendingCount, "two callers, the third only saw it");
+            Assert.AreEqual(1, w.PendingStars, "the crime counts once");
+            // the first caller is stopped: the second still gets it through, in full
+            w.Tick(3, At(0, 0));
+            w.Cancel("a", CallStop.Hit);
+            w.Tick(9, At(0, 0));
+            Assert.AreEqual(36, w.Heat, 1e-9);
+            Assert.IsFalse(reports[0].FollowUp);
+
+            var w2 = new WantedLevel { MaxCallers = 2 };
+            w2.Crime(Crimes.Carjack, Scene, new[] { new Witness("a", Eight), new Witness("b", new CallTimeline(3, 2, 4)) }, 0);
+            w2.Tick(8, At(0, 0));
+            Assert.AreEqual(36, w2.Heat, 1e-9);
+            w2.Tick(9, At(0, 0));
+            Assert.AreEqual(36 * (1 + WantedLevel.FollowUpShare), w2.Heat, 1e-9, "the later call adds a little");
+            Assert.AreEqual(0, w2.PendingCount);
+        }
+
+        [Test]
+        public void AGunshotBurstIsOneCrime()
+        {
+            var w = new WantedLevel { MaxCallers = 2 };
+            Assert.IsTrue(w.Crime(Crimes.Gunshot, Scene, new[] { new Witness("a", Eight), new Witness("b", Eight) }, 0));
+            Assert.IsFalse(w.Crime(Crimes.Gunshot, Scene, new[] { new Witness("c", Eight) }, 0.3));
+            Assert.AreEqual(2, w.PendingCount);
+        }
     }
 }
