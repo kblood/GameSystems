@@ -175,3 +175,47 @@ namespace GameSystems.PlayerState.Tests
         }
     }
 }
+
+namespace GameSystems.PlayerState.Tests
+{
+    public class HospitalTests
+    {
+        static readonly HospitalSpot[] Four =
+        {
+            new HospitalSpot("hospital-1", 25, 0.16, 13.65, 1.5708), new HospitalSpot("hospital-2", -567.28, 0.16, 13.65, 1.5708),
+            new HospitalSpot("hospital-3", -567.28, 0.16, -13.65, 1.5708), new HospitalSpot("hospital-4", 25, 0.16, -13.65, 1.5708),
+        };
+
+        [Test]
+        public void TheNearestHospitalByFlatDistance()
+        {
+            // combat/index.js nearestHospital: the first strictly nearer one wins
+            Assert.IsTrue(HospitalRules.Nearest(Four, 295.6, 277.7, out var h));
+            Assert.AreEqual("hospital-1", h.Id);
+            Assert.IsTrue(HospitalRules.Nearest(Four, 100, -300, out h));
+            Assert.AreEqual("hospital-4", h.Id);
+            Assert.IsTrue(HospitalRules.Nearest(Four, -500, -2, out h));
+            Assert.AreEqual("hospital-3", h.Id);
+            Assert.IsTrue(HospitalRules.Nearest(Four, -500, 0, out h), "a tie: the first listed");
+            Assert.AreEqual("hospital-2", h.Id);
+            Assert.IsFalse(HospitalRules.Nearest(new HospitalSpot[0], 0, 0, out _));
+            Assert.IsFalse(HospitalRules.Nearest(null, 0, 0, out _));
+        }
+
+        [Test]
+        public void TheBillIsSeventyFiveOrWhatThereIs()
+        {
+            // economy/model.js PRICES.hospital 75, index.js wallet.spend(PRICES.hospital, true)
+            var w = new Wallet();
+            Assert.AreEqual(75, HospitalRules.Bill(w));
+            Assert.AreEqual(275, w.Cash);
+            var poor = new Wallet(40);
+            Assert.AreEqual(40, HospitalRules.Bill(poor));
+            Assert.AreEqual(0, poor.Cash);
+            Assert.AreEqual(0, HospitalRules.Bill(poor));
+            Assert.AreEqual(0, HospitalRules.Bill(null));
+            Assert.AreEqual(1.8, HospitalRules.DownSeconds, 1e-9);
+            Assert.IsFalse(HospitalRules.LoseWeapons, "the browser keeps the guns");
+        }
+    }
+}
