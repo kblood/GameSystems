@@ -416,7 +416,9 @@ namespace GameSystems.Wanted
         public const double IdentifiedHold = 0.35;
         /// <summary>With no unit on the scene the report turns into a search after this long (s).</summary>
         public const double ReportedSeconds = 30;
-        /// <summary>Unseen this long (s) in a description that no longer matches, the trail goes cold even inside the area.</summary>
+        /// <summary>Searched for this long (s, times the quiet time) in a description that no longer matches, the trail goes cold even
+        /// inside the area. 0.4.1: the clock runs from the start of the search (a unit on the scene, the report gone stale, the
+        /// suspect lost from sight, a new lead), not from the report, so the stars do not go before anyone has looked.</summary>
         public const double BrokenQuietFactor = 1.5;
 
         /// <summary>
@@ -436,6 +438,7 @@ namespace GameSystems.Wanted
         bool areaKnown;
         WantedPoint areaOrigin;
         double identifiedAt = double.NegativeInfinity, lastLead = double.NegativeInfinity, reportedAt = double.NegativeInfinity, onScene = double.NegativeInfinity;
+        double searchSince = double.NegativeInfinity;
         double areaRadius;
         string identifiedBy;
 
@@ -547,8 +550,10 @@ namespace GameSystems.Wanted
             if (contact) { SetState(WantedState.Pursuit); return; }
             double unseen = now - lastLead;
             bool outside = WantedPoint.Flat(seen.Position, Centre(now)) > areaRadius;
-            bool lost = unseen >= QuietSeconds && (outside || changedDescription && unseen >= QuietSeconds * BrokenQuietFactor);
             bool reported = reportedAt >= identifiedAt && onScene < reportedAt && now - reportedAt < ReportedSeconds;
+            if (reported) searchSince = double.PositiveInfinity;
+            else if (state == WantedState.Reported || state == WantedState.Pursuit || searchSince < lastLead || double.IsPositiveInfinity(searchSince)) searchSince = now;
+            bool lost = unseen >= QuietSeconds && (outside || changedDescription && now - searchSince >= QuietSeconds * BrokenQuietFactor);
             if (lost)
             {
                 SetState(WantedState.Cooling);
@@ -659,7 +664,7 @@ namespace GameSystems.Wanted
         {
             look = null;
             areaKnown = false;
-            identifiedAt = lastLead = reportedAt = onScene = double.NegativeInfinity;
+            identifiedAt = lastLead = reportedAt = onScene = searchSince = double.NegativeInfinity;
             hasLastSeen = false;
             lastSeen = default;
             description = null;

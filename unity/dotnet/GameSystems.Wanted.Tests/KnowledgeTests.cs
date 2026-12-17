@@ -181,5 +181,27 @@ namespace GameSystems.Wanted.Tests
             level.Tick(0.5, seen);
             Assert.AreEqual(WantedState.Pursuit, level.State, "the browser's 2 s of pursuit after a report");
         }
+
+        [Test]
+        public void ABrokenDescriptionCoolsOnlyAfterTheyHaveSearched()
+        {
+            var r = new Run();
+            r.At(0, 0, Blue);
+            r.Report(Blue);
+            // into another car unseen, still inside the area, long before any unit gets there
+            r.At(10, 0, Red);
+            r.Step(25);
+            Assert.IsTrue(r.Level.ChangedDescription);
+            Assert.AreEqual(WantedState.Reported, r.Level.State, "nobody has looked yet: the stars stay");
+            Assert.AreEqual(1, r.Level.Stars);
+            // a unit on the scene: they search a while, then the trail goes cold
+            r.Level.OnScene(r.Now);
+            r.Step(1);
+            Assert.AreEqual(WantedState.Search, r.Level.State);
+            r.Step(r.Level.QuietSeconds * WantedLevel.BrokenQuietFactor - 2);
+            Assert.AreEqual(WantedState.Search, r.Level.State, "still searching");
+            r.Step(2);
+            Assert.That(r.Level.State, Is.EqualTo(WantedState.Cooling).Or.EqualTo(WantedState.Clear), "searched long enough for someone who no longer looks like it");
+        }
     }
 }
