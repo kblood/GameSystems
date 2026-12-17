@@ -235,5 +235,58 @@ namespace GameSystems.Traffic.Tests
             traffic.Dispose();
             scheduler.Dispose();
         }
+
+        /// <summary>
+        /// 0.7.1: a police unit closes in off its lane (an intercept goal) to a point beyond the player's SUV, which stands across the
+        /// lane's edge (its centre 1.3 m off the lane's line); then it goes searching (the goal is dropped). 0.7.0 drove the steered car
+        /// 1.9 m into the SUV (its corridor had moved over for a sidestep its body had not yet made) and put it back on the next lane
+        /// through it. Now it never touches the SUV, steered or back on its lane, and drives on once the SUV has gone.
+        /// </summary>
+        [Test]
+        public void ACarBackFromOffLaneDrivingIsNotPutDownInThePlayersCar()
+        {
+            const double SuvLength = 4.8, SuvWidth = 1.9;
+            (double least, double movedOn) Run(bool suv)
+            {
+                var (traffic, scheduler) = Make(Quality.High, true);
+                var lane = traffic.Network.Edge("lane:road#0");
+                var car = traffic.Spawn(lane.Id, 60, new SpawnOptions { Speed = 7.8 });
+                var player = new SpatialAgent
+                {
+                    Id = "player-car", Kind = "player-car", Obstacle = true, Stationary = true, Speed = 0, Length = SuvLength, Width = SuvWidth,
+                    Pose = Beside(lane, 100, -1.3, 0),
+                };
+                if (suv) scheduler.Spatial.Set(player.Id, player.Pose.X, player.Pose.Z, player);
+                bool closing = true;
+                var goal = Beside(lane, 140, -4.6, 0);
+                traffic.SetIntercept(car.Id, c => closing ? new InterceptGoal { X = goal.X, Z = goal.Z, Speed = 7.8 } : (InterceptGoal?)null);
+                double least = double.PositiveInfinity, releasedAt = double.NaN;
+                int step = 1;
+                for (; step <= 20 * 30; step++)
+                {
+                    var context = new SchedulerContext { Active = true, Ambient = false, ObserverX = player.Pose.X, ObserverZ = player.Pose.Z };
+                    scheduler.Tick(step / 20.0, context);
+                    if (closing && (TrafficGraph.ProjectArc(lane, car.Pose).S >= 99 || step >= 20 * 8)) { closing = false; traffic.SetIntercept(car.Id, null); }
+                    if (!closing && double.IsNaN(releasedAt)) releasedAt = step / 20.0;
+                    least = Math.Min(least, BoxGap(car.Pose, car.Length, CarWidth, player.Pose, SuvLength, SuvWidth));
+                    if (!double.IsNaN(releasedAt) && step / 20.0 > releasedAt + 8) break;
+                }
+                double heldAt = car.Edge == lane.Id ? car.S : double.NaN;
+                if (suv) scheduler.Spatial.Remove(player.Id);
+                for (int end = step + 20 * 20; step <= end; step++)
+                {
+                    var context = new SchedulerContext { Active = true, Ambient = false, ObserverX = player.Pose.X, ObserverZ = player.Pose.Z };
+                    scheduler.Tick(step / 20.0, context);
+                }
+                double movedOn = car.Edge != lane.Id ? double.PositiveInfinity : car.S - heldAt;
+                TestContext.Progress.WriteLine($"back on its lane beside the SUV ({suv}): released at {releasedAt:0.0} s, least gap {least:0.00} m, on {car.Edge} at {car.S:0.0}, moved on {movedOn:0.0} m, snaps {traffic.BodySnaps}");
+                traffic.Dispose();
+                scheduler.Dispose();
+                return (least, movedOn);
+            }
+            var with = Run(true);
+            Assert.That(with.least, Is.GreaterThanOrEqualTo(0), "never put down in the SUV, nor driven into it");
+            Assert.That(with.movedOn, Is.GreaterThan(20), "drives on once the SUV has gone");
+        }
     }
 }

@@ -51,6 +51,10 @@ namespace GameSystems.Traffic
             else if (blocker == null && Math.Abs(car.Avoid) > 0.05 && Corridor(car, 0, reach, out _) >= reach) want = 0;
             car.Avoid += (want - car.Avoid) * JsMath.Min(1, dt * 2.5);
             double gapAhead = Corridor(car, car.Avoid, reach, out blocker);
+            // 0.7.1: the corridor moved over by the sidestep is where the car is going, not yet where its body is: the player's vehicle
+            // in its own line still stops it (a police unit closing in drove 1.9 m into the side of the player's car it was stepping round)
+            double own = Corridor(car, 0, reach, out var mine, true);
+            if (own < gapAhead) { gapAhead = own; blocker = mine; }
             car.Blocked = blocker != null && gapAhead < 6 && goal.Speed > 1;
 
             double target = JsMath.Max(0, goal.Speed);
@@ -115,8 +119,8 @@ namespace GameSystems.Traffic
             Index(car);
         }
 
-        /// <summary>The free distance ahead of a steered car's front in its corridor moved over by <paramref name="offset"/> (infinite when clear).</summary>
-        private double Corridor(TrafficCar car, double offset, double reach, out SpatialAgent blocker)
+        /// <summary>The free distance ahead of a steered car's front in its corridor moved over by <paramref name="offset"/> (infinite when clear); only the player's vehicle when <paramref name="playerOnly"/>.</summary>
+        private double Corridor(TrafficCar car, double offset, double reach, out SpatialAgent blocker, bool playerOnly = false)
         {
             blocker = null;
             double fx = Math.Sin(car.Pose.Yaw), fz = Math.Cos(car.Pose.Yaw), carY = car.Pose.HasY ? car.Pose.Y : 0;
@@ -125,12 +129,13 @@ namespace GameSystems.Traffic
             {
                 bool person = other.Kind == "pedestrian" || other.Kind == "player";
                 if (!Ordinary(other) && !other.Obstacle && !person && !PlayerVehicle(other.Kind)) continue;
+                if (playerOnly && !PlayerVehicle(other.Kind)) continue;
                 if (Math.Abs((other.Pose.HasY ? other.Pose.Y : 0) - carY) > 2.6) continue;
                 double dx = other.Pose.X - car.Pose.X, dz = other.Pose.Z - car.Pose.Z;
                 double front = dx * fx + dz * fz;
                 // + to the left of the heading: the sidestep's sign (a goal moved over by +offset lies to its left)
                 double left = -(dx * fz - dz * fx);
-                double halfOther = person ? 0.4 : HalfWidth;
+                double halfOther = person ? 0.4 : other.Kind == "player-car" && other.Width > 0 ? other.Width / 2 : HalfWidth;
                 if (front < -1 || front > reach || Math.Abs(left - offset) > HalfWidth + halfOther + SteerClear) continue;
                 double length = person ? 0.8 : double.IsNaN(other.Length) ? 4.6 : other.Length;
                 double g = JsMath.Max(0, front - (double.IsNaN(car.Length) ? 4.6 : car.Length) / 2 - length / 2);

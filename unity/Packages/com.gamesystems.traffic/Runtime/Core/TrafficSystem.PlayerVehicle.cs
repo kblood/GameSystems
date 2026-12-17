@@ -15,6 +15,8 @@ namespace GameSystems.Traffic
     {
         /// <summary>The room a car keeps between its side and the player's vehicle when it passes or crosses ahead of it (m).</summary>
         public const double PassClearance = 0.6;
+        /// <summary>An outline point this close to a car's side, beside its body, has the car hold where it is (m).</summary>
+        public const double SideTouch = 0.2;
         /// <summary>An outline point within this of a lane's centre line is on that lane (m).</summary>
         public const double LaneReach = 1.75;
         /// <summary>The gap a car changing lanes leaves to the player's vehicle on the new lane, ahead and behind (m), and the seconds of closing speed added.</summary>
@@ -51,7 +53,10 @@ namespace GameSystems.Traffic
         /// <summary>
         /// The player's vehicle (with an outline) ahead of a car: the nearest outline point within <see cref="HalfWidth"/> +
         /// <see cref="PassClearance"/> of the car's path (its lane with the offset it steers to) or of its own line, up to 19 m
-        /// ahead, gives the gap. False when the agent has no outline (the caller keeps the centre test).
+        /// ahead, gives the gap. 0.7.1: an outline point beside the car's own body (behind its centre, within <see cref="HalfWidth"/> +
+        /// <see cref="SideTouch"/> of its line) holds it too (gap 0): a car back on its lane from off-lane driving (a police unit that
+        /// closed in and then went searching) found the player's car standing beside it and drove on along it, into its side.
+        /// False when the agent has no outline (the caller keeps the centre test).
         /// </summary>
         private bool PlayerVehicleAhead(TrafficCar car, SpatialAgent other, ref double obstacle, ref SpatialAgent blocker)
         {
@@ -62,7 +67,12 @@ namespace GameSystems.Traffic
             {
                 double dx = p.X - car.Pose.X, dz = p.Z - car.Pose.Z;
                 double front = dx * forward + dz * along;
-                if (front < 0 || front >= 19) continue;
+                if (front >= 19 || front < -car.Length / 2) continue;
+                if (front < 0)
+                {
+                    if (Math.Abs(dx * along - dz * forward) < HalfWidth + SideTouch) { obstacle = 0; blocker = other; }
+                    continue;
+                }
                 bool inLine = Math.Abs(dx * along - dz * forward) < reach;
                 if (!inLine)
                 {
@@ -74,6 +84,25 @@ namespace GameSystems.Traffic
                 if (g < obstacle) { obstacle = g; blocker = other; }
             }
             return true;
+        }
+
+        /// <summary>
+        /// 0.7.1: is the player's vehicle (by its outline) where a car of <paramref name="length"/> would stand at
+        /// <paramref name="pose"/>, with <see cref="SideTouch"/> to spare? A body that has lost its lane is not put back on it there.
+        /// </summary>
+        private bool PlayerVehicleAt(TrafficPose pose, double length)
+        {
+            double fx = Math.Sin(pose.Yaw), fz = Math.Cos(pose.Yaw), half = (double.IsNaN(length) ? TrafficModel.CarLength : length) / 2 + SideTouch;
+            foreach (var other in nearby)
+            {
+                if (!Outline(other, outline)) continue;
+                foreach (var p in outline)
+                {
+                    double dx = p.X - pose.X, dz = p.Z - pose.Z;
+                    if (Math.Abs(dx * fx + dz * fz) < half && Math.Abs(dx * fz - dz * fx) < HalfWidth + SideTouch) return true;
+                }
+            }
+            return false;
         }
 
         /// <summary>

@@ -211,10 +211,22 @@ namespace GameSystems.Traffic
         /// carried along the heading (midpoint), the centre put back a half wheelbase ahead. The distance travelled is the lane progress
         /// with a bounded correction towards the car's place on the lane, so body and lane stay together.
         /// </summary>
+        private static double Distance(TrafficPose a, TrafficPose b) => JsMath.Hypot(a.X - b.X, a.Z - b.Z);
+
         private void StepBody(TrafficCar car, double dt, double step)
         {
             double offset = car.Avoid + car.LaybyNow + car.Lateral;
             var here = PointAhead(car, 0, offset);
+            // 0.7.1: a body put back on its lane (from off-lane driving, a teleport) is not put down in the player's vehicle standing
+            // there (a police unit that closed in, then went searching beside his car): it holds where it is until there is room
+            if ((!car.Body || Math.Abs((here.X - car.Pose.X) * Math.Sin(car.Pose.Yaw) + (here.Z - car.Pose.Z) * Math.Cos(car.Pose.Yaw)) > 6 ||
+                 Math.Abs((here.X - car.Pose.X) * Math.Cos(car.Pose.Yaw) - (here.Z - car.Pose.Z) * Math.Sin(car.Pose.Yaw)) > 3.5) &&
+                Distance(here, car.Pose) > 0.5 && PlayerVehicleAt(here, car.Length))
+            {
+                car.S -= step;
+                car.Speed = 0;
+                return;
+            }
             if (!car.Body)
             {
                 car.Pose = here;
