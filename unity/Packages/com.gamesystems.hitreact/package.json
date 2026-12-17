@@ -1,0 +1,9 @@
+{
+  "name": "com.gamesystems.hitreact",
+  "version": "0.1.0",
+  "displayName": "GameSystems HitReact",
+  "description": "Engine-free injuries for crowd people, ported from the OpenCity browser build (src/game/combat/pedestrians.js hit(), combat/index.js vehicle:pedestrian-hit, impact-gore.js, the hitreact extension's reaction state and springs, combat/quality.js): 100 health with head hits at 1.6 x, a car hit at min(115, 4.9 x speed) and an impulse of max(12, 1.6 x speed), the hit reaction (instability by region: stagger, knock-down, time on the ground, getting up, dead), a damped spring for the flinch, the footprint and time-to-contact of a car and a person (step aside when there is time), when a body goes (lain 20 s and out of sight), how far a death panics the crowd, and the cost limits per quality tier (ragdolls 3/2/1/0, bodies, hit capsules, stains). Runtime/Core has no UnityEngine reference and is tested with dotnet test.",
+  "unity": "6000.3",
+  "license": "MIT",
+  "author": { "name": "GameSystems" }
+}
