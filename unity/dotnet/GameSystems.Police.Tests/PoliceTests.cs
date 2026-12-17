@@ -165,28 +165,79 @@ namespace GameSystems.Police.Tests
             Assert.That(deployed, Is.EqualTo(1), "the officer runs the rest");
         }
 
-        /// <summary>The last sighting is 30 m+ behind the suspect (he drove on and got out): the unit pulls up by the sighting, then
-        /// closes in on him (seen at once, unseen after it has stood there) and the officer gets out near him, not at the stale spot.</summary>
-        [TestCase(true)]
-        [TestCase(false)]
-        public void AUnitPulledUpAtAStaleSightingClosesInOnTheSuspect(bool seen)
+        /// <summary>
+        /// 0.4.0: the suspect unseen, the police search the wanted area: the units drive from one road point in it to the next (several,
+        /// all inside the area), lights on, no siren, slowly; now and then an officer gets out to check on foot and the check ends.
+        /// No unit drives to where the suspect really is (40 m+ off the area's centre, outside it).
+        /// </summary>
+        [Test]
+        public void AnUnseenSuspectIsSearchedForOnRoadPointsInTheArea()
         {
             using var w = new World { Patrols = 0 };
-            w.Force.Sees = (_, __, ___, ____) => seen;
             var away = w.Traffic.Network.Lanes.Where(l => !w.Traffic.Network.IsClosed(l.Id))
                 .Select(l => TrafficGraph.SampleArc(l, l.Length * 0.5))
-                .OrderBy(p => Math.Abs(Hyp(p.X - w.Player.X, p.Z - w.Player.Z) - 40)).First();
-            double stale = Hyp(away.X - w.Player.X, away.Z - w.Player.Z);
-            Assert.That(stale, Is.GreaterThan(30), "the sighting is 30 m+ from him");
-            double deployedAt = double.NaN;
-            PoliceUnit unit = null;
-            w.Force.Deploy += (u, x, z, _) => { unit = u; deployedAt = Hyp(x - away.X, z - away.Z); };
-            var situation = new Func<PoliceSituation>(() => { var s = w.Wanted(1); s.Pursuit = false; s.PlayerX = away.X; s.PlayerZ = away.Z; return s; });
-            w.Run(120, situation, () => !double.IsNaN(deployedAt));
-            unit ??= w.Force.Units.FirstOrDefault(u => u.Responding);
-            TestContext.Progress.WriteLine($"sighting {stale:0.0} m from him; {unit} on-suspect {unit?.OnSuspect}, officer out {deployedAt:0.0} m from him at {w.Now:0.0} s");
-            Assert.That(double.IsNaN(deployedAt), Is.False, "an officer got out");
-            Assert.That(deployedAt, Is.LessThan(PoliceRules.DeployRange), "the officer gets out near him");
+                .OrderBy(p => Math.Abs(Hyp(p.X - w.Player.X, p.Z - w.Player.Z) - 140)).First();
+            const double radius = 90;
+            var points = new System.Collections.Generic.List<(double x, double z)>();
+            int deployed = 0, checks = 0;
+            w.Force.SearchPoint += u => points.Add((u.SearchX, u.SearchZ));
+            w.Force.Deploy += (u, x, z, _) => { deployed++; Assert.That(u.Checking, Is.True, "out to check"); };
+            w.Force.CheckDone += u => { checks++; w.Force.Recall(u); };
+            double nearestToHim = double.PositiveInfinity;
+            bool siren = false;
+            var situation = new Func<PoliceSituation>(() =>
+            {
+                var s = w.Wanted(2);
+                s.Pursuit = false;
+                s.Searching = true; s.AreaX = w.Player.X; s.AreaZ = w.Player.Z; s.AreaRadius = radius;
+                s.PlayerX = w.Player.X; s.PlayerZ = w.Player.Z; // the host passes what the police know, never where he is
+                return s;
+            });
+            w.Run(180, () =>
+            {
+                foreach (var u in w.Force.Units)
+                {
+                    if (!u.Responding) continue;
+                    var c = w.Force.Car(u);
+                    nearestToHim = Math.Min(nearestToHim, Hyp(c.Pose.X - away.X, c.Pose.Z - away.Z));
+                    siren |= u.Searching && (u.Siren || c.Siren);
+                }
+                return situation();
+            }, () => points.Count >= 4 && checks > 0);
+            TestContext.Progress.WriteLine($"{points.Count} points searched by {w.Now:0} s, {deployed} checks on foot ({checks} done); nearest to him {nearestToHim:0} m; units [{string.Join(", ", w.Force.Units)}]");
+            Assert.That(points.Count, Is.GreaterThanOrEqualTo(4), "road points searched");
+            foreach (var p in points) Assert.That(Hyp(p.x - w.Player.X, p.z - w.Player.Z), Is.LessThanOrEqualTo(radius + 1), "inside the area");
+            Assert.That(points.Select(p => (Math.Round(p.x), Math.Round(p.z))).Distinct().Count(), Is.GreaterThanOrEqualTo(3), "different points");
+            Assert.That(siren, Is.False, "no siren while searching");
+            Assert.That(deployed, Is.GreaterThan(0), "an officer out to check on foot");
+            Assert.That(checks, Is.GreaterThan(0), "the check ended");
+            foreach (var u in w.Force.Units.Where(u => u.Responding))
+            {
+                Assert.That(u.Lights, Is.True);
+                Assert.That(w.Force.Car(u).Pursuit.Pace, Is.EqualTo(PoliceRules.SearchPace));
+            }
+        }
+
+        /// <summary>0.4.0: seen again, the search ends: the units leave their points and respond to where he is (siren back on).</summary>
+        [Test]
+        public void ASearchEndsWhenTheSuspectIsSeenAgain()
+        {
+            using var w = new World { Patrols = 0 };
+            bool searching = true;
+            var situation = new Func<PoliceSituation>(() =>
+            {
+                var s = w.Wanted(1);
+                s.Searching = searching; s.Pursuit = !searching; s.AreaX = w.Player.X; s.AreaZ = w.Player.Z; s.AreaRadius = 80;
+                return s;
+            });
+            w.Run(40, situation, () => w.Force.Units.Any(u => u.Searching && u.HasSearch));
+            var unit = w.Force.Units.First(u => u.Responding);
+            Assert.That(unit.Searching, Is.True);
+            searching = false;
+            w.Run(1, situation);
+            Assert.That(unit.Searching, Is.False);
+            Assert.That(unit.Siren, Is.True);
+            Assert.That(w.Force.Car(unit).Pursuit.Pace, Is.EqualTo(PoliceRules.PursuitPace));
         }
 
         /// <summary>Held up far from the suspect (over 45 m) it does not count as there: it keeps its officer in.</summary>

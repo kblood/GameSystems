@@ -20,12 +20,17 @@ namespace GameSystems.Police
         /// there. <see cref="Goal"/> is the speed it was last asked for.
         /// </summary>
         public bool Closing, PulledUp;
-        /// <summary>Pulled up past <see cref="PoliceRules.DeployRange"/> of the suspect but within <see cref="PoliceRules.OnSuspectRange"/>
-        /// (the last sighting was stale, he moved on a little): it closes in on the suspect himself while he stays that near.</summary>
+        /// <summary>Unused since 0.4.0 (the stale-sighting rule that drove a unit on to a suspect it had not seen is gone); kept so hosts still compile.</summary>
         public bool OnSuspect;
+        /// <summary>0.4.0: searching the wanted area (the suspect unseen): driving slowly from one road point in the area to the next
+        /// (<see cref="SearchX"/>, <see cref="SearchZ"/>, given up at <see cref="SearchUntil"/>), lights on, no siren. <see cref="Checking"/>
+        /// while its officer checks round on foot until <see cref="CheckUntil"/>; <see cref="Searched"/> counts the points it reached.</summary>
+        public bool Searching, HasSearch, Checking;
+        public double SearchX, SearchZ, SearchUntil, CheckUntil;
+        public int Searched;
         public RoadPath Path;
         public double PathAt, ReplanAt, PlanX, PlanZ, Goal;
-        public override string ToString() => $"{Id} {(Responding ? "responding" : "patrol")}{(Closing ? " closing" : "")}{(Arrived ? " arrived" : "")}{(PulledUp ? " pulled-up" : "")}{(Siren ? " siren" : "")}";
+        public override string ToString() => $"{Id} {(Responding ? "responding" : "patrol")}{(Searching ? " searching" : "")}{(Checking ? " checking" : "")}{(Closing ? " closing" : "")}{(Arrived ? " arrived" : "")}{(PulledUp ? " pulled-up" : "")}{(Siren ? " siren" : "")}";
     }
 
     /// <summary>What the force reads every tick, in the traffic frame (the JS frame).</summary>
@@ -46,6 +51,14 @@ namespace GameSystems.Police
         /// which a patrol is dropped (the traffic tier's outer radius).</summary>
         public int MaxUnits, MaxOfficers, Patrols;
         public double Despawn;
+        /// <summary>
+        /// 0.4.0: the suspect is not seen and the police search the wanted area round (<see cref="AreaX"/>, <see cref="AreaZ"/>) of
+        /// <see cref="AreaRadius"/> m: the responding units drive from one road point in it to the next, slowly and without the siren,
+        /// their officers now and then out to check on foot. The host then passes the last known position as the player's (the force
+        /// never knows where an unseen suspect is).
+        /// </summary>
+        public bool Searching;
+        public double AreaX, AreaZ, AreaRadius;
     }
 
     /// <summary>
@@ -80,6 +93,9 @@ namespace GameSystems.Police
         public string ModelId;
 
         public event Action<PoliceUnit> Dispatched, Arrived, Released, Lost;
+        /// <summary>0.4.0: a searching unit reached a road point of the wanted area; <see cref="CheckDone"/>: its officer's check on foot is over
+        /// (the host walks him back and calls <see cref="Recall"/>).</summary>
+        public event Action<PoliceUnit> SearchPoint, CheckDone;
         /// <summary>An officer steps out of the unit at (x, z) facing yaw: the host spawns him.</summary>
         public event Action<PoliceUnit, double, double, double> Deploy;
 
@@ -133,6 +149,7 @@ namespace GameSystems.Police
                 if (!unit.Responding) continue;
                 var car = traffic.Get(unit.Id);
                 unit.Responding = unit.Arrived = unit.Lights = unit.Siren = false;
+                unit.Searching = unit.HasSearch = unit.Checking = false;
                 unit.Officers = 0;
                 unit.Approach = null;
                 Open(unit);
@@ -149,6 +166,7 @@ namespace GameSystems.Police
                 Released?.Invoke(unit);
             }
             nextDispatch = 0;
+            searched.Clear();
         }
 
         /// <summary>
@@ -219,6 +237,12 @@ namespace GameSystems.Police
                 if (!unit.Responding) continue;
                 var car = traffic.Get(unit.Id);
                 unit.Lights = true;
+                if (s.Searching && s.AreaRadius > 0)
+                {
+                    Search(unit, car, s, now, ref officers);
+                    continue;
+                }
+                if (unit.Searching) EndSearch(unit);
                 unit.Siren = siren;
                 traffic.SetPursuit(unit.Id, unit.Siren ? new PursuitState { Pace = PoliceRules.PursuitPace, Reckless = true } : null);
                 double lead = s.Pursuit && s.Driving ? PoliceRules.Lead : 0;
@@ -230,16 +254,8 @@ namespace GameSystems.Police
                 if (!held) unit.StillSince = double.NaN;
                 else if (double.IsNaN(unit.StillSince)) unit.StillSince = now;
                 double heldFor = double.IsNaN(unit.StillSince) ? 0 : now - unit.StillSince;
-                if (unit.OnSuspect && dPlayer > PoliceRules.OnSuspectRange) unit.OnSuspect = false; // he got away: back to the sighting
-                if (short_ && !unit.OnSuspect && dPlayer < PoliceRules.OnSuspectRange && (Sees == null || Sees(car.Pose.X, car.Pose.Z, s.PlayerX, s.PlayerZ) || heldFor >= PoliceRules.StuckAfter))
-                {
-                    // the sighting it drove to is stale: drive on to where he is
-                    unit.OnSuspect = true;
-                    unit.ReplanAt = 0;
-                    unit.StillSince = double.NaN;
-                    heldFor = 0;
-                }
-                if (unit.OnSuspect) { ax = s.PlayerX; az = s.PlayerZ; ay = s.PlayerY; }
+                // 0.4.0: no "stale sighting" rule any more (a unit pulled up at an old sighting drove on to the player it had not seen):
+                // the host passes the position the police know, and an unseen suspect is searched for (Search)
                 if (!unit.Closing && s.HasTarget && unit.Officers == 0 &&
                     (PoliceDispatch.Dist(car.Pose.X, car.Pose.Z, ax, az) < PoliceRules.CloseIn || heldFor >= PoliceRules.LaneStuck || unit.Approach == null && now - unit.DispatchedAt > 2))
                 {
@@ -284,6 +300,118 @@ namespace GameSystems.Police
                     Deploy?.Invoke(unit, x, z, yaw);
                 }
             }
+        }
+
+        readonly List<(double x, double z)> searched = new List<(double, double)>();
+
+        /// <summary>
+        /// 0.4.0: one step of a unit searching the wanted area: its officer out checking stands it still until the check is over; at a
+        /// road point it reached it may put him out (<see cref="PoliceRules.CheckChance"/>), else it drives on to the next one, slowly
+        /// (<see cref="PoliceRules.SearchPace"/>, signals kept), the lights on and the siren off.
+        /// </summary>
+        private void Search(PoliceUnit unit, TrafficCar car, in PoliceSituation s, double now, ref int officers)
+        {
+            if (!unit.Searching)
+            {
+                if (unit.Closing) Open(unit);
+                unit.Searching = true;
+                unit.HasSearch = unit.Checking = false;
+                unit.StillSince = double.NaN;
+                unit.Approach = null;
+            }
+            unit.Siren = false;
+            traffic.SetPursuit(unit.Id, new PursuitState { Pace = PoliceRules.SearchPace, Reckless = false });
+            if (car.Response != null) car.Response.Siren = false;
+            if (unit.Officers > 0)
+            {
+                if (unit.Checking && now >= unit.CheckUntil) { unit.Checking = false; CheckDone?.Invoke(unit); }
+                return;
+            }
+            bool reached = unit.HasSearch && PoliceDispatch.Dist(car.Pose.X, car.Pose.Z, unit.SearchX, unit.SearchZ) < PoliceRules.SearchReach && Math.Abs(car.Speed) < 2.5;
+            if (reached)
+            {
+                unit.Searched++;
+                unit.HasSearch = false;
+                SearchPoint?.Invoke(unit);
+                if (officers < s.MaxOfficers && random.NextDouble() < PoliceRules.CheckChance)
+                {
+                    traffic.Halt(unit.Id, 1e6);
+                    unit.Officers = 1;
+                    unit.Checking = true;
+                    unit.CheckUntil = now + PoliceRules.CheckSeconds * (0.8 + 0.4 * random.NextDouble());
+                    officers++;
+                    double yaw = car.Pose.Yaw;
+                    Deploy?.Invoke(unit, car.Pose.X + Math.Cos(yaw) * PoliceRules.OfficerSide, car.Pose.Z - Math.Sin(yaw) * PoliceRules.OfficerSide, yaw);
+                    return;
+                }
+            }
+            if (!unit.HasSearch || now >= unit.SearchUntil) PickSearch(unit, car, s, now);
+        }
+
+        /// <summary>The next road point of the area for <paramref name="unit"/>: a lane whose middle lies in it, not one searched lately nor
+        /// another unit's, one of the nearer few at random; the car is routed to it and stops there.</summary>
+        private void PickSearch(PoliceUnit unit, TrafficCar car, in PoliceSituation s, double now)
+        {
+            var network = traffic.Network;
+            var options = new List<(TrafficEdge lane, double x, double z, double score)>();
+            double r = Math.Max(20, s.AreaRadius);
+            foreach (var lane in network.Lanes)
+            {
+                if (network.IsClosed(lane.Id)) continue;
+                var at = TrafficGraph.SampleArc(lane, lane.Length * 0.5);
+                double fromCentre = PoliceDispatch.Dist(at.X, at.Z, s.AreaX, s.AreaZ);
+                if (fromCentre > r) continue;
+                double fromCar = PoliceDispatch.Dist(at.X, at.Z, car.Pose.X, car.Pose.Z);
+                if (fromCar < PoliceRules.SearchReach * 1.5) continue;
+                double near = double.PositiveInfinity;
+                foreach (var p in searched) near = Math.Min(near, PoliceDispatch.Dist(at.X, at.Z, p.x, p.z));
+                foreach (var other in units)
+                    if (other != unit && other.Searching && other.HasSearch) near = Math.Min(near, PoliceDispatch.Dist(at.X, at.Z, other.SearchX, other.SearchZ));
+                double score = fromCar + (near < 30 ? 400 : 0) + random.NextDouble() * 40;
+                options.Add((lane, at.X, at.Z, score));
+            }
+            unit.SearchUntil = now + PoliceRules.SearchGiveUp;
+            if (options.Count == 0)
+            {
+                unit.HasSearch = true;
+                unit.SearchX = s.AreaX; unit.SearchZ = s.AreaZ;
+                var lane = PoliceDispatch.ApproachLane(traffic, car, s.AreaX, s.AreaZ);
+                if (lane != null) Route(unit, car, lane, s.AreaX, s.AreaZ);
+                return;
+            }
+            options.Sort((a, b) => a.score.CompareTo(b.score));
+            // of the nearer few, the shortest drive (the traffic's routes are one way: a lane beside it may be a loop round the block)
+            int best = -1;
+            double bestMetres = double.PositiveInfinity;
+            for (int i = 0; i < options.Count && i < 8; i++)
+            {
+                var o = options[i];
+                double metres = PoliceDispatch.Metres(network, car, o.lane, o.lane.Length * 0.5) + random.NextDouble() * 30;
+                if (metres < bestMetres) { bestMetres = metres; best = i; }
+            }
+            var pick = options[best < 0 ? 0 : best];
+            unit.HasSearch = true;
+            unit.SearchX = pick.x; unit.SearchZ = pick.z;
+            searched.Add((pick.x, pick.z));
+            if (searched.Count > 16) searched.RemoveAt(0);
+            Route(unit, car, pick.lane, pick.x, pick.z);
+        }
+
+        private void Route(PoliceUnit unit, TrafficCar car, TrafficEdge lane, double x, double z)
+        {
+            unit.Approach = lane.Id;
+            traffic.Halt(unit.Id, 0);
+            traffic.Retarget(unit.Id, lane.Id);
+            car.Response = new ResponseState { Edge = lane.Id, S = PoliceDispatch.StopShort(lane, x, z), Siren = false };
+        }
+
+        /// <summary>The search over (the suspect seen again, or a fresh report): the unit drives to the target as a responding unit.</summary>
+        private void EndSearch(PoliceUnit unit)
+        {
+            unit.Searching = unit.HasSearch = unit.Checking = false;
+            unit.RetargetAt = 0;
+            unit.Arrived = false;
+            unit.DispatchedAt = traffic.Now;
         }
 
         /// <summary>The patrol with the shortest drive to the suspect's lane, if that drive is within the dispatch window.</summary>
