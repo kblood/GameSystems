@@ -18,9 +18,9 @@ namespace GameSystems.Police
         /// (or <see cref="DeployAfter"/> s after dispatch) and the suspect within <see cref="DeployRange"/>; he steps out this far to the side.</summary>
         public const double DeploySuspectSpeed = 1.2, DeployCarSpeed = 3.2, DeployAfter = 16, DeployRange = 35, OfficerSide = 1.84;
         /// <summary>A responding car that has stood (slower than <see cref="StuckSpeed"/>) for <see cref="StuckAfter"/> s within
-        /// <see cref="StuckRange"/> of the suspect counts as there and puts the officer out to run (a jam or a blocked street; not in the
-        /// browser build, whose cars rarely queue that long).</summary>
-        public const double StuckSpeed = 0.5, StuckAfter = 5, StuckRange = 65;
+        /// <see cref="StuckRange"/> of the suspect counts as there and puts the officer out to run (a jam, or a turn into a street the
+        /// suspect's abandoned car blocks; not in the browser build, whose cars rarely queue that long).</summary>
+        public const double StuckSpeed = 0.5, StuckAfter = 6, StuckRange = 120;
         /// <summary>An officer on foot (response.js officerSpeed).</summary>
         public const double OfficerSpeed = 4.3;
         /// <summary>The siren a listener hears: the nearest unit in a car within this range.</summary>
