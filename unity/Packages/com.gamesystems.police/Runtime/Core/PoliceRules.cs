@@ -22,14 +22,17 @@ namespace GameSystems.Police
         /// abandoned car blocks; not in the browser build, whose cars rarely queue that long). Farther out it keeps trying. A car in its
         /// lane standing (slower than <see cref="StuckSpeed"/>) for <see cref="LaneStuck"/> s closes in instead of waiting.</summary>
         public const double StuckSpeed = 0.5, StuckAfter = 5, StuckRange = 45, LaneStuck = 3;
-        /// <summary>A unit pulled up at a stale sighting past <see cref="DeployRange"/> of the suspect goes on to him (seen, or after
-        /// <see cref="StuckAfter"/> s) while he is within this; farther off he got away and it stays with the sighting.</summary>
+        /// <summary>Up to 0.3.0 a unit pulled up at a stale sighting went on to the suspect within this range though nobody saw him;
+        /// 0.4.0 dropped that rule (the host passes the position the police know). Kept for hosts that read it.</summary>
         public const double OnSuspectRange = 70;
         /// <summary>A unit this near the suspect (straight line, m) leaves its lane and closes in along the roads either way
         /// (<see cref="RoadPaths"/>); it pulls up <see cref="PullUp"/> m of road short of the point nearest him, never nearer him than
         /// <see cref="PullUpNear"/>, at up to <see cref="ClosingSpeed"/> m/s braking at <see cref="ClosingBrake"/> m/s^2, and plans its
         /// path again every <see cref="ReplanEvery"/> s (or when he has moved 4 m).</summary>
         public const double CloseIn = 120, PullUp = 9, PullUpNear = 11, ClosingSpeed = 16, ClosingBrake = 3.2, ReplanEvery = 1.2;
+        /// <summary>0.4.0, searching the wanted area: the pace (signals kept), how near a road point counts as reached, how long a unit
+        /// tries for one, the chance its officer gets out there to check on foot and for how long (s).</summary>
+        public const double SearchPace = 0.62, SearchReach = 16, SearchGiveUp = 40, CheckChance = 0.35, CheckSeconds = 16;
         /// <summary>An officer on foot (response.js officerSpeed).</summary>
         public const double OfficerSpeed = 4.3;
         /// <summary>The siren a listener hears: the nearest unit in a car within this range (the browser's 70 m left a unit unheard until

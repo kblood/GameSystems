@@ -122,10 +122,17 @@ namespace GameSystems.Wanted
         /// <summary>Whether a witness still reacting (no phone out yet) sees the player; one who has not for
         /// <see cref="WitnessRules.SightGrace"/> makes no call. Null: they always do. Asked only of calls in that stage.</summary>
         public Func<Witness, bool> WitnessSees;
+        /// <summary>0.4.0: what the player wears now (an outfit id the host chooses; null: unknown). Part of the description.</summary>
+        public string Look;
     }
 
     /// <summary>The wanted state: clear, searched for, in pursuit (seen or just reported), cooling down (lost).</summary>
-    public enum WantedState { Clear, Search, Pursuit, Cooling }
+    public enum WantedState
+    {
+        Clear, Search, Pursuit, Cooling,
+        /// <summary>0.4.0, knowledge mode: a crime was reported and the police go to where it was; nobody has seen the suspect since.</summary>
+        Reported,
+    }
 
     /// <summary>A report that went through.</summary>
     public readonly struct WantedReport
@@ -138,9 +145,11 @@ namespace GameSystems.Wanted
         public readonly double? Heading;
         /// <summary>Another witness of the same crime had got through already: this call only added <see cref="WantedLevel.FollowUpShare"/> of its heat.</summary>
         public readonly bool FollowUp;
-        public WantedReport(string kind, Witness witness, double heat, double time, WantedPoint position, VehicleDescription description, double? heading, bool followUp = false)
+        /// <summary>0.4.0: what the witness said the suspect wore (null: they did not see him, or the host does not say).</summary>
+        public readonly string Look;
+        public WantedReport(string kind, Witness witness, double heat, double time, WantedPoint position, VehicleDescription description, double? heading, bool followUp = false, string look = null)
         {
-            Kind = kind; Witness = witness; Heat = heat; Time = time; Position = position; Description = description; Heading = heading; FollowUp = followUp;
+            Kind = kind; Witness = witness; Heat = heat; Time = time; Position = position; Description = description; Heading = heading; FollowUp = followUp; Look = look;
         }
     }
 
@@ -193,6 +202,8 @@ namespace GameSystems.Wanted
             public double Start, PhoneAt, TalkAt, At, Unseen;
             public VehicleDescription Vehicle;
             public double? Heading;
+            public string Look;
+            public bool Described;
         }
 
         readonly List<Pending> pending = new List<Pending>();
@@ -314,7 +325,7 @@ namespace GameSystems.Wanted
         /// <summary>The player is in another car than the one described and no unit sees them: "Description broken".</summary>
         public bool ChangedDescription => changedDescription;
         /// <summary>The search circle's radius round <see cref="LastSeen"/> while searched for (m), else 0.</summary>
-        public double SearchRadius => state == WantedState.Search ? searchRadius : 0;
+        public double SearchRadius => Knowledge ? (state == WantedState.Search || state == WantedState.Reported ? AreaRadius : 0) : state == WantedState.Search ? searchRadius : 0;
         /// <summary>When the player was last reported or seen (host seconds); -infinity before.</summary>
         public double LastContact => lastContact;
         /// <summary>The time of the last <see cref="Tick"/>.</summary>
@@ -330,6 +341,14 @@ namespace GameSystems.Wanted
         /// when the kind is unknown, nobody can report it, the same report is already pending or 24 are.
         /// </summary>
         public bool Crime(string kind, WantedPoint position, IReadOnlyList<Witness> witnesses, double at, VehicleDescription vehicle = null, double? heading = null)
+            => Crime(kind, position, witnesses, at, vehicle, heading, null, true);
+
+        /// <summary>
+        /// 0.4.0: <see cref="Crime(string, WantedPoint, IReadOnlyList{Witness}, double, VehicleDescription, double?)"/> with what the suspect
+        /// wore (<paramref name="look"/>, null unknown) and whether the witnesses saw him at all (<paramref name="described"/> false: only the
+        /// victim fall, so the report says nothing of him: in knowledge mode neither his car nor his clothes become known).
+        /// </summary>
+        public bool Crime(string kind, WantedPoint position, IReadOnlyList<Witness> witnesses, double at, VehicleDescription vehicle, double? heading, string look, bool described)
         {
             if (Crimes.HeatOf(kind) <= 0 || witnesses == null) return false;
             if (kind == Crimes.Gunshot) foreach (var p in pending) if (p.Kind == Crimes.Gunshot) return false;
@@ -347,11 +366,31 @@ namespace GameSystems.Wanted
                 var call = witness.Call;
                 double start = at, phone = start + call.React, talk = phone + call.Dial, done = talk + call.Talk;
                 group ??= new Group { Kind = kind };
-                pending.Add(new Pending { Key = key, Kind = kind, Group = group, Position = position, Witness = witness, Start = start, PhoneAt = phone, TalkAt = talk, At = done, Vehicle = vehicle, Heading = heading });
+                pending.Add(new Pending { Key = key, Kind = kind, Group = group, Position = position, Witness = witness, Start = start, PhoneAt = phone, TalkAt = talk, At = done, Vehicle = vehicle, Heading = heading, Look = look, Described = described });
                 callers++;
                 ReportPending?.Invoke(witness, done);
             }
             return callers > 0;
+        }
+
+        /// <summary>
+        /// 0.3.0: a crime an officer saw happen to him (resisting arrest, an assault on him): no call, the heat of
+        /// <paramref name="kind"/> goes on at once, at least up to <paramref name="atLeastStars"/> stars, and the place is a sighting
+        /// (the officer is right there). The stars and the state follow at the next <see cref="Tick"/>. Returns the heat now.
+        /// </summary>
+        public double Witnessed(string kind, WantedPoint position, double at, int atLeastStars = 0, string officer = "officer")
+        {
+            double add = Crimes.HeatOf(kind);
+            if (add <= 0) return heat;
+            bool firstReport = heat < Crimes.StarThresholds[0];
+            heat = Math.Min(Crimes.MaxHeat, heat + add);
+            if (atLeastStars > 0) heat = Math.Max(heat, Crimes.StarThresholds[Math.Min(atLeastStars, Crimes.MaxStars) - 1]);
+            reported++;
+            lastCrime = at;
+            if (Knowledge) Identify(officer, position, observedVehicle, observedLook, heading, at, true, firstReport);
+            else Sighting(position, description, heading, officer, at, firstReport);
+            Reported?.Invoke(new WantedReport(kind, new Witness(officer, 0, official: true), heat, at, lastSeen, description, heading, false, look));
+            return heat;
         }
 
         void Sighting(WantedPoint position, VehicleDescription vehicle, double? direction, string through, double now, bool firstReport = false)
@@ -365,6 +404,162 @@ namespace GameSystems.Wanted
             bool changed = vehicle != null ? !VehicleDescription.Matches(description, vehicle) : description != null;
             description = vehicle;
             if ((changed || firstReport) && heat >= Crimes.StarThresholds[0]) DescriptionChanged?.Invoke(description, heading);
+        }
+
+        // ---- 0.4.0: what the police know (knowledge mode) ------------------------------------------------------------------------
+
+        /// <summary>The area round the last lead starts at this radius (m, times the range scale), grows this much a second unseen, to at most this.</summary>
+        public const double AreaStart = 40, AreaGrowth = 0.6, AreaMax = 100;
+        /// <summary>The area's centre drifts along the last known heading at this speed (m/s, times the range scale), at most this share of the radius.</summary>
+        public const double AreaDrift = 2.5, AreaDriftShare = 0.45;
+        /// <summary>An identification is current for this long after the host last reported it (s).</summary>
+        public const double IdentifiedHold = 0.35;
+        /// <summary>With no unit on the scene the report turns into a search after this long (s).</summary>
+        public const double ReportedSeconds = 30;
+        /// <summary>Searched for this long (s, times the quiet time) in a description that no longer matches, the trail goes cold even
+        /// inside the area. 0.4.1: the clock runs from the start of the search (a unit on the scene, the report gone stale, the
+        /// suspect lost from sight, a new lead), not from the report, so the stars do not go before anyone has looked.</summary>
+        public const double BrokenQuietFactor = 1.5;
+
+        /// <summary>
+        /// 0.4.0 knowledge mode (off: the browser's rules above). What the police know drives the state: a report sends them to where the
+        /// crime was (<see cref="WantedState.Reported"/>); only the host's perception identifies the suspect (<see cref="Identify"/>, called
+        /// every step an officer keeps him identified: <see cref="WantedState.Pursuit"/>); unseen, the police search the wanted area (a circle
+        /// round the last lead that grows slowly and drifts along his last heading: <see cref="WantedState.Search"/>); outside it and unseen
+        /// for the quiet time the stars cool (<see cref="WantedState.Cooling"/>). The description has two parts: the car (its model and
+        /// paint) and the clothes (<see cref="WantedObservation.Look"/>); in a car he matches by the car, on foot by his clothes
+        /// (<see cref="Matches"/>). A car or clothes changed while nobody identifies him break the description; seen doing it, the new car
+        /// or clothes become the description. No unit recognises him by range alone: <see cref="WantedObservation.Units"/> is not read.
+        /// </summary>
+        public bool Knowledge { get; set; }
+
+        string look, observedLook;
+        VehicleDescription observedVehicle;
+        bool areaKnown;
+        WantedPoint areaOrigin;
+        double identifiedAt = double.NegativeInfinity, lastLead = double.NegativeInfinity, reportedAt = double.NegativeInfinity, onScene = double.NegativeInfinity;
+        double searchSince = double.NegativeInfinity;
+        double areaRadius;
+        string identifiedBy;
+
+        /// <summary>What the police know the suspect wears (null: unknown).</summary>
+        public string Look => heat >= Crimes.StarThresholds[0] ? look : null;
+        /// <summary>An officer identifies the suspect now (knowledge mode).</summary>
+        public bool Identified => Knowledge && time - identifiedAt <= IdentifiedHold;
+        /// <summary>Who identified him last, and when (host seconds).</summary>
+        public string IdentifiedBy => identifiedBy;
+        public double IdentifiedAt => identifiedAt;
+        /// <summary>The last lead: a sighting, a report or a noise heard (host seconds).</summary>
+        public double LastLead => lastLead;
+        /// <summary>The wanted area's radius (m), 0 with no area.</summary>
+        public double AreaRadius => areaKnown && heat >= Crimes.StarThresholds[0] ? areaRadius : 0;
+        /// <summary>The wanted area's centre (the last lead drifted along the last heading), null with no area.</summary>
+        public WantedPoint? AreaCentre => areaKnown && heat >= Crimes.StarThresholds[0] ? Centre(time) : (WantedPoint?)null;
+
+        /// <summary>Whether <paramref name="p"/> lies in the wanted area.</summary>
+        public bool InArea(WantedPoint p) => AreaCentre is WantedPoint c && WantedPoint.Flat(c, p) <= areaRadius;
+
+        WantedPoint Centre(double now)
+        {
+            if (!heading.HasValue || double.IsNegativeInfinity(lastLead)) return areaOrigin;
+            double r = Radius(now);
+            double d = Math.Min(AreaDrift * RangeScale * Math.Max(0, now - lastLead), AreaDriftShare * r);
+            return new WantedPoint(areaOrigin.X + Math.Sin(heading.Value) * d, areaOrigin.Y, areaOrigin.Z + Math.Cos(heading.Value) * d);
+        }
+
+        double Radius(double now) => Math.Min(AreaMax, AreaStart + AreaGrowth * Math.Max(0, now - lastLead)) * RangeScale;
+
+        /// <summary>
+        /// Whether someone in <paramref name="vehicle"/> (null on foot) wearing <paramref name="wears"/> matches the description: in a car the
+        /// car must be the one described, on foot the clothes. Nothing known matches nothing.
+        /// </summary>
+        public bool Matches(VehicleDescription vehicle, string wears)
+        {
+            if (heat < Crimes.StarThresholds[0]) return false;
+            if (vehicle != null) return VehicleDescription.Matches(description, vehicle);
+            return look != null && wears == look;
+        }
+
+        /// <summary>
+        /// An officer (<paramref name="observer"/>) identifies the suspect at <paramref name="position"/> now: the police know where he is
+        /// (pursuit), the area is centred on him, and the description takes what is seen: the car he is in, and with
+        /// <paramref name="seesLook"/> (on foot, or close) his clothes. Call every step the identification holds.
+        /// </summary>
+        public void Identify(string observer, WantedPoint position, VehicleDescription vehicle, string wears, double? direction, double now, bool seesLook = true)
+            => Identify(observer, position, vehicle, wears, direction, now, seesLook, false);
+
+        void Identify(string observer, WantedPoint position, VehicleDescription vehicle, string wears, double? direction, double now, bool seesLook, bool firstReport)
+        {
+            if (heat < Crimes.StarThresholds[0] && !firstReport) return;
+            identifiedAt = now;
+            identifiedBy = observer;
+            Lead(position, vehicle ?? description, seesLook && wears != null ? wears : look, direction, observer, now, firstReport, report: false);
+            if (changedDescription) { changedDescription = false; DescriptionBroken?.Invoke(false); }
+            SetState(WantedState.Pursuit);
+        }
+
+        /// <summary>A noise the police heard at <paramref name="at"/> while he is wanted and not seen (a shot, a crash): the area moves there.</summary>
+        public void Heard(WantedPoint at, double now)
+        {
+            if (!Knowledge || heat < Crimes.StarThresholds[0] || Identified) return;
+            Lead(at, description, look, null, "heard", now, false, report: false);
+        }
+
+        /// <summary>A unit got to the reported place: from now on the police search (knowledge mode).</summary>
+        public void OnScene(double now)
+        {
+            if (state == WantedState.Reported) onScene = now;
+        }
+
+        /// <summary>The last lead moves to <paramref name="position"/>: the area recentres and starts small again.</summary>
+        void Lead(WantedPoint position, VehicleDescription vehicle, string wears, double? direction, string through, double now, bool firstReport, bool report)
+        {
+            lastSeen = position;
+            hasLastSeen = true;
+            lastContact = now;
+            lastLead = now;
+            heading = direction;
+            lastObserver = through;
+            lastObservedAt = now;
+            areaOrigin = position;
+            areaKnown = true;
+            areaRadius = Radius(now);
+            if (report) reportedAt = now;
+            bool changed = !SameCar(description, vehicle);
+            description = vehicle;
+            if (wears != null) look = wears;
+            if ((changed || firstReport) && heat >= Crimes.StarThresholds[0]) DescriptionChanged?.Invoke(description, heading);
+        }
+
+        static bool SameCar(VehicleDescription a, VehicleDescription b) => a == null ? b == null : VehicleDescription.Matches(a, b);
+
+        void Know(double now, double dt, WantedObservation seen)
+        {
+            observedVehicle = seen.Vehicle;
+            observedLook = seen.Look;
+            bool contact = now - identifiedAt <= IdentifiedHold;
+            areaRadius = Radius(now);
+            bool matches = Matches(seen.Vehicle, seen.Look);
+            bool known = description != null || look != null;
+            bool broken = !contact && known && !matches;
+            if (broken != changedDescription)
+            {
+                changedDescription = broken;
+                DescriptionBroken?.Invoke(broken);
+            }
+            if (contact) { SetState(WantedState.Pursuit); return; }
+            double unseen = now - lastLead;
+            bool outside = WantedPoint.Flat(seen.Position, Centre(now)) > areaRadius;
+            bool reported = reportedAt >= identifiedAt && onScene < reportedAt && now - reportedAt < ReportedSeconds;
+            if (reported) searchSince = double.PositiveInfinity;
+            else if (state == WantedState.Reported || state == WantedState.Pursuit || searchSince < lastLead || double.IsPositiveInfinity(searchSince)) searchSince = now;
+            bool lost = unseen >= QuietSeconds && (outside || changedDescription && now - searchSince >= QuietSeconds * BrokenQuietFactor);
+            if (lost)
+            {
+                SetState(WantedState.Cooling);
+                heat = Math.Max(0, heat - CoolRate * (changedDescription ? 2 : 1) * dt);
+            }
+            else SetState(reported ? WantedState.Reported : WantedState.Search);
         }
 
         void SetState(WantedState next)
@@ -411,11 +606,13 @@ namespace GameSystems.Wanted
                 if (!followUp)
                 {
                     lastCrime = now;
-                    Sighting(report.Position, report.Vehicle, report.Heading, report.Witness.Id, now, firstReport);
+                    if (Knowledge) Lead(report.Position, report.Described ? report.Vehicle : description, report.Described ? report.Look : null, report.Described ? report.Heading : null, report.Witness.Id, now, firstReport, report: true);
+                    else Sighting(report.Position, report.Vehicle, report.Heading, report.Witness.Id, now, firstReport);
                 }
-                Reported?.Invoke(new WantedReport(report.Kind, report.Witness, heat, now, lastSeen, description, heading, followUp));
+                Reported?.Invoke(new WantedReport(report.Kind, report.Witness, heat, now, lastSeen, description, heading, followUp, report.Described ? report.Look : null));
             }
-            if (heat >= Crimes.StarThresholds[0] && seen != null && seen.HasPosition)
+            if (Knowledge) { if (heat >= Crimes.StarThresholds[0] && seen != null && seen.HasPosition) Know(now, dt, seen); }
+            else if (heat >= Crimes.StarThresholds[0] && seen != null && seen.HasPosition)
             {
                 var position = seen.Position;
                 var current = seen.Vehicle;
@@ -465,6 +662,9 @@ namespace GameSystems.Wanted
 
         void Forget()
         {
+            look = null;
+            areaKnown = false;
+            identifiedAt = lastLead = reportedAt = onScene = searchSince = double.NegativeInfinity;
             hasLastSeen = false;
             lastSeen = default;
             description = null;
