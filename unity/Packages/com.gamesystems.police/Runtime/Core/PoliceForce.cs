@@ -20,6 +20,9 @@ namespace GameSystems.Police
         /// there. <see cref="Goal"/> is the speed it was last asked for.
         /// </summary>
         public bool Closing, PulledUp;
+        /// <summary>Pulled up past <see cref="PoliceRules.DeployRange"/> of the suspect (the last sighting was stale, he moved on): it
+        /// closes in on the suspect himself from then on, until it closes in afresh.</summary>
+        public bool OnSuspect;
         public RoadPath Path;
         public double PathAt, ReplanAt, PlanX, PlanZ, Goal;
         public override string ToString() => $"{Id} {(Responding ? "responding" : "patrol")}{(Closing ? " closing" : "")}{(Arrived ? " arrived" : "")}{(PulledUp ? " pulled-up" : "")}{(Siren ? " siren" : "")}";
@@ -219,11 +222,23 @@ namespace GameSystems.Police
                 unit.Siren = siren;
                 traffic.SetPursuit(unit.Id, unit.Siren ? new PursuitState { Pace = PoliceRules.PursuitPace, Reckless = true } : null);
                 double lead = s.Pursuit && s.Driving ? PoliceRules.Lead : 0;
-                double ax = s.TargetX + s.HeadingX * lead, az = s.TargetZ + s.HeadingZ * lead;
-                bool held = unit.Closing ? car.Blocked : Math.Abs(car.Speed) < PoliceRules.StuckSpeed && !unit.Arrived;
+                double ax = s.TargetX + s.HeadingX * lead, az = s.TargetZ + s.HeadingZ * lead, ay = s.TargetY;
+                double dPlayer = PoliceDispatch.Dist(car.Pose.X, car.Pose.Z, s.PlayerX, s.PlayerZ);
+                // pulled up but too far from him to put the officer out: as good as held up
+                bool short_ = unit.Closing && unit.PulledUp && unit.Officers == 0 && dPlayer >= PoliceRules.DeployRange;
+                bool held = unit.Closing ? car.Blocked || short_ : Math.Abs(car.Speed) < PoliceRules.StuckSpeed && !unit.Arrived;
                 if (!held) unit.StillSince = double.NaN;
                 else if (double.IsNaN(unit.StillSince)) unit.StillSince = now;
                 double heldFor = double.IsNaN(unit.StillSince) ? 0 : now - unit.StillSince;
+                if (short_ && !unit.OnSuspect && (Sees == null || Sees(car.Pose.X, car.Pose.Z, s.PlayerX, s.PlayerZ) || heldFor >= PoliceRules.StuckAfter))
+                {
+                    // the sighting it drove to is stale: drive on to where he is
+                    unit.OnSuspect = true;
+                    unit.ReplanAt = 0;
+                    unit.StillSince = double.NaN;
+                    heldFor = 0;
+                }
+                if (unit.OnSuspect) { ax = s.PlayerX; az = s.PlayerZ; ay = s.PlayerY; }
                 if (!unit.Closing && s.HasTarget && unit.Officers == 0 &&
                     (PoliceDispatch.Dist(car.Pose.X, car.Pose.Z, ax, az) < PoliceRules.CloseIn || heldFor >= PoliceRules.LaneStuck || unit.Approach == null && now - unit.DispatchedAt > 2))
                 {
@@ -232,7 +247,7 @@ namespace GameSystems.Police
                 }
                 if (unit.Closing)
                 {
-                    if (s.HasTarget && (now >= unit.ReplanAt || PoliceDispatch.Dist(unit.PlanX, unit.PlanZ, ax, az) > 4)) Plan(unit, car, ax, az, s.TargetY);
+                    if (s.HasTarget && (now >= unit.ReplanAt || PoliceDispatch.Dist(unit.PlanX, unit.PlanZ, ax, az) > 4)) Plan(unit, car, ax, az, ay);
                     if (car.Response == null) car.Response = new ResponseState { Edge = null, S = 0, Siren = unit.Siren };
                     else car.Response.Siren = unit.Siren;
                 }
@@ -251,7 +266,6 @@ namespace GameSystems.Police
 
                 bool stuck = unit.Closing && heldFor >= PoliceRules.StuckAfter;
                 double dy = car.Pose.HasY ? Math.Abs(car.Pose.Y - s.PlayerY) : 0;
-                double dPlayer = PoliceDispatch.Dist(car.Pose.X, car.Pose.Z, s.PlayerX, s.PlayerZ);
                 double near = Math.Min(dPlayer, s.HasTarget ? PoliceDispatch.Dist(car.Pose.X, car.Pose.Z, s.TargetX, s.TargetZ) : double.PositiveInfinity);
                 bool arrived = dy < PoliceRules.Level && (near < PoliceRules.ArriveNear || stuck && dPlayer < PoliceRules.StuckRange ||
                     now - unit.DispatchedAt > PoliceRules.ArriveSeenAfter && near < PoliceRules.ArriveSeen && (Sees == null || Sees(car.Pose.X, car.Pose.Z, s.PlayerX, s.PlayerZ)));
@@ -322,7 +336,7 @@ namespace GameSystems.Police
         private void Close(PoliceUnit unit)
         {
             unit.Closing = true;
-            unit.PulledUp = false;
+            unit.PulledUp = unit.OnSuspect = false;
             unit.Path = null;
             unit.PathAt = 0;
             unit.ReplanAt = 0;
@@ -335,7 +349,7 @@ namespace GameSystems.Police
         private void Open(PoliceUnit unit)
         {
             if (unit.Closing) traffic.SetIntercept(unit.Id, null);
-            unit.Closing = unit.PulledUp = false;
+            unit.Closing = unit.PulledUp = unit.OnSuspect = false;
             unit.Path = null;
         }
 

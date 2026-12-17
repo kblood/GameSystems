@@ -165,6 +165,30 @@ namespace GameSystems.Police.Tests
             Assert.That(deployed, Is.EqualTo(1), "the officer runs the rest");
         }
 
+        /// <summary>The last sighting is 30 m+ behind the suspect (he drove on and got out): the unit pulls up by the sighting, then
+        /// closes in on him (seen at once, unseen after it has stood there) and the officer gets out near him, not at the stale spot.</summary>
+        [TestCase(true)]
+        [TestCase(false)]
+        public void AUnitPulledUpAtAStaleSightingClosesInOnTheSuspect(bool seen)
+        {
+            using var w = new World { Patrols = 0 };
+            w.Force.Sees = (_, __, ___, ____) => seen;
+            var away = w.Traffic.Network.Lanes.Where(l => !w.Traffic.Network.IsClosed(l.Id))
+                .Select(l => TrafficGraph.SampleArc(l, l.Length * 0.5))
+                .OrderBy(p => Math.Abs(Hyp(p.X - w.Player.X, p.Z - w.Player.Z) - 40)).First();
+            double stale = Hyp(away.X - w.Player.X, away.Z - w.Player.Z);
+            Assert.That(stale, Is.GreaterThan(30), "the sighting is 30 m+ from him");
+            double deployedAt = double.NaN;
+            PoliceUnit unit = null;
+            w.Force.Deploy += (u, x, z, _) => { unit = u; deployedAt = Hyp(x - away.X, z - away.Z); };
+            var situation = new Func<PoliceSituation>(() => { var s = w.Wanted(1); s.Pursuit = false; s.PlayerX = away.X; s.PlayerZ = away.Z; return s; });
+            w.Run(120, situation, () => !double.IsNaN(deployedAt));
+            unit ??= w.Force.Units.FirstOrDefault(u => u.Responding);
+            TestContext.Progress.WriteLine($"sighting {stale:0.0} m from him; {unit} on-suspect {unit?.OnSuspect}, officer out {deployedAt:0.0} m from him at {w.Now:0.0} s");
+            Assert.That(double.IsNaN(deployedAt), Is.False, "an officer got out");
+            Assert.That(deployedAt, Is.LessThan(PoliceRules.DeployRange), "the officer gets out near him");
+        }
+
         /// <summary>Held up far from the suspect (over 45 m) it does not count as there: it keeps its officer in.</summary>
         [Test]
         public void AUnitBlockedFarOutKeepsTrying()
