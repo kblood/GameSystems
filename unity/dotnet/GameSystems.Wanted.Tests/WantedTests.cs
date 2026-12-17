@@ -364,3 +364,35 @@ namespace GameSystems.Wanted.Tests
         }
     }
 }
+
+namespace GameSystems.Wanted.Tests
+{
+    public class WitnessedByAnOfficerTests
+    {
+        [Test]
+        public void ResistingArrestAddsAStarAtOnce()
+        {
+            var w = new WantedLevel();
+            w.Witnessed(Crimes.Carjack, new WantedPoint(0, 0, 0), 0);
+            w.Tick(0.1);
+            Assert.That(w.Stars, Is.EqualTo(1));
+            WantedReport got = default;
+            w.Reported += r => got = r;
+            w.Witnessed(Crimes.ResistingArrest, new WantedPoint(3, 0, 0), 1, atLeastStars: w.Stars + 1, officer: "officer 1");
+            w.Tick(1.1);
+            Assert.That(w.Stars, Is.EqualTo(2));
+            Assert.That(got.Kind, Is.EqualTo(Crimes.ResistingArrest));
+            Assert.That(got.Witness.Official, Is.True);
+        }
+
+        [Test]
+        public void KillingAnOfficerIsAtLeastThreeStars()
+        {
+            var w = new WantedLevel();
+            w.Witnessed(Crimes.PoliceAssault, new WantedPoint(0, 0, 0), 0, atLeastStars: 3);
+            w.Tick(0.1);
+            Assert.That(w.Stars, Is.EqualTo(3));
+            Assert.That(Crimes.HeatOf(Crimes.ResistingArrest), Is.GreaterThan(0));
+        }
+    }
+}

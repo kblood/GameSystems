@@ -12,7 +12,7 @@ namespace GameSystems.Wanted
     {
         public const string Gunshot = "gunshot", Assault = "assault", Killing = "killing", Carjack = "carjack", BreakIn = "breakIn",
             CarAlarm = "carAlarm", PoliceAssault = "policeAssault", Mugging = "mugging", StoreRobbery = "storeRobbery", Vandalism = "vandalism",
-            Harassment = "harassment", Menacing = "menacing";
+            Harassment = "harassment", Menacing = "menacing", ResistingArrest = "resistingArrest";
 
         static readonly Dictionary<string, double> heat = new Dictionary<string, double>
         {
@@ -20,6 +20,9 @@ namespace GameSystems.Wanted
             [Mugging] = 28, [StoreRobbery] = 56, [Vandalism] = 6,
             // the browser's V2 social calls: insults or following (two calls make a star), a gun pointed at someone
             [Harassment] = 11, [Menacing] = 21,
+            // 0.3.0: breaking free of an officer's handcuffs (not in the browser, whose busts are instant); the smallest gap between
+            // two stars, and WantedLevel.Witnessed lifts it to the next star at least
+            [ResistingArrest] = 32,
         };
 
         /// <summary>Heat at which each of the five stars comes on.</summary>
@@ -105,6 +108,7 @@ namespace GameSystems.Wanted
         {
             Crimes.Killing => 3.0,
             Crimes.PoliceAssault => 3.0,
+            Crimes.ResistingArrest => 3.0,
             Crimes.Gunshot => 3.2,
             Crimes.Assault => 3.6,
             Crimes.StoreRobbery => 3.4,

@@ -354,6 +354,25 @@ namespace GameSystems.Wanted
             return callers > 0;
         }
 
+        /// <summary>
+        /// 0.3.0: a crime an officer saw happen to him (resisting arrest, an assault on him): no call, the heat of
+        /// <paramref name="kind"/> goes on at once, at least up to <paramref name="atLeastStars"/> stars, and the place is a sighting
+        /// (the officer is right there). The stars and the state follow at the next <see cref="Tick"/>. Returns the heat now.
+        /// </summary>
+        public double Witnessed(string kind, WantedPoint position, double at, int atLeastStars = 0, string officer = "officer")
+        {
+            double add = Crimes.HeatOf(kind);
+            if (add <= 0) return heat;
+            bool firstReport = heat < Crimes.StarThresholds[0];
+            heat = Math.Min(Crimes.MaxHeat, heat + add);
+            if (atLeastStars > 0) heat = Math.Max(heat, Crimes.StarThresholds[Math.Min(atLeastStars, Crimes.MaxStars) - 1]);
+            reported++;
+            lastCrime = at;
+            Sighting(position, description, heading, officer, at, firstReport);
+            Reported?.Invoke(new WantedReport(kind, new Witness(officer, 0, official: true), heat, at, lastSeen, description, heading));
+            return heat;
+        }
+
         void Sighting(WantedPoint position, VehicleDescription vehicle, double? direction, string through, double now, bool firstReport = false)
         {
             lastSeen = position;

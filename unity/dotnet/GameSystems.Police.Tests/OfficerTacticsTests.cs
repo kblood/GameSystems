@@ -1,0 +1,155 @@
+using NUnit.Framework;
+
+namespace GameSystems.Police.Tests
+{
+    public class OfficerTacticsTests
+    {
+        static OfficerSense Sense(double now, int stars, double distance, bool armed = false, bool aiming = false, bool fighting = false,
+            bool hostile = false, double speed = 0, bool driving = false, bool sees = true) =>
+            new OfficerSense { Now = now, Stars = stars, Distance = distance, Armed = armed, Aiming = aiming, Fighting = fighting,
+                Hostile = hostile, Speed = speed, Driving = driving, Sees = sees };
+
+        static int FiredOver(OfficerBrain b, double seconds, System.Func<double, OfficerSense> at)
+        {
+            int fired = 0;
+            for (double t = 0; t < seconds; t += 1 / 60.0) if (b.Think(at(t)).Fire) fired++;
+            return fired;
+        }
+
+        [Test]
+        public void StanceFollowsTheStarsAndAnAttackOnThePolice()
+        {
+            Assert.That(OfficerRules.StanceAt(1, false), Is.EqualTo(OfficerStance.Arrest));
+            Assert.That(OfficerRules.StanceAt(2, false), Is.EqualTo(OfficerStance.Warn));
+            Assert.That(OfficerRules.StanceAt(3, false), Is.EqualTo(OfficerStance.Engage));
+            Assert.That(OfficerRules.StanceAt(1, true), Is.EqualTo(OfficerStance.Engage));
+            Assert.That(OfficerRules.WeaponAt(2, 1), Is.EqualTo(OfficerWeapon.Pistol));
+            Assert.That(OfficerRules.WeaponAt(3, 1), Is.EqualTo(OfficerWeapon.Shotgun));
+        }
+
+        [Test]
+        public void AtOneStarAnOfficerNeverFiresAndShoutsStop()
+        {
+            var b = new OfficerBrain();
+            Assert.That(FiredOver(b, 20, t => Sense(t, 1, 8, armed: true)), Is.Zero);
+            var first = new OfficerBrain().Think(Sense(0, 1, 20));
+            Assert.That(first.Bark, Is.EqualTo(PoliceBarks.Stop));
+            Assert.That(first.Move, Is.True);
+            Assert.That(first.Drawn, Is.False);
+        }
+
+        [Test]
+        public void AtOneStarTheOfficerGrabsAnUnarmedSuspectWithinReach()
+        {
+            var b = new OfficerBrain();
+            Assert.That(b.Think(Sense(0, 1, 3)).Grab, Is.False);
+            var it = b.Think(Sense(0.1, 1, 1.1));
+            Assert.That(it.Grab, Is.True);
+            Assert.That(it.Move, Is.False);
+            Assert.That(new OfficerBrain().Think(Sense(0, 1, 1.1, fighting: true)).Grab, Is.False, "no cuffs on a fighting suspect");
+            Assert.That(new OfficerBrain().Think(Sense(0, 1, 1.1, driving: true, speed: 6)).Grab, Is.False, "not on a moving car");
+        }
+
+        [Test]
+        public void AtTwoStarsAnOfficerAimsThenFiresAtAnArmedSuspectWhoAims()
+        {
+            var b = new OfficerBrain();
+            var first = b.Think(Sense(0, 2, 10, armed: true, aiming: true));
+            Assert.That(first.Fire, Is.False, "no shot before the reaction delay");
+            Assert.That(first.Drawn, Is.False);
+            var aimed = b.Think(Sense(0.5, 2, 10, armed: true, aiming: true));
+            Assert.That(aimed.Drawn && aimed.Aim, Is.True);
+            Assert.That(aimed.Fire, Is.False, "the aim is held before the first shot");
+            bool fired = false;
+            for (double t = 0.5; t < 1.2 && !fired; t += 1 / 60.0) fired = b.Think(Sense(t, 2, 10, armed: true, aiming: true)).Fire;
+            Assert.That(fired, Is.True);
+        }
+
+        [Test]
+        public void AtTwoStarsAnUnarmedStandingSuspectIsOrderedDownAndNotShot()
+        {
+            var b = new OfficerBrain();
+            Assert.That(FiredOver(b, 15, t => Sense(t, 2, 8)), Is.Zero);
+            var it = new OfficerBrain().Think(Sense(0, 2, 8));
+            Assert.That(it.Bark, Is.EqualTo(PoliceBarks.Ground));
+        }
+
+        [Test]
+        public void AtTwoStarsAnArmedSuspectGetsAWarningBeforeTheShots()
+        {
+            var b = new OfficerBrain();
+            OfficerIntent it = default;
+            double firstShot = double.NaN;
+            for (double t = 0; t < 10 && double.IsNaN(firstShot); t += 1 / 60.0)
+            {
+                it = b.Think(Sense(t, 2, 10, armed: true));
+                if (t == 0) Assert.That(it.Bark, Is.EqualTo(PoliceBarks.DropIt));
+                if (it.Fire) firstShot = t;
+            }
+            Assert.That(firstShot, Is.GreaterThanOrEqualTo(OfficerRules.WarnSeconds));
+            Assert.That(it.Move, Is.False, "held at the order range");
+        }
+
+        [Test]
+        public void AtTwoStarsACarFleeingIsShotAt()
+        {
+            var b = new OfficerBrain();
+            Assert.That(FiredOver(b, 2, t => Sense(t, 2, 15, driving: true, speed: 12)), Is.GreaterThan(0));
+        }
+
+        [Test]
+        public void AtThreeStarsOfficersFireOnSightFromCoverAndReload()
+        {
+            var b = new OfficerBrain();
+            var it = b.Think(Sense(0, 3, 18, armed: true));
+            Assert.That(it.Cover, Is.True);
+            Assert.That(it.Move, Is.False);
+            int shots = FiredOver(b, 12, t => Sense(t, 3, 18, armed: true));
+            // 12 rounds a magazine at 0.55 s, then 2.4 s of reload
+            Assert.That(shots, Is.InRange(14, 20));
+            Assert.That(FiredOver(new OfficerBrain(), 5, t => Sense(t, 3, 18, armed: true, sees: false)), Is.Zero, "no shots unseen");
+        }
+
+        [Test]
+        public void SpreadGrowsWithRangeAndMotionAndSettles()
+        {
+            Assert.That(OfficerRules.Spread(0, 0), Is.EqualTo(1.0).Within(1e-9));
+            Assert.That(OfficerRules.Spread(10, 0), Is.EqualTo(2.6).Within(1e-9));
+            Assert.That(OfficerRules.Spread(10, 9), Is.EqualTo(10.6).Within(1e-9));
+            Assert.That(OfficerRules.Spread(10, 0, 0, 10), Is.EqualTo(2.6 * 0.8).Within(1e-9));
+        }
+
+        [Test]
+        public void CuffingTakesItsTimeAndMashingBreaksFree()
+        {
+            var idle = new CuffAttempt();
+            double t = 0;
+            while (!idle.Done) { idle.Step(1 / 60.0); t += 1 / 60.0; }
+            Assert.That(idle.Result, Is.EqualTo(CuffResult.Busted));
+            Assert.That(t, Is.GreaterThanOrEqualTo(2.0));
+
+            var mash = new CuffAttempt();
+            for (int f = 0; f < 600 && !mash.Done; f++)
+            {
+                if (f % 10 == 0) mash.Press(); // six a second
+                mash.Step(1 / 60.0);
+            }
+            Assert.That(mash.Result, Is.EqualTo(CuffResult.BrokeFree));
+
+            var slow = new CuffAttempt();
+            for (int f = 0; f < 600 && !slow.Done; f++)
+            {
+                if (f % 30 == 0) slow.Press(); // two a second is not enough
+                slow.Step(1 / 60.0);
+            }
+            Assert.That(slow.Result, Is.EqualTo(CuffResult.Busted));
+        }
+
+        [Test]
+        public void TheScannerHasALineForEachEscalation()
+        {
+            for (int s = 1; s <= 5; s++) Assert.That(PoliceBarks.Radio(s), Does.StartWith("Dispatch:"));
+            Assert.That(PoliceBarks.Radio(3), Is.Not.EqualTo(PoliceBarks.Radio(2)));
+        }
+    }
+}
