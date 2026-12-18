@@ -151,5 +151,23 @@ namespace GameSystems.Police.Tests
             for (int s = 1; s <= 5; s++) Assert.That(PoliceBarks.Radio(s), Does.StartWith("Dispatch:"));
             Assert.That(PoliceBarks.Radio(3), Is.Not.EqualTo(PoliceBarks.Radio(2)));
         }
+
+        /// <summary>0.5.0: the line follows the crime that raised the stars; breaking free of the cuffs is never "shots fired".</summary>
+        [Test]
+        public void TheScannerLineFollowsTheCrime()
+        {
+            for (int s = 1; s <= 5; s++)
+            {
+                string resisting = PoliceBarks.Radio(s, "resistingArrest");
+                Assert.That(resisting, Does.StartWith("Dispatch:"));
+                Assert.That(resisting.ToLowerInvariant(), Does.Not.Contain("shot"), $"{s} star(s)");
+                Assert.That(resisting.ToLowerInvariant(), Does.Contain("fleeing"), $"{s} star(s)");
+                Assert.That(PoliceBarks.Radio(s).ToLowerInvariant(), Does.Not.Contain("shots fired"), "a line that does not know the crime claims no shots");
+                Assert.That(PoliceBarks.Radio(s, null), Is.EqualTo(PoliceBarks.Radio(s)));
+                Assert.That(PoliceBarks.Radio(s, "noSuchCrime"), Is.EqualTo(PoliceBarks.Radio(s)));
+            }
+            Assert.That(PoliceBarks.Radio(3, "gunshot"), Does.Contain("shots fired"));
+            Assert.That(PoliceBarks.Radio(1, "carjack"), Does.Contain("carjacking"));
+        }
     }
 }

@@ -145,6 +145,91 @@ namespace GameSystems.Police.Tests
             Assert.That(car.Speed, Is.LessThan(0.5), "standing");
         }
 
+        /// <summary>0.5.0: a car's room ahead to another car: in its line, beside it, behind it, crosswise.</summary>
+        [Test]
+        public void RoomAheadKeepsTheGapToACarInTheLine()
+        {
+            const double L = 4.8, W = 2.3, Gap = PoliceRules.UnitGap;
+            // nose to nose, 20 m centre to centre: 20 - 4.8 - gap
+            Assert.That(PoliceForce.Room(0, 0, 0, L, W, 0, 20, Math.PI, L, W, Gap), Is.EqualTo(20 - L - Gap).Within(1e-9));
+            // a little to one side: still in the way
+            Assert.That(PoliceForce.Room(0, 0, 0, L, W, 1.5, 20, Math.PI, L, W, Gap), Is.EqualTo(20 - L - Gap).Within(1e-9));
+            // a lane and more beside it: clear
+            Assert.That(PoliceForce.Room(0, 0, 0, L, W, W + Gap + 0.1, 20, 0, L, W, Gap), Is.EqualTo(double.PositiveInfinity));
+            // behind: never in the way
+            Assert.That(PoliceForce.Room(0, 0, 0, L, W, 0, -8, 0, L, W, Gap), Is.EqualTo(double.PositiveInfinity));
+            // crosswise ahead: its width counts along the line, not its length
+            Assert.That(PoliceForce.Room(0, 0, 0, L, W, 0, 12, Math.PI / 2, L, W, Gap), Is.EqualTo(12 - L / 2 - W / 2 - Gap).Within(1e-9));
+            // already too near: below zero
+            Assert.That(PoliceForce.Room(0, 0, 0, L, W, 0, 6, Math.PI, L, W, Gap), Is.LessThan(0));
+        }
+
+        /// <summary>
+        /// 0.5.0: two units closing in on one suspect from either way along the same road (they came in nose to nose, nearly touching)
+        /// stand with at least 2 m between their outlines, never one inside the other.
+        /// </summary>
+        [Test]
+        public void TwoUnitsClosingInStandApart()
+        {
+            using var w = new World { Patrols = 0 };
+            var situation = new Func<PoliceSituation>(() => { var s = w.Wanted(3); s.MaxUnits = 2; return s; });
+            w.Run(0.1, situation);
+            // both sent from lanes 60-110 m out on either side of him
+            var lanes = w.Traffic.Network.Lanes.Where(l => !w.Traffic.Network.IsClosed(l.Id))
+                .Select(l => (lane: l, at: TrafficGraph.SampleArc(l, l.Length * 0.5)))
+                .Where(x => { double d = Hyp(x.at.X - w.Player.X, x.at.Z - w.Player.Z); return d > 60 && d < 110; })
+                .OrderBy(x => Math.Atan2(x.at.X - w.Player.X, x.at.Z - w.Player.Z)).ToList();
+            Assert.That(lanes.Count, Is.GreaterThan(1));
+            var a = w.Force.SendFrom(lanes[0].lane.Id, lanes[0].lane.Length * 0.5);
+            var b = w.Force.SendFrom(lanes[lanes.Count / 2].lane.Id, lanes[lanes.Count / 2].lane.Length * 0.5);
+            Assert.That(a, Is.Not.Null);
+            Assert.That(b, Is.Not.Null);
+            double least = double.PositiveInfinity;
+            w.Run(60, situation, () =>
+            {
+                least = Math.Min(least, Apart(w.Force.Car(a), w.Force.Car(b)));
+                return a.PulledUp && b.PulledUp;
+            });
+            for (int i = 0; i < 60; i++) { w.Run(0.05, situation); least = Math.Min(least, Apart(w.Force.Car(a), w.Force.Car(b))); }
+            TestContext.Progress.WriteLine($"{a} / {b} at {w.Now:0.0} s: {Apart(w.Force.Car(a), w.Force.Car(b)):0.00} m apart, least {least:0.00} m");
+            Assert.That(least, Is.GreaterThanOrEqualTo(2.0), "at least 2 m between the two cars' outlines all the way in");
+        }
+
+        /// <summary>The least distance between two cars' outlines (m; 0 when they overlap), from points round each outline.</summary>
+        static double Apart(TrafficCar a, TrafficCar b)
+        {
+            var pa = Outline(a);
+            var pb = Outline(b);
+            if (pa.Any(p => Inside(b, p)) || pb.Any(p => Inside(a, p))) return 0;
+            double least = double.PositiveInfinity;
+            foreach (var p in pa) foreach (var q in pb) least = Math.Min(least, Hyp(p.x - q.x, p.z - q.z));
+            return least;
+        }
+
+        static double Len(TrafficCar c) => double.IsNaN(c.Length) ? TrafficModel.CarLength : c.Length;
+        static double Wid(TrafficCar c) => double.IsNaN(c.Width) ? PoliceRules.UnitWidth : c.Width;
+
+        static (double x, double z)[] Outline(TrafficCar c)
+        {
+            double fx = Math.Sin(c.Pose.Yaw), fz = Math.Cos(c.Pose.Yaw), hl = Len(c) / 2, hw = Wid(c) / 2;
+            var list = new System.Collections.Generic.List<(double, double)>();
+            for (int i = 0; i <= 20; i++)
+            {
+                double t = -1 + i / 10.0;
+                list.Add((c.Pose.X + fx * hl * t + fz * hw, c.Pose.Z + fz * hl * t - fx * hw));
+                list.Add((c.Pose.X + fx * hl * t - fz * hw, c.Pose.Z + fz * hl * t + fx * hw));
+                list.Add((c.Pose.X + fx * hl + fz * hw * t, c.Pose.Z + fz * hl - fx * hw * t));
+                list.Add((c.Pose.X - fx * hl + fz * hw * t, c.Pose.Z - fz * hl - fx * hw * t));
+            }
+            return list.ToArray();
+        }
+
+        static bool Inside(TrafficCar c, (double x, double z) p)
+        {
+            double dx = p.x - c.Pose.X, dz = p.z - c.Pose.Z, fx = Math.Sin(c.Pose.Yaw), fz = Math.Cos(c.Pose.Yaw);
+            return Math.Abs(dx * fx + dz * fz) < Len(c) / 2 && Math.Abs(dx * fz - dz * fx) < Wid(c) / 2;
+        }
+
         /// <summary>A unit held up by something in its way near the suspect (under 45 m) counts as there after 5 s and the officer runs the rest.</summary>
         [Test]
         public void AUnitBlockedNearTheSuspectPutsTheOfficerOutToRun()

@@ -523,10 +523,60 @@ namespace GameSystems.Police
                 double off = Math.Abs(Math.Atan2(Math.Sin(Math.Atan2(gx - car.Pose.X, gz - car.Pose.Z) - car.Pose.Yaw), Math.Cos(Math.Atan2(gx - car.Pose.X, gz - car.Pose.Z) - car.Pose.Yaw)));
                 if (off > 0.3) v = Math.Min(v, Math.Max(3.5, 13 - 9 * off));
             }
+            // 0.5.0: never into another unit's car: stand UnitGap short of one in the way, pulled over to the right beside it
+            double room = RoomAhead(unit, car);
+            if (room < stopIn)
+            {
+                stopIn = room;
+                v = Math.Min(v, Math.Sqrt(2 * PoliceRules.ClosingBrake * Math.Max(0, stopIn)));
+                if (room < PoliceRules.StaggerWithin)
+                {
+                    double yaw = car.Pose.Yaw;
+                    gx += Math.Cos(yaw) * PoliceRules.Stagger;
+                    gz -= Math.Sin(yaw) * PoliceRules.Stagger;
+                }
+            }
             if (unit.Officers > 0 || stopIn <= 0.3) v = 0;
             unit.Goal = v;
             unit.PulledUp = v == 0 && car.Speed < 0.5;
             return new InterceptGoal { X = gx, Z = gz, Speed = v };
+        }
+
+        /// <summary>
+        /// 0.5.0: how far (m) <paramref name="car"/> may still drive straight on before its outline comes within
+        /// <see cref="PoliceRules.UnitGap"/> of another unit's car ahead of it (infinity: none in its way; below 0: too near already).
+        /// </summary>
+        public double RoomAhead(PoliceUnit unit, TrafficCar car)
+        {
+            double room = double.PositiveInfinity;
+            foreach (var other in units)
+            {
+                if (other == unit) continue;
+                var c = traffic.Get(other.Id);
+                if (c == null || c == car) continue;
+                room = Math.Min(room, Room(car.Pose.X, car.Pose.Z, car.Pose.Yaw, Len(car), Wide(car), c.Pose.X, c.Pose.Z, c.Pose.Yaw, Len(c), Wide(c), PoliceRules.UnitGap));
+            }
+            return room;
+        }
+
+        static double Len(SpatialAgent a) => double.IsNaN(a.Length) ? TrafficModel.CarLength : a.Length;
+        static double Wide(SpatialAgent a) => double.IsNaN(a.Width) ? PoliceRules.UnitWidth : a.Width;
+
+        /// <summary>
+        /// How far (m) a car at (<paramref name="x"/>, <paramref name="z"/>) facing <paramref name="yaw"/> (length <paramref name="length"/>,
+        /// width <paramref name="width"/>) may move straight ahead before its outline comes within <paramref name="gap"/> of the other's
+        /// (infinity when the other is not ahead in its line). The other's outline is taken as the box that holds it in this car's frame.
+        /// </summary>
+        public static double Room(double x, double z, double yaw, double length, double width,
+            double ox, double oz, double oyaw, double olength, double owidth, double gap)
+        {
+            double fx = Math.Sin(yaw), fz = Math.Cos(yaw);
+            double dx = ox - x, dz = oz - z;
+            double ahead = dx * fx + dz * fz, side = dx * fz - dz * fx;
+            double turn = oyaw - yaw, c = Math.Abs(Math.Cos(turn)), s = Math.Abs(Math.Sin(turn));
+            double oAlong = (c * olength + s * owidth) / 2, oAcross = (s * olength + c * owidth) / 2;
+            if (ahead <= 0 || Math.Abs(side) >= width / 2 + oAcross + gap) return double.PositiveInfinity;
+            return ahead - length / 2 - oAlong - gap;
         }
     }
 }

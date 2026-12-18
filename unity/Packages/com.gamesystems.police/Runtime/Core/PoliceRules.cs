@@ -30,6 +30,10 @@ namespace GameSystems.Police
         /// <see cref="PullUpNear"/>, at up to <see cref="ClosingSpeed"/> m/s braking at <see cref="ClosingBrake"/> m/s^2, and plans its
         /// path again every <see cref="ReplanEvery"/> s (or when he has moved 4 m).</summary>
         public const double CloseIn = 120, PullUp = 9, PullUpNear = 11, ClosingSpeed = 16, ClosingBrake = 3.2, ReplanEvery = 1.2;
+        /// <summary>0.5.0: a closing unit stops this far (m, bounds to bounds) short of another unit's car in its way (two units came in
+        /// nose to nose, nearly touching); a car with no width given is <see cref="UnitWidth"/> m wide. Held up by one within
+        /// <see cref="StaggerWithin"/> m it pulls over <see cref="Stagger"/> m to its right as it stops, so the two stand offset and angled.</summary>
+        public const double UnitGap = 2.5, UnitWidth = 2.2, StaggerWithin = 10, Stagger = 1.6;
         /// <summary>0.4.0, searching the wanted area: the pace (signals kept), how near a road point counts as reached, how long a unit
         /// tries for one, the chance its officer gets out there to check on foot and for how long (s).</summary>
         public const double SearchPace = 0.62, SearchReach = 16, SearchGiveUp = 40, CheckChance = 0.35, CheckSeconds = 16;

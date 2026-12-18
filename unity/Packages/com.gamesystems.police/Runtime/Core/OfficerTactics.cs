@@ -228,14 +228,44 @@ namespace GameSystems.Police
             DropIt = "Drop it! Drop the weapon!", Ground = "Get on the ground!", OpenFire = "Shots fired! Take him down!",
             Cuffing = "Hands behind your back!", Resisting = "He's resisting!", OfficerDown = "Officer down!", Hit = "I'm hit!";
 
-        /// <summary>The scanner line as the response grows to <paramref name="stars"/>.</summary>
+        /// <summary>The scanner line as the response grows to <paramref name="stars"/>, when the host cannot say what raised it. 0.5.0: it
+        /// claims nothing that may not have happened (three stars said "shots fired" after a suspect only broke free of the cuffs).</summary>
         public static string Radio(int stars) => stars switch
         {
             <= 1 => "Dispatch: units respond, suspect on foot.",
-            2 => "Dispatch: suspect armed, approach with caution.",
-            3 => "Dispatch: shots fired, all units respond.",
+            2 => "Dispatch: suspect considered dangerous, approach with caution.",
+            3 => "Dispatch: suspect still at large, all units respond.",
             4 => "Dispatch: officer needs assistance, lethal force authorised.",
             _ => "Dispatch: all units, all units, suspect is extremely dangerous.",
         };
+
+        /// <summary>
+        /// 0.5.0: the scanner line for the crime that raised the response to <paramref name="stars"/>; <paramref name="crime"/> is the
+        /// wanted kit's crime kind (GameSystems.Wanted.Crimes: "resistingArrest", "gunshot", "killing", "policeAssault", "carjack",
+        /// "menacing", "vandalism", ...). A kind it has no line for, or null, is <see cref="Radio(int)"/>.
+        /// </summary>
+        public static string Radio(int stars, string crime)
+        {
+            switch (crime)
+            {
+                case "resistingArrest":
+                    return stars >= 4 ? "Dispatch: suspect fought off an arresting officer and is fleeing, all units respond."
+                        : "Dispatch: suspect resisting arrest, fleeing on foot, units pursue.";
+                case "gunshot":
+                    return stars >= 3 ? "Dispatch: shots fired, all units respond." : "Dispatch: shots fired in the area, approach with caution.";
+                case "killing":
+                    return "Dispatch: shots fired, person down, all units respond.";
+                case "policeAssault":
+                    return stars >= 4 ? Radio(4) : "Dispatch: officer under fire, all units respond.";
+                case "carjack":
+                    return "Dispatch: carjacking reported, units respond.";
+                case "menacing":
+                    return "Dispatch: armed suspect threatening people, approach with caution.";
+                case "vandalism":
+                    return "Dispatch: vandalism reported, units respond.";
+                default:
+                    return Radio(stars);
+            }
+        }
     }
 }
