@@ -15,7 +15,7 @@ namespace GameSystems.Traffic
     {
         /// <summary>The room a car keeps between its side and the player's vehicle when it passes or crosses ahead of it (m).</summary>
         public const double PassClearance = 0.6;
-        /// <summary>An outline point this close to a car's side, beside its body, has the car hold where it is (m).</summary>
+        /// <summary>The room a car put back on its lane wants round the player's vehicle there (m).</summary>
         public const double SideTouch = 0.2;
         /// <summary>An outline point within this of a lane's centre line is on that lane (m).</summary>
         public const double LaneReach = 1.75;
@@ -53,10 +53,8 @@ namespace GameSystems.Traffic
         /// <summary>
         /// The player's vehicle (with an outline) ahead of a car: the nearest outline point within <see cref="HalfWidth"/> +
         /// <see cref="PassClearance"/> of the car's path (its lane with the offset it steers to) or of its own line, up to 19 m
-        /// ahead, gives the gap. 0.7.1: an outline point beside the car's own body (behind its centre, within <see cref="HalfWidth"/> +
-        /// <see cref="SideTouch"/> of its line) holds it too (gap 0): a car back on its lane from off-lane driving (a police unit that
-        /// closed in and then went searching) found the player's car standing beside it and drove on along it, into its side.
-        /// False when the agent has no outline (the caller keeps the centre test).
+        /// ahead, gives the gap. False when the agent has no outline (the caller keeps the centre test). (0.7.1 also held a car for an
+        /// outline point beside its body; 0.7.2 drops that: a player's car tailgating a long car at a red light held it there for good.)
         /// </summary>
         private bool PlayerVehicleAhead(TrafficCar car, SpatialAgent other, ref double obstacle, ref SpatialAgent blocker)
         {
@@ -67,12 +65,7 @@ namespace GameSystems.Traffic
             {
                 double dx = p.X - car.Pose.X, dz = p.Z - car.Pose.Z;
                 double front = dx * forward + dz * along;
-                if (front >= 19 || front < -car.Length / 2) continue;
-                if (front < 0)
-                {
-                    if (Math.Abs(dx * along - dz * forward) < HalfWidth + SideTouch) { obstacle = 0; blocker = other; }
-                    continue;
-                }
+                if (front < 0 || front >= 19) continue;
                 bool inLine = Math.Abs(dx * along - dz * forward) < reach;
                 if (!inLine)
                 {

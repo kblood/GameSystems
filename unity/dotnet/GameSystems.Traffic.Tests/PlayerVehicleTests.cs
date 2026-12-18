@@ -288,5 +288,31 @@ namespace GameSystems.Traffic.Tests
             Assert.That(with.least, Is.GreaterThanOrEqualTo(0), "never put down in the SUV, nor driven into it");
             Assert.That(with.movedOn, Is.GreaterThan(20), "drives on once the SUV has gone");
         }
+
+        /// <summary>
+        /// 0.7.2: the player's car tailgates a car so close its nose is just inside the car's length (a long van, a bumper touch at a
+        /// red light): the car still drives off. 0.7.1 held a car for any outline point beside its body, and that held it for good.
+        /// </summary>
+        [Test]
+        public void ACarDrivesOffFromThePlayersCarTouchingItsRear()
+        {
+            var (traffic, scheduler) = Make(Quality.High, true);
+            var lane = traffic.Network.Edge("lane:road#0");
+            var car = traffic.Spawn(lane.Id, 50, new SpawnOptions { Speed = 0 });
+            var context = new SchedulerContext { Active = true, Ambient = false, ObserverX = car.Pose.X, ObserverZ = car.Pose.Z };
+            scheduler.Tick(0.05, context);
+            double start = car.S;
+            var player = new SpatialAgent
+            {
+                Id = "player-car", Kind = "player-car", Obstacle = true, Stationary = true, Speed = 0, Length = 4.4, Width = 1.9,
+                Pose = Beside(lane, start - car.Length / 2 - 4.4 / 2 + 0.1, 0, 0),
+            };
+            scheduler.Spatial.Set(player.Id, player.Pose.X, player.Pose.Z, player);
+            for (int step = 2; step <= 20 * 10; step++) scheduler.Tick(step / 20.0, context);
+            TestContext.Progress.WriteLine($"tailgated: moved {car.S - start:0.0} m in 10 s");
+            Assert.That(car.S - start, Is.GreaterThan(20), "drives off");
+            traffic.Dispose();
+            scheduler.Dispose();
+        }
     }
 }
