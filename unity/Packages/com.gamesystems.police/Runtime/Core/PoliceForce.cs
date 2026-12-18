@@ -554,10 +554,18 @@ namespace GameSystems.Police
                 if (other == unit) continue;
                 var c = traffic.Get(other.Id);
                 if (c == null || c == car) continue;
+                if (!AtTheScene(other.Closing, PoliceDispatch.Dist(c.Pose.X, c.Pose.Z, playerX, playerZ))) continue;
                 room = Math.Min(room, Room(car.Pose.X, car.Pose.Z, car.Pose.Yaw, Len(car), Wide(car), c.Pose.X, c.Pose.Z, c.Pose.Yaw, Len(c), Wide(c), PoliceRules.UnitGap));
             }
             return room;
         }
+
+        /// <summary>
+        /// 0.5.1: whether another unit's car counts for <see cref="RoomAhead"/>: only one closing in on the suspect and within
+        /// <see cref="PoliceRules.DeployRange"/> of him (the cars that pull up round him). A patrol car, or a unit held up farther out, is
+        /// passed like any car (a closing unit stood 50 m out behind a patrol car in its lane and never put its officer out).
+        /// </summary>
+        public static bool AtTheScene(bool closing, double toSuspect) => closing && toSuspect < PoliceRules.DeployRange;
 
         static double Len(SpatialAgent a) => double.IsNaN(a.Length) ? TrafficModel.CarLength : a.Length;
         static double Wide(SpatialAgent a) => double.IsNaN(a.Width) ? PoliceRules.UnitWidth : a.Width;

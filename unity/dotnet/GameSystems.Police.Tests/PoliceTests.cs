@@ -164,6 +164,15 @@ namespace GameSystems.Police.Tests
             Assert.That(PoliceForce.Room(0, 0, 0, L, W, 0, 6, Math.PI, L, W, Gap), Is.LessThan(0));
         }
 
+        /// <summary>0.5.1: only the units pulling up round the suspect keep the gap; a patrol car or a unit far out is passed like any car.</summary>
+        [Test]
+        public void OnlyUnitsAtTheSceneKeepTheGap()
+        {
+            Assert.That(PoliceForce.AtTheScene(true, 15), Is.True);
+            Assert.That(PoliceForce.AtTheScene(false, 15), Is.False, "a patrol car in the line");
+            Assert.That(PoliceForce.AtTheScene(true, PoliceRules.DeployRange + 1), Is.False, "a unit held up far out");
+        }
+
         /// <summary>
         /// 0.5.0: two units closing in on one suspect from either way along the same road (they came in nose to nose, nearly touching)
         /// stand with at least 2 m between their outlines, never one inside the other.
