@@ -152,8 +152,9 @@ namespace GameSystems.HitReact.Tests
         [Test]
         public void Tiers()
         {
-            Assert.AreEqual(3, InjuryQuality.Of("HIGH").Ragdolls);
-            Assert.AreEqual(0, InjuryQuality.Of("MINIMAL").Ragdolls);
+            Assert.AreEqual(8, InjuryQuality.Of("HIGH").Ragdolls);
+            Assert.AreEqual(4, InjuryQuality.Of("LOW").Ragdolls);
+            Assert.AreEqual(2, InjuryQuality.Of("MINIMAL").Ragdolls);
             Assert.AreEqual(0, InjuryQuality.Of("MINIMAL").Stains);
             Assert.AreSame(InjuryQuality.Medium, InjuryQuality.Of("anything"));
             Assert.Greater(InjuryQuality.High.Hitboxes, InjuryQuality.Minimal.Hitboxes);

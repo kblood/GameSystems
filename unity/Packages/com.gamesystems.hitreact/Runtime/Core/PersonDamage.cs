@@ -119,7 +119,8 @@ namespace GameSystems.HitReact
     /// <summary>The cost limits of people's injuries per quality tier (the browser's COMBAT_QUALITY ragdolls and decals).</summary>
     public sealed class InjuryQuality
     {
-        /// <summary>Ragdolls simulating at once (HIGH 3, MEDIUM 2, LOW 1, MINIMAL 0: the others fall by a canned pose).</summary>
+        /// <summary>Ragdolls simulating at once (HIGH 8, MEDIUM 6, LOW 4, MINIMAL 2): every dead person goes limp, and one past the cap
+        /// freezes the oldest still simulating where it lies (a ragdoll is cheap once frozen; none falls by a canned pose).</summary>
         public int Ragdolls;
         /// <summary>Bodies (dead or knocked down) on the street at once; the oldest out of sight goes first.</summary>
         public int Bodies;
@@ -130,10 +131,10 @@ namespace GameSystems.HitReact
         /// <summary>Hit flinches on the spine and head (off on MINIMAL: the person only flees).</summary>
         public bool Flinch;
 
-        public static readonly InjuryQuality High = new InjuryQuality { Ragdolls = 3, Bodies = 8, Hitboxes = 32, Stains = 8, Flinch = true };
-        public static readonly InjuryQuality Medium = new InjuryQuality { Ragdolls = 2, Bodies = 6, Hitboxes = 24, Stains = 5, Flinch = true };
-        public static readonly InjuryQuality Low = new InjuryQuality { Ragdolls = 1, Bodies = 4, Hitboxes = 16, Stains = 3, Flinch = true };
-        public static readonly InjuryQuality Minimal = new InjuryQuality { Ragdolls = 0, Bodies = 3, Hitboxes = 10, Stains = 0, Flinch = false };
+        public static readonly InjuryQuality High = new InjuryQuality { Ragdolls = 8, Bodies = 8, Hitboxes = 32, Stains = 8, Flinch = true };
+        public static readonly InjuryQuality Medium = new InjuryQuality { Ragdolls = 6, Bodies = 6, Hitboxes = 24, Stains = 5, Flinch = true };
+        public static readonly InjuryQuality Low = new InjuryQuality { Ragdolls = 4, Bodies = 4, Hitboxes = 16, Stains = 3, Flinch = true };
+        public static readonly InjuryQuality Minimal = new InjuryQuality { Ragdolls = 2, Bodies = 3, Hitboxes = 10, Stains = 0, Flinch = false };
 
         /// <summary>The tier by name (HIGH, MEDIUM, LOW, MINIMAL; anything else is MEDIUM).</summary>
         public static InjuryQuality Of(string tier) => tier switch
