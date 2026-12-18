@@ -1,0 +1,14 @@
+{
+    "name": "GameSystems.Soundscape",
+    "rootNamespace": "GameSystems.Soundscape",
+    "references": [],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": true
+}

@@ -1,0 +1,9 @@
+{
+  "name": "com.gamesystems.soundscape",
+  "version": "0.1.0",
+  "displayName": "GameSystems Soundscape",
+  "description": "Engine-free sound-mix core for an open city: the mixer's buses (Master, Music and radio, Effects, Vehicles, City ambience, Voices) with their default levels, decibel conversion and a persisted level set with a mute; the city ambience by district, hour and rain (distant traffic hum, birds by day, insects by night, a rain loop, all muffled in a closed car); thunder per lightning strike (speed-of-sound delay, distance fall-off and low-pass, a seeded recording); and a horn per car class with a held-key envelope. Runtime/Core has no UnityEngine reference and is tested with dotnet test. No audio content: the host plays the clips.",
+  "unity": "6000.3",
+  "license": "MIT",
+  "author": { "name": "GameSystems" }
+}
