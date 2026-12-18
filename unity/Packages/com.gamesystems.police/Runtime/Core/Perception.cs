@@ -88,6 +88,8 @@ namespace GameSystems.Police
         public bool Shooting;
         /// <summary>The observer saw him commit a crime just now.</summary>
         public bool Witnessed;
+        /// <summary>He stands in the police helicopter's spotlight (0.6.0): whoever sees him there knows him at once.</summary>
+        public bool Lit;
     }
 
     /// <summary>
@@ -130,7 +132,7 @@ namespace GameSystems.Police
             if (Sees)
             {
                 SeenAt = now;
-                Confidence = s.Shooting ? 1 : Math.Min(1, Confidence + dt / Math.Max(1e-3, rules.BuildSeconds(distance, rules.Range(Kind, night))));
+                Confidence = s.Shooting || s.Lit ? 1 : Math.Min(1, Confidence + dt / Math.Max(1e-3, rules.BuildSeconds(distance, rules.Range(Kind, night))));
                 CloseLook = distance <= rules.CloseLookRange ? CloseLook + dt : Math.Max(0, CloseLook - dt);
             }
             else
@@ -141,7 +143,7 @@ namespace GameSystems.Police
             if (!Identified)
             {
                 bool full = Confidence >= 1;
-                if (Sees && (s.Shooting || s.Witnessed) || full && (s.Matches && s.InArea || CloseLook >= rules.CloseLook))
+                if (Sees && (s.Shooting || s.Witnessed || s.Lit) || full && (s.Matches && s.InArea || CloseLook >= rules.CloseLook))
                 {
                     Identified = true;
                     Confidence = 1;
