@@ -38,7 +38,9 @@ namespace GameSystems.Traffic
             // the corridor straight on, and one a sidestep to either side: the clearest wins, the current one unless another is much clearer
             double here = Corridor(car, car.Avoid, reach, out var blocker);
             double want = car.Avoid;
-            if (blocker != null && Math.Abs(blocker.Speed) < 2 && here < 16)
+            // 0.10.0: a car passing a standing obstacle (TrafficSystem.Pass.cs) is steered round it by its goal, not by a sidestep
+            if (car.Pass != null) want = 0;
+            else if (blocker != null && Math.Abs(blocker.Speed) < 2 && here < 16)
             {
                 double best = here;
                 foreach (double side in new[] { SteerSidestep, -SteerSidestep, 0.0 })
@@ -85,6 +87,11 @@ namespace GameSystems.Traffic
                 rz += d * Math.Cos(mid);
                 yaw = WrapAngle(yaw + turn);
             }
+            if (car.Pass != null && PassTouches(car, rx + Math.Sin(yaw) * half, rz + Math.Cos(yaw) * half, yaw))
+            {
+                // it would come too close to the obstacle it passes: it waits, wheels turned, rather than touch it
+                rx = car.Pose.X - fx * half; rz = car.Pose.Z - fz * half; yaw = car.Pose.Yaw; speed = 0;
+            }
             car.Curvature = Math.Tan(car.Steer) / wheelbase;
             car.Accel = dt > 0 ? (speed - before) / dt : 0;
             car.Speed = speed;
@@ -129,6 +136,7 @@ namespace GameSystems.Traffic
             {
                 bool person = other.Kind == "pedestrian" || other.Kind == "player";
                 if (!Ordinary(other) && !other.Obstacle && !person && !PlayerVehicle(other.Kind)) continue;
+                if (car.Pass != null && other == car.Pass.Obstacle) continue;
                 if (playerOnly && !PlayerVehicle(other.Kind)) continue;
                 if (Math.Abs((other.Pose.HasY ? other.Pose.Y : 0) - carY) > 2.6) continue;
                 double dx = other.Pose.X - car.Pose.X, dz = other.Pose.Z - car.Pose.Z;

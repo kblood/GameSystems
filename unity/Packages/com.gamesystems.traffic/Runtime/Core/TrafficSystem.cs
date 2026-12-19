@@ -633,6 +633,8 @@ namespace GameSystems.Traffic
                 var steer = car.Intercept(car);
                 if (steer.HasValue) { Steered(car, steer.Value, dt); return; }
             }
+            // 0.10.0: round something that stands for good in its lane (TrafficSystem.Pass.cs)
+            if (car.Pass != null && car.Physics == PhysicsTier.None && Passing(car, dt)) return;
             if (car.Steered) Reseat(car);
             var edge = Network.Edge(car.Edge);
             var next = NextEdge(car);
@@ -708,6 +710,9 @@ namespace GameSystems.Traffic
             }
             car.Avoid = car.Avoid + (avoid - car.Avoid) * JsMath.Min(1, dt * 5);
             bool standoff = Standoff(car, blocker, obstacle);
+            PassCheck(car, edge, blocker, obstacle);
+            // 0.10.0: it stops with room to turn out round something that stands for good in its lane
+            if (bicycle && car.Physics == PhysicsTier.None && Passable(blocker)) obstacle = JsMath.Max(0, obstacle - PassRoom + car.Idm.MinGap);
             double held = car.StandoffSince == null ? 0 : now - car.StandoffSince.Value;
             // head on, or across its lane: it will not drive round this one where it stands
             bool facing = standoff && Math.Cos(blocker.Pose.Yaw - car.Pose.Yaw) < 0.5;

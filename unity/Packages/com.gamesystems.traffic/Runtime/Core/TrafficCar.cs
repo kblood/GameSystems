@@ -41,6 +41,8 @@ namespace GameSystems.Traffic
     public sealed class PursuitState { public double Pace = 1.3; public bool Reckless = true; }
     public sealed class CriminalState { public double Pace = 1.2; public bool Reckless = true; }
     public sealed class StopAtState { public string Edge; public double S; public bool Reached; }
+    /// <summary>A pass round a standing obstacle: the lane passed on, the obstacle, where along the lane the car is beside it (centre, m), the side it passes on (+ left), the time it gives up, and how far it still backs before it turns out.</summary>
+    public sealed class PassState { public string Edge; public SpatialAgent Obstacle; public double Begin, End, Side, Until, Back; }
 
     /// <summary>A traffic car (index.js create): where it is on the graph, its route, IDM profile and the latches of the junction logic.</summary>
     public sealed class TrafficCar : SpatialAgent
@@ -86,6 +88,13 @@ namespace GameSystems.Traffic
         /// its corridor holds it up just now (it wants to go, and an obstacle within 6 m stops it).
         /// </summary>
         public bool Steered, Blocked;
+        /// <summary>
+        /// 0.10.0: passing something that stands for good in this car's lane (TrafficSystem.Pass.cs): the plan while it steers round it,
+        /// since when it has waited behind it, and until when it does not try again after giving up a pass.
+        /// </summary>
+        public PassState Pass;
+        public double? PassWait;
+        public double PassAfter;
 
         public TrafficCar() { Kind = "traffic"; }
         public override bool Siren => Response != null && Response.Siren;
