@@ -7,3 +7,5 @@
 - The slice car tunings used by the tests come from `export/vehicles/*.vehicle.json` (GameSystems, MIT) via the goldens.
 - `Runtime/Unity` (0.2.0) is original MIT code: the PhysX adapter for the ported solver, written for OpenCity Unity lane U5.
 - No third-party or Asset Store content.
+- `Runtime/Core/CarBurn.cs` (0.7.0) is original MIT code: the engine stages, fire fuse and wreck of `extensions/vehicle-damage/index.js`
+  carried on to the fuel tank leak, the explosion and its falloff, written for OpenCity Unity lane car-damage.
