@@ -379,8 +379,8 @@ namespace GameSystems.Police.Tests
                 Assert.That(u.Responding || u.Siren || u.Lights, Is.False);
             }
             Assert.That(outOf.Count, Is.GreaterThan(1), "new cars come in the place of the emptied ones");
-            Assert.That(outOf.Count, Is.LessThanOrEqualTo(w.Wanted(3).MaxUnits + PoliceRules.Reinforcements(3)), "but not for ever: the stars' cars and a few more");
-            Assert.That(w.Force.Emptied, Is.LessThanOrEqualTo(w.Wanted(3).MaxUnits + PoliceRules.Reinforcements(3)));
+            Assert.That(outOf.Count, Is.LessThanOrEqualTo(w.Wanted(3).MaxUnits + PoliceRules.Reinforcements(3, w.Wanted(3).MaxUnits)), "but not for ever: the stars' cars and a few more");
+            Assert.That(w.Force.Emptied, Is.LessThanOrEqualTo(w.Wanted(3).MaxUnits + PoliceRules.Reinforcements(3, w.Wanted(3).MaxUnits)));
         }
 
         /// <summary>0.7.0: a crew of two both get out, the second a moment after the first; one killed and the other recalled, the car
@@ -413,6 +413,60 @@ namespace GameSystems.Police.Tests
             Assert.That(first.Responding, Is.False);
             w.Run(10, () => w.Wanted(1));
             Assert.That(times.Count(x => x.u == first), Is.EqualTo(2), "nobody out of the empty car");
+        }
+
+        /// <summary>0.7.1: a car whose crew fell stays exactly where it stood (no snap back onto its lane once its steering goal is
+        /// dropped), stationary, and is still there ten seconds on.</summary>
+        [Test]
+        public void AnEmptiedCarStaysWhereItStood()
+        {
+            using var w = new World { Patrols = 0 };
+            PoliceUnit unit = null;
+            w.Force.Deploy += (u, __, ___, ____) => unit ??= u;
+            w.Run(60, () => w.Wanted(1), () => unit != null);
+            Assert.That(unit, Is.Not.Null, "a unit came and put an officer out");
+            w.Run(PoliceRules.SecondOut + 0.3, () => w.Wanted(1));
+            for (int i = 0; i < unit.Crew && !unit.Abandoned; i++) w.Force.Fallen(unit);
+            Assert.That(unit.Abandoned, Is.True);
+            var car = w.Force.Car(unit);
+            double x = car.Pose.X, z = car.Pose.Z, yaw = car.Pose.Yaw;
+            w.Run(10, () => w.Wanted(1));
+            car = w.Force.Car(unit);
+            Assert.That(car, Is.Not.Null, "still there");
+            Assert.That(car.Stationary, Is.True);
+            Assert.That(Math.Abs(car.Pose.X - x) + Math.Abs(car.Pose.Z - z), Is.LessThan(0.05), "it did not move");
+            Assert.That(Math.Abs(car.Pose.Yaw - yaw), Is.LessThan(0.01), "nor turn");
+        }
+
+        /// <summary>0.7.1: the second of a crew steps out only after the first got out on arrival: an officer out on a search check (or
+        /// one back in) leaves no stale time behind for the second.</summary>
+        [Test]
+        public void OnlyAnArrivalArmsTheSecondOfACrew()
+        {
+            Assert.That(new PoliceUnit().NextOut, Is.EqualTo(double.PositiveInfinity));
+            using var w = new World { Patrols = 0 };
+            PoliceUnit unit = null;
+            w.Force.Deploy += (u, __, ___, ____) => unit ??= u;
+            w.Run(60, () => w.Wanted(1), () => unit != null);
+            Assert.That(unit, Is.Not.Null);
+            unit.Crew = 2;
+            Assert.That(unit.NextOut, Is.LessThan(double.PositiveInfinity), "armed by the first one out");
+            w.Force.Recall(unit);
+            Assert.That(unit.Officers, Is.EqualTo(0));
+            Assert.That(unit.NextOut, Is.EqualTo(double.PositiveInfinity), "back in: nothing armed");
+        }
+
+        /// <summary>0.7.1: the cars sent in place of emptied ones are bounded by the tier as well as the stars.</summary>
+        [Test]
+        public void ReinforcementsAreBoundedByTheTier()
+        {
+            Assert.That(PoliceRules.Reinforcements(0, 8), Is.EqualTo(0));
+            Assert.That(PoliceRules.Reinforcements(5, 8), Is.EqualTo(PoliceRules.Reinforcements(5)));
+            Assert.That(PoliceRules.Reinforcements(5, 2), Is.EqualTo(2));
+            Assert.That(PoliceRules.Reinforcements(3, 0), Is.EqualTo(1));
+            for (int stars = 1; stars <= 6; stars++)
+                for (int units = 1; units <= 8; units++)
+                    Assert.That(PoliceRules.Reinforcements(stars, units), Is.InRange(1, Math.Min(units, PoliceRules.Reinforcements(stars))));
         }
 
         /// <summary>Held up far from the suspect (over 45 m) it does not count as there: it keeps its officer in.</summary>

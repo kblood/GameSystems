@@ -28,6 +28,10 @@ namespace GameSystems.Police
         /// left carry on and the helicopter stays, but no more cars come until the stars rise or clear.</summary>
         public static int Reinforcements(int stars) => stars <= 0 ? 0 : new[] { 1, 2, 3, 4, 6 }[Math.Min(stars, 5) - 1];
 
+        /// <summary>0.7.1: <see cref="Reinforcements(int)"/> bounded by the quality tier as well: never more than the cars the stars call
+        /// on that tier (<paramref name="maxUnits"/>, <see cref="PoliceSituation.MaxUnits"/>), at least one while the stars hold.</summary>
+        public static int Reinforcements(int stars, int maxUnits) => stars <= 0 ? 0 : Math.Min(Reinforcements(stars), Math.Max(1, maxUnits));
+
         /// <summary>0.7.0: a police car's crew, fixed by its id: one officer or two, about half each.</summary>
         public static int CrewOf(string id)
         {

@@ -15,8 +15,9 @@ namespace GameSystems.Police
         /// are never refilled. <see cref="Fallen"/> counts the ones killed (<see cref="PoliceForce.Fallen"/>); a car whose whole crew fell is
         /// <see cref="Abandoned"/>: it stands where it stopped, empty, out of the response (a new car comes instead), and may be taken.</summary>
         public int Crew = 1, Fallen;
-        /// <summary>0.7.0: the second of a crew of two steps out at this time (game s), a moment after the first.</summary>
-        public double NextOut;
+        /// <summary>0.7.0: the second of a crew of two steps out at this time (game s), a moment after the first. 0.7.1: armed only by
+        /// the first one's getting out on arrival (infinite otherwise), so an officer out on a search check never brings out the second.</summary>
+        public double NextOut = double.PositiveInfinity;
         /// <summary>Officers still in the car (not out, not fallen).</summary>
         public int Aboard => Math.Max(0, Crew - Fallen - Officers);
         public bool Abandoned => Fallen >= Crew;
@@ -206,6 +207,7 @@ namespace GameSystems.Police
             if (unit == null || unit.Officers == 0) return;
             unit.Officers--;
             if (unit.Officers > 0) return;
+            unit.NextOut = double.PositiveInfinity;
             traffic.Halt(unit.Id, 0);
             unit.RetargetAt = 0;
         }
@@ -222,6 +224,7 @@ namespace GameSystems.Police
             if (unit == null || unit.Abandoned) return;
             if (unit.Officers > 0) unit.Officers--;
             unit.Fallen++;
+            if (unit.Officers == 0) unit.NextOut = double.PositiveInfinity;
             if (!unit.Abandoned) return;
             var car = traffic.Get(unit.Id);
             unit.Responding = unit.Arrived = unit.Lights = unit.Siren = false;
@@ -238,6 +241,10 @@ namespace GameSystems.Police
                 car.Response = null;
                 car.Role = PatrolRole;
                 if (car.Goal != null) traffic.Retarget(unit.Id, null);
+                // 0.7.1: and where it stands: a car pulled up off its lane (closing in, steered) was put back on the nearest lane by the
+                // next Drive (Reseat, then StepBody snapping a body 3.5 m aside) once Open dropped its intercept: stationary, Drive
+                // leaves it alone (as a roadblock car), and other traffic goes round it
+                traffic.MakeStationary(unit.Id);
             }
             Emptied++;
             nextDispatch = Math.Max(nextDispatch, traffic.Now + PoliceRules.ReinforceAfter);
@@ -273,7 +280,7 @@ namespace GameSystems.Police
         private void Respond(in PoliceSituation s, double now)
         {
             // 0.7.0: the cars that come to one incident: those the stars call, and a few more in the place of emptied ones
-            if (!s.Cooling && s.HasTarget && now >= nextDispatch && Responding < s.MaxUnits && Responding + Emptied < s.MaxUnits + PoliceRules.Reinforcements(s.Stars))
+            if (!s.Cooling && s.HasTarget && now >= nextDispatch && Responding < s.MaxUnits && Responding + Emptied < s.MaxUnits + PoliceRules.Reinforcements(s.Stars, s.MaxUnits))
             {
                 var unit = Lend(s) ?? Spawn(s);
                 if (unit != null)
@@ -345,6 +352,7 @@ namespace GameSystems.Police
                 if (unit.Officers > 0 && unit.Aboard > 0 && now >= unit.NextOut && officers < s.MaxOfficers)
                 {
                     unit.Officers++;
+                    unit.NextOut = double.PositiveInfinity;
                     officers++;
                     double yaw = car.Pose.Yaw;
                     // the driver's side: left of the direction of travel
@@ -401,6 +409,7 @@ namespace GameSystems.Police
                 {
                     traffic.Halt(unit.Id, 1e6);
                     unit.Officers = 1;
+                    unit.NextOut = double.PositiveInfinity; // one checks; the second stays in
                     unit.Checking = true;
                     unit.CheckUntil = now + PoliceRules.CheckSeconds * (0.8 + 0.4 * random.NextDouble());
                     officers++;
