@@ -9,7 +9,17 @@ namespace GameSystems.Police
     {
         public string Id;
         public bool Responding, Arrived, Lights, Siren;
+        /// <summary>Officers of this car out on foot now.</summary>
         public int Officers;
+        /// <summary>0.7.0: the car's crew, fixed when the car comes (1 or 2, <see cref="PoliceRules.CrewOf"/>): they get out once each and
+        /// are never refilled. <see cref="Fallen"/> counts the ones killed (<see cref="PoliceForce.Fallen"/>); a car whose whole crew fell is
+        /// <see cref="Abandoned"/>: it stands where it stopped, empty, out of the response (a new car comes instead), and may be taken.</summary>
+        public int Crew = 1, Fallen;
+        /// <summary>0.7.0: the second of a crew of two steps out at this time (game s), a moment after the first.</summary>
+        public double NextOut;
+        /// <summary>Officers still in the car (not out, not fallen).</summary>
+        public int Aboard => Math.Max(0, Crew - Fallen - Officers);
+        public bool Abandoned => Fallen >= Crew;
         public double DispatchedAt, RetargetAt;
         /// <summary>Since when the responding car has stood (NaN while it moves).</summary>
         public double StillSince = double.NaN;
@@ -96,6 +106,8 @@ namespace GameSystems.Police
         /// <summary>0.4.0: a searching unit reached a road point of the wanted area; <see cref="CheckDone"/>: its officer's check on foot is over
         /// (the host walks him back and calls <see cref="Recall"/>).</summary>
         public event Action<PoliceUnit> SearchPoint, CheckDone;
+        /// <summary>0.7.0: the unit's whole crew fell and its car stands empty (<see cref="Fallen"/>).</summary>
+        public event Action<PoliceUnit> Abandon;
         /// <summary>An officer steps out of the unit at (x, z) facing yaw: the host spawns him.</summary>
         public event Action<PoliceUnit, double, double, double> Deploy;
 
@@ -111,6 +123,8 @@ namespace GameSystems.Police
         public PoliceUnit SirenUnit { get; private set; }
         public int Responding { get { int n = 0; foreach (var u in units) if (u.Responding) n++; return n; } }
         public int Officers { get { int n = 0; foreach (var u in units) n += u.Officers; return n; } }
+        /// <summary>0.7.0: cars whose whole crew fell since the stars last cleared (<see cref="PoliceRules.Reinforcements"/>).</summary>
+        public int Emptied { get; private set; }
         public TrafficCar Car(PoliceUnit unit) => unit == null ? null : traffic.Get(unit.Id);
         public PoliceUnit Unit(string id) { foreach (var u in units) if (u.Id == id) return u; return null; }
         /// <summary>The roads either way (built on first use).</summary>
@@ -166,6 +180,7 @@ namespace GameSystems.Police
                 Released?.Invoke(unit);
             }
             nextDispatch = 0;
+            Emptied = 0;
             searched.Clear();
         }
 
@@ -177,20 +192,56 @@ namespace GameSystems.Police
         {
             var car = traffic.Spawn(laneId, s, new SpawnOptions { Role = UnitRole, ModelId = ModelId });
             if (car == null) return null;
-            var unit = new PoliceUnit { Id = car.Id };
+            var unit = new PoliceUnit { Id = car.Id, Crew = PoliceRules.CrewOf(car.Id) };
             units.Add(unit);
             Enlist(unit, traffic.Now);
             Dispatched?.Invoke(unit);
             return unit;
         }
 
-        /// <summary>The unit's officer is back in (or gone): the car may drive again.</summary>
+        /// <summary>One of the unit's officers is back in the car (or sent home alive): once none is out the car may drive again.
+        /// An officer killed is <see cref="Fallen"/>, not recalled.</summary>
         public void Recall(PoliceUnit unit)
         {
             if (unit == null || unit.Officers == 0) return;
-            unit.Officers = 0;
+            unit.Officers--;
+            if (unit.Officers > 0) return;
             traffic.Halt(unit.Id, 0);
             unit.RetargetAt = 0;
+        }
+
+        /// <summary>
+        /// 0.7.0: one of the unit's officers was killed: he is not replaced from the car (up to 0.6.0 the host recalled a dead officer and
+        /// the car put out another, for ever). Once the whole crew has fallen the car is <see cref="PoliceUnit.Abandoned"/>: it stands
+        /// where it stopped, empty, lights and siren off, out of the response (so the stars call a new car in its place), until the
+        /// suspect is far off (then it goes with the patrols past <see cref="PoliceSituation.Despawn"/>) or the host takes it out of the
+        /// traffic (the player stole it). <see cref="Abandon"/> fires then.
+        /// </summary>
+        public void Fallen(PoliceUnit unit)
+        {
+            if (unit == null || unit.Abandoned) return;
+            if (unit.Officers > 0) unit.Officers--;
+            unit.Fallen++;
+            if (!unit.Abandoned) return;
+            var car = traffic.Get(unit.Id);
+            unit.Responding = unit.Arrived = unit.Lights = unit.Siren = false;
+            unit.Searching = unit.HasSearch = unit.Checking = false;
+            unit.Officers = 0;
+            unit.Approach = null;
+            Open(unit);
+            if (car != null)
+            {
+                // nobody at the wheel: it stays put
+                traffic.Halt(unit.Id, 1e9);
+                traffic.SetPursuit(unit.Id, null);
+                traffic.SetPriority(unit.Id, false);
+                car.Response = null;
+                car.Role = PatrolRole;
+                if (car.Goal != null) traffic.Retarget(unit.Id, null);
+            }
+            Emptied++;
+            nextDispatch = Math.Max(nextDispatch, traffic.Now + PoliceRules.ReinforceAfter);
+            Abandon?.Invoke(unit);
         }
 
         private void Patrol(in PoliceSituation s, double now)
@@ -207,6 +258,7 @@ namespace GameSystems.Police
                     units.RemoveAt(i);
                     continue;
                 }
+                if (unit.Abandoned) continue; // an empty car is no patrol
                 patrols++;
             }
             if (patrols >= s.Patrols || now < nextPatrol) return;
@@ -215,12 +267,13 @@ namespace GameSystems.Police
             if (lanes.Count == 0) return;
             var lane = lanes[random.Next(lanes.Count)];
             var spawned = traffic.Spawn(lane.Id, lane.Length * 0.52, new SpawnOptions { Role = PatrolRole, ModelId = ModelId });
-            if (spawned != null) units.Add(new PoliceUnit { Id = spawned.Id });
+            if (spawned != null) units.Add(new PoliceUnit { Id = spawned.Id, Crew = PoliceRules.CrewOf(spawned.Id) });
         }
 
         private void Respond(in PoliceSituation s, double now)
         {
-            if (!s.Cooling && s.HasTarget && now >= nextDispatch && Responding < s.MaxUnits)
+            // 0.7.0: the cars that come to one incident: those the stars call, and a few more in the place of emptied ones
+            if (!s.Cooling && s.HasTarget && now >= nextDispatch && Responding < s.MaxUnits && Responding + Emptied < s.MaxUnits + PoliceRules.Reinforcements(s.Stars))
             {
                 var unit = Lend(s) ?? Spawn(s);
                 if (unit != null)
@@ -287,12 +340,23 @@ namespace GameSystems.Police
                 bool arrived = dy < PoliceRules.Level && (near < PoliceRules.ArriveNear || stuck && dPlayer < PoliceRules.StuckRange ||
                     now - unit.DispatchedAt > PoliceRules.ArriveSeenAfter && near < PoliceRules.ArriveSeen && (Sees == null || Sees(car.Pose.X, car.Pose.Z, s.PlayerX, s.PlayerZ)));
                 if (arrived && !unit.Arrived) { unit.Arrived = true; Arrived?.Invoke(unit); }
-                if (unit.Arrived && unit.Officers == 0 && officers < s.MaxOfficers && (!s.Driving || Math.Abs(s.PlayerSpeed) < PoliceRules.DeploySuspectSpeed) &&
+                // 0.7.0: the crew gets out once each (the first, then the second of two a moment later from the other door); an officer
+                // who fell is not replaced from the car (up to 0.6.0 every dead officer's Recall let the car put out another, for ever)
+                if (unit.Officers > 0 && unit.Aboard > 0 && now >= unit.NextOut && officers < s.MaxOfficers)
+                {
+                    unit.Officers++;
+                    officers++;
+                    double yaw = car.Pose.Yaw;
+                    // the driver's side: left of the direction of travel
+                    Deploy?.Invoke(unit, car.Pose.X - Math.Cos(yaw) * PoliceRules.OfficerSide, car.Pose.Z + Math.Sin(yaw) * PoliceRules.OfficerSide, yaw);
+                }
+                else if (unit.Arrived && unit.Officers == 0 && unit.Aboard > 0 && officers < s.MaxOfficers && (!s.Driving || Math.Abs(s.PlayerSpeed) < PoliceRules.DeploySuspectSpeed) &&
                     (unit.Closing ? unit.PulledUp || stuck : Math.Abs(car.Speed) < PoliceRules.DeployCarSpeed || now - unit.DispatchedAt > PoliceRules.DeployAfter) &&
                     dPlayer < (stuck ? PoliceRules.StuckRange : PoliceRules.DeployRange))
                 {
                     traffic.Halt(unit.Id, 1e6);
                     unit.Officers = 1;
+                    unit.NextOut = now + PoliceRules.SecondOut;
                     officers++;
                     double yaw = car.Pose.Yaw;
                     // the kerb side: right of the direction of travel (forward is sin/cos of the yaw)
@@ -333,7 +397,7 @@ namespace GameSystems.Police
                 unit.Searched++;
                 unit.HasSearch = false;
                 SearchPoint?.Invoke(unit);
-                if (officers < s.MaxOfficers && random.NextDouble() < PoliceRules.CheckChance)
+                if (officers < s.MaxOfficers && unit.Aboard > 0 && random.NextDouble() < PoliceRules.CheckChance)
                 {
                     traffic.Halt(unit.Id, 1e6);
                     unit.Officers = 1;
@@ -424,7 +488,7 @@ namespace GameSystems.Police
             double shortest = window.Max;
             foreach (var unit in units)
             {
-                if (unit.Responding) continue;
+                if (unit.Responding || unit.Abandoned) continue;
                 var car = traffic.Get(unit.Id);
                 if (PoliceDispatch.Dist(car.Pose.X, car.Pose.Z, s.TargetX, s.TargetZ) > window.Max) continue;
                 double metres = PoliceDispatch.Metres(traffic.Network, car, goal, at);
@@ -440,7 +504,7 @@ namespace GameSystems.Police
             var goal = traffic.NearestLane(s.TargetX, s.TargetZ);
             var car = traffic.Spawn(lane.Id, lane.Length * 0.52, new SpawnOptions { Role = UnitRole, Goal = goal?.Id, ModelId = ModelId });
             if (car == null) return null;
-            var unit = new PoliceUnit { Id = car.Id };
+            var unit = new PoliceUnit { Id = car.Id, Crew = PoliceRules.CrewOf(car.Id) };
             units.Add(unit);
             return unit;
         }

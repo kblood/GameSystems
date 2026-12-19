@@ -17,6 +17,26 @@ namespace GameSystems.Police
         /// <summary>An officer gets out when the suspect is on foot or slower than this, the car slower than <see cref="DeployCarSpeed"/>
         /// (or <see cref="DeployAfter"/> s after dispatch) and the suspect within <see cref="DeployRange"/>; he steps out this far to the side.</summary>
         public const double DeploySuspectSpeed = 1.2, DeployCarSpeed = 3.2, DeployAfter = 16, DeployRange = 35, OfficerSide = 1.84;
+        /// <summary>0.7.0: the second of a crew of two gets out this long after the first (s), from the other door.</summary>
+        public const double SecondOut = 0.8;
+
+        /// <summary>0.7.0: after a car's whole crew fell, the next car is sent no sooner than this (s): word has to get back first.</summary>
+        public const double ReinforceAfter = 10;
+
+        /// <summary>0.7.0: cars sent in the place of emptied ones while the stars hold, by stars (a sixth star counts as five): with the
+        /// cars the stars call (<see cref="PoliceSituation.MaxUnits"/>) the most that come to one incident. Spent, the police that are
+        /// left carry on and the helicopter stays, but no more cars come until the stars rise or clear.</summary>
+        public static int Reinforcements(int stars) => stars <= 0 ? 0 : new[] { 1, 2, 3, 4, 6 }[Math.Min(stars, 5) - 1];
+
+        /// <summary>0.7.0: a police car's crew, fixed by its id: one officer or two, about half each.</summary>
+        public static int CrewOf(string id)
+        {
+            uint h = 2166136261u;
+            if (id != null) foreach (char c in id) { h ^= c; h *= 16777619u; }
+            h ^= h >> 13; h *= 2246822519u; h ^= h >> 16;
+            return 1 + (int)(h & 1u);
+        }
+
         /// <summary>A closing car held up by something in its way (TrafficCar.Blocked) for <see cref="StuckAfter"/> s within
         /// <see cref="StuckRange"/> of the suspect counts as there and puts the officer out to run (a jam, or a street the suspect's
         /// abandoned car blocks; not in the browser build, whose cars rarely queue that long). Farther out it keeps trying. A car in its

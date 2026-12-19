@@ -334,6 +334,87 @@ namespace GameSystems.Police.Tests
             Assert.That(w.Force.Car(unit).Pursuit.Pace, Is.EqualTo(PoliceRules.PursuitPace));
         }
 
+        /// <summary>
+        /// 0.7.0 (the owner's playtest at three to five stars: one car put out officer after officer as each was shot, eight from one car):
+        /// every officer killed as soon as he is out, for three minutes. Each car puts out its own crew once (one or two) and no more; a car
+        /// whose crew fell stands empty, out of the response, halted; new cars come in its place, never more responding than the stars call.
+        /// </summary>
+        [Test]
+        public void KilledOfficersAreNotRefilledFromTheirCar()
+        {
+            using var w = new World { Patrols = 0 };
+            var outOf = new System.Collections.Generic.Dictionary<PoliceUnit, int>();
+            var dead = new System.Collections.Generic.List<(PoliceUnit unit, double at)>();
+            int abandoned = 0, maxResponding = 0;
+            w.Force.Deploy += (u, __, ___, ____) => { outOf[u] = outOf.TryGetValue(u, out int n) ? n + 1 : 1; dead.Add((u, w.Now + 1.5)); };
+            w.Force.Abandon += u =>
+            {
+                abandoned++;
+                Assert.That(u.Responding, Is.False, "an empty car is out of the response");
+                Assert.That(w.Force.Car(u).Role, Is.EqualTo(PoliceForce.PatrolRole));
+            };
+            var situation = new Func<PoliceSituation>(() =>
+            {
+                // each officer shot dead 1.5 s after he is out
+                for (int i = dead.Count - 1; i >= 0; i--)
+                    if (w.Now >= dead[i].at) { w.Force.Fallen(dead[i].unit); dead.RemoveAt(i); }
+                maxResponding = Math.Max(maxResponding, w.Force.Responding);
+                return w.Wanted(3);
+            });
+            w.Run(180, situation);
+            TestContext.Progress.WriteLine($"{outOf.Count} car(s), {outOf.Values.Sum()} officer(s) out, {abandoned} car(s) left empty; most responding {maxResponding}; " +
+                string.Join(", ", outOf.Select(kv => $"{kv.Key.Id} crew {kv.Key.Crew}: {kv.Value} out")));
+            Assert.That(outOf.Count, Is.GreaterThan(0), "units came and put officers out");
+            foreach (var kv in outOf)
+            {
+                Assert.That(kv.Value, Is.LessThanOrEqualTo(kv.Key.Crew), $"{kv.Key.Id}: no more officers out of a car than its crew");
+                Assert.That(kv.Key.Crew, Is.InRange(1, 2));
+            }
+            Assert.That(abandoned, Is.GreaterThan(0), "a car whose crew fell is left empty");
+            Assert.That(maxResponding, Is.LessThanOrEqualTo(w.Wanted(3).MaxUnits), "never more cars responding than the stars call");
+            foreach (var u in w.Force.Units.Where(u => u.Abandoned))
+            {
+                var car = w.Force.Car(u);
+                Assert.That(Math.Abs(car.Speed), Is.LessThan(0.3), $"{u.Id}: the empty car stands");
+                Assert.That(u.Responding || u.Siren || u.Lights, Is.False);
+            }
+            Assert.That(outOf.Count, Is.GreaterThan(1), "new cars come in the place of the emptied ones");
+            Assert.That(outOf.Count, Is.LessThanOrEqualTo(w.Wanted(3).MaxUnits + PoliceRules.Reinforcements(3)), "but not for ever: the stars' cars and a few more");
+            Assert.That(w.Force.Emptied, Is.LessThanOrEqualTo(w.Wanted(3).MaxUnits + PoliceRules.Reinforcements(3)));
+        }
+
+        /// <summary>0.7.0: a crew of two both get out, the second a moment after the first; one killed and the other recalled, the car
+        /// drives on with one aboard and puts only him out next time.</summary>
+        [Test]
+        public void ACrewOfTwoGetsOutOnceEach()
+        {
+            Assert.That(Enumerable.Range(0, 200).Select(i => PoliceRules.CrewOf("traffic-" + i)).Distinct().OrderBy(n => n), Is.EqualTo(new[] { 1, 2 }), "crews of one and of two");
+            var unit = new PoliceUnit { Id = "u", Crew = 2 };
+            Assert.That(unit.Aboard, Is.EqualTo(2));
+            unit.Officers = 2;
+            Assert.That(unit.Aboard, Is.EqualTo(0));
+            using var w = new World { Patrols = 0 };
+            var times = new System.Collections.Generic.List<(PoliceUnit u, double t)>();
+            w.Force.Deploy += (u, __, ___, ____) => times.Add((u, w.Now));
+            w.Run(60, () => w.Wanted(1), () => times.Count > 0);
+            Assert.That(times.Count, Is.EqualTo(1));
+            var first = times[0].u;
+            first.Crew = 2; // whatever its id gave it
+            w.Run(PoliceRules.SecondOut + 0.3, () => w.Wanted(1));
+            Assert.That(times.Count(x => x.u == first), Is.EqualTo(2), "the second of the crew out too");
+            Assert.That(times[1].t - times[0].t, Is.InRange(PoliceRules.SecondOut - 0.06, PoliceRules.SecondOut + 0.11));
+            w.Force.Fallen(first);
+            Assert.That(first.Abandoned, Is.False);
+            Assert.That(first.Officers, Is.EqualTo(1));
+            w.Run(5, () => w.Wanted(1));
+            Assert.That(times.Count(x => x.u == first), Is.EqualTo(2), "the fallen officer is not replaced");
+            w.Force.Fallen(first);
+            Assert.That(first.Abandoned, Is.True);
+            Assert.That(first.Responding, Is.False);
+            w.Run(10, () => w.Wanted(1));
+            Assert.That(times.Count(x => x.u == first), Is.EqualTo(2), "nobody out of the empty car");
+        }
+
         /// <summary>Held up far from the suspect (over 45 m) it does not count as there: it keeps its officer in.</summary>
         [Test]
         public void AUnitBlockedFarOutKeepsTrying()
