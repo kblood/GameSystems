@@ -7,4 +7,5 @@
   `extensions/weather/rng.js`.
 - `Runtime/Unity` (`PrecipitationLayer`, `Shaders/GSPrecipitation.hlsl`, `Shaders/SG_Precipitation.shadergraph`) ports the rain
   streaks of GameSystems' own MIT `extensions/weather/three-precip.js`, by way of OpenCityUnity's MIT `RainLayer`.
+- `PlayWeather.cs` (0.3.0, the play cycle, sky blend, lamp switch and wet grip) is original to this package.
 - No assets.
