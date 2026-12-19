@@ -9,3 +9,5 @@
 - No third-party or Asset Store content.
 - `Runtime/Core/CarBurn.cs` (0.7.0) is original MIT code: the engine stages, fire fuse and wreck of `extensions/vehicle-damage/index.js`
   carried on to the fuel tank leak, the explosion and its falloff, written for OpenCity Unity lane car-damage.
+- `Runtime/Core/CarPanels.cs` and `Runtime/Core/CarSeats.cs` (0.8.0) are original MIT code: the panel, ride-seat and escape rules of OpenCity
+  `src/game/vehicles/index.js` and `interaction.js`, written for OpenCity Unity lane doors-passengers.
