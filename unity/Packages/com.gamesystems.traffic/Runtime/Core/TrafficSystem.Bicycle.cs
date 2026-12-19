@@ -121,7 +121,8 @@ namespace GameSystems.Traffic
         /// once it has begun, so backing off does not end it). After <see cref="StandoffRelease"/> s the car gives up its turn at the
         /// junction (a player may never move, and the other approaches must not wait on him), after <see cref="StandoffHonk"/> s it honks
         /// (only when it could go on but for him, or he faces it) and looks for a lane change round him, and when he faces it (head on, or
-        /// across its lane) it backs <see cref="BackDistance"/> m after <see cref="StandoffBack"/> s, once, where there is room behind.
+        /// across its lane) or stands alongside it (0.9.0: pulls out beside it) it backs <see cref="BackDistance"/> m after
+        /// <see cref="StandoffBack"/> s, once, where there is room behind, and holds until he goes.
         /// </summary>
         public const double StandoffNear = 3, StandoffRelease = 1, StandoffHonk = 2, StandoffBack = 3, BackDistance = 2.5, BackSpeed = 1.2, BackClear = 1;
         private int reversals;
@@ -136,6 +137,40 @@ namespace GameSystems.Traffic
             if (on) { if (car.StandoffSince == null) car.StandoffSince = now; }
             else { car.StandoffSince = null; car.BackedOff = false; car.BackLeft = 0; }
             return on;
+        }
+
+        /// <summary>
+        /// 0.9.0: how far beside a car's side the player's vehicle may reach and still stand alongside it (m): within
+        /// <see cref="HalfWidth"/> + this of its line, between its bumpers.
+        /// </summary>
+        public const double AlongsideReach = 1.2;
+
+        /// <summary>
+        /// 0.9.0: does the player's vehicle, in a standoff with this car, reach back alongside its body (by its outline, or its points in
+        /// the hash: a wide car's corners, a point for anything else)? Then it is pulling out from the kerb, or cutting in, beside this car,
+        /// not queued ahead of it, and neither can go: its nose is in this car's way and this car is in the way it turns into the lane by.
+        /// The car gives way as it does to one face to face with it (backs off once after <see cref="StandoffBack"/> s, where there is
+        /// room, and holds until he goes). One queued ahead the same way never reaches back past the car's front bumper.
+        /// </summary>
+        private bool Alongside(TrafficCar car)
+        {
+            double forward = Math.Sin(car.Pose.Yaw), along = Math.Cos(car.Pose.Yaw), half = car.Length / 2, side = HalfWidth + AlongsideReach;
+            double carY = car.Pose.HasY ? car.Pose.Y : 0;
+            foreach (var other in nearby)
+            {
+                if (!PlayerVehicle(other.Kind) || Math.Abs((other.Pose.HasY ? other.Pose.Y : 0) - carY) > 2.6) continue;
+                if (!Outline(other, outline))
+                {
+                    outline.Clear();
+                    outline.Add((other.Pose.X, other.Pose.Z));
+                }
+                foreach (var p in outline)
+                {
+                    double dx = p.X - car.Pose.X, dz = p.Z - car.Pose.Z;
+                    if (Math.Abs(dx * forward + dz * along) <= half && Math.Abs(dx * along - dz * forward) < side) return true;
+                }
+            }
+            return false;
         }
 
         /// <summary>

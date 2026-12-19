@@ -711,6 +711,8 @@ namespace GameSystems.Traffic
             double held = car.StandoffSince == null ? 0 : now - car.StandoffSince.Value;
             // head on, or across its lane: it will not drive round this one where it stands
             bool facing = standoff && Math.Cos(blocker.Pose.Yaw - car.Pose.Yaw) < 0.5;
+            // 0.9.0: so it gives way (backs off, then holds) to one face to face with it, and to one that pulls out (or cuts in) beside it
+            bool giveWay = facing || standoff && Alongside(car);
             if (playerBlocked && now >= car.HonkAt)
             {
                 car.HonkAt = now + 3 + random() * 2;
@@ -782,8 +784,8 @@ namespace GameSystems.Traffic
                 if (gapToStop < gap.Value) { gap.Value = gapToStop; gap.Speed = 0; }
                 car.StopAt.Reached = car.Speed < 0.35 && car.StopAt.S - car.S < 2.4;
             }
-            // halted, or face to face with the player's vehicle: it does not creep up on it
-            if (car.HaltUntil > now || facing && held > StandoffRelease || car.BackLeft > 0)
+            // halted, or giving way to the player's vehicle (once backed off, until it goes): it does not creep up on it
+            if (car.HaltUntil > now || giveWay && held > StandoffRelease || car.BackedOff || car.BackLeft > 0)
             {
                 gap.Value = JsMath.Min(gap.Value, JsMath.Max(0.5, car.Speed * car.Speed / 9));
                 gap.Speed = 0;
@@ -797,7 +799,7 @@ namespace GameSystems.Traffic
             else
             {
                 // after a short wait it backs off a little, where there is room behind, so the player can get by
-                if (facing && !car.BackedOff && held > StandoffBack) { car.BackLeft = BackDistance; car.BackedOff = true; }
+                if (giveWay && !car.BackedOff && held > StandoffBack) { car.BackLeft = BackDistance; car.BackedOff = true; }
                 if (car.BackLeft > 0 && Reverse(car, dt)) { Index(car); return; }
                 double speed = JsMath.Max(0, JsMath.Min(target, cap, car.Speed + acceleration * dt));
                 double before = car.Speed;

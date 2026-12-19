@@ -76,7 +76,42 @@ namespace GameSystems.Traffic
                 double g = JsMath.Max(0, front - car.Length / 2);
                 if (g < obstacle) { obstacle = g; blocker = other; }
             }
+            Lead(car, other, offset, reach, ref obstacle, ref blocker);
             return true;
+        }
+
+        /// <summary>
+        /// 0.9.0: the player's vehicle under way is also seen where its nose will be <see cref="LeadSeconds"/> on (at most
+        /// <see cref="LeadMax"/> m along its heading), so a car brakes for one pulling out from the kerb or cutting in across its way
+        /// before the nose is in it, and stops behind it rather than beside it.
+        /// </summary>
+        public const double LeadSeconds = 1.2, LeadMax = 2.5;
+
+        /// <summary>
+        /// The nose of the player's vehicle (corners and middle) swept on by its lead: only points ahead of the car's front bumper
+        /// count, so one beside it never holds it (0.7.2), and one going its way ahead only ever leads away from it.
+        /// </summary>
+        private void Lead(TrafficCar car, SpatialAgent other, double offset, double reach, ref double obstacle, ref SpatialAgent blocker)
+        {
+            if (!(other.Speed > 0.3)) return;
+            double lead = JsMath.Min(LeadMax, other.Speed * LeadSeconds);
+            double length = double.IsNaN(other.Length) ? TrafficModel.CarLength : other.Length, half = other.Width / 2;
+            double fx = Math.Sin(other.Pose.Yaw), fz = Math.Cos(other.Pose.Yaw), nose = length / 2 + lead;
+            double forward = Math.Sin(car.Pose.Yaw), along = Math.Cos(car.Pose.Yaw);
+            for (int k = -1; k <= 1; k++)
+            {
+                double px = other.Pose.X + fx * nose + fz * k * half, pz = other.Pose.Z + fz * nose - fx * k * half;
+                double dx = px - car.Pose.X, dz = pz - car.Pose.Z;
+                double front = dx * forward + dz * along;
+                if (front < car.Length / 2 || front >= 19) continue;
+                if (Math.Abs(dx * along - dz * forward) >= reach)
+                {
+                    var lane = PointAhead(car, front, offset);
+                    if (Math.Abs((px - lane.X) * Math.Cos(lane.Yaw) - (pz - lane.Z) * Math.Sin(lane.Yaw)) >= reach) continue;
+                }
+                double g = front - car.Length / 2;
+                if (g < obstacle) { obstacle = g; blocker = other; }
+            }
         }
 
         /// <summary>
