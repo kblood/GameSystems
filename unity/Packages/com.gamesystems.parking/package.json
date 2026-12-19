@@ -1,0 +1,9 @@
+{
+  "name": "com.gamesystems.parking",
+  "version": "0.1.0",
+  "displayName": "GameSystems Parking",
+  "description": "Engine-free parked cars, a C# port of GameSystems' JS kit extensions/parking (fill.js) and the browser's parking layer (OpenCity src/game/parking): who is parked where (ParkingFill: deterministic occupant per seed and slot id, model, paint, shade, locked, alarmed and a small scatter; district density downtown .72 to suburbs .34, security per district; since this port the fill follows the hour, offices and shops by day, homes by night, and a quality tier, and stays under 0.9 so some spaces are always free), SlotGeometry (a car's footprint, convex overlap and clearance for keeping junctions and crossings clear), SlotGrid (a uniform grid over the city's slots), ParkedStream (the pool round the player: the nearest occupied slots drawn up to a per-tier bound, the few nearest to a player on foot promoted to real vehicles, an occupant fixed while in range so nothing pops in view, slots refused by the host or taken by the player kept empty; ParkingTier HIGH 150 m/160 cars/4 real ... MINIMAL 60 m/36/2), CarAlarm (20 s, lamps every 0.34 s, horn every 0.62 s, quiet a few seconds after the car is driven) and BreakIn (locked cars: the window goes at 0.45 s, the door opens at 1.1 s). Runtime/Core has no UnityEngine reference and is tested with dotnet test.",
+  "unity": "6000.3",
+  "license": "MIT",
+  "author": { "name": "GameSystems" }
+}
