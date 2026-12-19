@@ -140,5 +140,37 @@ namespace GameSystems.Vehicles.Tests
             Assert.That(burn.CanDespawn(false), Is.True);
             Assert.That(burn.PowerScale(0, "x"), Is.EqualTo(0));
         }
-    }
+    
+        [Test]
+        public void ARepairTakesASmokingLeakingCarBackToClean()
+        {
+            var state = new DamageState();
+            var burn = new CarBurn(state);
+            for (int i = 0; i < 6; i++) burn.Hit(0.105, Door, Size);
+            burn.Hit(0.05, Tank, Size);
+            Assert.That(burn.Smoking && burn.Leaking, "shot up: smoking, the tank holed");
+            Assert.That(burn.Repair(), Is.True);
+            Assert.That(burn.Stage, Is.EqualTo(EngineStage.Clean));
+            Assert.That(burn.Smoking || burn.Leaking || burn.Burning, Is.False);
+            Assert.That(state.Health, Is.EqualTo(1));
+            Assert.That(state.Engine, Is.EqualTo(0));
+            Assert.That(state.Zones, Is.All.EqualTo(0));
+            Assert.That(burn.Update(0.5), Is.EqualTo(BurnEvents.None), "nothing comes back on the next update");
+            Assert.That(burn.PowerScale(10, "x"), Is.EqualTo(1).Within(1e-9));
+        }
+
+        [Test]
+        public void ARepairPutsOutAFireButAWreckStaysAWreck()
+        {
+            var burn = new CarBurn();
+            burn.Ignite();
+            Assert.That(burn.Repair(), Is.True);
+            Assert.That(burn.Burning, Is.False);
+            Assert.That(burn.Update(CarBurn.FireFuseSeconds + 1).HasFlag(BurnEvents.Exploded), Is.False, "the fuse is out");
+            var wreck = new CarBurn();
+            wreck.Explode();
+            Assert.That(wreck.Repair(), Is.False);
+            Assert.That(wreck.Exploded && wreck.Stage == EngineStage.Wreck && wreck.State.Health == 0);
+        }
+}
 }

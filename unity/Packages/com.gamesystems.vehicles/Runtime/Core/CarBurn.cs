@@ -184,6 +184,22 @@ namespace GameSystems.Vehicles
             return BurnEvents.Exploded | Refresh();
         }
 
+        /// <summary>
+        /// 0.7.1: a garage's repair: the state as new (<see cref="DamageState.Repair"/>), no smoke, leak or fire, the stage back to
+        /// Clean (the one way the stages go back). A wreck cannot be repaired: false, and nothing changes.
+        /// </summary>
+        public bool Repair()
+        {
+            if (Exploded) return false;
+            State.Repair();
+            Burning = false;
+            Leaking = false;
+            FuseLeft = 0;
+            LeakLeft = 0;
+            Stage = EngineStage.Clean;
+            return true;
+        }
+
         /// <summary>The stage from the state now (and fire once the engine damage reaches <see cref="FireAt"/>).</summary>
         BurnEvents Refresh()
         {

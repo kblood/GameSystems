@@ -23,6 +23,15 @@ namespace GameSystems.Vehicles
             copy.Zones = (double[])Zones.Clone();
             return copy;
         }
+
+        /// <summary>0.7.1: as new (a garage's repair): full health, no engine damage, every zone clean.</summary>
+        public void Repair()
+        {
+            Health = 1;
+            Engine = 0;
+            if (Zones == null || Zones.Length != 4) Zones = new double[4];
+            else Array.Clear(Zones, 0, Zones.Length);
+        }
     }
 
     /// <summary>

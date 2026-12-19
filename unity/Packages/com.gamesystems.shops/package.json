@@ -1,0 +1,9 @@
+{
+  "name": "com.gamesystems.shops",
+  "version": "0.1.0",
+  "displayName": "GameSystems Shops",
+  "description": "Engine-free interaction dialogs for a GTA-like game's shops, ATMs and garages: ShopDialog (a title, rows with prices, a selection the keys, d-pad or mouse move over every row, rows the player cannot afford or cannot have now shown dimmed with the reason, a confirm step before money changes hands, a Leave row and Back to close; the host draws it and does the purchase) and the rules of two services from the OpenCity browser build's economy: GarageRules (repair $90, respray $120 with the repair, six colours; a respray while wanted and unseen loses the police, seen by an officer the garage refuses; a wreck is past repair) and CounterRules (a corner market's first aid $25 for +50 health and a vest $60 for full armour, shut while wanted). Runtime/Core has no UnityEngine reference and is tested with dotnet test.",
+  "unity": "6000.3",
+  "license": "MIT",
+  "author": { "name": "GameSystems" }
+}
