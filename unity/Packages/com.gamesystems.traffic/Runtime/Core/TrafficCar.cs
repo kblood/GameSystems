@@ -49,6 +49,10 @@ namespace GameSystems.Traffic
         public SpatialAgent Obstacle;
         public List<SpatialAgent> Others;
         public double Begin, End, Side, Until, Back;
+        /// <summary>0.10.1: how far back (m) the lane it steps into is watched for traffic coming up (a lane running its way; 0: oncoming).</summary>
+        public double Behind;
+        /// <summary>0.10.1: counted as given up (it timed out off its line and is still steered back to it).</summary>
+        public bool GivenUp;
         /// <summary>0.10.1: given up before it was beside the obstacle, it turns back onto its own line.</summary>
         public bool Retreat;
 

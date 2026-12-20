@@ -692,7 +692,7 @@ namespace GameSystems.Traffic
             {
                 if ((other.Role == "police" && !other.Stationary || other.Siren) && car.Role == "civilian") siren = true;
                 if (bicycle && car.Body) continue;
-                if (!other.Obstacle && other.Kind != "pedestrian") continue;
+                if (!other.Obstacle && other.Kind != "pedestrian" && !(bicycle && SteeredCar(car, other))) continue;
                 var at = other.Pose;
                 if (Math.Abs((at.HasY ? at.Y : 0) - (car.Pose.HasY ? car.Pose.Y : 0)) > 2.6) continue;
                 if (PlayerVehicleAhead(car, other, ref obstacle, ref blocker)) continue;
@@ -807,6 +807,8 @@ namespace GameSystems.Traffic
             {
                 // after a short wait it backs off a little, where there is room behind, so the player can get by
                 if (giveWay && !car.BackedOff && held > StandoffBack) { car.BackLeft = BackDistance; car.BackedOff = true; }
+                // 0.10.1: from a passing car face to face with it, again until it stands PassYield m off (room for it to finish its pass)
+                else if (giveWay && car.BackedOff && car.BackLeft <= 0 && obstacle < 0.3 && blocker is TrafficCar passing && passing.Pass != null) car.BackLeft = BackDistance;
                 if (car.BackLeft > 0 && Reverse(car, dt)) { Index(car); return; }
                 double speed = JsMath.Max(0, JsMath.Min(target, cap, car.Speed + acceleration * dt));
                 double before = car.Speed;
