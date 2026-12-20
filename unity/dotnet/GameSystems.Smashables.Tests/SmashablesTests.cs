@@ -233,5 +233,54 @@ namespace GameSystems.Smashables.Tests
             Assert.That(SmashKinds.TryParse("tree", out _), Is.False);
             Assert.That(SmashKinds.Count, Is.EqualTo(Enum.GetValues(typeof(SmashKind)).Length));
         }
+
+        [Test]
+        public void ARiderTakesAJoltByTheMassOfWhatTheyHit()
+        {
+            double lamp = SmashRules.RiderJolt(SmashKind.Lamp, 7, 95);
+            Assert.That(lamp, Is.EqualTo(7 * 150.0 / 245).Within(1e-9));
+            Assert.That(lamp, Is.GreaterThan(4), "a bicycle into a lamp at 7 m/s throws the rider");
+            double bin = SmashRules.RiderJolt(SmashKind.Bin, 8, 95);
+            Assert.That(bin, Is.EqualTo(8 * 16.0 / 111).Within(1e-9));
+            Assert.That(bin, Is.LessThan(4), "a bin only shoves the bike");
+            Assert.That(SmashRules.RiderJolt(SmashKind.SignalPole, 10, 95), Is.Zero, "a solid pole stops the bike with its collider");
+            Assert.That(SmashRules.RiderJolt(SmashKind.Lamp, 0.3, 95), Is.Zero);
+        }
+
+        [Test]
+        public void AFallenPieceBumpsTheCarLightly()
+        {
+            var b = SmashRules.BumpOf(150, 10, 1300);
+            Assert.That(b.Any);
+            Assert.That(b.JoltMps, Is.EqualTo(10 * 150.0 / 1450).Within(1e-9));
+            Assert.That(b.Cost.SpeedLossMps, Is.EqualTo(b.JoltMps).Within(1e-9));
+            Assert.That(b.Cost.Damage, Is.GreaterThan(0).And.LessThanOrEqualTo(SmashRules.MaxBumpDamage));
+            Assert.That(b.PieceMps, Is.GreaterThan(0).And.LessThanOrEqualTo(12));
+            var fast = SmashRules.BumpOf(150, 40, 1300);
+            Assert.That(fast.Cost.SpeedLossMps, Is.LessThanOrEqualTo(SmashRules.MaxBumpLoss));
+            Assert.That(fast.Cost.Damage, Is.LessThanOrEqualTo(SmashRules.MaxBumpDamage));
+            Assert.That(SmashRules.BumpOf(16, 10, 1300).Cost.Damage, Is.LessThan(b.Cost.Damage), "a bin hurts less than a lamp pole");
+            Assert.That(SmashRules.BumpOf(150, 0.5, 1300).Any, Is.False, "a creep does nothing");
+            Assert.That(SmashRules.BumpOf(0, 10, 1300).Any, Is.False);
+        }
+
+        [Test]
+        public void ARestingPieceWakesAndRestsTheOldestLiveOne()
+        {
+            var ledger = new DebrisLedger(4, 2);
+            ledger.Take(0); ledger.Take(1); ledger.Take(2);
+            Assert.That(ledger.Count(PieceState.Live), Is.EqualTo(2));
+            int resting = -1;
+            for (int i = 0; i < 4; i++) if (ledger.State(i) == PieceState.Resting) resting = i;
+            Assert.That(resting, Is.GreaterThanOrEqualTo(0));
+            Assert.That(ledger.Wake(resting, 5, out int rest));
+            Assert.That(ledger.State(resting), Is.EqualTo(PieceState.Live));
+            Assert.That(rest, Is.GreaterThanOrEqualTo(0).And.Not.EqualTo(resting));
+            Assert.That(ledger.State(rest), Is.EqualTo(PieceState.Resting));
+            Assert.That(ledger.Count(PieceState.Live), Is.EqualTo(2));
+            Assert.That(ledger.Wake(resting, 6, out _), Is.False, "a live piece does not wake again");
+            Assert.That(ledger.Wake(3, 6, out _), Is.False, "a free slot does not wake");
+            Assert.That(ledger.Wake(-1, 6, out _), Is.False);
+        }
     }
 }

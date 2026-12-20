@@ -18,6 +18,22 @@ namespace GameSystems.Smashables
         public bool Crumples => DentDeltaV > 0.4 || Damage > 0;
     }
 
+    /// <summary>A vehicle meeting a fallen piece (<see cref="SmashRules.BumpOf"/>): what the vehicle pays, the rider's knock and the piece's shove.</summary>
+    public readonly struct Bump
+    {
+        /// <summary>The vehicle's speed loss (capped), scuff and damage.</summary>
+        public readonly CarCost Cost;
+        /// <summary>The uncapped speed change (m/s): what a two-wheeler's rider feels.</summary>
+        public readonly double JoltMps;
+        /// <summary>The speed (m/s) the piece is shoved on at, along the vehicle's travel.</summary>
+        public readonly double PieceMps;
+
+        public Bump(CarCost cost, double joltMps, double pieceMps) { Cost = cost; JoltMps = joltMps; PieceMps = pieceMps; }
+
+        /// <summary>Did anything happen (a closing speed above <see cref="SmashRules.MinBumpMps"/>)?</summary>
+        public bool Any => JoltMps > 0;
+    }
+
     /// <summary>A loose piece's start: velocity (m/s) and spin (rad/s) in the host's frame, the frame the travel direction came in.</summary>
     public readonly struct Launch
     {
@@ -80,6 +96,51 @@ namespace GameSystems.Smashables
             var k = SmashKinds.Of(kind);
             if (k.Solid || !(speedMps > MinPayingMps)) return default;
             return new CarCost(Math.Min(MaxSpeedLoss, speedMps * k.Loss), speedMps * k.Dent, Math.Min(MaxDamage, speedMps * k.Damage));
+        }
+
+        /// <summary>
+        /// The knock a rider feels breaking a <paramref name="kind"/> at <paramref name="speedMps"/> on a two-wheeler of
+        /// <paramref name="riderMassKg"/> (the machine and its rider): the speed change of a plastic collision with the prop,
+        /// speed x m_prop / (m_prop + m_rider) (m/s). A two-wheeler throws its rider above its own limit (4 m/s a bicycle, 6 a
+        /// motorbike in GameSystems twowheel): a bicycle at 7 m/s into a lamp (150 kg) falls, into a bin (16 kg) at 8 m/s it rides
+        /// on. 0 for a solid kind (its collider stops the machine instead) or below <see cref="MinPayingMps"/>.
+        /// </summary>
+        public static double RiderJolt(SmashKind kind, double speedMps, double riderMassKg)
+        {
+            var k = SmashKinds.Of(kind);
+            if (k.Solid || !(speedMps > MinPayingMps)) return 0;
+            return speedMps * k.MassKg / (k.MassKg + Math.Max(1, riderMassKg));
+        }
+
+        /// <summary>Below this closing speed (m/s) a vehicle meeting a fallen piece feels nothing (it nudges it aside).</summary>
+        public const double MinBumpMps = 0.6;
+        /// <summary>The most speed a fallen piece takes off a car (m/s), and the most body damage one bump does.</summary>
+        public const double MaxBumpLoss = 1.5, MaxBumpDamage = 0.03;
+        /// <summary>Body damage per m/s of closing speed for a 150 kg piece (a lamp post), scaled by the piece's mass up to that.</summary>
+        public const double BumpDamage = 0.0025;
+        /// <summary>A bump's crumple delta-v per m/s of closing speed (a scuff, not a dent, for a light piece).</summary>
+        public const double BumpDent = 0.04;
+        /// <summary>The same piece bumps the same vehicle again only after this long (s): one knock per meeting.</summary>
+        public const double BumpCooldown = 0.6;
+
+        /// <summary>
+        /// What driving into a fallen piece (a snapped lamp post lying in the road, a tumbled bin) at <paramref name="closingMps"/>
+        /// costs a vehicle of <paramref name="vehicleMassKg"/>: a light push. The vehicle loses closing x m_piece / (m_piece +
+        /// m_vehicle) of its speed (at most <see cref="MaxBumpLoss"/>), takes a scuff and a little damage (min(<see cref="MaxBumpDamage"/>,
+        /// closing x <see cref="BumpDamage"/> x min(1, m_piece / 150))); the piece is shoved on at the speed a plastic collision gives it,
+        /// a little more (it is knocked ahead, not run over). <see cref="Bump.JoltMps"/> is the uncapped speed change, the knock a
+        /// rider feels (a bicycle into a fallen lamp at 8 m/s falls). Nothing below <see cref="MinBumpMps"/>.
+        /// </summary>
+        public static Bump BumpOf(double pieceMassKg, double closingMps, double vehicleMassKg)
+        {
+            if (!(closingMps > MinBumpMps) || !(pieceMassKg > 0)) return default;
+            double mv = Math.Max(1, vehicleMassKg);
+            double share = pieceMassKg / (pieceMassKg + mv);
+            double jolt = closingMps * share;
+            double damage = Math.Min(MaxBumpDamage, closingMps * BumpDamage * Math.Min(1, pieceMassKg / 150));
+            // the piece: the common speed of a plastic hit, 20 % on (a bounce off the bumper), never faster than the vehicle plus 2 m/s
+            double piece = Math.Min(closingMps + 2, closingMps * (1 - share) * 1.2);
+            return new Bump(new CarCost(Math.Min(MaxBumpLoss, jolt), closingMps * BumpDent, damage), jolt, piece);
         }
 
         /// <summary>
