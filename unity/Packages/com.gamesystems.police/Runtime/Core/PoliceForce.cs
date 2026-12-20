@@ -627,14 +627,16 @@ namespace GameSystems.Police
                 if (other == unit) continue;
                 var c = traffic.Get(other.Id);
                 if (c == null || c == car) continue;
-                if (!AtTheScene(other.Closing, PoliceDispatch.Dist(c.Pose.X, c.Pose.Z, playerX, playerZ))) continue;
+                // 0.7.2: an emptied car counts as well: Fallen's Open dropped its closing, and the next unit pulled up inside it
+                if (!AtTheScene(other.Closing || other.Abandoned, PoliceDispatch.Dist(c.Pose.X, c.Pose.Z, playerX, playerZ))) continue;
                 room = Math.Min(room, Room(car.Pose.X, car.Pose.Z, car.Pose.Yaw, Len(car), Wide(car), c.Pose.X, c.Pose.Z, c.Pose.Yaw, Len(c), Wide(c), PoliceRules.UnitGap));
             }
             return room;
         }
 
         /// <summary>
-        /// 0.5.1: whether another unit's car counts for <see cref="RoomAhead"/>: only one closing in on the suspect and within
+        /// 0.5.1: whether another unit's car counts for <see cref="RoomAhead"/>: only one closing in on the suspect (0.7.2: or one whose
+        /// crew all fell, standing where it pulled up) and within
         /// <see cref="PoliceRules.DeployRange"/> of him (the cars that pull up round him). A patrol car, or a unit held up farther out, is
         /// passed like any car (a closing unit stood 50 m out behind a patrol car in its lane and never put its officer out).
         /// </summary>

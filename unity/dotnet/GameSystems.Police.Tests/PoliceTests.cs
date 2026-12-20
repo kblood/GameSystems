@@ -204,6 +204,34 @@ namespace GameSystems.Police.Tests
             Assert.That(least, Is.GreaterThanOrEqualTo(2.0), "at least 2 m between the two cars' outlines all the way in");
         }
 
+        /// <summary>
+        /// 0.7.2: a car whose crew all fell still keeps the next unit off: one sent up the same road after it was emptied stands at
+        /// least 2 m short of it (0.7.0 dropped it from the gap with its closing, and the next car pulled up inside it).
+        /// </summary>
+        [Test]
+        public void TheNextUnitStandsClearOfAnEmptiedCar()
+        {
+            using var w = new World { Patrols = 0 };
+            var situation = new Func<PoliceSituation>(() => { var s = w.Wanted(3); s.MaxUnits = 2; return s; });
+            w.Run(0.1, situation);
+            var lane = w.Traffic.Network.Lanes.Where(l => !w.Traffic.Network.IsClosed(l.Id))
+                .Select(l => (lane: l, at: TrafficGraph.SampleArc(l, l.Length * 0.5)))
+                .Where(x => { double d = Hyp(x.at.X - w.Player.X, x.at.Z - w.Player.Z); return d > 60 && d < 110; })
+                .OrderBy(x => Math.Atan2(x.at.X - w.Player.X, x.at.Z - w.Player.Z)).First().lane;
+            var a = w.Force.SendFrom(lane.Id, lane.Length * 0.5);
+            Assert.That(a, Is.Not.Null);
+            w.Run(60, situation, () => a.PulledUp);
+            Assert.That(a.PulledUp, Is.True, "the first unit pulled up");
+            while (!a.Abandoned) w.Force.Fallen(a);
+            var b = w.Force.SendFrom(lane.Id, lane.Length * 0.5);
+            Assert.That(b, Is.Not.Null);
+            double least = double.PositiveInfinity;
+            w.Run(60, situation, () => { least = Math.Min(least, Apart(w.Force.Car(a), w.Force.Car(b))); return b.PulledUp; });
+            for (int i = 0; i < 60; i++) { w.Run(0.05, situation); least = Math.Min(least, Apart(w.Force.Car(a), w.Force.Car(b))); }
+            TestContext.Progress.WriteLine($"{a} / {b} at {w.Now:0.0} s: {Apart(w.Force.Car(a), w.Force.Car(b)):0.00} m apart, least {least:0.00} m");
+            Assert.That(least, Is.GreaterThanOrEqualTo(2.0), "at least 2 m between the emptied car and the next unit all the way in");
+        }
+
         /// <summary>The least distance between two cars' outlines (m; 0 when they overlap), from points round each outline.</summary>
         static double Apart(TrafficCar a, TrafficCar b)
         {
