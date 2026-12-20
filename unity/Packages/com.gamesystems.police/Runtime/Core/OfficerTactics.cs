@@ -42,8 +42,13 @@ namespace GameSystems.Police
         /// <summary>An officer grabs the suspect this near (the cuffing starts).</summary>
         public const double GrabRange = 1.25;
         /// <summary>The cuffing: this long; each press of the struggle key fills <see cref="MashStep"/> of the bar, which drains
-        /// <see cref="MashDecay"/> a second (about five presses a second break free). A broken-free officer is down this long.</summary>
-        public const double CuffSeconds = 2.5, MashStep = 0.14, MashDecay = 0.3, ShoveSeconds = 2.2;
+        /// <see cref="MashDecay"/> a second. Six presses a second break free even when the first comes 0.6 s into it (a player's
+        /// reaction to the prompt); four a second do not. A broken-free officer is down this long. (0.7.3: 3 s, was 2.5 s, which
+        /// asked for five a second from the first frame.)</summary>
+        public const double CuffSeconds = 3.0, MashStep = 0.14, MashDecay = 0.3, ShoveSeconds = 2.2;
+        /// <summary>A cuffing step counts at most this long (s): a frame that hitches (a stall, a loading spike) does not eat the
+        /// struggle's time, so the presses a second it takes do not depend on the frame rate.</summary>
+        public const double CuffMaxStep = 0.1;
 
         /// <summary>guard.js spread (degrees) at <paramref name="distance"/> on a target moving at <paramref name="targetSpeed"/>,
         /// under <paramref name="suppression"/> (0..1), after <paramref name="shots"/> shots at the same target.</summary>
@@ -211,9 +216,18 @@ namespace GameSystems.Police
             if (Progress >= 1) Result = CuffResult.BrokeFree;
         }
 
+        /// <summary><paramref name="count"/> presses at once: all those since the last step (a host counting key events, not
+        /// frames, so two presses inside one slow frame both count).</summary>
+        public void Press(int count)
+        {
+            for (int i = 0; i < count && !Done; i++) Press();
+        }
+
+        /// <summary>The time on: <paramref name="dt"/> s, at most <see cref="OfficerRules.CuffMaxStep"/> of it.</summary>
         public CuffResult Step(double dt)
         {
             if (Done || !(dt > 0)) return Result;
+            dt = Math.Min(dt, OfficerRules.CuffMaxStep);
             Elapsed += dt;
             Progress = Math.Max(0, Progress - OfficerRules.MashDecay * dt);
             if (Elapsed >= OfficerRules.CuffSeconds) Result = CuffResult.Busted;
