@@ -27,10 +27,16 @@ namespace GameSystems.Traffic
         public const double PlayerTop = 35, PlayerAccel = 2.5;
         /// <summary>The farthest (m) a permitted left looks up the road the other way: the player's vehicle at <see cref="PlayerTop"/> for <see cref="PermittedGap"/>.</summary>
         public const double PermittedSight = PermittedGap * PlayerTop;
-        /// <summary>The deceleration (m/s²) a through car on a green plans with: it watches its junction for a left that has pulled out from v²/(2 x this) + <see cref="ThroughMargin"/> (at least 21 m).</summary>
+        /// <summary>
+        /// The deceleration (m/s²) a through car on a green plans with: it watches its junction for a left that has pulled out from
+        /// v²/(2 x this) + v x its IDM time gap + <see cref="ThroughMargin"/> (at least 21 m).
+        /// </summary>
         public const double ThroughBrake = 3.5;
-        /// <summary>The distance (m) added to a through car's comfortable braking distance before its line.</summary>
-        public const double ThroughMargin = 8;
+        /// <summary>
+        /// The distance (m) added to a through car's comfortable braking distance and time gap before its line. Its IDM stops for what
+        /// it sees from there braking at most about 4 m/s² (from just v²/7 + 8 m, one at 9.5 m/s braked 5.7 m/s² downtown).
+        /// </summary>
+        public const double ThroughMargin = 4;
 
         /// <summary>Whether <see cref="TrafficSystemOptions.PermittedLefts"/> is on (it needs <see cref="TrafficSystemOptions.Bicycle"/>).</summary>
         public bool PermittedLefts => permittedLefts;
@@ -271,10 +277,11 @@ namespace GameSystems.Traffic
 
         /// <summary>
         /// The distance (m) before its line from which a through car on a green watches its junction for a left that has pulled out
-        /// across it: its comfortable braking distance (<see cref="ThroughBrake"/>) plus <see cref="ThroughMargin"/>, at least 21 m (where
-        /// every car checks its junction).
+        /// across it: its comfortable braking distance (<see cref="ThroughBrake"/>), its time gap and <see cref="ThroughMargin"/>, at least
+        /// 21 m (where every car checks its junction).
         /// </summary>
-        private static double ThroughReach(TrafficCar car) => Math.Max(21, car.Speed * car.Speed / (2 * ThroughBrake) + ThroughMargin);
+        private static double ThroughReach(TrafficCar car) =>
+            Math.Max(21, car.Speed * car.Speed / (2 * ThroughBrake) + car.Speed * (car.Idm ?? IdmTuning.Defaults).TimeGap + ThroughMargin);
 
         /// <summary>
         /// Is a left (on its arrow or permitted) in the box of <paramref name="intersection"/> across <paramref name="next"/>, or one
