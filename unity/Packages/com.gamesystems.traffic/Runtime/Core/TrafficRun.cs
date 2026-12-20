@@ -45,6 +45,8 @@ namespace GameSystems.Traffic
         public bool PermittedLefts;
         /// <summary>The highest opposite-approach limit a permitted left turns across (<see cref="TrafficSystemOptions.PermittedMaxLimit"/>).</summary>
         public double PermittedMaxLimit = 13.5;
+        /// <summary>The player's vehicle's top speed and acceleration a permitted left times it with (<see cref="TrafficSystemOptions.PlayerTop"/>).</summary>
+        public double PlayerTop = TrafficSystem.DefaultPlayerTop, PlayerAccel = TrafficSystem.DefaultPlayerAccel;
     }
 
     /// <summary>
@@ -82,7 +84,7 @@ namespace GameSystems.Traffic
             var traffic = new TrafficSystem(new TrafficSystemOptions
             {
                 Graph = o.Graph, Scheduler = scheduler, Random = Lcg(o.Seed), ParallelSpacing = 0, GroupedJunctions = true,
-                SignalControl = o.SignalControl, Adapter = new NearAdapter(o.ObserverX, o.ObserverZ, o.VisibleRadius), Bicycle = o.Bicycle, PermittedLefts = o.PermittedLefts, PermittedMaxLimit = o.PermittedMaxLimit,
+                SignalControl = o.SignalControl, Adapter = new NearAdapter(o.ObserverX, o.ObserverZ, o.VisibleRadius), Bicycle = o.Bicycle, PermittedLefts = o.PermittedLefts, PermittedMaxLimit = o.PermittedMaxLimit, PlayerTop = o.PlayerTop, PlayerAccel = o.PlayerAccel,
             });
             traffic.SetQuality(o.Quality);
             var report = new TrafficRunReport { Seconds = o.Seconds, Seed = o.Seed };

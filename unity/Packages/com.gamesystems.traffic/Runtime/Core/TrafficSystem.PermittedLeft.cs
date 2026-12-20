@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace GameSystems.Traffic
 {
@@ -23,10 +24,15 @@ namespace GameSystems.Traffic
         public const double PermittedPace = 1.35;
         /// <summary>The acceleration (m/s²) a car coming the other way is timed with while below its top speed (the larger of its speed and limit x pace).</summary>
         public const double PermittedAccel = 2;
-        /// <summary>The top speed (m/s) and acceleration (m/s²) the player's vehicle is timed with: a generous bound, the player may floor it.</summary>
-        public const double PlayerTop = 35, PlayerAccel = 2.5;
-        /// <summary>The farthest (m) a permitted left looks up the road the other way: the player's vehicle at <see cref="PlayerTop"/> for <see cref="PermittedGap"/>.</summary>
-        public const double PermittedSight = PermittedGap * PlayerTop;
+        /// <summary>The defaults of <see cref="TrafficSystemOptions.PlayerTop"/> and <see cref="TrafficSystemOptions.PlayerAccel"/> (m/s, m/s²).</summary>
+        public const double DefaultPlayerTop = 35, DefaultPlayerAccel = 2.5;
+        /// <summary>The farthest (m) a permitted left looks up the road the other way for cars (35 m/s for <see cref="PermittedGap"/>).</summary>
+        public const double CarSight = PermittedGap * DefaultPlayerTop;
+        /// <summary>The farthest (m) a permitted left looks up the road the other way: the player's vehicle at its top speed (at least <see cref="CarSight"/>) for <see cref="PermittedGap"/>.</summary>
+        public double PermittedSight => permittedSight;
+        /// <summary>The top speed (m/s) and acceleration (m/s²) the player's vehicle is timed with (<see cref="TrafficSystemOptions.PlayerTop"/>).</summary>
+        public double PlayerTop => playerTop;
+        public double PlayerAccel => playerAccel;
         /// <summary>
         /// The deceleration (m/s²) a through car on a green plans with: it watches its junction for a left that has pulled out from
         /// v²/(2 x this) + v x its IDM time gap + <see cref="ThroughMargin"/> (at least 21 m).
@@ -41,7 +47,10 @@ namespace GameSystems.Traffic
         /// <summary>Whether <see cref="TrafficSystemOptions.PermittedLefts"/> is on (it needs <see cref="TrafficSystemOptions.Bicycle"/>).</summary>
         public bool PermittedLefts => permittedLefts;
         private readonly bool permittedLefts;
-        private readonly double permittedMaxLimit;
+        private readonly double permittedMaxLimit, playerTop, playerAccel, permittedSight;
+        // the player's vehicles, gathered once per tick (stamped with the time) for every left that asks
+        private readonly List<SpatialAgent> playerCars = new List<SpatialAgent>();
+        private double playerCarsAt = double.NaN;
 
         /// <summary>The opposite approach a left from one lane yields to, and the road behind it as far as <see cref="PermittedSight"/>.</summary>
         private sealed class OppositeView
@@ -56,6 +65,11 @@ namespace GameSystems.Traffic
             public double Limit;
             /// <summary>Whether a left from this lane may turn permitted at all (one opposite lane at most, its limit within <see cref="permittedMaxLimit"/>).</summary>
             public bool Permits;
+            /// <summary>How far (m) to either side of an edge of the view the player's vehicle is on the road: the whole width of the opposite arm (both directions' lanes) and a lane's reach.</summary>
+            public double Reach = LaneReach + 1;
+            /// <summary>Whether the player's vehicle is coming, and the time it was worked out (once per tick for every left that yields to this view).</summary>
+            public bool PlayerComing;
+            public double PlayerAt = double.NaN;
         }
 
         private readonly Dictionary<string, OppositeView> opposite = new Dictionary<string, OppositeView>();
@@ -85,6 +99,26 @@ namespace GameSystems.Traffic
                 bases.Add(lane.Base ?? lane.Id);
             }
             lanes = Math.Max(lanes, bases.Count);
+            // the road's whole width: the lanes leaving the junction the other way beside the opposite lanes (a player may come down the
+            // wrong side, overtaking or against the traffic)
+            double across = 0;
+            foreach (var lane in view.Lanes)
+            {
+                double lx = lane.B.X - lane.A.X, lz = lane.B.Z - lane.A.Z, ln = JsMath.Hypot(lx, lz);
+                lx /= ln; lz /= ln;
+                foreach (string id in intersection.Outgoing.Concat(intersection.Incoming))
+                {
+                    var other = Network.Edge(id);
+                    if (other == null || other == lane || !other.IsLane) continue;
+                    double ox = other.B.X - other.A.X, oz = other.B.Z - other.A.Z, on = JsMath.Hypot(ox, oz);
+                    if (!(on > 1e-6) || Math.Abs((lx * ox + lz * oz) / on) < 0.87) continue;
+                    // the near end of the other lane (its start leaving the junction, its end arriving), across the opposite lane's line
+                    var near = intersection.Incoming.Contains(id) ? other.B : other.A;
+                    double side = Math.Abs(lx * (near.Z - lane.B.Z) - lz * (near.X - lane.B.X));
+                    if (side < 15) across = Math.Max(across, side);
+                }
+            }
+            view.Reach = LaneReach + 1 + across;
             view.Permits = lanes <= 1 && view.Limit <= permittedMaxLimit;
             if (predecessors == null)
             {
@@ -104,7 +138,7 @@ namespace GameSystems.Traffic
             {
                 var at = open.Dequeue();
                 double past = beyond[at.Id] + at.Length;
-                if (past >= PermittedSight || !predecessors.TryGetValue(at.Id, out var list)) continue;
+                if (past >= permittedSight || !predecessors.TryGetValue(at.Id, out var list)) continue;
                 foreach (var before in list)
                 {
                     if (before == edge || beyond.TryGetValue(before.Id, out double known) && known <= past) continue;
@@ -188,7 +222,6 @@ namespace GameSystems.Traffic
             if (car.Granted == intersection.Id && car.Committed == next.Id && car.Speed > 1) return null;
             var view = Opposite(intersection, edge);
             string axis = next.Group.Substring(0, next.Group.IndexOf(':'));
-            if (PlayerComing(intersection, view)) return Wait(intersection, car);
             // a car behind one standing in its lane comes no sooner than that one goes (a queue moving up behind a waiting left does not
             // hold this one); the road behind matters only while some opposite lane is open
             bool open = view.Lanes.Count == 0;
@@ -226,6 +259,7 @@ namespace GameSystems.Traffic
             foreach (var (up, beyond) in view.Up)
             {
                 if (!laneCars.TryGetValue(up.Id, out var queue)) continue;
+                if (beyond >= CarSight) continue;
                 foreach (var other in queue)
                 {
                     if (other.Stationary || other.Role == "roadblock" || other == car) continue;
@@ -234,6 +268,7 @@ namespace GameSystems.Traffic
                     if (Coming(other, beyond + up.Length - other.S, Math.Max(view.Limit, up.SpeedLimit))) return Wait(intersection, car);
                 }
             }
+            if (PlayerComing(view)) return Wait(intersection, car);
             if (car.Committed == next.Id) car.Granted = intersection.Id;
             return null;
         }
@@ -246,31 +281,47 @@ namespace GameSystems.Traffic
         }
 
         /// <summary>
-        /// Is one of the player's vehicles, moving, on the opposite approach or the road behind it (by its centre within reach of an
-        /// edge and heading along it) and within <see cref="PermittedNear"/> of the stop line or the gap from it, timed at its speed or
-        /// accelerating at <see cref="PlayerAccel"/> toward <see cref="PlayerTop"/>? (A permitted left waits for it as for any oncoming car.)
+        /// Is one of the player's vehicles on the opposite approach or the road behind it (by its centre anywhere across the road's
+        /// width, either direction's lanes, so wrong-way and overtaking too, and heading toward the junction) and, moving, within
+        /// <see cref="PermittedNear"/> of the stop line or the gap from it, timed at its speed or accelerating at
+        /// <see cref="PlayerAccel"/> toward <see cref="PlayerTop"/>; standing, timed from rest? (A permitted left waits for it as for any
+        /// oncoming car.) Worked out once per tick per view; the player's vehicles are gathered once per tick.
         /// </summary>
-        private bool PlayerComing(TrafficIntersection intersection, OppositeView view)
+        private bool PlayerComing(OppositeView view)
         {
-            playerNear.Clear();
-            scheduler.Spatial.Query(intersection.X, intersection.Z, PermittedSight + 20, (item, _) => item.Kind == "player-car" && item.Speed > 0.3, playerNear);
-            foreach (var player in playerNear)
+            if (playerCarsAt != now)
+            {
+                playerCarsAt = now;
+                playerCars.Clear();
+                scheduler.Spatial.All((item, _) => item.Kind == "player-car", playerCars);
+            }
+            if (playerCars.Count == 0) return false;
+            if (view.PlayerAt == now) return view.PlayerComing;
+            view.PlayerAt = now;
+            view.PlayerComing = false;
+            foreach (var player in playerCars)
             {
                 double best = double.PositiveInfinity;
-                foreach (var lane in view.Lanes) best = Math.Min(best, Along(lane, 0, player));
-                foreach (var (up, beyond) in view.Up) best = Math.Min(best, Along(up, beyond, player));
+                foreach (var lane in view.Lanes) best = Math.Min(best, Along(lane, 0, player, view.Reach));
+                foreach (var (up, beyond) in view.Up) if (beyond < best) best = Math.Min(best, Along(up, beyond, player, view.Reach));
                 if (double.IsPositiveInfinity(best)) continue;
-                if (best < PermittedNear || best < PermittedGap * player.Speed || Arrival(player.Speed, best, PlayerTop, PlayerAccel) < PermittedGap) return true;
+                bool coming = player.Speed > 0.3
+                    ? best < PermittedNear || best < PermittedGap * player.Speed || Arrival(player.Speed, best, playerTop, playerAccel) < PermittedGap
+                    : Arrival(0, best, playerTop, playerAccel) < PermittedGap;
+                if (coming) return view.PlayerComing = true;
             }
             return false;
         }
 
-        /// <summary>The distance (m) from <paramref name="agent"/> along <paramref name="edge"/> to the stop line <paramref name="beyond"/> past its end, or infinity when it is not on it heading its way.</summary>
-        private static double Along(TrafficEdge edge, double beyond, SpatialAgent agent)
+        /// <summary>
+        /// The distance (m) from <paramref name="agent"/> along <paramref name="edge"/> to the stop line <paramref name="beyond"/> past its
+        /// end, or infinity when it is not within <paramref name="reach"/> of it heading its way.
+        /// </summary>
+        private static double Along(TrafficEdge edge, double beyond, SpatialAgent agent, double reach)
         {
             var at = TrafficGraph.ProjectArc(edge, agent.Pose.X, agent.Pose.Z);
             double toEnd = edge.Length - at.S;
-            if (at.Distance > LaneReach + 1 || toEnd < -1 || at.S < -1) return double.PositiveInfinity;
+            if (at.Distance > reach || toEnd < -1 || at.S < -1) return double.PositiveInfinity;
             if (Math.Sin(agent.Pose.Yaw) * Math.Sin(at.Yaw) + Math.Cos(agent.Pose.Yaw) * Math.Cos(at.Yaw) < 0.5) return double.PositiveInfinity;
             return beyond + Math.Max(0, toEnd);
         }

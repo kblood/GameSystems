@@ -72,6 +72,11 @@ namespace GameSystems.Traffic
         /// local streets, not arterials); above it the left turns only on its protected arrow.
         /// </summary>
         public double PermittedMaxLimit = 13.5;
+        /// <summary>
+        /// 0.12.0: the top speed (m/s) and acceleration (m/s²) a permitted left times the player's vehicle with (the fastest vehicle the
+        /// player may drive, floored); its look up the opposite approach reaches <see cref="TrafficSystem.PermittedGap"/> x the top speed.
+        /// </summary>
+        public double PlayerTop = TrafficSystem.DefaultPlayerTop, PlayerAccel = TrafficSystem.DefaultPlayerAccel;
     }
 
     /// <summary>Spawn options (index.js create): role, speed (null: a random share of the limit), goal lane, explicit route and id, paint, lateral offset.</summary>
@@ -158,6 +163,9 @@ namespace GameSystems.Traffic
             // 0.12.0: permitted lefts only with bicycle bodies (bounded braking, bodies in the box are seen)
             permittedLefts = options.PermittedLefts && options.Bicycle;
             permittedMaxLimit = options.PermittedMaxLimit;
+            playerTop = Math.Max(0, options.PlayerTop);
+            playerAccel = Math.Max(0, options.PlayerAccel);
+            permittedSight = PermittedGap * Math.Max(DefaultPlayerTop, playerTop);
             Network = new TrafficGraph(options.Graph, new TrafficGraphOptions { ParallelSpacing = options.ParallelSpacing, LaneOffsets = options.LaneOffsets });
             var intersectionOf = new Dictionary<string, string>();
             foreach (var node in options.Graph.Nodes) intersectionOf[node.Id] = node.Intersection;

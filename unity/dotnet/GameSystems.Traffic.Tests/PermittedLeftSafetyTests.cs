@@ -20,7 +20,8 @@ namespace GameSystems.Traffic.Tests
         /// <summary>A grid of streets at the given column and row positions, one lane each way 1.675 m off the centre line on the right, stop lines 8 m from each junction.</summary>
         /// <paramref name="wideLefts"/>: lefts swing <paramref name="wideLefts"/> m wider through the box (their control point pushed
         /// out past the corner), so the two opposing lefts' ways cross, as at a junction whose lefts turn behind each other.
-        internal static LaneGraph CityGrid(double[] xs, double[] zs, double limit, string mode = "signal", double wideLefts = 0)
+        /// <paramref name="turnLimit"/>: the limit (m/s) of the turning connectors (default 8, as the straight ones).
+        internal static LaneGraph CityGrid(double[] xs, double[] zs, double limit, string mode = "signal", double wideLefts = 0, double turnLimit = 8)
         {
             var graph = new LaneGraph();
             const double half = 1.675;
@@ -67,7 +68,7 @@ namespace GameSystems.Traffic.Tests
                         double cx = inLane.dx != 0 ? b.X : a.X, cz = inLane.dx != 0 ? a.Z : b.Z;
                         control = new GraphPoint(cx + (inLane.dx - outLane.dx) * wideLefts, cz + (inLane.dz - outLane.dz) * wideLefts);
                     }
-                    graph.Edges.Add(new LaneEdge { Id = "conn:" + inLane.id + "|" + outLane.id, Kind = "connector", From = inLane.id + ":e", To = outLane.id + ":s", SpeedLimit = 8, Turn = turn, Intersection = inLane.to, Control = control });
+                    graph.Edges.Add(new LaneEdge { Id = "conn:" + inLane.id + "|" + outLane.id, Kind = "connector", From = inLane.id + ":e", To = outLane.id + ":s", SpeedLimit = turn == "straight" ? 8 : turnLimit, Turn = turn, Intersection = inLane.to, Control = control });
                 }
             return graph;
         }
@@ -85,14 +86,15 @@ namespace GameSystems.Traffic.Tests
         static void Tick(SimulationScheduler scheduler, double now) =>
             scheduler.Tick(now, new SchedulerContext { Active = true, Ambient = false, ObserverX = 150, ObserverZ = 150 });
 
-        static (TrafficSystem, SimulationScheduler) Make(LaneGraph graph, bool permitted = true, bool bicycle = true, double maxLimit = 13.5, double throughMax = 40)
+        static (TrafficSystem, SimulationScheduler) Make(LaneGraph graph, bool permitted = true, bool bicycle = true, double maxLimit = 13.5, double throughMax = 40,
+            double playerTop = TrafficSystem.DefaultPlayerTop, double playerAccel = TrafficSystem.DefaultPlayerAccel)
         {
             var scheduler = new SimulationScheduler(() => 0);
             var timing = new ActuatedTiming { Even = new StageTiming(6, throughMax, 2.4, 1.3) };
             var traffic = new TrafficSystem(new TrafficSystemOptions
             {
                 Graph = graph, Scheduler = scheduler, Random = TrafficRun.Lcg(5), ParallelSpacing = 0, GroupedJunctions = true, Bicycle = bicycle, Adapter = new Ad(),
-                PermittedLefts = permitted, PermittedMaxLimit = maxLimit, Signals = new ActuatedOptions { Timing = timing },
+                PermittedLefts = permitted, PermittedMaxLimit = maxLimit, Signals = new ActuatedOptions { Timing = timing }, PlayerTop = playerTop, PlayerAccel = playerAccel,
             });
             traffic.SetQuality(Quality.High);
             return (traffic, scheduler);
@@ -163,6 +165,72 @@ namespace GameSystems.Traffic.Tests
             Assert.That(outcome.Entered, Is.Not.NaN, "it turns once the player's car has passed: " + outcome.Report);
             Assert.That(outcome.Least, Is.GreaterThanOrEqualTo(TrafficSystem.PermittedGap), "it never pulls out with the player's car within the gap: " + outcome.Report);
             Assert.That(outcome.Held.ContainsKey("oncoming"), Is.True, outcome.Report);
+        }
+
+        /// <summary>
+        /// The player's vehicle on the street opposite (eastbound left at "1,1", line at x 108), heading west at <paramref name="z"/>:
+        /// at x <paramref name="from"/> past the line when launched, it stands <paramref name="stand"/> s, then accelerates at
+        /// <paramref name="accel"/> from <paramref name="speed"/> up to <paramref name="top"/>; the step returns its time to the line,
+        /// timed as the kit should (from rest while it stands).
+        /// </summary>
+        static Outcome RunPlayer(TrafficSystem traffic, SimulationScheduler scheduler, double z, double from, double speed, double stand = 0, double accel = 0, double top = 0)
+        {
+            var player = new SpatialAgent { Id = "player-car", Kind = "player-car", Obstacle = true, Length = 2.2, Width = 0.8, Speed = speed };
+            const double line = 108;
+            double start = 0, x = line + from, last = 0;
+            void Place() { player.Pose = new TrafficPose(x, z, -Math.PI / 2); player.Stationary = player.Speed < 0.3; scheduler.Spatial.Set(player.Id, x, z, player); }
+            Place();
+            return Run(traffic, scheduler,
+                now => { start = last = now; },
+                now =>
+                {
+                    double dt = now - last;
+                    last = now;
+                    if (now - start >= stand && accel > 0) player.Speed = Math.Min(top, player.Speed + accel * dt);
+                    x -= player.Speed * dt;
+                    Place();
+                    if (x <= line) return double.PositiveInfinity;
+                    return accel > 0 ? TrafficSystem.Arrival(player.Speed, x - line, top, accel) : (x - line) / player.Speed;
+                });
+        }
+
+        [Test]
+        public void TheLeftWaitsForAPlayerComingTheWrongWay()
+        {
+            // the player at 20 m/s down the eastbound lanes (overtaking, or against the traffic), 3.35 m off the opposite lane
+            var graph = CityGrid(new double[] { 0, 100, 200, 300 }, new double[] { 0, 100, 200 }, 13.4);
+            var (traffic, scheduler) = Make(graph);
+            var outcome = RunPlayer(traffic, scheduler, 100 + 1.675, 100, 20);
+            TestContext.WriteLine(outcome.Report);
+            Assert.That(outcome.Entered, Is.Not.NaN, "it turns once the player has passed: " + outcome.Report);
+            Assert.That(outcome.Least, Is.GreaterThanOrEqualTo(TrafficSystem.PermittedGap), "it never pulls out with the wrong-way player within the gap: " + outcome.Report);
+            Assert.That(outcome.Held.ContainsKey("oncoming"), Is.True, outcome.Report);
+        }
+
+        [Test]
+        public void TheLeftWaitsForAPlayerAt48MetresASecond()
+        {
+            // a motorcycle's top speed (TrafficSystemOptions.PlayerTop 52 m/s, as OpenCity passes it): 230 m out, two junctions back
+            var graph = CityGrid(new double[] { 0, 100, 200, 300, 400 }, new double[] { 0, 100, 200 }, 13.4);
+            var (traffic, scheduler) = Make(graph, playerTop: 52, playerAccel: 8);
+            var outcome = RunPlayer(traffic, scheduler, 100 - 1.675, 230, 48);
+            TestContext.WriteLine(outcome.Report);
+            Assert.That(outcome.Entered, Is.Not.NaN, "it turns once the player has passed: " + outcome.Report);
+            Assert.That(outcome.Least, Is.GreaterThanOrEqualTo(TrafficSystem.PermittedGap), "it never pulls out with the player within the gap: " + outcome.Report);
+            Assert.That(outcome.Held.ContainsKey("oncoming"), Is.True, outcome.Report);
+        }
+
+        [Test]
+        public void TheLeftWaitsForAPlayerStandingWhoLaunches()
+        {
+            // the player stands 70 m out (from rest at 8 m/s^2 that is 4.2 s), then floors it 4 s after the left is ready
+            var graph = CityGrid(new double[] { 0, 100, 200, 300 }, new double[] { 0, 100, 200 }, 13.4);
+            var (traffic, scheduler) = Make(graph, playerTop: 52, playerAccel: 8);
+            var outcome = RunPlayer(traffic, scheduler, 100 - 1.675, 70, 0, stand: 4, accel: 8, top: 52);
+            TestContext.WriteLine(outcome.Report);
+            Assert.That(outcome.Entered, Is.Not.NaN, "it turns once the player has passed: " + outcome.Report);
+            Assert.That(outcome.Least, Is.GreaterThanOrEqualTo(TrafficSystem.PermittedGap - 0.1), "it never pulls out with the standing player within the gap from rest: " + outcome.Report);
+            Assert.That(outcome.PulledOut, Is.GreaterThan(4), "it waited while the player stood: " + outcome.Report);
         }
 
         [Test]

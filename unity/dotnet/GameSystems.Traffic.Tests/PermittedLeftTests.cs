@@ -152,19 +152,24 @@ namespace GameSystems.Traffic.Tests
         /// episode of a car first at its line: the time it stood under its own approach's green (the through ball, or its arrow) with a
         /// clear box (HoldReason not body, crosser, runner, player, exit or walker); and how often two cars stood on connectors of one
         /// junction whose ways cross or merge (from different lanes: two from one lane share the start of their ways, one behind the
-        /// other). TrafficRun's entry conflicts count those too, so they are only reported.
+        /// other). TrafficRun's entry conflicts count those too, so they are only reported. The grid is laid out as the city's
+        /// (<see cref="PermittedLeftSafetyTests.CityGrid"/>: cars keep to the right, a left crosses the oncoming lane), and it counts the
+        /// permitted lefts whose way crossed the oncoming through movement's (in the box on the through green) and the samples of cars
+        /// going on that green toward such a left.
         /// </summary>
-        static (double longest, string why, int crossed, int conflicts, int entries, double brake, string brakeWhy, int overlaps, string overlapWhy) Soak(bool permitted, long seed, double seconds)
+        static (double longest, string why, int crossed, int conflicts, int entries, double brake, string brakeWhy, int overlaps, string overlapWhy, int lefts, int watched) Soak(bool permitted, long seed, double seconds)
         {
-            var graph = PassRoomTests.Grid(4, 4, 130);
-            foreach (var item in graph.Intersections) item.Mode = "signal";
+            var at = new double[] { 0, 130, 260, 390, 520 };
+            var graph = PermittedLeftSafetyTests.CityGrid(at, at, 13.4, turnLimit: 5.5);
             var standing = new Dictionary<string, double>();
+            var lefts = new HashSet<string>();
+            var seen = new HashSet<string>();
             double longest = 0; string why = "";
             int crossed = 0, overlaps = 0, watched = 0;
             double brake = 0; string brakeWhy = "", overlapWhy = "";
             var report = TrafficRun.Run(new TrafficRunOptions
             {
-                Graph = graph, Seconds = seconds, Seed = seed, Quality = Quality.High, Density = 35.0 / 26, ObserverX = 195, ObserverZ = 195, Bicycle = true,
+                Graph = graph, Seconds = seconds, Seed = seed, Quality = Quality.High, Density = Density, ObserverX = 260, ObserverZ = 260, Bicycle = true,
                 PermittedLefts = permitted, TrackStuck = false,
                 OnStep = (traffic, step, now) =>
                 {
@@ -187,6 +192,13 @@ namespace GameSystems.Traffic.Tests
                     foreach (var car in traffic.Cars)
                     {
                         var edge = net.Edge(car.Edge);
+                        if (edge.IsConnector && edge.Turn == "left" && seen.Add(car.Id + "@" + edge.Id) && car.S < 2 && traffic.Phase(edge.Intersection) is { } on && on.Green != null && on.Green != edge.Group
+                            && SignalFaces.IsLeftOf(edge.Group, on.Green, out _)
+                            && !(traffic.SinceGreen(edge.Intersection, edge.Group) is double since && since < 5) // not one going on its arrow's amber
+                            && net.ById.Values.Any(c => c.IsConnector && c.Intersection == edge.Intersection && c.Turn == "straight" && c.Group == on.Green && c.Incoming != edge.Incoming && TrafficSystem.EdgesCross(edge, c)))
+                        {
+                            lefts.Add(car.Id + "@" + edge.Id);
+                        }
                         if (edge.IsConnector)
                         {
                             if (!inside.TryGetValue(edge.Intersection, out var list)) inside[edge.Intersection] = list = new List<TrafficEdge>();
@@ -211,7 +223,7 @@ namespace GameSystems.Traffic.Tests
                     }
                 },
             });
-            return (longest, why, crossed, report.Conflicts, report.Entries["signal"], brake, brakeWhy + Invariant($" [{watched} samples]"), overlaps, overlapWhy);
+            return (longest, why, crossed, report.Conflicts, report.Entries["signal"], brake, brakeWhy + Invariant($" [{watched} samples]"), overlaps, overlapWhy, lefts.Count, watched);
         }
 
         /// <summary>
@@ -271,6 +283,10 @@ namespace GameSystems.Traffic.Tests
             return car.Length / 2 * Math.Abs(fx * ax + fz * az) + TrafficSystem.HalfWidth * Math.Abs(fz * ax - fx * az);
         }
 
+        /// <summary>The fewest permitted lefts across the oncoming through way a 600 s soak must see (so the safety checks see some).</summary>
+        const int MinLefts = 20;
+        const double Density = 35.0 / 26;
+
         [TestCase(7)]
         [TestCase(1704)]
         public void OnADowntownGridNoCarStandsLongUnderItsGreenAndNoWaysCross(long seed)
@@ -281,6 +297,10 @@ namespace GameSystems.Traffic.Tests
             TestContext.WriteLine(Invariant($"permitted: longest under its green {on.longest:0.0} s ({on.why}); crossing ways occupied {on.crossed}, entry conflicts {on.conflicts}, entries {on.entries}"));
             TestContext.WriteLine(Invariant($"hardest braking toward a left turning across on the green: off {off.brake:0.0} m/s^2 ({off.brakeWhy}), permitted {on.brake:0.0} m/s^2 ({on.brakeWhy})"));
             TestContext.WriteLine(Invariant($"car bodies overlapping: off {off.overlaps} ({off.overlapWhy}), permitted {on.overlaps} ({on.overlapWhy})"));
+            TestContext.WriteLine(Invariant($"permitted lefts across the oncoming through way: off {off.lefts}, permitted {on.lefts}; cars watched going on that green toward one {on.watched}"));
+            Assert.That(off.lefts, Is.Zero, "protected only: no left turns on the through green");
+            Assert.That(on.lefts, Is.GreaterThanOrEqualTo(MinLefts), "permitted lefts across the oncoming lane");
+            Assert.That(on.watched, Is.GreaterThan(0), "no car went on its green toward a permitted left (the braking check saw nothing)");
             Assert.That(on.longest, Is.LessThan(20), "a car first at its line stood this long under its own approach's green with a clear box: " + on.why);
             Assert.That(on.crossed, Is.Zero, "two cars on crossing or merging ways in one junction at once");
             Assert.That(on.brake, Is.LessThanOrEqualTo(4.5), "a car on its green braked this hard for a permitted left: " + on.brakeWhy);

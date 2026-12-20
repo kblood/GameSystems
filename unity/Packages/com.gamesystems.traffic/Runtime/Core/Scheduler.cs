@@ -78,6 +78,15 @@ namespace GameSystems.Traffic
             return output;
         }
 
+        /// <summary>Every value <paramref name="accept"/> takes, wherever it is, appended to <paramref name="output"/> (one pass over the entries).</summary>
+        public List<T> All(Func<T, string, bool> accept, List<T> output = null)
+        {
+            output ??= new List<T>();
+            foreach (var item in entries.Values)
+                if (accept == null || accept(item.Value, item.Id)) output.Add(item.Value);
+            return output;
+        }
+
         public void Clear() { cells.Clear(); entries.Clear(); }
         public int Size => entries.Count;
     }
