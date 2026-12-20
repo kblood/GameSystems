@@ -68,10 +68,14 @@ namespace GameSystems.Traffic
         public Coordination Coordination;
     }
 
-    /// <summary>Detector reading for one stage: <c>Call</c> latches a call, <c>Extend</c> restarts the gap timer.</summary>
+    /// <summary>
+    /// Detector reading for one stage: <c>Call</c> latches a call, <c>Extend</c> restarts the gap timer. <c>Held</c>: the stage's first car
+    /// at the line waits only for a car still standing in the junction across its way, so while the stage is green it neither gaps out
+    /// nor runs out (up to <see cref="SignalControllerOptions.HeldMax"/> a green): the green is not spent on a box nobody can enter.
+    /// </summary>
     public sealed class SignalReading
     {
-        public bool Call, Extend;
+        public bool Call, Extend, Held;
         public SignalReading() { }
         public SignalReading(bool call, bool extend) { Call = call; Extend = extend; }
     }
@@ -118,6 +122,8 @@ namespace GameSystems.Traffic
         public long WalkElapsed, WalkEnded;
         public bool[] Calls;
         public SignalHistoryRow[] History;
+        /// <summary>Steps this green has already been kept for a held stage (<see cref="SignalReading.Held"/>); 0 in an older snapshot.</summary>
+        public long HeldUsed;
     }
 
     public sealed class SignalControllerOptions
@@ -125,6 +131,11 @@ namespace GameSystems.Traffic
         public double Step = 0.1;
         public int History = 48;
         public double MaxCatchUp = 120;
+        /// <summary>
+        /// The most a green is kept (s) while its stage reads <see cref="SignalReading.Held"/>: a car standing in the box for walkers
+        /// gets this long to clear before the waiting stage loses its green anyway. 0: a held reading changes nothing.
+        /// </summary>
+        public double HeldMax = 10;
     }
 
     /// <summary>
@@ -156,6 +167,7 @@ namespace GameSystems.Traffic
         private readonly bool concurrent;
         private readonly long[] walkClearT = new long[2];
         private readonly long lateWalkT, turnAfterT;
+        private readonly long heldMaxT;
         // the stage whose green the walkers along x (0) and z (1) cross beside: the axis's through stage, else its first stage; -1: none
         private readonly int[] walkStage = { -1, -1 };
 
@@ -166,6 +178,7 @@ namespace GameSystems.Traffic
         private long elapsed;
         private long? conflictAt;
         private long lastExtend;
+        private long heldUsed;
         private bool pedCall;
         private long lastPed = -1000000000;
         private readonly bool[] pedAxis = new bool[2];
@@ -229,6 +242,7 @@ namespace GameSystems.Traffic
             Step = options.Step;
             historySize = options.History;
             maxCatchUp = options.MaxCatchUp;
+            heldMaxT = T(options.HeldMax);
             stages = Plan.Stages;
             count = stages.Count;
             minT = new long[count]; maxT = new long[count]; gapT = new long[count]; clearT = new long[count];
@@ -306,7 +320,7 @@ namespace GameSystems.Traffic
 
         private void BeginGreen(int j)
         {
-            at = j; mode = "green"; elapsed = 0; conflictAt = null; lastExtend = tick; calls[j] = false; walk = WalkLamp.DontWalk; walkElapsed = 0; walkEnded = -1000000000;
+            at = j; mode = "green"; elapsed = 0; conflictAt = null; lastExtend = tick; heldUsed = 0; calls[j] = false; walk = WalkLamp.DontWalk; walkElapsed = 0; walkEnded = -1000000000;
         }
 
         private int Home() => restAt >= 0 ? restAt : hasWave ? waveStage : at;
@@ -363,6 +377,14 @@ namespace GameSystems.Traffic
             if (mode == "green")
             {
                 if (Read(readings, stages[at].Id)?.Extend == true) lastExtend = tick;
+                // the first car at the line waits only for a car still in the box across its way: the green neither gaps out nor runs out
+                // meanwhile (the max-out clock stands still), for at most heldMaxT a green
+                if (heldUsed < heldMaxT && Read(readings, stages[at].Id)?.Held == true)
+                {
+                    heldUsed++;
+                    lastExtend = tick;
+                    if (conflictAt != null) conflictAt = conflictAt.Value + 1;
+                }
                 int other = Pick(at);
                 // the walkers beside this green finish their crossing first: no gap-out, max-out, rest change or wave end until it is clear
                 if (walk != WalkLamp.DontWalk)
@@ -410,7 +432,7 @@ namespace GameSystems.Traffic
             started = true;
             tick = (long)Math.Floor(now / Step + 1e-9);
             at = restAt >= 0 ? restAt : hasWave ? waveStage : 0;
-            mode = "green"; elapsed = minT[at]; conflictAt = null; lastExtend = tick - gapT[at];
+            mode = "green"; elapsed = minT[at]; conflictAt = null; lastExtend = tick - gapT[at]; heldUsed = 0;
             walk = WalkLamp.DontWalk; walkElapsed = 0; walkEnded = -1000000000;
             history.Clear();
             Record();
@@ -492,14 +514,14 @@ namespace GameSystems.Traffic
         {
             V = concurrent ? 2 : 1, Tick = tick, Started = started, At = at, Mode = mode, Elapsed = elapsed, ConflictAt = conflictAt, LastExtend = lastExtend,
             PedCall = pedCall, LastPed = lastPed, PedCallX = pedAxis[0], PedCallZ = pedAxis[1], Walk = (int)walk, WalkElapsed = walkElapsed, WalkEnded = walkEnded,
-            Calls = (bool[])calls.Clone(), History = history.ToArray(),
+            Calls = (bool[])calls.Clone(), History = history.ToArray(), HeldUsed = heldUsed,
         };
 
         public SignalController Restore(SignalSnapshot saved)
         {
             if (saved == null || (saved.V != 1 && saved.V != 2) || saved.Calls == null || saved.Calls.Length != count) throw new ArgumentException("signal snapshot does not match this plan");
             tick = saved.Tick; started = saved.Started; at = saved.At; mode = saved.Mode; elapsed = saved.Elapsed; conflictAt = saved.ConflictAt;
-            lastExtend = saved.LastExtend; pedCall = saved.PedCall; lastPed = saved.LastPed;
+            lastExtend = saved.LastExtend; heldUsed = Math.Max(0, saved.HeldUsed); pedCall = saved.PedCall; lastPed = saved.LastPed;
             bool v2 = saved.V == 2;
             pedAxis[0] = v2 && saved.PedCallX; pedAxis[1] = v2 && saved.PedCallZ;
             walk = v2 && saved.Walk >= 0 && saved.Walk <= 2 ? (WalkLamp)saved.Walk : WalkLamp.DontWalk; walkElapsed = v2 ? saved.WalkElapsed : 0; walkEnded = v2 ? saved.WalkEnded : -1000000000;

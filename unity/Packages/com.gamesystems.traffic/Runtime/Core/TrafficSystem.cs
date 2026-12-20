@@ -154,6 +154,9 @@ namespace GameSystems.Traffic
             {
                 actuated = new ActuatedSignals(Network, MajorOf, options.Signals?.Timing, options.Signals?.Pedestrian, options.Signals?.Coordination, options.Signals?.Controller);
                 actuated.CrossingLength = options.Signals?.CrossingLength;
+                // a car stopped in the box (for walkers at its exit, in bicycle mode) must not spend the short protected arrow of the
+                // left-turner waiting at its line for it: that one would wait a whole cycle more (a through stage is long enough as it is)
+                if (bicycle) actuated.Held = (intersection, car, next) => next.Group != null && next.Group.IndexOf(':') >= 0 && (BodyInJunction(next, car) || CrosserIn(intersection, car, next));
             }
             unregister = scheduler.Register("traffic", (context, _) => context.Active ? TrafficQualityConfig.For(quality).Hz[0] : 0, Update);
         }
@@ -356,6 +359,24 @@ namespace GameSystems.Traffic
             if (crossers.TryGetValue(id, out var list)) list.Remove(car);
         }
 
+        /// <summary>
+        /// Is a car on a connector of signalled junction <paramref name="intersection"/> in the way of <paramref name="car"/> entering by
+        /// <paramref name="next"/>: one bound for the same exit, or one left over from another group whose path crosses it.
+        /// </summary>
+        private bool CrosserIn(TrafficIntersection intersection, TrafficCar car, TrafficEdge next)
+        {
+            if (!crossers.TryGetValue(intersection.Id, out var list)) return false;
+            foreach (var other in list)
+            {
+                if (other == car) continue;
+                var edge = Network.Edge(other.Edge);
+                if (edge.Outgoing == next.Outgoing) return true;
+                // a car left over from the previous phase only holds back those whose paths cross its own
+                if (edge.Group != next.Group && PathsCross(edge, next)) return true;
+            }
+            return false;
+        }
+
         /// <summary>Is another car in the junction in a way that stops <paramref name="car"/> entering by <paramref name="next"/>?</summary>
         private bool JunctionBusy(TrafficIntersection intersection, TrafficCar car, TrafficEdge next)
         {
@@ -367,16 +388,7 @@ namespace GameSystems.Traffic
             {
                 // one still on its lane that runs the end of its green crosses as surely as one inside
                 if (bicycle && RunnerCrosses(intersection, car, next, SignalNow(intersection).Green)) return true;
-                if (!crossers.TryGetValue(intersection.Id, out var list)) return false;
-                foreach (var other in list)
-                {
-                    if (other == car) continue;
-                    var edge = Network.Edge(other.Edge);
-                    if (edge.Outgoing == next.Outgoing) return true;
-                    // a car left over from the previous phase only holds back those whose paths cross its own
-                    if (edge.Group != next.Group && PathsCross(edge, next)) return true;
-                }
-                return false;
+                return CrosserIn(intersection, car, next);
             }
             // SIG-1: cars whose paths do not meet may be inside a real-scale stop or yield junction together; the turn order is unchanged.
             if (groupedJunctions && unsignalledGroups)
@@ -1318,6 +1330,38 @@ namespace GameSystems.Traffic
         {
             if (!Network.Intersections.TryGetValue(intersectionId, out var intersection) || intersection.Mode != "signal") return null;
             return SignalNow(intersection);
+        }
+
+        /// <summary>
+        /// What keeps <paramref name="car"/> from entering the signalled junction at the end of its lane now, read the way the car itself
+        /// reads its road ahead but without changing the car (a diagnostic for meters and soak tests): null when it is not on a lane that ends
+        /// at a signal or nothing holds it. Otherwise, in the order the car checks them: "player" (the player's vehicle moves across its
+        /// way), "body" (another car's body is inside the junction across it), "runner" (a car runs the end of its green across it),
+        /// "crosser" (a car in the junction takes its exit or crosses its path), "exit" (no room on its exit lane, or the exit is closed),
+        /// "walker" (the host holds it for a walker on its crossing), "red" (its movement's group has no green).
+        /// </summary>
+        public string HoldReason(TrafficCar car)
+        {
+            if (car == null) return null;
+            var edge = Network.Edge(car.Edge);
+            var next = NextEdge(car);
+            if (edge == null || next == null || !edge.IsLane || next.IsLane) return null;
+            var intersection = Network.Intersections.Get(next.Intersection);
+            if (intersection == null || intersection.Mode != "signal") return null;
+            if (PlayerInJunction(next)) return "player";
+            if (bicycle && BodyInJunction(next, car)) return "body";
+            if (groupedJunctions)
+            {
+                if (bicycle && RunnerCrosses(intersection, car, next, SignalNow(intersection).Green)) return "runner";
+                if (CrosserIn(intersection, car, next)) return "crosser";
+            }
+            else if (crossing.TryGetValue(intersection.Id, out TrafficCar inside) && inside != car) return "crosser";
+            string outgoing = next.Next[0];
+            TrafficCar first = laneCars.TryGetValue(outgoing, out var queue) && queue.Count > 0 ? queue[0] : null;
+            if (Network.IsClosed(outgoing) || (first != null ? first.S - Span(car, first) : double.PositiveInfinity) < 2.5) return "exit";
+            if (adapter.Crossing(intersection.Id, next)) return "walker";
+            if (SignalNow(intersection).Green != next.Group) return "red";
+            return null;
         }
 
         /// <summary>Seconds since <paramref name="group"/> last had green at a signalled junction (0 while it has it); null when out of the kept history.</summary>

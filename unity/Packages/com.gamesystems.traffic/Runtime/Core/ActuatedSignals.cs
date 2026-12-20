@@ -104,6 +104,15 @@ namespace GameSystems.Traffic
         public Func<TrafficIntersection, string, double> CrossingLength;
         /// <summary>The walking speed the clearance is timed for (m/s).</summary>
         public double ClearanceSpeed = 1.4;
+        /// <summary>
+        /// Whether the first car of an approach, standing at its line, is kept out of the junction only by a car still inside it across its
+        /// way (one stopped in the box for walkers, say): the car, the connector it waits to take. When it is, that car's stage reads
+        /// <see cref="SignalReading.Held"/> and keeps its green until the box clears (bounded by <see cref="SignalControllerOptions.HeldMax"/>).
+        /// Null: no stage is ever held (the JS kit).
+        /// </summary>
+        public Func<TrafficIntersection, TrafficCar, TrafficEdge, bool> Held;
+        /// <summary>A car counts as waiting at its line for <see cref="Held"/> within this of the lane's end (m), below <see cref="WaitingSpeed"/>.</summary>
+        public const double HeldRange = 8;
         public readonly OrderedMap<string, SignalController> Controllers = new OrderedMap<string, SignalController>();
         private readonly HashSet<string> pedestrians = new HashSet<string>();
         public readonly List<TrafficIntersection> Signalled = new List<TrafficIntersection>();
@@ -166,7 +175,7 @@ namespace GameSystems.Traffic
 
         // Detector readings from the cars on the approach lanes: a car heading for a stage's movement within CallRange calls it, and one in the
         // stage's extension zone (the dilemma zone included) holds its green. A car stopped far from the line (a queue tail) does not extend.
-        private Dictionary<string, SignalReading> Sense(JunctionInfo item, OrderedMap<string, List<TrafficCar>> laneCars, DriverReading? player)
+        private Dictionary<string, SignalReading> Sense(TrafficIntersection intersection, JunctionInfo item, OrderedMap<string, List<TrafficCar>> laneCars, DriverReading? player)
         {
             foreach (string key in item.readingKeys) item.readings[key] = null;
             foreach (var lane in item.Lanes)
@@ -182,6 +191,9 @@ namespace GameSystems.Traffic
                     if (group == null) continue;
                     var reading = Reading(item, group);
                     if (!reading.Extend && toEnd < ExtendRange(car.Speed) && (car.Speed > 1 || toEnd < 14)) reading.Extend = true;
+                    // the lane's first car (the list runs by S), stopped at its line, that only a car still in the box keeps out
+                    if (Held != null && !reading.Held && car == list[list.Count - 1] && toEnd < HeldRange && car.Speed < WaitingSpeed && turn.IsConnector
+                        && Held(intersection, car, turn)) reading.Held = true;
                 }
             }
             if (player.HasValue) SenseDriver(item, player.Value);
@@ -233,7 +245,7 @@ namespace GameSystems.Traffic
                     if (!waiting) continue;
                 }
                 var controller = ControllerOf(intersection);
-                var readings = Sense(info, laneCars, player);
+                var readings = Sense(intersection, info, laneCars, player);
                 bool both = pedestrians.Remove(id), x = pedestrians.Remove(id + "|x"), z = pedestrians.Remove(id + "|z");
                 controller.Advance(now, readings, both || x, both || z);
             }

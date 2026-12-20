@@ -9,7 +9,7 @@ namespace GameSystems.Traffic.Tests
     /// <summary>0.10.1 fifth review: the car behind backs off to give a car waiting to pass room to turn out, only where that helps.</summary>
     public class PassRoomTests
     {
-        static LaneGraph Grid(int cols, int rows, double spacing)
+        internal static LaneGraph Grid(int cols, int rows, double spacing)
         {
             var graph = new LaneGraph();
             string J(int c, int r) => c + "," + r;
