@@ -31,8 +31,10 @@ namespace GameSystems.Crowd.Tests
                 sim.Tick(now, 120, graph.Curb, 120, true);
                 foreach (var a in sim.Ambient)
                 {
-                    // Making for a short line's strip (the gate at a corner joint).
-                    var edge = !a.Expired && a.HasEntry && !a.Edge.IsCrossing && a.Edge.Length < shortLength ? a.Edge : null;
+                    // Making for a short line's strip (the gate at a corner joint) on the way along the pavement (one going on
+                    // over a crossing that does not let it yet still waits at the joint's far end, at the crossing's mouth).
+                    var edge = !a.Expired && a.HasEntry && !a.Edge.IsCrossing && a.Edge.Length < shortLength &&
+                        a.Route.Count > 0 && a.Route[0].From == a.Edge.To && !a.Route[0].IsCrossing ? a.Edge : null;
                     if (edge != null && (!heading.TryGetValue(a, out var before) || before != edge)) onto++;
                     if (edge != null) heading[a] = edge; else heading.Remove(a);
                 }

@@ -54,7 +54,8 @@ namespace GameSystems.Crowd
         public double Reach = 0.3;
         /// <summary>
         /// A walker reaching a corner whose next line (not a crossing) is shorter than this many metres goes straight on to the
-        /// line after it, without first walking onto the short one (a run of short lines, while they add up to less than this). A short line's strip narrows to <see cref="Portal"/> at both
+        /// line after it, without first walking onto the short one (a run of short lines, while they add up to less than this), when its route goes on at once (along a line, or over a
+        /// crossing that lets it). A short line's strip narrows to <see cref="Portal"/> at both
         /// ends, so it is a gate a body wide; at a busy corner the walkers waiting to get onto it from both sides, and those
         /// waiting for the crossing beside it, held one another there for minutes. 0: off (every line is walked, as before 0.3.15).
         /// </summary>

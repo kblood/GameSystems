@@ -837,9 +837,11 @@ namespace GameSystems.Crowd
                 actor.Edge = link;
                 actor.Crossing = link.Crossing;
                 actor.Goal = link.To;
-                if (passed + link.Length < o.PassShort && !link.IsCrossing)
+                if (passed + link.Length < o.PassShort && !link.IsCrossing && !panic && actor.Route.Count > 0 && actor.Route[0].From == link.To &&
+                    (!actor.Route[0].IsCrossing || CanCross(actor.Route[0], false)))
                 {
-                    // A short line (a joint at a corner, or a run of them): on to the line after it, as if at its far end already.
+                    // A short line (a joint at a corner, or a run of them): on to the line after it, as if at its far end already
+                    // (only onto a line the walker goes on along at once, so it never stands off the short line's strip).
                     passed += link.Length;
                     goto next;
                 }
