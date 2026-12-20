@@ -79,6 +79,8 @@ namespace GameSystems.Traffic
         public double Lateral, YawOffset, Avoid, LaybyNow;
         public double? Layby;
         public bool CloseLane, Braking, Priority, Abandoning, Proxy;
+        /// <summary>0.11.0: put at the kerb, it keeps its <see cref="Lateral"/> offset while halted (SpawnOptions.HoldOffset).</summary>
+        public bool HoldOffset;
         public IdmTuning Idm;
         public double Wheelbase, MaxSteer, Lookahead, Politeness;
         /// <summary>

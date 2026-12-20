@@ -66,6 +66,8 @@ namespace GameSystems.Traffic
         public List<string> Route;
         public double Lateral, YawOffset;
         public bool CloseLane;
+        /// <summary>0.11.0: the car stands at the kerb (<see cref="Lateral"/> off its line): it keeps the offset while <see cref="Halt"/> holds it, so it pulls out once it goes.</summary>
+        public bool HoldOffset;
     }
 
     public sealed class TrafficStats
@@ -198,7 +200,7 @@ namespace GameSystems.Traffic
             car.Goal = o.Goal;
             car.PathVersion = Network.Version;
             car.Last = now; car.Due = now;
-            car.Lateral = o.Lateral; car.YawOffset = o.YawOffset; car.CloseLane = o.CloseLane;
+            car.Lateral = o.Lateral; car.YawOffset = o.YawOffset; car.CloseLane = o.CloseLane; car.HoldOffset = o.HoldOffset;
             if (!string.IsNullOrEmpty(o.ModelId)) car.ModelId = o.ModelId;
             var profile = adapter.Profile(car) ?? TrafficProfile.Default;
             car.Length = profile.Length; car.Idm = profile.Idm; car.Wheelbase = profile.Wheelbase; car.MaxSteer = profile.MaxSteer;
@@ -834,7 +836,8 @@ namespace GameSystems.Traffic
                 if (bicycle && dt > 0) car.Accel = (car.Speed - before) / dt;
                 car.S += step;
                 if (permit && car.S >= edge.Length) Advance(car, edge, next);
-                car.Lateral *= Math.Exp(-3.2 * dt);
+                // 0.11.0: a car put at the kerb (HoldOffset) keeps its sideways offset while halted, and pulls out once it goes
+                if (!(car.HoldOffset && car.HaltUntil > now)) car.Lateral *= Math.Exp(-3.2 * dt);
                 if (car.Layby != null || JsMath.Truthy(car.LaybyNow))
                 {
                     car.LaybyNow = car.LaybyNow + ((car.Layby ?? 0) - car.LaybyNow) * JsMath.Min(1, dt * 1.6);

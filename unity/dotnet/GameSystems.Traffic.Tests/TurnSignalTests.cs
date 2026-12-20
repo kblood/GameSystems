@@ -35,14 +35,22 @@ namespace GameSystems.Traffic.Tests
             Connector("east", "left");
             Connector("west", "right");
             Connector("north", "straight");
+            graph.Intersections.Add(new LaneIntersection
+            {
+                Id = "j", X = 0, Z = 100, Incoming = new List<string> { "in" }, Outgoing = new List<string> { "east", "west", "north" },
+            });
+            foreach (var node in graph.Nodes) if (node.Id == "in:e" || node.Id.EndsWith(":s") && node.Id != "in:s") node.Intersection = "j";
             return graph;
         }
 
-        static TrafficSystem Make()
+        static TrafficSystem Make() => Make(false, out _);
+
+        static TrafficSystem Make(bool bicycle, out SimulationScheduler scheduler)
         {
+            scheduler = new SimulationScheduler(() => 0);
             var traffic = new TrafficSystem(new TrafficSystemOptions
             {
-                Graph = Junction(), Scheduler = new SimulationScheduler(() => 0), Random = TrafficRun.Lcg(5), ParallelSpacing = 0, GroupedJunctions = true,
+                Graph = Junction(), Scheduler = scheduler, Random = TrafficRun.Lcg(5), ParallelSpacing = 0, GroupedJunctions = true, Bicycle = bicycle,
             });
             traffic.SetQuality(Quality.High);
             return traffic;
@@ -127,6 +135,30 @@ namespace GameSystems.Traffic.Tests
             both2.Lateral = 0;
             both2.Pose = TrafficGraph.SampleArc(traffic.Network.Edge("in"), both2.S);
             Assert.That(TurnSignals.Of(traffic, both2), Is.EqualTo(TurnSignal.Right), "then the turn");
+        }
+
+        /// <summary>A car put at the kerb and held there (a parked car joining traffic) blinks while it waits, then pulls out.</summary>
+        [TestCase(false)]
+        [TestCase(true)]
+        public void AHaltedCarKeepsItsKerbOffsetAndPullsOutOnceItGoes(bool bicycle)
+        {
+            var traffic = Make(bicycle, out var scheduler);
+            var car = traffic.Spawn("in", 20, new SpawnOptions { Speed = 0, Lateral = 2.6, HoldOffset = true, Route = new List<string> { "in", "turn:in:north", "north" } });
+            traffic.Halt(car.Id, 2);
+            double now = 0;
+            void Run(double until)
+            {
+                for (; now < until; now += 0.05)
+                    scheduler.Tick(now, new SchedulerContext { Active = true, Ambient = false, ObserverX = 0, ObserverZ = 20 });
+            }
+            Run(1.5);
+            Assert.That(TurnSignals.LaneOffset(traffic, car), Is.EqualTo(2.6).Within(0.05), "held at the kerb");
+            Assert.That(car.S, Is.EqualTo(20).Within(0.05));
+            Assert.That(TurnSignals.Of(traffic, car), Is.EqualTo(TurnSignal.Left), "blinking towards the lane");
+            Run(12);
+            Assert.That(car.Pose.Z, Is.GreaterThan(25), "it drove off");
+            Assert.That(Math.Abs(TurnSignals.LaneOffset(traffic, car)), Is.LessThan(TurnSignals.PullOutOffset), "back on its line");
+            Assert.That(TurnSignals.Of(traffic, car), Is.EqualTo(TurnSignal.None));
         }
 
         [Test]
