@@ -52,7 +52,9 @@ namespace GameSystems.Traffic
         /// <summary>0.10.1: given up before it was beside the obstacle, it turns back onto its own line.</summary>
         public bool Retreat;
 
-        public bool Passes(SpatialAgent agent) => agent != null && (agent == Obstacle || Others != null && Others.Contains(agent));
+        /// <summary>One of the obstacles it passes, still standing (one that drove off is braked for as anything else).</summary>
+        public bool Passes(SpatialAgent agent) =>
+            agent != null && agent.Stationary && agent.Obstacle && (agent == Obstacle || Others != null && Others.Contains(agent));
     }
 
     /// <summary>A traffic car (index.js create): where it is on the graph, its route, IDM profile and the latches of the junction logic.</summary>
@@ -106,6 +108,10 @@ namespace GameSystems.Traffic
         public PassState Pass;
         public double? PassWait;
         public double PassAfter;
+        /// <summary>0.10.1: the blocker the stand-back was last worked out for, whether it stands back for it, and when.</summary>
+        public SpatialAgent StandFor;
+        public bool StandOk;
+        public double StandCheckedAt = double.NegativeInfinity;
 
         public TrafficCar() { Kind = "traffic"; }
         public override bool Siren => Response != null && Response.Siren;
