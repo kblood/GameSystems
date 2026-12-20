@@ -87,6 +87,25 @@ namespace GameSystems.Smashables
         /// <summary>The piece in <paramref name="slot"/> has settled (or was frozen by the host).</summary>
         public void Rest(int slot) { if (state[slot] == PieceState.Live) state[slot] = PieceState.Resting; }
 
+        /// <summary>
+        /// The piece at rest in <paramref name="slot"/> moves again (a car knocked it): it counts live, and when that puts the live cap
+        /// over, the oldest other live piece is put to rest (<paramref name="rest"/>, else -1), as <see cref="Take"/> does. False (and
+        /// nothing changes) when the slot is not at rest or the tier moves no pieces at all.
+        /// </summary>
+        public bool Wake(int slot, double now, out int rest)
+        {
+            rest = -1;
+            if (slot < 0 || slot >= state.Length || state[slot] != PieceState.Resting || liveCap == 0) return false;
+            if (Count(PieceState.Live) >= liveCap)
+            {
+                rest = Oldest(PieceState.Live, null, false);
+                if (rest >= 0) state[rest] = PieceState.Resting;
+            }
+            state[slot] = PieceState.Live;
+            born[slot] = now;
+            return true;
+        }
+
         /// <summary>The piece in <paramref name="slot"/> went back to the pool (its prop reset).</summary>
         public void Free(int slot) => state[slot] = PieceState.Free;
 

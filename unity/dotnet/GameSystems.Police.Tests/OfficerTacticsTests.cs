@@ -145,6 +145,46 @@ namespace GameSystems.Police.Tests
             Assert.That(slow.Result, Is.EqualTo(CuffResult.Busted));
         }
 
+        /// <summary>0.7.3: a player mashing six or more a second breaks free though he starts 0.6 s late, at any frame rate; a
+        /// frame that hitches does not eat the time; four a second is still busted.</summary>
+        [TestCase(6.0, 60.0), TestCase(6.0, 12.0), TestCase(8.0, 60.0), TestCase(8.0, 8.0), TestCase(7.0, 25.0)]
+        public void SixPressesASecondBreakFreeAtAnyFrameRate(double rate, double fps)
+        {
+            var c = new CuffAttempt();
+            double t = 0, next = 0.6, dt = 1 / fps;
+            while (!c.Done && t < 10)
+            {
+                t += dt;
+                int n = 0;
+                while (next <= t) { n++; next += 1 / rate; } // the presses inside this frame, all counted
+                c.Press(n);
+                c.Step(dt);
+            }
+            Assert.That(c.Result, Is.EqualTo(CuffResult.BrokeFree), $"{rate}/s at {fps} fps: {c.Presses} presses, progress {c.Progress:0.00}");
+        }
+
+        [Test]
+        public void FourPressesASecondAreBustedAndAHitchDoesNotEatTheTime()
+        {
+            var c = new CuffAttempt();
+            double t = 0, next = 0.3;
+            while (!c.Done && t < 10)
+            {
+                t += 1 / 60.0;
+                int n = 0;
+                while (next <= t) { n++; next += 0.25; }
+                c.Press(n);
+                c.Step(1 / 60.0);
+            }
+            Assert.That(c.Result, Is.EqualTo(CuffResult.Busted));
+            Assert.That(OfficerRules.CuffSeconds, Is.EqualTo(3.0));
+
+            var hitch = new CuffAttempt();
+            hitch.Step(0.8); // one stalled frame
+            Assert.That(hitch.Elapsed, Is.EqualTo(OfficerRules.CuffMaxStep).Within(1e-9));
+            Assert.That(hitch.Done, Is.False);
+        }
+
         [Test]
         public void TheScannerHasALineForEachEscalation()
         {
