@@ -1,8 +1,8 @@
 {
   "name": "com.gamesystems.saves",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "displayName": "GameSystems Saves",
-  "description": "Engine-free save games for a GTA-like game: SaveGame (the minimum a player expects back: where he stands, cash, health and armour, guns and ammunition, story progress, the cars and where they are parked), SaveJson (strict, indented, reflection-free JSON, so IL2CPP strips nothing it needs), SaveStore (an autosave and three slots as versioned JSON files in one folder, written atomically; a missing, corrupt or other-version file is reported, never thrown, and never migrated) and SaveRules (when a quick-save is refused). Runtime/Core has no UnityEngine reference and is tested with dotnet test.",
+  "description": "Engine-free save games for a GTA-like game: SaveGame (the minimum a player expects back: where he stands, cash, health and armour, guns and ammunition, story progress, the cars and where they are parked), SaveJson (strict, indented, reflection-free JSON, so IL2CPP strips nothing it needs), SaveStore (an autosave and three slots as versioned JSON files in one folder, written atomically; a missing, corrupt or other-version file is reported, never thrown, and never migrated), SaveRules (when a quick-save is refused) and FirstRunTips (show-once tips a save remembers in its flags). Runtime/Core has no UnityEngine reference and is tested with dotnet test.",
   "unity": "6000.3",
   "license": "MIT",
   "author": { "name": "GameSystems" }

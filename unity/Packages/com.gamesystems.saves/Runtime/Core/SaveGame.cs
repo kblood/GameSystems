@@ -73,6 +73,10 @@ namespace GameSystems.Saves
         public readonly List<SavedWeapon> Weapons = new List<SavedWeapon>();
         public readonly List<SavedMission> Missions = new List<SavedMission>();
         public readonly List<SavedCar> Cars = new List<SavedCar>();
+        /// <summary>Marks the host keeps per save, plain ids in ordinal order (OpenCity: the first-run tips already shown,
+        /// "tip.cars"; see <see cref="FirstRunTips"/>). Written only when there are any, so a save without them reads, and
+        /// writes, exactly as before (same <see cref="Version"/>, no migration); a missing or malformed "flags" reads as none.</summary>
+        public readonly SortedSet<string> Flags = new SortedSet<string>(StringComparer.Ordinal);
 
         /// <summary>The passes of mission <paramref name="id"/> (0: never passed).</summary>
         public int Passes(string id)
@@ -106,7 +110,7 @@ namespace GameSystems.Saves
             var cars = new List<object>();
             foreach (var c in Cars)
                 cars.Add(new Dictionary<string, object> { ["model"] = c.Model, ["paint"] = c.Paint, ["role"] = c.Role, ["place"] = Tree(c.Place) });
-            return new Dictionary<string, object>
+            var tree = new Dictionary<string, object>
             {
                 ["schema"] = Schema,
                 ["version"] = Version,
@@ -126,6 +130,13 @@ namespace GameSystems.Saves
                 ["missions"] = missions,
                 ["cars"] = cars,
             };
+            if (Flags.Count > 0)
+            {
+                var flags = new List<object>();
+                foreach (string f in Flags) flags.Add(f);
+                tree["flags"] = flags;
+            }
+            return tree;
         }
 
         public string ToJson() => SaveJson.Write(ToTree());
@@ -179,6 +190,9 @@ namespace GameSystems.Saves
                 if (string.IsNullOrEmpty(model)) continue;
                 save.Cars.Add(new SavedCar { Model = model, Paint = Str(c, "paint"), Role = Str(c, "role") ?? SavedCar.LastDriven, Place = Place(Get(c, "place"), "a car's place") });
             }
+            if (Get(root, "flags") is List<object> marks)
+                foreach (object f in marks)
+                    if (f is string id && id.Length > 0) save.Flags.Add(id);
             return save;
         }
 

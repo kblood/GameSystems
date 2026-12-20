@@ -267,3 +267,119 @@ namespace GameSystems.Saves.Tests
         }
     }
 }
+
+namespace GameSystems.Saves.Tests
+{
+    public class SaveFlagsTests
+    {
+        [Test]
+        public void FlagsRoundTripSortedAndAreLeftOutWhenNone()
+        {
+            var a = Sample.Game();
+            string plain = a.ToJson();
+            StringAssert.DoesNotContain("\"flags\"", plain);
+            Assert.AreEqual(0, SaveGame.FromJson(plain).Flags.Count);
+            a.Flags.Add("tip.map"); a.Flags.Add("tip.cars"); a.Flags.Add("tip.cars");
+            string text = a.ToJson();
+            StringAssert.Contains("\"flags\": [\"tip.cars\", \"tip.map\"]", text);
+            var b = SaveGame.FromJson(text);
+            CollectionAssert.AreEqual(new[] { "tip.cars", "tip.map" }, b.Flags);
+            Assert.AreEqual(text, b.ToJson());
+        }
+
+        [Test]
+        public void MalformedFlagsReadAsNone()
+        {
+            string text = Sample.Game().ToJson();
+            string odd = text.Replace("\"cars\": [", "\"flags\": [1, \"\", null, \"tip.wanted\"],\n  \"cars\": [");
+            CollectionAssert.AreEqual(new[] { "tip.wanted" }, SaveGame.FromJson(odd).Flags);
+            string notList = text.Replace("\"cars\": [", "\"flags\": \"tip.map\",\n  \"cars\": [");
+            Assert.AreEqual(0, SaveGame.FromJson(notList).Flags.Count);
+        }
+    }
+
+    public class FirstRunTipsTests
+    {
+        static readonly string[] Cars = { "cars" }, Both = { "wanted", "cars" }, None = { };
+
+        static FirstRunTips Tips(ISet<string> flags) => new FirstRunTips(flags) { ShowSeconds = 9, FadeSeconds = 0.5, GapSeconds = 10, FirstAfterSeconds = 3 };
+
+        static string Run(FirstRunTips t, double seconds, IReadOnlyList<string> wanted, bool quiet = false)
+        {
+            string last = null;
+            for (double s = 0; s < seconds - 1e-9; s += 0.1) last = t.Tick(0.1, quiet, wanted);
+            return last;
+        }
+
+        [Test]
+        public void OneTipAtATimeOncePerSaveInPriorityOrder()
+        {
+            var flags = new SortedSet<string>();
+            var t = Tips(flags);
+            Assert.IsNull(Run(t, 2.9, Both), "quiet at the start of play");
+            Assert.AreEqual("wanted", Run(t, 0.3, Both), "the first unseen wanted tip wins");
+            Assert.IsTrue(flags.Contains("tip.wanted"), "marked the moment it shows");
+            Assert.AreEqual(1, t.Shown);
+            Assert.Less(t.Alpha, 1.0, "fading in");
+            Assert.AreEqual("wanted", Run(t, 0.6, Both));
+            Assert.AreEqual(1.0, t.Alpha, 1e-9, "faded in");
+            Assert.IsNull(Run(t, 9, Both), "gone after its time");
+            Assert.IsNull(Run(t, 8, Both), "the gap");
+            Assert.AreEqual("cars", Run(t, 3, Both));
+            Run(t, 30, Both);
+            Assert.AreEqual(2, t.Shown, "never again in this save");
+            var again = Tips(flags);
+            Assert.IsNull(Run(again, 60, Both), "a save that has seen them shows none");
+        }
+
+        [Test]
+        public void QuietHoldsTheTipAndItsTime()
+        {
+            var t = Tips(new HashSet<string>());
+            Run(t, 3.2, Cars);
+            Assert.AreEqual("cars", t.Current);
+            Run(t, 100, Cars, quiet: true);
+            Assert.AreEqual("cars", t.Current, "a menu does not use the tip up");
+            Assert.AreEqual(0, t.Alpha);
+            Assert.AreEqual("cars", Run(t, 8, Cars));
+            Assert.IsNull(Run(t, 1.2, Cars));
+        }
+
+        [Test]
+        public void DismissAndDoneTakeItDownAndDoneMarksUnshown()
+        {
+            var flags = new HashSet<string>();
+            var t = Tips(flags);
+            t.Done("map");
+            Assert.IsTrue(t.Seen("map"), "acted on before it showed");
+            Assert.IsNull(Run(t, 5, new[] { "map" }));
+            Run(t, 1, Cars);
+            Assert.AreEqual("cars", t.Current);
+            Assert.IsTrue(t.Dismiss());
+            Assert.IsNull(t.Current);
+            Assert.IsFalse(t.Dismiss(), "nothing to dismiss");
+            Assert.IsTrue(t.Seen("cars"));
+            Assert.AreEqual(1, t.Shown);
+        }
+
+        [Test]
+        public void OffShowsAndMarksNothingAndALoadBringsItsOwnMarks()
+        {
+            var flags = new HashSet<string>();
+            var t = Tips(flags);
+            t.Enabled = false;
+            Assert.IsNull(Run(t, 30, Both));
+            t.Done("cars");
+            Assert.AreEqual(0, flags.Count);
+            t.Enabled = true;
+            Run(t, 3.5, Both);
+            Assert.AreEqual("wanted", t.Current);
+            var loaded = new HashSet<string> { "tip.wanted" };
+            t.Use(loaded);
+            Assert.IsNull(t.Current, "a load takes the tip down");
+            Assert.AreEqual("cars", Run(t, 3.5, Both), "the loaded save's marks count");
+            Assert.IsTrue(loaded.Contains("tip.cars"));
+            Assert.AreEqual("cars", Run(t, 0.1, None), "a tip up stays up when the moment passes");
+        }
+    }
+}
