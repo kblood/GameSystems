@@ -53,7 +53,7 @@ namespace GameSystems.Traffic
         /// </summary>
         private bool StandsBack(TrafficCar car, TrafficEdge edge, SpatialAgent blocker)
         {
-            if (!Passable(blocker) || !MayPass(car, edge)) return false;
+            if (!Passable(blocker) || !MayPass(car, edge) || blocker == car.PassFailed && now < car.PassFailedUntil) return false;
             if (car.StandFor == blocker && now - car.StandCheckedAt < 1) return car.StandOk;
             car.StandFor = blocker;
             car.StandCheckedAt = now;
@@ -61,7 +61,22 @@ namespace GameSystems.Traffic
             return car.StandOk;
         }
 
-        private readonly List<SpatialAgent> passRun = new List<SpatialAgent>(), passMembers = new List<SpatialAgent>(), passScratch = new List<SpatialAgent>();
+        // (PassClear's own query list: Drive's nearby is still read after PassCheck, by Alongside and Reverse)
+        private readonly List<SpatialAgent> passRun = new List<SpatialAgent>(), passMembers = new List<SpatialAgent>(), passScratch = new List<SpatialAgent>(),
+            passNearby = new List<SpatialAgent>();
+
+        /// <summary>
+        /// How far an obstacle reaches along <paramref name="edge"/> from its centre and across it (m), by its box turned as it stands (a
+        /// wreck left at an angle reaches further across: 0.10.1 review, the turn-out clipped its corner).
+        /// </summary>
+        private static void Extent(TrafficEdge edge, SpatialAgent o, out double along, out double across)
+        {
+            double l = double.IsNaN(o.Length) ? TrafficModel.CarLength : o.Length, w = double.IsNaN(o.Width) ? HalfWidth * 2 : o.Width;
+            var p = TrafficGraph.SampleArc(edge, TrafficGraph.ProjectArc(edge, o.Pose.X, o.Pose.Z).S);
+            double d = o.Pose.Yaw - p.Yaw, c = Math.Abs(Math.Cos(d)), n = Math.Abs(Math.Sin(d));
+            along = c * l / 2 + n * w / 2;
+            across = n * l / 2 + c * w / 2;
+        }
         /// <summary>The most standing obstacles nose to tail a car passes in one go.</summary>
         public const int PassRunMost = 32;
 
@@ -74,7 +89,7 @@ namespace GameSystems.Traffic
         {
             double length = double.IsNaN(car.Length) ? TrafficModel.CarLength : car.Length;
             var at = TrafficGraph.ProjectArc(edge, blocker.Pose.X, blocker.Pose.Z);
-            double half = (double.IsNaN(blocker.Length) ? TrafficModel.CarLength : blocker.Length) / 2;
+            Extent(edge, blocker, out double half, out _);
             begin = at.S - half - length / 2 - 1.5;
             double end = at.S + half + length / 2 + 0.5;
             run?.Clear();
@@ -96,7 +111,7 @@ namespace GameSystems.Traffic
                     var other = passRun[i];
                     if (passMembers.Contains(other)) continue;
                     var o = TrafficGraph.ProjectArc(edge, other.Pose.X, other.Pose.Z);
-                    double ohalf = (double.IsNaN(other.Length) ? TrafficModel.CarLength : other.Length) / 2;
+                    Extent(edge, other, out double ohalf, out _);
                     if (o.Distance > 2.05 || o.S <= at.S || o.S - ohalf > end + PassRamp + length / 2 + 1) continue;
                     passMembers.Add(other);
                     if (passMembers.Count > PassRunMost) return double.NaN;
@@ -124,14 +139,20 @@ namespace GameSystems.Traffic
         /// </summary>
         private void PassCheck(TrafficCar car, TrafficEdge edge, SpatialAgent blocker, double obstacle)
         {
-            bool waiting = Passable(blocker) && MayPass(car, edge) && obstacle < PassNear && car.Speed < 0.5 && car.HaltUntil <= now && car.BackLeft <= 0;
-            if (!waiting) { car.PassWait = null; return; }
+            bool waiting = Passable(blocker) && MayPass(car, edge) && obstacle < PassNear && car.Speed < 0.5 && car.HaltUntil <= now && car.BackLeft <= 0 &&
+                (blocker != car.PassFailed || now >= car.PassFailedUntil);
+            if (!waiting) { car.PassWait = null; car.WantsRoom = false; return; }
             if (car.PassWait == null) car.PassWait = now;
             if (now - car.PassWait.Value < PassDelay || now < car.PassAfter) return;
             // where the obstacle (and any nose to tail beyond it) stands along the lane, and where the car is back on its line beyond it
             double end = PassPlan(car, edge, blocker, null, out double begin);
             if (double.IsNaN(end)) { car.PassAfter = now + PassRecheck; return; }
             double back = JsMath.Max(0, PassRoom - obstacle);
+            // 0.10.1 review: it must be able to back into the room it turns out in (a car turned back close to the obstacle with one
+            // queued behind it turned out anyway and stood against the obstacle's corner): it waits
+            // queued behind it; the car behind backs off for it (WantsRoom: Standoff)
+            car.WantsRoom = back > 0.5 && JsMath.Min(car.S, RoomBehind(car)) < back - 0.5;
+            if (car.WantsRoom) { car.PassAfter = now + PassRecheck; return; }
             // the side away from the obstacle (left on a tie), where there is a lane and nothing in it ahead
             double first = SignedLateral(edge, car.S, blocker.Pose.X, blocker.Pose.Z) > 0.3 ? -1 : 1;
             double side = 0, behind = 0;
@@ -151,6 +172,7 @@ namespace GameSystems.Traffic
                 Until = now + PassTimeout, Back = back, Behind = behind,
             };
             car.PassWait = null;
+            car.WantsRoom = false;
             passes++;
             adapter.Emit("traffic:pass", car);
         }
@@ -187,8 +209,26 @@ namespace GameSystems.Traffic
         /// <summary>How much further off (m) a car stops for a steered car facing it in its way (one passing: room to finish its pass).</summary>
         public const double PassYield = 6;
 
-        /// <summary>A traffic car steered off its lane (passing, or to a goal): not in the lane queues of the lanes its body is in, so cars brake for it as for an obstacle.</summary>
-        private static bool SteeredCar(TrafficCar car, SpatialAgent other) => other is TrafficCar t && t != car && t.Steered;
+        /// <summary>
+        /// Drive's and Scan's check for a car passing (steered, out of its lane's queue): when its body stands out into this car's lane
+        /// ahead (by the lane, not the heading: 0.10.1 review, a steered police unit beside a bend or a junction held cars up), it is
+        /// braked for as an obstacle; one facing this car is seen 28 m off and stopped for <see cref="PassYield"/> m further off (room
+        /// to finish its pass), and Standoff backs off from it. True when <paramref name="other"/> is a car passing (handled here).
+        /// </summary>
+        private bool PassingInLane(TrafficCar car, TrafficEdge edge, SpatialAgent other, ref double obstacle, ref SpatialAgent blocker)
+        {
+            if (!(other is TrafficCar p) || p == car || p.Pass == null || !p.Steered) return false;
+            if (edge == null || !edge.IsLane) return true;
+            if (Math.Abs((other.Pose.HasY ? other.Pose.Y : 0) - (car.Pose.HasY ? car.Pose.Y : 0)) > 2.6) return true;
+            var o = TrafficGraph.ProjectArc(edge, other.Pose.X, other.Pose.Z);
+            double front = o.S - car.S;
+            bool facing = Math.Cos(other.Pose.Yaw - car.Pose.Yaw) < 0;
+            if (front < 0 || front >= (facing ? 28 : 19) || o.Distance > 2.05 || o.S >= edge.Length - 1e-6) return true;
+            double g = JsMath.Max(0, front - Span(car, other));
+            if (facing) g = JsMath.Max(0, g - PassYield);
+            if (g < obstacle) { obstacle = g; blocker = other; }
+            return true;
+        }
 
         /// <summary>A point <paramref name="s"/> m along <paramref name="edge"/>, carried straight on past either end, and the heading there.</summary>
         private static (double X, double Z, double Yaw) LanePoint(TrafficEdge edge, double s)
@@ -232,9 +272,9 @@ namespace GameSystems.Traffic
             {
                 var p = LanePoint(edge, from + a);
                 double qx = p.X - Math.Cos(p.Yaw) * offset, qz = p.Z + Math.Sin(p.Yaw) * offset;
-                nearby.Clear();
-                scheduler.Spatial.Query(qx, qz, 12, (item, _) => item != car, nearby);
-                foreach (var other in nearby)
+                passNearby.Clear();
+                scheduler.Spatial.Query(qx, qz, 12, (item, _) => item != car, passNearby);
+                foreach (var other in passNearby)
                 {
                     if (Math.Abs((other.Pose.HasY ? other.Pose.Y : 0) - carY) > 2.6) continue;
                     LaneFrame(edge, other.Pose.X, other.Pose.Z, out double along, out double left);
@@ -242,8 +282,9 @@ namespace GameSystems.Traffic
                     if (ahead < -back || ahead > look) continue;
                     if (other == passed || run != null && run.Contains(other))
                     {
-                        double half = double.IsNaN(other.Width) ? HalfWidth : other.Width / 2;
-                        if (Math.Abs(left - offset) < HalfWidth + half + PassByClearance) return false;
+                        Extent(edge, other, out _, out double across);
+                        // (and a little more: a box turned across the lane is passed with the car turned out too, its corners reach further)
+                        if (Math.Abs(left - offset) < HalfWidth + across + PassByClearance + 0.25) return false;
                         continue;
                     }
                     // behind the car: only what comes up (one standing there stays behind); in a lane running its way, one ahead going
@@ -321,7 +362,7 @@ namespace GameSystems.Traffic
             if (!done && pass.Retreat)
             {
                 done = !offLine;
-                if (!done && now > pass.Until + PassRetreatTime && Cleared(car)) return true;
+                if (!done && now > pass.Until + PassRetreatTime && Unstick(car, edge, pass)) return true;
             }
             // not yet near it (room left to turn back in short of it): the lane it steps into stays clear for as far as traffic comes in
             // the time the rest takes, or it turns back; past that point it is committed
@@ -341,7 +382,7 @@ namespace GameSystems.Traffic
                     car.PassAfter = now + PassRetry;
                 }
                 if (!offLine) done = true;
-                else if (now > pass.Until + PassRetreatTime && Cleared(car)) return true;
+                else if (now > pass.Until + PassRetreatTime && Unstick(car, edge, pass)) return true;
             }
             if (done) { car.Pass = null; return false; }
             if (pass.Back > 0)
@@ -392,15 +433,66 @@ namespace GameSystems.Traffic
             adapter.Emit("traffic:pass-given-up", car);
         }
 
+        /// <summary>How much longer (s) a car seen stuck off its line waits before it is put back on its lane (where that is clear), and how long it then leaves that obstacle be (s).</summary>
+        public const double PassStuckSeen = 20, PassFailedWait = 45;
+
         /// <summary>
-        /// A car that could not get back on its line in time: cleared away (as gridlock) where no one sees it; true when it was. Where it
-        /// is seen it waits on, steered and braked for, rather than be put on its lane through whatever stands in its way.
+        /// A car that could not get back on its line in time: cleared away (as gridlock) where no one sees it. Where it is seen it waits
+        /// on, steered and braked for, <see cref="PassStuckSeen"/> s more (something may still give way), and is then put back on its lane
+        /// short of what it passed, where its box stands clear of everything (at the last, cleared away even so): a face-off with cars
+        /// that cannot back, or a frozen turn-out, never holds both lanes for good. True when it was moved or cleared.
         /// </summary>
-        private bool Cleared(TrafficCar car)
+        private bool Unstick(TrafficCar car, TrafficEdge edge, PassState pass)
         {
-            if (adapter.Visible(car.Pose) == true) return false;
-            recoveries++;
-            RemoveCar(car, "gridlock");
+            if (adapter.Visible(car.Pose) != true || now > pass.Until + PassRetreatTime + PassStuckSeen && !PutBack(car, edge, pass))
+            {
+                recoveries++;
+                RemoveCar(car, "gridlock");
+                return true;
+            }
+            return car.Pass == null;
+        }
+
+        /// <summary>Puts a stuck passing car back on its lane, short of what it passed (or else beyond it), where its box is clear.</summary>
+        private bool PutBack(TrafficCar car, TrafficEdge edge, PassState pass)
+        {
+            double length = double.IsNaN(car.Length) ? TrafficModel.CarLength : car.Length;
+            double on = TrafficGraph.ProjectArc(edge, car.Pose.X, car.Pose.Z).S;
+            double start = JsMath.Min(on, double.IsInfinity(pass.Begin) ? on : pass.Begin + 1);
+            for (double s = start; s >= JsMath.Max(length / 2, start - 30); s -= 0.5) if (Place(car, edge, s, length)) return true;
+            for (double s = JsMath.Max(on, pass.End + length / 2); s <= JsMath.Min(edge.Length - length / 2, pass.End + 20); s += 0.5) if (Place(car, edge, s, length)) return true;
+            return false;
+        }
+
+        private bool Place(TrafficCar car, TrafficEdge edge, double s, double length)
+        {
+            var p = TrafficGraph.SampleArc(edge, s);
+            passNearby.Clear();
+            scheduler.Spatial.Query(p.X, p.Z, 9, (item, _) => item != car, passNearby);
+            foreach (var other in passNearby)
+            {
+                if (!other.Obstacle && other.Kind != "pedestrian" && !(other is TrafficCar) && !PlayerVehicle(other.Kind) && other.Kind != "player") continue;
+                if (Math.Abs((other.Pose.HasY ? other.Pose.Y : 0) - (p.HasY ? p.Y : 0)) > 2.6) continue;
+                double ol = double.IsNaN(other.Length) ? (other.Kind == "pedestrian" || other.Kind == "player" ? 0.8 : TrafficModel.CarLength) : other.Length;
+                double ow = double.IsNaN(other.Width) ? (other.Kind == "pedestrian" || other.Kind == "player" ? 0.8 : HalfWidth * 2) : other.Width;
+                if (BoxGap(p.X, p.Z, p.Yaw, length, HalfWidth * 2, other.Pose.X, other.Pose.Z, other.Pose.Yaw, ol, ow) < 0.3) return false;
+            }
+            car.PassFailed = car.Pass?.Obstacle;
+            car.PassFailedUntil = now + PassFailedWait;
+            car.Pass = null;
+            car.PassWait = null;
+            car.PassAfter = now + PassRetry;
+            car.Pose = p;
+            car.S = s;
+            car.Speed = 0; car.Accel = 0; car.Steer = 0; car.Curvature = 0;
+            Reseat(car);
+            car.Edge = edge.Id;
+            car.S = s;
+            car.Route = new List<string> { edge.Id };
+            scheduler.Paths.Cancel(car.Id);
+            RequestRoute(car, car.Goal != edge.Id ? car.Goal : null);
+            Index(car);
+            adapter.Emit("traffic:pass-put-back", car);
             return true;
         }
 

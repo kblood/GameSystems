@@ -68,8 +68,8 @@ namespace GameSystems.Traffic
             double carY = car.Pose.HasY ? car.Pose.Y : 0;
             foreach (var other in nearby)
             {
-                bool steered = SteeredCar(car, other), facing = steered && Math.Cos(other.Pose.Yaw - car.Pose.Yaw) < 0;
-                if (!other.Obstacle && other.Kind != "pedestrian" && !steered) continue;
+                if (PassingInLane(car, edge, other, ref obstacle, ref blocker)) continue;
+                if (!other.Obstacle && other.Kind != "pedestrian") continue;
                 var at = other.Pose;
                 if (Math.Abs((at.HasY ? at.Y : 0) - carY) > 2.6) continue;
                 double dx = at.X - car.Pose.X, dz = at.Z - car.Pose.Z;
@@ -79,11 +79,8 @@ namespace GameSystems.Traffic
                 if (!player && other.Kind != "pedestrian")
                 {
                     if (PlayerVehicleAhead(car, other, ref obstacle, ref blocker)) continue;
-                    // 0.10.1: a steered car facing it (one passing, out in its lane) is seen further off and stopped for further off: room
-                    // to finish its pass (and it backs off, as for the player's vehicle face to face with it: Standoff)
-                    if (front < 0 || front >= (facing ? 28 : 19) || Math.Abs(signedSide) > 2.05) continue;
+                    if (front < 0 || front >= 19 || Math.Abs(signedSide) > 2.05) continue;
                     double g = JsMath.Max(0, front - Span(car, other));
-                    if (facing) g = JsMath.Max(0, g - PassYield);
                     if (g < obstacle) { obstacle = g; blocker = other; }
                     continue;
                 }
@@ -135,10 +132,12 @@ namespace GameSystems.Traffic
 
         private bool Standoff(TrafficCar car, SpatialAgent blocker, double obstacle)
         {
-            double reach = car.StandoffSince != null ? StandoffNear + BackDistance + 1 : StandoffNear;
-            // 0.10.1: and a steered car face to face with it (one passing, out in its lane, that cannot get by it; creeping on, too)
-            bool facing = blocker is TrafficCar t && t != car && t.Steered && Math.Cos(t.Pose.Yaw - car.Pose.Yaw) < 0;
-            bool on = blocker != null && (PlayerVehicle(blocker.Kind) || facing) && obstacle < reach && (blocker.Speed < 0.6 || facing) && car.Speed < 0.5 &&
+            // 0.10.1: the car ahead waits to pass and wants room behind it to turn out in: it backs off for it, as far as PassRoom
+            bool room = blocker is TrafficCar w && w != car && w.WantsRoom && car.Role != "police";
+            double reach = room ? PassRoom + 1 : car.StandoffSince != null ? StandoffNear + BackDistance + 1 : StandoffNear;
+            // 0.10.1: and a car passing, out in its lane face to face with it, that cannot get by it (creeping on, too)
+            bool facing = blocker is TrafficCar t && t != car && t.Steered && t.Pass != null && Math.Cos(t.Pose.Yaw - car.Pose.Yaw) < 0;
+            bool on = blocker != null && (PlayerVehicle(blocker.Kind) || facing || room) && obstacle < reach && (blocker.Speed < 0.6 || facing) && car.Speed < 0.5 &&
                 car.Pursuit == null && car.Criminal == null && !car.Stationary;
             if (on) { if (car.StandoffSince == null) car.StandoffSince = now; }
             else { car.StandoffSince = null; car.BackedOff = false; car.BackLeft = 0; }

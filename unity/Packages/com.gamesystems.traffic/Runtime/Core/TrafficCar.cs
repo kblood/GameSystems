@@ -116,6 +116,11 @@ namespace GameSystems.Traffic
         public SpatialAgent StandFor;
         public bool StandOk;
         public double StandCheckedAt = double.NegativeInfinity;
+        /// <summary>0.10.1: waiting to pass, it wants room behind it to turn out in: the car behind backs off for it.</summary>
+        public bool WantsRoom;
+        /// <summary>0.10.1: an obstacle it could not pass (it was put back on its lane short of it), and until when it does not try that one again.</summary>
+        public SpatialAgent PassFailed;
+        public double PassFailedUntil;
 
         public TrafficCar() { Kind = "traffic"; }
         public override bool Siren => Response != null && Response.Siren;

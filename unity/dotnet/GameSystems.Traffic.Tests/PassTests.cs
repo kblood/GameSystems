@@ -50,9 +50,9 @@ namespace GameSystems.Traffic.Tests
         }
 
         /// <summary>A car the host left standing (OpenCity's "parked" agent: a car the player or a driver left, a wreck).</summary>
-        static SpatialAgent Left(SimulationScheduler scheduler, double x, double z, string id = "left-car")
+        static SpatialAgent Left(SimulationScheduler scheduler, double x, double z, string id = "left-car", double yaw = 0)
         {
-            var agent = new SpatialAgent { Id = id, Kind = "parked", Obstacle = true, Stationary = true, Length = 4.4, Pose = new TrafficPose(x, z, 0) };
+            var agent = new SpatialAgent { Id = id, Kind = "parked", Obstacle = true, Stationary = true, Length = 4.4, Pose = new TrafficPose(x, z, yaw) };
             scheduler.Spatial.Set(agent.Id, x, z, agent);
             return agent;
         }
@@ -494,6 +494,148 @@ namespace GameSystems.Traffic.Tests
             Assert.That(least, Is.GreaterThan(0), "none of them ran into it");
             Assert.That(leastLeft, Is.GreaterThan(0));
             Assert.That(car.Pose.Z, Is.GreaterThan(140), "it got by in a gap");
+            traffic.Dispose();
+            scheduler.Dispose();
+        }
+
+        /// <summary>
+        /// 0.10.1, fourth review round: a turn-back that ends close behind the obstacle with a car queued behind it. The car behind backs
+        /// off to give it room to turn out (it waited there for good, or turned out without room and stood against the obstacle's corner).
+        /// </summary>
+        [TestCase(0.4)]
+        [TestCase(1.0)]
+        public void ACarTurnedBackWithOneQueuedBehindGetsByAfterAll(double k)
+        {
+            var (traffic, scheduler) = Make(Quality.High);
+            var left = Left(scheduler, 0, 100);
+            var car = traffic.Spawn("lane:street#0", 70, new SpawnOptions { Speed = 8 });
+            var behind = traffic.Spawn("lane:street#0", 60, new SpawnOptions { Speed = 8 });
+            TrafficCar oncoming = null;
+            double now = 0, leastLeft = double.PositiveInfinity, least = double.PositiveInfinity, between = double.PositiveInfinity;
+            for (; now < 90; now += 0.05)
+            {
+                if (oncoming == null && car.Pass != null && car.Pass.Back <= 0 && !car.Pass.Retreat && car.S >= car.Pass.Begin - TrafficSystem.PassRamp * 0.5 - k)
+                    oncoming = traffic.Spawn("lane:back#0", 400 - (car.Pose.Z + 60), new SpawnOptions { Speed = 13.4 });
+                Tick(scheduler, now);
+                leastLeft = Math.Min(leastLeft, Box(car, left, 4.4));
+                between = Math.Min(between, Box(car, behind));
+                if (oncoming != null && traffic.Cars.Contains(oncoming)) least = Math.Min(least, Box(car, oncoming));
+                if (car.Pose.Z > 140 && !car.Steered) break;
+            }
+            TestContext.Progress.WriteLine(FormattableString.Invariant($"k {k}: after {now:0.0} s car at ({car.Pose.X:0.00}, {car.Pose.Z:0.0}), {traffic.Passes} passes, {traffic.PassesGivenUp} given up, {traffic.Reversals} reversals, least {least:0.00} m, left {leastLeft:0.00} m, behind {between:0.00} m"));
+            Assert.IsNotNull(oncoming);
+            Assert.That(traffic.PassesGivenUp, Is.GreaterThanOrEqualTo(1), "it turned back");
+            Assert.That(car.Pose.Z, Is.GreaterThan(140), "and got by after all");
+            Assert.That(Math.Min(least, Math.Min(leastLeft, between)), Is.GreaterThan(0), "touching nothing");
+            traffic.Dispose();
+            scheduler.Dispose();
+        }
+
+        /// <summary>
+        /// 0.10.1, fourth review round: a wreck left turned across the lane (14 to 30 degrees) is measured by its turned box: the car
+        /// passes it where there is room and waits where there is not; it never stands out against its corner in the oncoming lane.
+        /// </summary>
+        [TestCase(0.15, true)]
+        [TestCase(0.25, false)]
+        [TestCase(0.5, false)]
+        public void AWreckLeftAtAnAngleIsMeasuredByItsTurnedBox(double yaw, bool passes)
+        {
+            var (traffic, scheduler) = Make(Quality.High);
+            var wreck = Left(scheduler, 0, 100, "wreck", yaw);
+            var car = traffic.Spawn("lane:street#0", 70, new SpawnOptions { Speed = 8 });
+            double now = 0, least = double.PositiveInfinity, stillOut = 0;
+            for (; now < 60; now += 0.05)
+            {
+                Tick(scheduler, now);
+                least = Math.Min(least, Box(car, wreck, 4.4));
+                if (car.Pose.X < -0.9 && car.Speed < 0.1) stillOut += 0.05;
+                if (car.Pose.Z > 140 && !car.Steered) break;
+            }
+            TestContext.Progress.WriteLine(FormattableString.Invariant($"yaw {yaw}: after {now:0.0} s car at ({car.Pose.X:0.00}, {car.Pose.Z:0.0}), {traffic.Passes} passes, stood out {stillOut:0.0} s, least {least:0.00} m"));
+            Assert.That(stillOut, Is.LessThan(1), "never stood out against it");
+            Assert.That(least, Is.GreaterThan(0));
+            if (passes) Assert.That(car.Pose.Z, Is.GreaterThan(140), "passed it");
+            else Assert.That(traffic.Passes, Is.EqualTo(0), "waited for it");
+            traffic.Dispose();
+            scheduler.Dispose();
+        }
+
+        /// <summary>
+        /// 0.10.1, fourth review round: two or three oncoming cars nose to tail turn up after the point of no return. The first cannot back
+        /// off for the passing car (one is right behind it): the face-off is ended in bounded time (the passing car is put back on its lane
+        /// short of the obstacle), nothing overlaps and the oncoming cars get by.
+        /// </summary>
+        [TestCase(2, 25.0)]
+        [TestCase(3, 30.0)]
+        public void AnOncomingPlatoonFaceToFaceEndsInBoundedTime(int n, double ahead)
+        {
+            var (traffic, scheduler) = Make(Quality.High);
+            var left = Left(scheduler, 0, 100);
+            var car = traffic.Spawn("lane:street#0", 85, new SpawnOptions { Speed = 0 });
+            var oncoming = new List<TrafficCar>();
+            double now = 0, least = double.PositiveInfinity, leastLeft = double.PositiveInfinity;
+            for (; now < 120; now += 0.05)
+            {
+                if (oncoming.Count == 0 && car.Pass != null && car.Pass.Back <= 0 && !car.Pass.Retreat && car.S >= car.Pass.Begin - TrafficSystem.PassRamp * 0.5 + 0.2)
+                    for (int i = 0; i < n; i++) oncoming.Add(traffic.Spawn("lane:back#0", 400 - (car.Pose.Z + ahead + 8 * i), new SpawnOptions { Speed = 13.4 }));
+                Tick(scheduler, now);
+                leastLeft = Math.Min(leastLeft, Box(car, left, 4.4));
+                foreach (var o in oncoming) if (traffic.Cars.Contains(o)) least = Math.Min(least, Box(car, o));
+                if (oncoming.Count > 0 && oncoming.All(o => o.Pose.Z < 60)) break;
+            }
+            TestContext.Progress.WriteLine(FormattableString.Invariant($"{n} at {ahead} m: after {now:0.0} s car at ({car.Pose.X:0.00}, {car.Pose.Z:0.0}), {traffic.Passes} passes, {traffic.PassesGivenUp} given up, least {least:0.00} m, left {leastLeft:0.00} m, oncoming at z {string.Join(", ", oncoming.Select(o => o.Pose.Z.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)))}"));
+            Assert.That(oncoming.Count, Is.EqualTo(n));
+            Assert.That(oncoming.All(o => o.Pose.Z < 60), "the oncoming cars got by");
+            Assert.That(now, Is.LessThan(25 + TrafficSystem.PassRetreatTime + TrafficSystem.PassStuckSeen + 25), "in bounded time");
+            Assert.That(Math.Min(least, leastLeft), Is.GreaterThan(0), "touching nothing");
+            traffic.Dispose();
+            scheduler.Dispose();
+        }
+
+        /// <summary>A bend, half a circle: our lane at radius <paramref name="r"/> (clockwise), the oncoming one 3.3 m outside it.</summary>
+        static LaneGraph Bend(double r)
+        {
+            List<GraphPoint> Arc(double radius, bool clockwise) => Enumerable.Range(0, 61).Select(i =>
+            {
+                double th = clockwise ? Math.PI - Math.PI * i / 60 : Math.PI * i / 60;
+                return new GraphPoint { X = radius * Math.Cos(th), Z = radius * Math.Sin(th) };
+            }).ToList();
+            var graph = new LaneGraph();
+            var a = Arc(r, true);
+            var b = Arc(r + 3.3, false);
+            graph.Nodes.Add(new LaneNode { Id = "a0", X = a[0].X, Z = a[0].Z });
+            graph.Nodes.Add(new LaneNode { Id = "a1", X = a[60].X, Z = a[60].Z });
+            graph.Nodes.Add(new LaneNode { Id = "b0", X = b[0].X, Z = b[0].Z });
+            graph.Nodes.Add(new LaneNode { Id = "b1", X = b[60].X, Z = b[60].Z });
+            graph.Edges.Add(new LaneEdge { Id = "lane:ours#0", Kind = "lane", From = "a0", To = "a1", SpeedLimit = 13.4, DirectionX = 0, DirectionZ = 1, LaneIndex = 0, Lanes = 1, Next = new List<string>(), Class = "collector", Path = a });
+            graph.Edges.Add(new LaneEdge { Id = "lane:other#0", Kind = "lane", From = "b0", To = "b1", SpeedLimit = 13.4, DirectionX = 0, DirectionZ = -1, LaneIndex = 0, Lanes = 1, Next = new List<string>(), Class = "collector", Path = b });
+            return graph;
+        }
+
+        /// <summary>
+        /// 0.10.1, fourth review round: a police unit standing steered on the oncoming lane of a tight bend is not in this car's lane (a
+        /// check along the heading saw it ahead and held cars up for good): only a car passing, out in this car's lane, is braked for.
+        /// </summary>
+        [TestCase(30)]
+        [TestCase(50)]
+        [TestCase(70)]
+        public void ASteeredUnitOnTheOncomingLaneOfABendHoldsNoOneUp(double r)
+        {
+            var (traffic, scheduler) = Make(Quality.High, Bend(r));
+            var unit = traffic.Spawn("lane:other#0", Math.PI * (r + 3.3) / 2, new SpawnOptions { Speed = 0, Role = "police" });
+            double ux = double.NaN, uz = double.NaN;
+            traffic.SetIntercept(unit.Id, c =>
+            {
+                if (double.IsNaN(ux)) { ux = c.Pose.X + Math.Sin(c.Pose.Yaw); uz = c.Pose.Z + Math.Cos(c.Pose.Yaw); }
+                return new InterceptGoal { X = ux, Z = uz, Speed = 0 };
+            });
+            var car = traffic.Spawn("lane:ours#0", 5, new SpawnOptions { Speed = 9 });
+            double now = 0, length = Math.PI * r;
+            for (; now < 60 && car.S < length - 10; now += 0.05) Tick(scheduler, now);
+            TestContext.Progress.WriteLine(FormattableString.Invariant($"r {r}: after {now:0.0} s car at S {car.S:0.0} of {length:0}, unit steered {unit.Steered}, {traffic.Reversals} reversals"));
+            Assert.That(unit.Steered, "the unit stands steered");
+            Assert.That(car.S, Is.GreaterThan(length - 10), "the car went round the bend");
+            Assert.That(traffic.Reversals, Is.EqualTo(0));
             traffic.Dispose();
             scheduler.Dispose();
         }
