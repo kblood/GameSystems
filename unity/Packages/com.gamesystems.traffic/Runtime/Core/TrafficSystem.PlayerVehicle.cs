@@ -196,8 +196,10 @@ namespace GameSystems.Traffic
         /// <summary>
         /// Is another traffic car's body inside the junction across this movement? A body follows its lane progress a little behind and
         /// cuts its corners, so one that has just left its connector (no longer a crosser) can still stand in the way of another.
+        /// <paramref name="clearing"/>: count only a car that will clear by itself and is not on a connector of <paramref name="next"/>'s
+        /// own group (the blockers a held arrow waits for, <see cref="WillClear"/>).
         /// </summary>
-        private bool BodyInJunction(TrafficEdge next, TrafficCar car)
+        private bool BodyInJunction(TrafficEdge next, TrafficCar car, bool clearing = false)
         {
             if (next == null || next.Length <= 0) return false;
             var mid = TrafficGraph.SampleArc(next, next.Length / 2);
@@ -206,6 +208,8 @@ namespace GameSystems.Traffic
             foreach (var item in playerNear)
             {
                 if (!(item is TrafficCar other) || other.Edge == car.Edge || other.Edge == next.Id) continue;
+                // (one just out onto this movement's exit lane drives on ahead of it: the queue discharging, not a blocker)
+                if (clearing && (!WillClear(other) || other.Edge == next.Outgoing || Network.Edge(other.Edge) is TrafficEdge on && on.IsConnector && on.Group == next.Group)) continue;
                 double length = double.IsNaN(other.Length) ? TrafficModel.CarLength : other.Length;
                 double fx = Math.Sin(other.Pose.Yaw), fz = Math.Cos(other.Pose.Yaw);
                 for (int i = 0; i <= 4; i++)

@@ -285,6 +285,8 @@ namespace GameSystems.Traffic
         }
 
         public long Tick => tick;
+        /// <summary>The group green now (null in a clearance or walk interval), as <see cref="Phase"/> gives it, without building the state.</summary>
+        public string GreenGroup => GreenNow();
 
         private string GreenNow() => mode == "green" ? stages[at].Green : null;
 

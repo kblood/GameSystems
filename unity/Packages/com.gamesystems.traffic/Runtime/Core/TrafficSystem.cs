@@ -56,6 +56,13 @@ namespace GameSystems.Traffic
         /// and only passed by steering round at low speed where there is room. Off: the JS port's lane poses (the goldens).
         /// </summary>
         public bool Bicycle;
+        /// <summary>
+        /// Permitted (permissive) lefts: at a signal, a left-turner first at its line may also turn on its axis's through green, as at
+        /// a real junction, when nothing in the box crosses its way, its exit has room, no walker is on its crossing and no car (the
+        /// player's vehicle included) comes on the opposite approach within <see cref="TrafficSystem.PermittedGap"/>. The protected arrow
+        /// stays as it is. Off: lefts turn only on their arrow (the JS kit and its goldens).
+        /// </summary>
+        public bool PermittedLefts;
     }
 
     /// <summary>Spawn options (index.js create): role, speed (null: a random share of the limit), goal lane, explicit route and id, paint, lateral offset.</summary>
@@ -139,6 +146,7 @@ namespace GameSystems.Traffic
             classWeights = options.ClassWeights;
             unsignalledGroups = options.UnsignalledGroups ?? options.SignalControl == "actuated";
             bicycle = options.Bicycle;
+            permittedLefts = options.PermittedLefts;
             Network = new TrafficGraph(options.Graph, new TrafficGraphOptions { ParallelSpacing = options.ParallelSpacing, LaneOffsets = options.LaneOffsets });
             var intersectionOf = new Dictionary<string, string>();
             foreach (var node in options.Graph.Nodes) intersectionOf[node.Id] = node.Intersection;
@@ -156,7 +164,10 @@ namespace GameSystems.Traffic
                 actuated.CrossingLength = options.Signals?.CrossingLength;
                 // a car stopped in the box (for walkers at its exit, in bicycle mode) must not spend the short protected arrow of the
                 // left-turner waiting at its line for it: that one would wait a whole cycle more (a through stage is long enough as it is)
-                if (bicycle) actuated.Held = (intersection, car, next) => next.Group != null && next.Group.IndexOf(':') >= 0 && (BodyInJunction(next, car) || CrosserIn(intersection, car, next));
+                // Only a blocker that will clear counts (not a car left standing, a roadblock, a wreck being abandoned, a halted or
+                // steered car), and never a car of the arrow's own group: the queue discharging into the junction is the arrow at work.
+                if (bicycle) actuated.Held = (intersection, car, next) => next.Group != null && next.Group.IndexOf(':') >= 0 &&
+                    (BodyInJunction(next, car, true) || CrosserIn(intersection, car, next, true));
             }
             unregister = scheduler.Register("traffic", (context, _) => context.Active ? TrafficQualityConfig.For(quality).Hz[0] : 0, Update);
         }
@@ -362,20 +373,31 @@ namespace GameSystems.Traffic
         /// <summary>
         /// Is a car on a connector of signalled junction <paramref name="intersection"/> in the way of <paramref name="car"/> entering by
         /// <paramref name="next"/>: one bound for the same exit, or one left over from another group whose path crosses it.
+        /// <paramref name="clearing"/>: count only a car that will clear the box by itself and is not of <paramref name="next"/>'s own
+        /// group (<see cref="WillClear"/>), the blockers a held arrow waits for.
         /// </summary>
-        private bool CrosserIn(TrafficIntersection intersection, TrafficCar car, TrafficEdge next)
+        private bool CrosserIn(TrafficIntersection intersection, TrafficCar car, TrafficEdge next, bool clearing = false)
         {
             if (!crossers.TryGetValue(intersection.Id, out var list)) return false;
             foreach (var other in list)
             {
                 if (other == car) continue;
                 var edge = Network.Edge(other.Edge);
+                if (clearing && (edge.Group == next.Group || !WillClear(other))) continue;
                 if (edge.Outgoing == next.Outgoing) return true;
                 // a car left over from the previous phase only holds back those whose paths cross its own
                 if (edge.Group != next.Group && PathsCross(edge, next)) return true;
             }
             return false;
         }
+
+        /// <summary>
+        /// Whether a car standing in a junction can be expected to drive out of it by itself: not one left standing (stationary, a
+        /// roadblock), a wreck being abandoned, one halted in place, one stopped for a police response or one steered to a goal off its
+        /// lane. A protected arrow is only held (<see cref="ActuatedSignals.Held"/>) for blockers that will clear.
+        /// </summary>
+        private bool WillClear(TrafficCar other) =>
+            !other.Stationary && other.Role != "roadblock" && !other.Abandoning && !other.Steered && other.HaltUntil <= now && other.Response == null;
 
         /// <summary>Is another car in the junction in a way that stops <paramref name="car"/> entering by <paramref name="next"/>?</summary>
         private bool JunctionBusy(TrafficIntersection intersection, TrafficCar car, TrafficEdge next)
@@ -467,10 +489,12 @@ namespace GameSystems.Traffic
             if (intersection.Mode == "signal")
             {
                 var phase = SignalNow(intersection);
+                // 0.11.1: a left on its axis's through green, when nothing comes the other way (see PermittedLefts)
+                bool permitted = phase.Green != next.Group && PermittedLeftApplies(next, phase.Green) && PermittedLeftClear(intersection, car, edge, next) == null;
                 // A car that committed on green but then stopped at the line waits for the next green.
-                if (phase.Green == next.Group) car.GreenAt = now;
+                if (phase.Green == next.Group || permitted) car.GreenAt = now;
                 // R7-2: the exemption lasts only as long as the green it was committed on (the clearance interval).
-                return phase.Green == next.Group || (car.Committed == next.Id && car.Speed > 1 && now - car.GreenAt < 0.9) || Reckless(car) ||
+                return phase.Green == next.Group || permitted || (car.Committed == next.Id && car.Speed > 1 && now - car.GreenAt < 0.9) || Reckless(car) ||
                     // bicycle bodies brake within a bound: one that can no longer stop at the line goes on, as a driver does at the amber's end
                     bicycle && car.Committed == next.Id && now - car.GreenAt < 3 && car.Speed * car.Speed / (2 * MaxBrake) > remaining - StopMargin(car);
             }
@@ -500,6 +524,90 @@ namespace GameSystems.Traffic
                 car.StoppedAt == null ? 0 : now - car.StoppedAt.Value, approaching, intersection.Mode == "stop");
             if (accepted && groupedJunctions) car.Granted = intersection.Id;
             return accepted;
+        }
+
+        /// <summary>The gap a permitted left wants (s): no car on the opposite approach reaches its stop line sooner at its speed.</summary>
+        public const double PermittedGap = 4.5;
+        /// <summary>A car on the opposite approach this near its stop line (m) and moving counts as coming whatever its speed.</summary>
+        public const double PermittedNear = 8;
+        /// <summary>How far up the opposite approach a permitted left looks for cars (m).</summary>
+        private const double PermittedLook = 80;
+
+        /// <summary>Whether <see cref="TrafficSystemOptions.PermittedLefts"/> is on.</summary>
+        public bool PermittedLefts => permittedLefts;
+        private readonly bool permittedLefts;
+
+        /// <summary>
+        /// Whether movement <paramref name="next"/> is a left that may turn permitted on <paramref name="green"/>: permitted lefts are on,
+        /// it is a left of a protected-left group "axis:s", and the green is that axis's through group.
+        /// </summary>
+        private bool PermittedLeftApplies(TrafficEdge next, string green) =>
+            permittedLefts && green != null && next.Turn == "left" && next.Group != null && SignalFaces.IsLeftOf(next.Group, green, out _);
+
+        /// <summary>
+        /// What keeps a left-turner from turning permitted now, once <see cref="PermittedLeftApplies"/> holds and its box, exit and
+        /// crossing are clear (the road-ahead checks before it): "queue" when it is not the first car of its lane (it waits behind that one),
+        /// "oncoming" when a car on the opposite approach of the axis (one going straight or right, or an opposing left whose way meets
+        /// its own), or the player's vehicle there, reaches its stop line within <see cref="PermittedGap"/>, or is moving within
+        /// <see cref="PermittedNear"/> of it; null when it may turn. A car already turning (granted, under way and at its line) keeps going:
+        /// the cars it crosses see it as a runner, then as a crosser.
+        /// </summary>
+        private string PermittedLeftClear(TrafficIntersection intersection, TrafficCar car, TrafficEdge edge, TrafficEdge next)
+        {
+            if (!laneCars.TryGetValue(edge.Id, out var own) || own.Count == 0 || own[own.Count - 1] != car) return "queue";
+            if (car.Granted == intersection.Id && car.Committed == next.Id && car.Speed > 1) return null;
+            double ax = edge.B.X - edge.A.X, az = edge.B.Z - edge.A.Z, norm = JsMath.Hypot(ax, az);
+            if (!(norm > 1e-6)) return null;
+            ax /= norm; az /= norm;
+            string axis = next.Group.Substring(0, next.Group.IndexOf(':'));
+            // the player's vehicles moving near the junction, looked up once
+            playerNear.Clear();
+            scheduler.Spatial.Query(intersection.X, intersection.Z, PermittedLook + 20, (item, _) => item.Kind == "player-car" && item.Speed > 0.3, playerNear);
+            foreach (string id in intersection.Incoming)
+            {
+                var lane = Network.Edge(id);
+                if (lane == null || lane == edge || !lane.IsLane) continue;
+                double bx = lane.B.X - lane.A.X, bz = lane.B.Z - lane.A.Z, bn = JsMath.Hypot(bx, bz);
+                // the opposite approach: its lanes run the other way along the axis
+                if (!(bn > 1e-6) || (ax * bx + az * bz) / bn > -0.5) continue;
+                if (PlayerComing(lane)) return "oncoming";
+                if (!laneCars.TryGetValue(id, out var queue)) continue;
+                for (int i = queue.Count - 1; i >= 0; i--)
+                {
+                    var other = queue[i];
+                    double toEnd = lane.Length - other.S;
+                    if (toEnd > PermittedLook) break;
+                    if (other.Stationary || other.Role == "roadblock") continue;
+                    var turn = Network.Edge(other.Route.Count > 1 ? other.Route[1] : null);
+                    if (turn != null && turn.IsConnector && turn.Intersection == intersection.Id && turn.Group != axis)
+                    {
+                        // an opposing left: only one whose way meets this one's; of two standing at their lines the lower id turns first
+                        if (turn.Group == next.Group || !(turn.Outgoing == next.Outgoing || PathsCross(turn, next))) continue;
+                        if (i == queue.Count - 1 && toEnd < PermittedNear && other.Speed <= 0.3 && string.CompareOrdinal(other.Id, car.Id) < 0) return "oncoming";
+                    }
+                    if (other.Speed > 0.3 && (toEnd < PermittedNear || toEnd / other.Speed < PermittedGap)) return "oncoming";
+                }
+            }
+            if (car.Committed == next.Id) car.Granted = intersection.Id;
+            return null;
+        }
+
+        /// <summary>
+        /// Is one of the player's vehicles in <see cref="playerNear"/> on approach lane <paramref name="lane"/>, heading along it and
+        /// moving, within <see cref="PermittedNear"/> of its stop line or <see cref="PermittedGap"/> from it at its speed? (A permitted
+        /// left waits for it as for any oncoming car.)
+        /// </summary>
+        private bool PlayerComing(TrafficEdge lane)
+        {
+            foreach (var player in playerNear)
+            {
+                var at = TrafficGraph.ProjectArc(lane, player.Pose.X, player.Pose.Z);
+                double toEnd = lane.Length - at.S;
+                if (at.Distance > LaneReach + 1 || toEnd < -1 || toEnd > PermittedLook) continue;
+                if (Math.Sin(player.Pose.Yaw) * Math.Sin(at.Yaw) + Math.Cos(player.Pose.Yaw) * Math.Cos(at.Yaw) < 0.5) continue;
+                if (toEnd < PermittedNear || toEnd / player.Speed < PermittedGap) return true;
+            }
+            return false;
         }
 
         private void Advance(TrafficCar car, TrafficEdge edge, TrafficEdge next)
@@ -1335,10 +1443,14 @@ namespace GameSystems.Traffic
         /// <summary>
         /// What keeps <paramref name="car"/> from entering the signalled junction at the end of its lane now, read the way the car itself
         /// reads its road ahead but without changing the car (a diagnostic for meters and soak tests): null when it is not on a lane that ends
-        /// at a signal or nothing holds it. Otherwise, in the order the car checks them: "player" (the player's vehicle moves across its
-        /// way), "body" (another car's body is inside the junction across it), "runner" (a car runs the end of its green across it),
-        /// "crosser" (a car in the junction takes its exit or crosses its path), "exit" (no room on its exit lane, or the exit is closed),
-        /// "walker" (the host holds it for a walker on its crossing), "red" (its movement's group has no green).
+        /// at a signal, when nothing holds it, or when the car's own road-ahead check would let it go regardless (further than 21 m from
+        /// its line, a reckless driver, a car committed on a green that has just ended). Otherwise, in the order the car checks them:
+        /// "player" (the player's vehicle moves across its way), "body" (another car's body is inside the junction across it), "runner"
+        /// (a car runs the end of its green across it), "crosser" (a car in the junction takes its exit or crosses its path), "exit" (no
+        /// room on its exit lane, or the exit is closed), "walker" (the host holds it for a walker on its crossing), "oncoming" (a left on
+        /// its axis's through green waiting for a gap in the oncoming traffic, <see cref="TrafficSystemOptions.PermittedLefts"/>), "red"
+        /// (its movement's group has no green). Reading the signal may run a junction's controller up to now, as the car's own check does
+        /// (a junction nobody watched advances its clock).
         /// </summary>
         public string HoldReason(TrafficCar car)
         {
@@ -1348,6 +1460,8 @@ namespace GameSystems.Traffic
             if (edge == null || next == null || !edge.IsLane || next.IsLane) return null;
             var intersection = Network.Intersections.Get(next.Intersection);
             if (intersection == null || intersection.Mode != "signal") return null;
+            double remaining = edge.Length - car.S;
+            if (remaining > 21 || Reckless(car)) return null;
             if (PlayerInJunction(next)) return "player";
             if (bicycle && BodyInJunction(next, car)) return "body";
             if (groupedJunctions)
@@ -1360,8 +1474,37 @@ namespace GameSystems.Traffic
             TrafficCar first = laneCars.TryGetValue(outgoing, out var queue) && queue.Count > 0 ? queue[0] : null;
             if (Network.IsClosed(outgoing) || (first != null ? first.S - Span(car, first) : double.PositiveInfinity) < 2.5) return "exit";
             if (adapter.Crossing(intersection.Id, next)) return "walker";
-            if (SignalNow(intersection).Green != next.Group) return "red";
-            return null;
+            var phase = SignalNow(intersection);
+            if (phase.Green == next.Group) return null;
+            string why = "red";
+            if (PermittedLeftApplies(next, phase.Green))
+            {
+                // the check without its side effect (it marks a car granted); one not first in its lane waits behind the first
+                string granted = car.Granted;
+                string left = PermittedLeftClear(intersection, car, edge, next);
+                car.Granted = granted;
+                if (left == null) return null;
+                if (left != "queue") why = left;
+            }
+            if (car.Committed == next.Id && car.Speed > 1 && now - car.GreenAt < 0.9) return null;
+            if (bicycle && car.Committed == next.Id && now - car.GreenAt < 3 && car.Speed * car.Speed / (2 * MaxBrake) > remaining - StopMargin(car)) return null;
+            return why;
+        }
+
+        /// <summary>
+        /// Whether <paramref name="car"/>'s next movement at a signal has a green it may take now: its own group's, or (with
+        /// <see cref="TrafficSystemOptions.PermittedLefts"/>) its axis's through green for a left, which it takes when no oncoming car is
+        /// within the gap (<see cref="HoldReason"/> then reads "oncoming"). False when the car is not before a signalled junction.
+        /// </summary>
+        public bool HasGreen(TrafficCar car)
+        {
+            if (car == null) return false;
+            var next = NextEdge(car);
+            if (next == null || !next.IsConnector) return false;
+            var intersection = Network.Intersections.Get(next.Intersection);
+            if (intersection == null || intersection.Mode != "signal") return false;
+            string green = SignalNow(intersection).Green;
+            return green != null && (green == next.Group || PermittedLeftApplies(next, green));
         }
 
         /// <summary>Seconds since <paramref name="group"/> last had green at a signalled junction (0 while it has it); null when out of the kept history.</summary>

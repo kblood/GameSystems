@@ -175,7 +175,7 @@ namespace GameSystems.Traffic
 
         // Detector readings from the cars on the approach lanes: a car heading for a stage's movement within CallRange calls it, and one in the
         // stage's extension zone (the dilemma zone included) holds its green. A car stopped far from the line (a queue tail) does not extend.
-        private Dictionary<string, SignalReading> Sense(TrafficIntersection intersection, JunctionInfo item, OrderedMap<string, List<TrafficCar>> laneCars, DriverReading? player)
+        private Dictionary<string, SignalReading> Sense(TrafficIntersection intersection, JunctionInfo item, OrderedMap<string, List<TrafficCar>> laneCars, DriverReading? player, string green)
         {
             foreach (string key in item.readingKeys) item.readings[key] = null;
             foreach (var lane in item.Lanes)
@@ -191,8 +191,9 @@ namespace GameSystems.Traffic
                     if (group == null) continue;
                     var reading = Reading(item, group);
                     if (!reading.Extend && toEnd < ExtendRange(car.Speed) && (car.Speed > 1 || toEnd < 14)) reading.Extend = true;
-                    // the lane's first car (the list runs by S), stopped at its line, that only a car still in the box keeps out
-                    if (Held != null && !reading.Held && car == list[list.Count - 1] && toEnd < HeldRange && car.Speed < WaitingSpeed && turn.IsConnector
+                    // the lane's first car (the list runs by S), stopped at its line, that only a car still in the box keeps out; only the
+                    // stage green now can be held, so the others are not asked
+                    if (Held != null && group == green && !reading.Held && car == list[list.Count - 1] && toEnd < HeldRange && car.Speed < WaitingSpeed && turn.IsConnector
                         && Held(intersection, car, turn)) reading.Held = true;
                 }
             }
@@ -245,7 +246,7 @@ namespace GameSystems.Traffic
                     if (!waiting) continue;
                 }
                 var controller = ControllerOf(intersection);
-                var readings = Sense(intersection, info, laneCars, player);
+                var readings = Sense(intersection, info, laneCars, player, controller.GreenGroup);
                 bool both = pedestrians.Remove(id), x = pedestrians.Remove(id + "|x"), z = pedestrians.Remove(id + "|z");
                 controller.Advance(now, readings, both || x, both || z);
             }

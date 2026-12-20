@@ -107,6 +107,72 @@ namespace GameSystems.Traffic.Tests
             Assert.That(outcome.Arrow, Is.GreaterThan(1), "the turner missed its first arrow: " + outcome.Report);
         }
 
+        /// <summary>
+        /// How long the first x:-1 arrow at the junction stays green: <paramref name="lefts"/> westbound left-turners queued at its line
+        /// (into the northbound exit), a northbound car at its red calling z (a rival, so the arrow runs out at its maximum), and when
+        /// <paramref name="stationary"/> a car left standing in the box across the turn (a stationary car, which will never clear); with
+        /// <paramref name="walker"/> a walker on the exit's crossing for the arrow's first 8 s, so the first turner stops in the box and
+        /// the next one waits at the line behind it.
+        /// </summary>
+        static double ArrowLength(int lefts, bool stationary, bool boxHold = true, bool walker = false)
+        {
+            var graph = PassRoomTests.Grid(3, 3, 150);
+            graph.Intersections.First(item => item.Id == Junction).Mode = "signal";
+            var scheduler = new SimulationScheduler(() => 0);
+            var traffic = new TrafficSystem(new TrafficSystemOptions
+            {
+                Graph = graph, Scheduler = scheduler, Random = TrafficRun.Lcg(5), ParallelSpacing = 0, GroupedJunctions = true, Bicycle = true, Adapter = new Ad(),
+            });
+            traffic.SetQuality(Quality.High);
+            if (!boxHold) traffic.Signals.Held = null;
+            TrafficCar parked = null;
+            if (stationary)
+            {
+                // an eastbound car turning right into the same exit, made to stand for good once it is inside the box
+                parked = traffic.Spawn(East, 126, new SpawnOptions { Speed = 4 });
+                traffic.Retarget(parked.Id, Exit);
+            }
+            for (int i = 0; i < lefts; i++)
+            {
+                var left = traffic.Spawn(West, 128 - 7 * i, new SpawnOptions { Speed = 0 });
+                traffic.Retarget(left.Id, Exit);
+            }
+            var rival = traffic.Spawn(North, 100, new SpawnOptions { Speed = 0 });
+            traffic.Retarget(rival.Id, Exit);
+            var person = new SpatialAgent { Id = "walker", Kind = "pedestrian", Obstacle = true, Stationary = true, Length = 0.5, Pose = new TrafficPose(152, 159.6, Math.PI / 2) };
+            if (walker) scheduler.Spatial.Set(person.Id, person.Pose.X, person.Pose.Z, person);
+            double start = double.NaN, length = double.NaN;
+            for (double now = 0; now < 120 && double.IsNaN(length); now += 0.05)
+            {
+                Tick(scheduler, now);
+                if (parked != null && !parked.Stationary && traffic.Network.Edge(parked.Edge).IsConnector && parked.S > 3) traffic.MakeStationary(parked.Id);
+                string green = traffic.Phase(Junction).Value.Green;
+                if (green == "x:-1" && double.IsNaN(start)) start = now;
+                if (walker && now - start >= 8) { scheduler.Spatial.Remove(person.Id); walker = false; }
+                if (green != "x:-1" && !double.IsNaN(start)) length = now - start;
+            }
+            traffic.Dispose(); scheduler.Dispose();
+            return length;
+        }
+
+        [Test]
+        public void ACarLeftStandingInTheBoxDoesNotHoldTheArrow()
+        {
+            // review fix: only a blocker that will clear holds the arrow; a stationary car never will
+            double length = ArrowLength(1, stationary: true);
+            Assert.That(length, Is.EqualTo(6.1).Within(0.2), "the arrow runs out at its maximum");
+        }
+
+        [Test]
+        public void TheArrowsOwnQueueDoesNotStretchIt()
+        {
+            // review fix: the left-turners ahead in the box on the same arrow are its queue discharging, not blockers (also when the
+            // first of them stops in the box for a walker at the exit and the next waits at the line behind it)
+            double held = ArrowLength(4, stationary: false, walker: true), plain = ArrowLength(4, stationary: false, boxHold: false, walker: true);
+            TestContext.WriteLine(Invariant($"arrow with the box hold {held:0.0} s, without {plain:0.0} s"));
+            Assert.That(held, Is.EqualTo(plain).Within(0.06), "the same arrow as with no hold at all");
+        }
+
         static SignalController Arrow(double heldMax)
         {
             var plan = new SignalPlanConfig { Rest = "last", NoPedestrian = true };
