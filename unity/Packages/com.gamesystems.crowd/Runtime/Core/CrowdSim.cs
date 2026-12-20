@@ -805,6 +805,8 @@ namespace GameSystems.Crowd
                     Stats.Crossings++;
                     actor.Crossing = null;
                 }
+                double passed = 0;
+            next:
                 WalkLink link = NextLink(actor, panic, now);
                 if (link == null)
                 {
@@ -835,6 +837,12 @@ namespace GameSystems.Crowd
                 actor.Edge = link;
                 actor.Crossing = link.Crossing;
                 actor.Goal = link.To;
+                if (passed + link.Length < o.PassShort && !link.IsCrossing)
+                {
+                    // A short line (a joint at a corner, or a run of them): on to the line after it, as if at its far end already.
+                    passed += link.Length;
+                    goto next;
+                }
                 {
                     // Off the new line's strip (a spot, a queue behind the corner, held up short of it): walk onto it first; a
                     // hair off it, step onto it.
