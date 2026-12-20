@@ -50,6 +50,9 @@ namespace GameSystems.Missions
     {
         public const double DefaultRadius = 9, DeliverMaxSpeed = 2, FollowTargetRadius = 2, EscapeRadius = 18;
 
+        /// <summary>The stars a heat objective asks for (its <c>stars</c>, default 1).</summary>
+        public static double HeatStars(ObjectiveDefinition objective) => objective?.Stars ?? 1;
+
         static bool Near(WorldPoint? a, WorldPoint? b, double radius) =>
             a.HasValue && b.HasValue && JsHypot.Of(a.Value.X - b.Value.X, a.Value.Z - b.Value.Z) <= radius;
 
@@ -90,6 +93,8 @@ namespace GameSystems.Missions
                 }
                 case ObjectiveTypes.Survive:
                     return objective.Seconds.HasValue && elapsed >= objective.Seconds.Value;
+                case ObjectiveTypes.Heat:
+                    return world.Stars >= HeatStars(objective);
                 default:
                     throw new ArgumentException($"Unknown objective {objective.Type}");
             }

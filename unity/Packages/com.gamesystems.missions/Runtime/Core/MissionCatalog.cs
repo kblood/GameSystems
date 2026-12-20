@@ -8,8 +8,10 @@ namespace GameSystems.Missions
     public static class ObjectiveTypes
     {
         public const string Go = "go", Enter = "enter", Deliver = "deliver", Follow = "follow", Chase = "chase", Escape = "escape",
-            LoseWanted = "loseWanted", Eliminate = "eliminate", Survive = "survive";
-        public static readonly string[] All = { Go, Enter, Deliver, Follow, Chase, Escape, LoseWanted, Eliminate, Survive };
+            LoseWanted = "loseWanted", Eliminate = "eliminate", Survive = "survive",
+            // 0.2.0, beyond OpenCity's runner.js: raise the wanted level to `stars` (default 1).
+            Heat = "heat";
+        public static readonly string[] All = { Go, Enter, Deliver, Follow, Chase, Escape, LoseWanted, Eliminate, Survive, Heat };
         public static bool Known(string type) => Array.IndexOf(All, type) >= 0;
     }
 
@@ -29,6 +31,8 @@ namespace GameSystems.Missions
         public double? Seconds;
         /// <summary>The mission car's minimum health (0..1) the host enforces.</summary>
         public double? MinHealth;
+        /// <summary>heat: the wanted stars to reach; null means 1.</summary>
+        public double? Stars;
         public bool InVehicle, Heat, HeatOnRetry, Rival;
         /// <summary>Who or what the objective is about: "vehicle", "actor", "rival" (or null).</summary>
         public string Target;
@@ -166,13 +170,14 @@ namespace GameSystems.Missions
                         Index = Int(f, "index"), Type = Str(f, "type", true), Anchor = Str(f, "anchor", false),
                         Text = Str(f, "text", false), Dialogue = Str(f, "dialogue", false),
                         Radius = Num(f, "radius", false), Limit = Num(f, "limit", false), Seconds = Num(f, "seconds", false),
-                        MinHealth = Num(f, "minHealth", false),
+                        MinHealth = Num(f, "minHealth", false), Stars = Num(f, "stars", false),
                         InVehicle = Bool(f, "inVehicle"), Heat = Bool(f, "heat"), HeatOnRetry = Bool(f, "heatOnRetry"), Rival = Bool(f, "rival"),
                         Target = Str(f, "target", false), Actor = Str(f, "actor", false), Fields = f,
                     };
                     if (objective.Index != objectives.Count) throw new FormatException($"{mission.Id}: objective {objectives.Count} has index {objective.Index}");
                     if (!ObjectiveTypes.Known(objective.Type)) throw new FormatException($"{mission.Id}: unknown objective type {objective.Type}");
                     if (objective.Limit is double limit && (limit < 0 || limit > 86400)) throw new FormatException($"{mission.Id}/{objective.Index}: limit out of range");
+                    if (objective.Stars is double stars && (stars < 1 || stars > 5)) throw new FormatException($"{mission.Id}/{objective.Index}: stars out of range");
                     if (objective.Anchor != null) Resolve(anchors, objective.Anchor, mission.Id);
                     objectives.Add(objective);
                 }

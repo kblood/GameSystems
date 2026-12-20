@@ -31,6 +31,7 @@ namespace GameSystems.Missions.Tests
         {
             foreach (string type in ObjectiveTypes.All)
             {
+                if (type == ObjectiveTypes.Heat) continue; // 0.2.0, not in the JS runner: ExtensionTests
                 bool seenTrue = false, seenFalse = false;
                 foreach (JsonElement c in Root.P("cases").EnumerateArray())
                 {
