@@ -154,13 +154,14 @@ namespace GameSystems.Traffic.Tests
         /// junction whose ways cross or merge (from different lanes: two from one lane share the start of their ways, one behind the
         /// other). TrafficRun's entry conflicts count those too, so they are only reported.
         /// </summary>
-        static (double longest, string why, int crossed, int conflicts, int entries) Soak(bool permitted, long seed, double seconds)
+        static (double longest, string why, int crossed, int conflicts, int entries, double brake, string brakeWhy, int overlaps, string overlapWhy) Soak(bool permitted, long seed, double seconds)
         {
             var graph = PassRoomTests.Grid(4, 4, 130);
             foreach (var item in graph.Intersections) item.Mode = "signal";
             var standing = new Dictionary<string, double>();
             double longest = 0; string why = "";
-            int crossed = 0;
+            int crossed = 0, overlaps = 0, watched = 0;
+            double brake = 0; string brakeWhy = "", overlapWhy = "";
             var report = TrafficRun.Run(new TrafficRunOptions
             {
                 Graph = graph, Seconds = seconds, Seed = seed, Quality = Quality.High, Density = 35.0 / 26, ObserverX = 195, ObserverZ = 195, Bicycle = true,
@@ -170,6 +171,19 @@ namespace GameSystems.Traffic.Tests
                     if (step % 2 != 0) return;
                     var net = traffic.Network;
                     var inside = new Dictionary<string, List<TrafficEdge>>();
+                    var cars = traffic.Cars.ToList();
+                    // 0.12.0: no two car bodies overlap (outlines shrunk by 5 cm, so touching bumpers in a queue do not count)
+                    for (int i = 0; i < cars.Count; i++)
+                        for (int j = i + 1; j < cars.Count; j++)
+                            if (Overlap(cars[i], cars[j], 0.05))
+                            {
+                                overlaps++;
+                                if (overlapWhy.Length == 0) overlapWhy = Invariant($"{now:0.0} s {cars[i].Id} on {cars[i].Edge} and {cars[j].Id} on {cars[j].Edge}");
+                            }
+                    // 0.12.0: the hardest braking of a car going on its green toward a junction where a left from another approach turns on that green
+                    var hardest = HardestBrakeForALeft(traffic, cars, now);
+                    watched += hardest.samples;
+                    if (hardest.brake > brake) { brake = hardest.brake; brakeWhy = hardest.why; }
                     foreach (var car in traffic.Cars)
                     {
                         var edge = net.Edge(car.Edge);
@@ -197,7 +211,64 @@ namespace GameSystems.Traffic.Tests
                     }
                 },
             });
-            return (longest, why, crossed, report.Conflicts, report.Entries["signal"]);
+            return (longest, why, crossed, report.Conflicts, report.Entries["signal"], brake, brakeWhy + Invariant($" [{watched} samples]"), overlaps, overlapWhy);
+        }
+
+        /// <summary>
+        /// 0.12.0: of the cars going on their green toward a signalled junction (within 120 m, not turning left themselves) where a left
+        /// from another approach is in the box on that green (a permitted left), the hardest braking (m/s^2, from TrafficCar.Accel), who
+        /// it was, and how many such cars there were. A left turning from the car's own lane ahead of it is ordinary following.
+        /// </summary>
+        internal static (double brake, string why, int samples) HardestBrakeForALeft(TrafficSystem traffic, IReadOnlyList<TrafficCar> cars, double now)
+        {
+            var net = traffic.Network;
+            double brake = 0; string why = ""; int samples = 0;
+            var across = new Dictionary<string, List<TrafficEdge>>();
+            foreach (var car in cars)
+            {
+                var edge = net.Edge(car.Edge);
+                if (!edge.IsConnector || edge.Turn != "left") continue;
+                var phase = traffic.Phase(edge.Intersection);
+                if (phase == null || phase.Value.Green == null || phase.Value.Green == edge.Group || !SignalFaces.IsLeftOf(edge.Group, phase.Value.Green, out _)) continue;
+                if (!across.TryGetValue(edge.Intersection, out var lefts)) across[edge.Intersection] = lefts = new List<TrafficEdge>();
+                lefts.Add(edge);
+            }
+            if (across.Count == 0) return (0, "", 0);
+            foreach (var car in cars)
+            {
+                var edge = net.Edge(car.Edge);
+                var next = car.Route.Count > 1 ? net.Edge(car.Route[1]) : null;
+                if (!edge.IsLane || next == null || !next.IsConnector || next.Turn == "left" || edge.Length - car.S > 120) continue;
+                if (!across.TryGetValue(next.Intersection, out var turning) || !turning.Any(l => l.Incoming != edge.Id)) continue;
+                var phase = traffic.Phase(next.Intersection);
+                if (phase == null || phase.Value.Green != next.Group) continue;
+                samples++;
+                if (-car.Accel <= brake) continue;
+                brake = -car.Accel;
+                why = Invariant($"{now:0.0} s {car.Id} at {car.Speed:0.0} m/s, {edge.Length - car.S:0.0} m from {next.Intersection} going {next.Id} under {phase.Value.Green}, hold {traffic.HoldReason(car)}");
+            }
+            return (brake, why, samples);
+        }
+
+        /// <summary>Whether two cars' outlines (length by twice the bicycle body's half width), each shrunk by <paramref name="slack"/>, overlap.</summary>
+        internal static bool Overlap(TrafficCar a, TrafficCar b, double slack)
+        {
+            double reach = (a.Length + b.Length) / 2 + 2;
+            double dx = b.Pose.X - a.Pose.X, dz = b.Pose.Z - a.Pose.Z;
+            if (dx * dx + dz * dz > reach * reach) return false;
+            var axes = new[] { (Math.Sin(a.Pose.Yaw), Math.Cos(a.Pose.Yaw)), (Math.Cos(a.Pose.Yaw), -Math.Sin(a.Pose.Yaw)), (Math.Sin(b.Pose.Yaw), Math.Cos(b.Pose.Yaw)), (Math.Cos(b.Pose.Yaw), -Math.Sin(b.Pose.Yaw)) };
+            foreach (var (ax, az) in axes)
+            {
+                double ra = Extent(a, ax, az) - slack, rb = Extent(b, ax, az) - slack;
+                if (Math.Abs(dx * ax + dz * az) >= ra + rb) return false;
+            }
+            return true;
+        }
+
+        static double Extent(TrafficCar car, double ax, double az)
+        {
+            double fx = Math.Sin(car.Pose.Yaw), fz = Math.Cos(car.Pose.Yaw);
+            return car.Length / 2 * Math.Abs(fx * ax + fz * az) + TrafficSystem.HalfWidth * Math.Abs(fz * ax - fx * az);
         }
 
         [TestCase(7)]
@@ -208,8 +279,12 @@ namespace GameSystems.Traffic.Tests
             var on = Soak(true, seed, 600);
             TestContext.WriteLine(Invariant($"protected only: longest under its green {off.longest:0.0} s ({off.why}); crossing ways occupied {off.crossed}, entry conflicts {off.conflicts}, entries {off.entries}"));
             TestContext.WriteLine(Invariant($"permitted: longest under its green {on.longest:0.0} s ({on.why}); crossing ways occupied {on.crossed}, entry conflicts {on.conflicts}, entries {on.entries}"));
+            TestContext.WriteLine(Invariant($"hardest braking toward a left turning across on the green: off {off.brake:0.0} m/s^2 ({off.brakeWhy}), permitted {on.brake:0.0} m/s^2 ({on.brakeWhy})"));
+            TestContext.WriteLine(Invariant($"car bodies overlapping: off {off.overlaps} ({off.overlapWhy}), permitted {on.overlaps} ({on.overlapWhy})"));
             Assert.That(on.longest, Is.LessThan(20), "a car first at its line stood this long under its own approach's green with a clear box: " + on.why);
             Assert.That(on.crossed, Is.Zero, "two cars on crossing or merging ways in one junction at once");
+            Assert.That(on.brake, Is.LessThanOrEqualTo(4.5), "a car on its green braked this hard for a permitted left: " + on.brakeWhy);
+            Assert.That(on.overlaps, Is.Zero, "two car bodies overlapped: " + on.overlapWhy);
         }
     }
 }

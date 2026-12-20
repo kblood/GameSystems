@@ -43,6 +43,8 @@ namespace GameSystems.Traffic
         public bool Bicycle;
         /// <summary>Permitted lefts on the through green (<see cref="TrafficSystemOptions.PermittedLefts"/>).</summary>
         public bool PermittedLefts;
+        /// <summary>The highest opposite-approach limit a permitted left turns across (<see cref="TrafficSystemOptions.PermittedMaxLimit"/>).</summary>
+        public double PermittedMaxLimit = 13.5;
     }
 
     /// <summary>
@@ -80,7 +82,7 @@ namespace GameSystems.Traffic
             var traffic = new TrafficSystem(new TrafficSystemOptions
             {
                 Graph = o.Graph, Scheduler = scheduler, Random = Lcg(o.Seed), ParallelSpacing = 0, GroupedJunctions = true,
-                SignalControl = o.SignalControl, Adapter = new NearAdapter(o.ObserverX, o.ObserverZ, o.VisibleRadius), Bicycle = o.Bicycle, PermittedLefts = o.PermittedLefts,
+                SignalControl = o.SignalControl, Adapter = new NearAdapter(o.ObserverX, o.ObserverZ, o.VisibleRadius), Bicycle = o.Bicycle, PermittedLefts = o.PermittedLefts, PermittedMaxLimit = o.PermittedMaxLimit,
             });
             traffic.SetQuality(o.Quality);
             var report = new TrafficRunReport { Seconds = o.Seconds, Seed = o.Seed };
@@ -132,8 +134,8 @@ namespace GameSystems.Traffic
                             var phase = traffic.Phase(inter.Id).Value;
                             double? since = traffic.SinceGreen(inter.Id, edge.Group);
                             bool was = since != null && since.Value <= 2.4;
-                            // a permitted left turns on its axis's through green
-                            bool permitted = o.PermittedLefts && edge.Turn == "left" && phase.Green != null && SignalFaces.IsLeftOf(edge.Group, phase.Green, out _);
+                            // a permitted left turns on its axis's through green (where its approach permits lefts)
+                            bool permitted = phase.Green != null && traffic.PermitsLeft(edge) && SignalFaces.IsLeftOf(edge.Group, phase.Green, out _);
                             if (phase.Green != edge.Group && !permitted && !was && car.Role == "civilian") report.RedLight++;
                         }
                         else if (inter.Mode == "stop")
