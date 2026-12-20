@@ -716,7 +716,7 @@ namespace GameSystems.Traffic
             if (bicycle && car.Physics == PhysicsTier.None && edge.IsLane)
             {
                 Neighbors(edge.Id, car.S, car, out TrafficCar leader, out _);
-                if (leader != null && leader.WantsRoom)
+                if (leader != null && WantsRoomNow(leader))
                 {
                     double g = JsMath.Max(0, leader.S - car.S - Span(car, leader));
                     if (g < obstacle) { obstacle = g; blocker = leader; }
@@ -731,7 +731,7 @@ namespace GameSystems.Traffic
             bool facing = standoff && Math.Cos(blocker.Pose.Yaw - car.Pose.Yaw) < 0.5;
             // 0.9.0: so it gives way (backs off, then holds) to one face to face with it, and to one that pulls out (or cuts in) beside it
             // 0.10.1: and to one ahead waiting to pass that wants room behind it to turn out in
-            bool makeRoom = standoff && blocker is TrafficCar waiter && waiter.WantsRoom;
+            bool makeRoom = standoff && blocker is TrafficCar waiter && WantsRoomNow(waiter);
             bool giveWay = facing || makeRoom || standoff && Alongside(car);
             if (playerBlocked && now >= car.HonkAt)
             {

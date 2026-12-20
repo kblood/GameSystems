@@ -133,7 +133,7 @@ namespace GameSystems.Traffic
         private bool Standoff(TrafficCar car, SpatialAgent blocker, double obstacle)
         {
             // 0.10.1: the car ahead waits to pass and wants room behind it to turn out in: it backs off for it, as far as PassRoom
-            bool room = blocker is TrafficCar w && w != car && w.WantsRoom && car.Role != "police";
+            bool room = blocker is TrafficCar w && w != car && WantsRoomNow(w) && car.Role != "police";
             double reach = room ? PassRoom + 1 : car.StandoffSince != null ? StandoffNear + BackDistance + 1 : StandoffNear;
             // 0.10.1: and a car passing, out in its lane face to face with it, that cannot get by it (creeping on, too)
             bool facing = blocker is TrafficCar t && t != car && t.Steered && t.Pass != null && Math.Cos(t.Pose.Yaw - car.Pose.Yaw) < 0;

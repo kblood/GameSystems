@@ -151,7 +151,11 @@ namespace GameSystems.Traffic
             // 0.10.1 review: it must be able to back into the room it turns out in (a car turned back close to the obstacle with one
             // queued behind it turned out anyway and stood against the obstacle's corner): it waits
             // queued behind it; the car behind backs off for it (WantsRoom: Standoff)
-            car.WantsRoom = back > 0.5 && JsMath.Min(car.S, RoomBehind(car)) < back - 0.5;
+            // (0.10.1 fifth review: only for a car behind, not the start of the lane, which no one can clear; only where there is a lane
+            // to turn out in; and for PassRoomWait s at most, then it turns out with the room there is)
+            double room = RoomBehind(car);
+            car.WantsRoom = back > 0.5 && room < JsMath.Min(car.S, back) - 0.5 && now - car.PassWait.Value < PassDelay + PassRoomWait &&
+                (LaneBeside(car, edge, 1) != null || LaneBeside(car, edge, -1) != null);
             if (car.WantsRoom) { car.PassAfter = now + PassRecheck; return; }
             // the side away from the obstacle (left on a tie), where there is a lane and nothing in it ahead
             double first = SignedLateral(edge, car.S, blocker.Pose.X, blocker.Pose.Z) > 0.3 ? -1 : 1;
@@ -172,13 +176,23 @@ namespace GameSystems.Traffic
                 Until = now + PassTimeout, Back = back, Behind = behind,
             };
             car.PassWait = null;
-            car.WantsRoom = false;
+            // (WantsRoom stays raised while it backs into the room, so the car behind keeps standing off: WantsRoomNow)
+            car.WantsRoom = back > 0.5;
             passes++;
             adapter.Emit("traffic:pass", car);
         }
 
         /// <summary>How often a waiting car looks again whether it can pass (s).</summary>
         public const double PassRecheck = 0.5;
+
+        /// <summary>How long (s) a car waiting to pass waits, after <see cref="PassDelay"/>, for the car behind to back off and give it room.</summary>
+        public const double PassRoomWait = 8;
+
+        /// <summary>The least gap (m) to the obstacle a car turns out from; with less room behind it it does not pass but waits on its line.</summary>
+        public const double PassTurnGap = 4.5;
+
+        /// <summary>Does this car (ahead of another in its lane) want room behind it now: waiting to pass, or backing into the room as its pass begins?</summary>
+        private static bool WantsRoomNow(TrafficCar car) => car.WantsRoom && (car.Pass == null || car.Pass.Back > 0 && !car.Pass.Retreat);
 
         /// <summary>A lane (any way) a sidestep to <paramref name="side"/> of the car's place on <paramref name="edge"/> (by the lane, not the body's heading), or null.</summary>
         private TrafficEdge LaneBeside(TrafficCar car, TrafficEdge edge, double side)
@@ -404,6 +418,20 @@ namespace GameSystems.Traffic
                     else UpdatePose(car);
                     Index(car);
                     return true;
+                }
+                car.WantsRoom = false;
+                // 0.10.1 fifth review: too little room behind it to turn out without standing against the obstacle's corner, out in
+                // the lane beside (a queue nose to tail behind it): it does not turn out but waits on its line, and tries again later
+                if (PassRoom - pass.Back < PassTurnGap)
+                {
+                    car.PassFailed = pass.Obstacle;
+                    car.PassFailedUntil = now + PassFailedWait;
+                    car.Pass = null;
+                    car.PassWait = null;
+                    car.PassAfter = now + PassRetry;
+                    passesGivenUp++;
+                    adapter.Emit("traffic:pass-short", car);
+                    return false;
                 }
                 pass.Back = 0;
             }
