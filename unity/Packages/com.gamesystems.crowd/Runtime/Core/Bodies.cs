@@ -53,13 +53,13 @@ namespace GameSystems.Crowd
         /// <summary>A walker within this of its corner has arrived (the browser: 4 cm, which every walker must pass through).</summary>
         public double Reach = 0.3;
         /// <summary>
-        /// A walker reaching a corner whose next line (not a crossing) is shorter than this many metres goes straight on to the
-        /// line after it, without first walking onto the short one (a run of short lines, while they add up to less than this), when its route goes on at once (along a line, or over a
-        /// crossing that lets it). A short line's strip narrows to <see cref="Portal"/> at both
-        /// ends, so it is a gate a body wide; at a busy corner the walkers waiting to get onto it from both sides, and those
-        /// waiting for the crossing beside it, held one another there for minutes. 0: off (every line is walked, as before 0.3.15).
+        /// A walker held up <see cref="PassShortAfter"/> s on its way onto a line (not a crossing) shorter than this many metres
+        /// passes it when its route goes on at once from the far end (along a line, or over a crossing that lets it): it makes
+        /// for the line after it instead. A short line's strip narrows to <see cref="Portal"/> at both ends, so a corner joint
+        /// is a gate a body wide; at a busy corner the walkers making for it from both sides, and those waiting for the crossing
+        /// beside it, held one another there for minutes (sliding round one another, so never counted as held up). 0: off.
         /// </summary>
-        public double PassShort;
+        public double PassShort, PassShortAfter = 2;
         /// <summary>The walk strip's half width at a corner (the browser narrows it to nothing).</summary>
         public double Portal = 0.35;
         /// <summary>Crossing speed as a multiple of the walker's pace (the browser crosses at 2.2 m/s, a trot).</summary>

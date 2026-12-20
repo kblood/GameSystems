@@ -31,6 +31,8 @@ namespace GameSystems.Crowd
         /// <summary>A point to walk to before joining the line (a plaza spot's nearest line point).</summary>
         public bool HasEntry;
         public double EntryX, EntryY, EntryZ;
+        /// <summary>When the walker set out for its entry onto a line it reached a corner for (max: an entry it spawned with).</summary>
+        public double EntrySince = double.MaxValue;
         /// <summary>The crossing being walked (the link's crossing id), or null.</summary>
         public string Crossing;
         public double? CrossingWait;

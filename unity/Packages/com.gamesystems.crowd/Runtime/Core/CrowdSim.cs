@@ -104,6 +104,8 @@ namespace GameSystems.Crowd
     public sealed class CrowdStats
     {
         public int Records, Statistical, Recycled, Crossings, StallEvents, DestinationsReached, Jaywalks, Expired, Seeded, Conversations, Reseeds;
+        /// <summary>Short lines passed by walkers held up on their way onto them (<see cref="BodyOptions.PassShort"/>).</summary>
+        public int ShortPasses;
         /// <summary>With bodies: walkers that gave up on a way blocked for good (a jam on a narrow path) and turned back.</summary>
         public int TurnBacks;
         /// <summary>With bodies: steps aside out of the player's way (<see cref="Bodies.YieldToPlayer"/>), and walker pairs found
@@ -325,7 +327,7 @@ namespace GameSystems.Crowd
             double yaw = Math.Atan2(edge.To.X - edge.From.X, edge.To.Z - edge.From.Z);
             actor.VelX = 0; actor.VelZ = 0; actor.IntentMoving = false; actor.IntentSpeed = 0; actor.Face = yaw;
             actor.Edge = edge; actor.Goal = edge.To;
-            actor.HasEntry = hasEntry; actor.EntryX = ex; actor.EntryY = ey; actor.EntryZ = ez;
+            actor.HasEntry = hasEntry; actor.EntryX = ex; actor.EntryY = ey; actor.EntryZ = ez; actor.EntrySince = double.MaxValue;
             actor.Yaw = yaw; actor.Expired = false;
             actor.FleeUntil = 0; actor.Pace = 1.08 + 0.13 * (actor.Index % 3);
             actor.HasSocial = false; actor.Hurry = 1; actor.HurryUntil = 0; actor.HasLook = false; actor.LookUntil = 0; actor.Talk = 0; actor.TalkUntil = 0;
@@ -772,13 +774,14 @@ namespace GameSystems.Crowd
                 actor.Mode = actor.Activity;
                 return false;
             }
+            bool passing = false;
             if (actor.HasEntry)
             {
                 double d = WalkGraph.Flat(actor.X, actor.Z, actor.EntryX, actor.EntryZ);
                 // On the way until on the strip (or at the entry, and a nudge onto the strip is free).
                 double sx = actor.X, sy = actor.Y, sz = actor.Z;
                 bool onStrip = !body.ClampStrip(actor.Edge, ref sx, ref sy, ref sz);
-                if (!onStrip && (d > 0.06 || !body.Nudge(actor, sx, sz)))
+                if (!onStrip && (d > 0.06 || !body.Nudge(actor, sx, sz)) && !(passing = PassShort(actor, panic, now)))
                 {
                     actor.Mode = panic ? "flee" : "wander";
                     body.PushToward(actor, actor.EntryX, actor.EntryZ, panic ? 3.35 : JsMath.Max(1.2, actor.Pace));
@@ -798,15 +801,13 @@ namespace GameSystems.Crowd
                     body.Queue(actor, Math.Atan2(ahead.To.X - ahead.From.X, ahead.To.Z - ahead.From.Z));
             }
             // Arrived: at the corner, in a spot, or held up close to it by the people already there.
-            if (toCorner < o.Reach || actor.HasSpot || actor.BodyBlocked > 0.25 && toCorner < 1.5 && (!actor.OnCrossing || body.Walkable(actor.X, actor.Y, actor.Z)))
+            if (passing || toCorner < o.Reach || actor.HasSpot || actor.BodyBlocked > 0.25 && toCorner < 1.5 && (!actor.OnCrossing || body.Walkable(actor.X, actor.Y, actor.Z)))
             {
                 if (actor.OnCrossing)
                 {
                     Stats.Crossings++;
                     actor.Crossing = null;
                 }
-                double passed = 0;
-            next:
                 WalkLink link = NextLink(actor, panic, now);
                 if (link == null)
                 {
@@ -837,14 +838,6 @@ namespace GameSystems.Crowd
                 actor.Edge = link;
                 actor.Crossing = link.Crossing;
                 actor.Goal = link.To;
-                if (passed + link.Length < o.PassShort && !link.IsCrossing && !panic && actor.Route.Count > 0 && actor.Route[0].From == link.To &&
-                    (!actor.Route[0].IsCrossing || CanCross(actor.Route[0], false)))
-                {
-                    // A short line (a joint at a corner, or a run of them): on to the line after it, as if at its far end already
-                    // (only onto a line the walker goes on along at once, so it never stands off the short line's strip).
-                    passed += link.Length;
-                    goto next;
-                }
                 {
                     // Off the new line's strip (a spot, a queue behind the corner, held up short of it): walk onto it first; a
                     // hair off it, step onto it.
@@ -859,7 +852,7 @@ namespace GameSystems.Crowd
                         double along = JsMath.Clamp(sAlong + 0.6, JsMath.Min(0.3, link.Length * 0.5), link.Length * 0.5);
                         double ex = link.From.X + ux * along - uz * sLateral, ey = link.From.Y, ez = link.From.Z + uz * along + ux * sLateral;
                         body.ClampStrip(link, ref ex, ref ey, ref ez);
-                        actor.HasEntry = true;
+                        actor.HasEntry = true; actor.EntrySince = now;
                         actor.EntryX = ex; actor.EntryY = link.From.Y; actor.EntryZ = ez;
                         actor.Mode = panic ? "flee" : "wander";
                         body.PushToward(actor, actor.EntryX, actor.EntryZ, panic ? 3.35 : JsMath.Max(1.2, actor.Pace));
@@ -923,6 +916,21 @@ namespace GameSystems.Crowd
             }
             else if (wanted > 1e-3) actor.BodyBlocked += dt;
             if (actor.BodyBlocked > 0.5) Body.MakeWay(actor);
+        }
+
+        /// <summary>
+        /// <see cref="BodyOptions.PassShort"/>: a walker held up <see cref="BodyOptions.PassShortAfter"/> s on its way onto a short
+        /// line (not a crossing) whose route goes on at once from its far end (along a line, or over a crossing that lets it)
+        /// passes it: it is taken as at that end, and makes for the line after it.
+        /// </summary>
+        private bool PassShort(CrowdActor actor, bool panic, double now)
+        {
+            var o = Body.Options;
+            var edge = actor.Edge;
+            if (o.PassShort <= 0 || panic || now - actor.EntrySince < o.PassShortAfter || edge.IsCrossing || edge.Length >= o.PassShort) return false;
+            if (actor.Route.Count == 0 || actor.Route[0].From != edge.To || actor.Route[0].IsCrossing && !CanCross(actor.Route[0], false)) return false;
+            Stats.ShortPasses++;
+            return true;
         }
 
         // ---- the social layer's nudges (pedestrians.js `social`) -----------------------------------------------------------------------
