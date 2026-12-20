@@ -42,7 +42,18 @@ namespace GameSystems.Traffic
     public sealed class CriminalState { public double Pace = 1.2; public bool Reckless = true; }
     public sealed class StopAtState { public string Edge; public double S; public bool Reached; }
     /// <summary>A pass round a standing obstacle: the lane passed on, the obstacle, where along the lane the car is beside it (centre, m), the side it passes on (+ left), the time it gives up, and how far it still backs before it turns out.</summary>
-    public sealed class PassState { public string Edge; public SpatialAgent Obstacle; public double Begin, End, Side, Until, Back; }
+    public sealed class PassState
+    {
+        public string Edge;
+        /// <summary>The obstacle it passes, and those nose to tail beyond it, passed in the same go (0.10.1).</summary>
+        public SpatialAgent Obstacle;
+        public List<SpatialAgent> Others;
+        public double Begin, End, Side, Until, Back;
+        /// <summary>0.10.1: given up before it was beside the obstacle, it turns back onto its own line.</summary>
+        public bool Retreat;
+
+        public bool Passes(SpatialAgent agent) => agent != null && (agent == Obstacle || Others != null && Others.Contains(agent));
+    }
 
     /// <summary>A traffic car (index.js create): where it is on the graph, its route, IDM profile and the latches of the junction logic.</summary>
     public sealed class TrafficCar : SpatialAgent

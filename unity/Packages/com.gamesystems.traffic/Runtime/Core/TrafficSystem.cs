@@ -627,11 +627,13 @@ namespace GameSystems.Traffic
         private void Drive(TrafficCar car, double dt)
         {
             if (car.Stationary) return;
+            // 0.10.1: a pass is for a body-less car on its own (TrafficSystem.Pass.cs)
+            if (car.Physics != PhysicsTier.None && (car.Pass != null || car.PassWait != null)) DropPass(car);
             if (car.Physics == PhysicsTier.None && car.Intercept != null)
             {
                 // a steered car (TrafficSystem.Steered.cs): driven to its goal off the lane while it has one
                 var steer = car.Intercept(car);
-                if (steer.HasValue) { Steered(car, steer.Value, dt); return; }
+                if (steer.HasValue) { if (car.Pass != null) DropPass(car); Steered(car, steer.Value, dt); return; }
             }
             // 0.10.0: round something that stands for good in its lane (TrafficSystem.Pass.cs)
             if (car.Pass != null && car.Physics == PhysicsTier.None && Passing(car, dt)) return;
@@ -712,7 +714,7 @@ namespace GameSystems.Traffic
             bool standoff = Standoff(car, blocker, obstacle);
             PassCheck(car, edge, blocker, obstacle);
             // 0.10.0: it stops with room to turn out round something that stands for good in its lane
-            if (bicycle && car.Physics == PhysicsTier.None && Passable(blocker)) obstacle = JsMath.Max(0, obstacle - PassRoom + car.Idm.MinGap);
+            if (bicycle && car.Physics == PhysicsTier.None && StandsBack(car, edge, blocker)) obstacle = JsMath.Max(0, obstacle - PassRoom + car.Idm.MinGap);
             double held = car.StandoffSince == null ? 0 : now - car.StandoffSince.Value;
             // head on, or across its lane: it will not drive round this one where it stands
             bool facing = standoff && Math.Cos(blocker.Pose.Yaw - car.Pose.Yaw) < 0.5;

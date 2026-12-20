@@ -136,7 +136,7 @@ namespace GameSystems.Traffic
             {
                 bool person = other.Kind == "pedestrian" || other.Kind == "player";
                 if (!Ordinary(other) && !other.Obstacle && !person && !PlayerVehicle(other.Kind)) continue;
-                if (car.Pass != null && other == car.Pass.Obstacle) continue;
+                if (car.Pass != null && car.Pass.Passes(other)) continue;
                 if (playerOnly && !PlayerVehicle(other.Kind)) continue;
                 if (Math.Abs((other.Pose.HasY ? other.Pose.Y : 0) - carY) > 2.6) continue;
                 double dx = other.Pose.X - car.Pose.X, dz = other.Pose.Z - car.Pose.Z;
