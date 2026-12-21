@@ -27,7 +27,12 @@ namespace GameSystems.Saves
         public int Passes;
     }
 
-    /// <summary>A car the player keeps: its model, its paint and where it stands.</summary>
+    /// <summary>
+    /// A car the player keeps: its model, its paint and where it stands. 0.3.0 adds what an owned car needs (all optional, written
+    /// only when set, so an older save reads and writes as before with the same <see cref="SaveGame.Version"/>): a stable
+    /// <see cref="Id"/>, the <see cref="Garage"/> and <see cref="Bay"/> it is stored in, whether it was towed to the
+    /// <see cref="Impounded"/> lot, and its <see cref="Damage"/> as the host names it. A missing or malformed field reads as unset.
+    /// </summary>
     public sealed class SavedCar
     {
         /// <summary>Before there is ownership: the car the player last drove.</summary>
@@ -37,9 +42,20 @@ namespace GameSystems.Saves
         public string Model;
         /// <summary>A CSS hex colour ("#396c6b"); null: the model's own.</summary>
         public string Paint;
+        /// <summary>Where it stands: on the street, in its garage bay, or at the impound lot (the host's frame).</summary>
         public SavedPlace Place;
         /// <summary><see cref="LastDriven"/> or <see cref="Owned"/>.</summary>
         public string Role = LastDriven;
+        /// <summary>The host's stable id for an owned car ("car-3"); null: none.</summary>
+        public string Id;
+        /// <summary>The garage it is stored in; null: not in a garage.</summary>
+        public string Garage;
+        /// <summary>Its bay in <see cref="Garage"/>, 1-based; 0: none.</summary>
+        public int Bay;
+        /// <summary>Towed: it waits at the impound lot.</summary>
+        public bool Impounded;
+        /// <summary>Its damage as the host names it ("body", "engine", "tyre.fl"...), plain finite numbers; empty: none.</summary>
+        public readonly SortedDictionary<string, double> Damage = new SortedDictionary<string, double>(StringComparer.Ordinal);
     }
 
     /// <summary>
@@ -109,7 +125,20 @@ namespace GameSystems.Saves
                 missions.Add(new Dictionary<string, object> { ["id"] = m.Id, ["passes"] = m.Passes });
             var cars = new List<object>();
             foreach (var c in Cars)
-                cars.Add(new Dictionary<string, object> { ["model"] = c.Model, ["paint"] = c.Paint, ["role"] = c.Role, ["place"] = Tree(c.Place) });
+            {
+                var car = new Dictionary<string, object> { ["model"] = c.Model, ["paint"] = c.Paint, ["role"] = c.Role, ["place"] = Tree(c.Place) };
+                if (!string.IsNullOrEmpty(c.Id)) car["id"] = c.Id;
+                if (!string.IsNullOrEmpty(c.Garage)) { car["garage"] = c.Garage; car["bay"] = Math.Max(0, c.Bay); }
+                if (c.Impounded) car["impounded"] = true;
+                if (c.Damage.Count > 0)
+                {
+                    var damage = new Dictionary<string, object>();
+                    foreach (var d in c.Damage)
+                        if (d.Key.Length > 0 && !double.IsNaN(d.Value) && !double.IsInfinity(d.Value)) damage[d.Key] = d.Value;
+                    if (damage.Count > 0) car["damage"] = damage;
+                }
+                cars.Add(car);
+            }
             var tree = new Dictionary<string, object>
             {
                 ["schema"] = Schema,
@@ -188,7 +217,21 @@ namespace GameSystems.Saves
             {
                 string model = Str(c, "model");
                 if (string.IsNullOrEmpty(model)) continue;
-                save.Cars.Add(new SavedCar { Model = model, Paint = Str(c, "paint"), Role = Str(c, "role") ?? SavedCar.LastDriven, Place = Place(Get(c, "place"), "a car's place") });
+                var car = new SavedCar
+                {
+                    Model = model,
+                    Paint = Str(c, "paint"),
+                    Role = Str(c, "role") ?? SavedCar.LastDriven,
+                    Place = Place(Get(c, "place"), "a car's place"),
+                    Id = Str(c, "id"),
+                    Garage = Str(c, "garage"),
+                    Impounded = Get(c, "impounded") is bool towed && towed,
+                };
+                if (car.Garage != null && Get(c, "bay") is double bay && !double.IsNaN(bay) && bay >= 1 && bay <= 1000) car.Bay = (int)Math.Floor(bay);
+                if (Get(c, "damage") is Dictionary<string, object> damage)
+                    foreach (var d in damage)
+                        if (d.Key.Length > 0 && d.Value is double amount && !double.IsNaN(amount) && !double.IsInfinity(amount)) car.Damage[d.Key] = amount;
+                save.Cars.Add(car);
             }
             if (Get(root, "flags") is List<object> marks)
                 foreach (object f in marks)

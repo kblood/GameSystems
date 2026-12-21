@@ -1,0 +1,10 @@
+{
+  "name": "com.gamesystems.garages",
+  "version": "0.1.0",
+  "displayName": "GameSystems Garages",
+  "description": "Engine-free car ownership for a GTA-like game (OpenCityUnity BACKLOG 28, 69): GarageSpec (a small player garage holding one or two cars), OwnedCars (a car driven into a free bay is stored and owned with its model, paint, damage, garage and bay; one left on the street is remembered where it stands and comes back when the player is near, unless destroyed or towed; towed cars wait at the impound lot for $150; stolen police cars are refused with \"They'd find it here\"; a chase, a wreck and a full garage refused too), and the list to and from com.gamesystems.saves SavedCar entries, tolerant of a missing garage, bay or field. Runtime/Core has no UnityEngine reference and is tested with dotnet test.",
+  "unity": "6000.3",
+  "license": "MIT",
+  "author": { "name": "GameSystems" },
+  "dependencies": { "com.gamesystems.saves": "0.3.0" }
+}
