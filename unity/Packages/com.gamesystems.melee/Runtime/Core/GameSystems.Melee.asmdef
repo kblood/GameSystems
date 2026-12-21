@@ -1,0 +1,17 @@
+{
+    "name": "GameSystems.Melee",
+    "rootNamespace": "GameSystems.Melee",
+    "references": [
+        "GameSystems.Core",
+        "GameSystems.HitReact"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": true
+}
