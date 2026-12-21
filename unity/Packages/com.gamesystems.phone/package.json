@@ -1,0 +1,9 @@
+{
+  "name": "com.gamesystems.phone",
+  "version": "0.1.0",
+  "displayName": "GameSystems Phone",
+  "description": "Engine-free core of a phone the player of an open-world game brings up while the game goes on: PhoneMenu (pages of rows the host builds, a stack to go back through, a selection that follows its row when the rows move, rows that cannot be used now with the reason, a yes/no question before a row with one acts, a line of feedback), PhoneJobs (what a job taken by phone does: refused while wanted or on another job, started at once at its start, else the player is guided there and it starts on arrival; the state of each job for a list), PhoneInbox (short messages with an unread count, capped) and PhoneRules (which of the player's states shut the phone). The host draws it, reads the keys and runs the jobs. Runtime/Core has no UnityEngine reference and is tested with dotnet test.",
+  "unity": "6000.3",
+  "license": "MIT",
+  "author": { "name": "GameSystems" }
+}
