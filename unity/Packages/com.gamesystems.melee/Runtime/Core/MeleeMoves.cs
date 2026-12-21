@@ -161,6 +161,24 @@ namespace GameSystems.Melee
         /// <summary>A gun in the hand: the butt and the sidestep; no guard, light presses fire the gun and never come here.</summary>
         public static readonly MoveSet Firearm = new MoveSet("firearm", null, null, Whip, Sidestep, null, null, false);
 
+        // Swings of a tool's own (before With): slower than fists, across, back across, down. New here: the browser plays punches.
+        static readonly MeleeMove Swing = MeleeMove.Timed("swing", .62, .24, .32, 16, 1.24, .45, 10, 6.0, 1.28);
+        static readonly MeleeMove Back = MeleeMove.Timed("back", .60, .22, .30, 16, 1.24, .45, 10, 6.0, 1.28);
+        static readonly MeleeMove Over = MeleeMove.Timed("over", .80, .32, .40, 22, 1.22, .75, 14, 8.0, 1.40);
+
+        /// <summary>
+        /// A bat or a bar swung as one: across, back, down from over the head; the kick, the guard, the sidestep and the takedowns stay
+        /// (allocates: build once per weapon, or use <see cref="Bat"/> and <see cref="Crowbar"/>). <see cref="For"/> keeps the
+        /// browser's rule of fists with a tool in them.
+        /// </summary>
+        public static MoveSet Swung(MeleeWeapon w)
+        {
+            if (w == null) return Fists;
+            return new MoveSet(w.AnimClass, new[] { Swing.With(w), Back.With(w), Over.With(w) }, Kick, null, Sidestep, GroundTakedown, Hold, true, w);
+        }
+
+        public static readonly MoveSet Bat = Swung(MeleeWeapon.Bat), Crowbar = Swung(MeleeWeapon.Crowbar);
+
         /// <summary>The fists' moves scaled by a tool (allocates: build once per weapon). The kick is still a kick.</summary>
         public static MoveSet For(MeleeWeapon w)
         {

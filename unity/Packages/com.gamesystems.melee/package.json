@@ -1,6 +1,6 @@
 {
   "name": "com.gamesystems.melee",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "displayName": "GameSystems Melee",
   "description": "Engine-free melee fighting for an open city (OpenCityUnity BACKLOG 49), a port of extensions/melee and OpenCity's street fight rules: MeleeMove and MoveSet (attacks as data: wind-up, active, recovery, reach, arc, damage, push, stamina; fists, gun butt, bat, crowbar, pipe, knife), MeleeFighter (one fighter's timeline, stamina, guard and guard break, sidestep), MeleeArena (combos and buffered presses, soft lock and cycling, hits with walls between, stagger and knock-down through com.gamesystems.hitreact, ground takedown and a hold from behind, NPCs that take fair turns, assault events with self-defence), FightBrain (simple opponent decisions). Fixed step, seeded, no allocation per tick. Runtime/Core has no UnityEngine reference and is tested with dotnet test.",
   "unity": "6000.3",

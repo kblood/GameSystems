@@ -52,7 +52,7 @@ namespace GameSystems.Melee.Tests
         {
             using JsonDocument manifest = JsonDocument.Parse(File.ReadAllText(Path.Combine(Package, "package.json")));
             Assert.That(manifest.RootElement.GetProperty("name").GetString(), Is.EqualTo("com.gamesystems.melee"));
-            Assert.That(manifest.RootElement.GetProperty("version").GetString(), Is.EqualTo("0.1.0"));
+            Assert.That(manifest.RootElement.GetProperty("version").GetString(), Is.EqualTo("0.2.0"));
             Assert.That(manifest.RootElement.GetProperty("license").GetString(), Is.EqualTo("MIT"));
         }
 

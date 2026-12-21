@@ -31,10 +31,11 @@ own frame (`yaw = eulerAngles.y * Deg2Rad`, + is right). Doubles throughout.
 | Type | What |
 |---|---|
 | `MeleeMove` | An attack as data: `WindUp`, `Active`, `Recovery`, `Reach`, `Arc`, `Damage`, `Impulse` (stagger), `Height`, `Cost`. Make one with `Strike` (phases) or `Timed` (window), `Takedown`, `Dodge`; `With(weapon)` scales it |
-| `MoveSet` | The light chain, heavy, butt, dodge and takedowns of a pair of hands: `Fists`, `Firearm` (gun butt only), `For(MeleeWeapon)` |
+| `MoveSet` | The light chain, heavy, butt, dodge and takedowns of a pair of hands: `Fists`, `Firearm` (gun butt only), `For(MeleeWeapon)` (the browser: fists with a tool in them), and (0.2) `Swung(MeleeWeapon)`, `Bat`, `Crowbar`: across, back across, down from over the head |
 | `MeleeWeapon` | `Bat`, `Crowbar`, `Pipe`, `Knife` with the ids, clip families and scales of `export/weapons/manifest.json` |
 | `MeleeArena` | Everyone near a fight. `Add` `Remove` `SetPose` `Shift` (floating origin) `Press` `Guard` `CycleTarget` `SetMoves` `SetAware` `SetOut` `Interrupt` `Engage` `Disengage` `CanTakedown` `ReportContact` `ResistingArrest` `Tick` `Event` `View` |
 | `FighterSetup` | Who someone is: `Player`, `Civilian`, `Officer`, or your own (team, brain, moves, reactions, damage share) |
+| `MeleePoses`, `MeleeClip` | (0.2) The motions as body keys: every move, stance, guard, cover, stagger, both sides of the hold, getting up. `MeleePoses.Of(move, moves).Sample(move, v.MoveTime, pose)` fills a `float[PoseChannel.Count]` (hips, spine, wrists, elbows, ankles, tool) without allocating; the limb is out exactly when the contact window opens. The host turns it into bones with its own two-bone IK and aims the contact at the body it meets |
 | `BrainProfile` | How an NPC fights: `Regular`, `Police`. No profile: a bystander who only gets hit |
 | `MeleeConfig` | Every tunable; the comments say which ones the browser does not have |
 | `MeleeFighter`, `FightBrain`, `MeleeGeometry` | The parts, for a host that wants its own arena |
