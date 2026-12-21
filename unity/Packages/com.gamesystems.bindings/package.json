@@ -1,0 +1,10 @@
+{
+  "name": "com.gamesystems.bindings",
+  "version": "0.1.0",
+  "displayName": "GameSystems Bindings",
+  "description": "Engine-free key and gamepad rebinding for a game: BindingSet (actions with contexts, a default chord per side for keyboard and mouse and for the gamepad, fixed sides and fixed alternates, deliberate shares; the player's bindings over the defaults, reset one or all, conflicts in shared contexts, the chord rules: a plain press yields to a held modifier's chord of the same control, a modifier's own tap counts on release), BindingCatalog (actions and display names from a JSON tree), BindingText (\"Shift+F\" / \"LB + X\" labels, {action} and {pad:action} templates for prompts and help text), ChordCapture (the press-a-key step of a controls page) and the overrides as JSON for a settings file. The host reads its devices. Runtime/Core has no UnityEngine reference and is tested with dotnet test.",
+  "unity": "6000.3",
+  "license": "MIT",
+  "author": { "name": "GameSystems" },
+  "dependencies": { "com.gamesystems.saves": "0.2.0" }
+}
