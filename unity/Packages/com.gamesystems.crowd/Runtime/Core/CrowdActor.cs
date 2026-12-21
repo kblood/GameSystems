@@ -59,6 +59,8 @@ namespace GameSystems.Crowd
         public bool Expired = true;
         public int Generation;
         public bool Visible;
+        /// <summary>Inside the draw radius but left out because the tier's cap was full (see CrowdOptions.InView).</summary>
+        public bool OverCap;
         /// <summary>Not visible or not in view (visibleAt): simulated at the far rate and never jaywalks.</summary>
         public bool HiddenSimulated;
         public bool Protected;
