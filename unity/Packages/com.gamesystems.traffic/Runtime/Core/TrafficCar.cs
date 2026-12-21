@@ -55,6 +55,8 @@ namespace GameSystems.Traffic
         public bool GivenUp;
         /// <summary>0.10.1: given up before it was beside the obstacle, it turns back onto its own line.</summary>
         public bool Retreat;
+        /// <summary>0.14.0: a through pass (no room to finish on its lane): the straight connector it crosses the junction by and the lane it is back on beyond it; null otherwise.</summary>
+        public string Through, Exit;
 
         /// <summary>One of the obstacles it passes, still standing (one that drove off is braked for as anything else).</summary>
         public bool Passes(SpatialAgent agent) =>

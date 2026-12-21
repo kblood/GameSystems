@@ -456,6 +456,9 @@ namespace GameSystems.Traffic
         /// <summary>Whether this plan runs the walk beside the parallel green (<see cref="PedestrianConfig.Concurrent"/>).</summary>
         public bool Concurrent => concurrent;
 
+        /// <summary>A green now with another stage called against it: it ends within its maximum (or sooner, once idle).</summary>
+        public bool Contested => mode == "green" && conflictAt != null;
+
         public SignalState Phase()
         {
             long remaining = 0;

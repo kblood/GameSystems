@@ -104,7 +104,9 @@ namespace GameSystems.Traffic
             // its lane: the one it is on now (whichever way), for the cars behind it and the height of the road
             var edge = Network.Edge(car.Edge);
             var on = edge != null ? TrafficGraph.ProjectArc(edge, car.Pose.X, car.Pose.Z) : default;
-            if (edge == null || !edge.IsLane || on.Distance > 2.5)
+            // 0.14.0: a through pass keeps its lane, connector and exit itself (Passing), so the junction sees it cross
+            bool through = car.Pass?.Through != null && edge != null;
+            if (!through && (edge == null || !edge.IsLane || on.Distance > 2.5))
             {
                 var lane = NearestLane(car.Pose.X, car.Pose.Z, car.Pose.HasY ? car.Pose.Y : (double?)null);
                 if (lane != null && lane != edge)
