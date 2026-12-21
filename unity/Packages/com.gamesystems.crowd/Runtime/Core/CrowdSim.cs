@@ -61,6 +61,13 @@ namespace GameSystems.Crowd
         public IObstacleQuery Obstacles;
         /// <summary>visibleAt(position): in view of the camera. Null: everything is in view.</summary>
         public Func<double, double, double, bool> VisibleAt;
+        /// <summary>
+        /// What the player sees now (C#-only; null: the browser's rules). With it a change of density (the hour, the weather, a
+        /// district) never shows: a new person appears only where this is false, a person in view is neither expired nor hidden to
+        /// come down to the cap (they go once out of view, tried twice a second), and one the cap hid does not appear while in
+        /// view. A tier change still trims at once.
+        /// </summary>
+        public Func<double, double, double, bool> InView;
         /// <summary>city.isLoaded(position). Null: everything is loaded.</summary>
         public Func<double, double, double, bool> Eligible;
         /// <summary>
@@ -284,7 +291,15 @@ namespace GameSystems.Crowd
             hasContext = true;
             contextNow = now; ox = x; oy = y; oz = z; contextActive = active;
             if (jumped) LeaveBehind(now);
-            if (changed || needsTrim || seededQuality != quality) TrimTier(now);
+            if (Options.InView == null || seededQuality != quality || jumped)
+            {
+                if (changed || needsTrim || seededQuality != quality) TrimTier(now, false);
+            }
+            else if (changed || needsTrim)
+            {
+                needsTrim = true;
+                if (now >= trimAt) { trimAt = now + TrimEvery; TrimTier(now, true); }
+            }
             if (seededQuality != quality || jumped)
             {
                 if (seededQuality == null || !active || Options.SeedOnTierChange || jumped) SeedTier(now);
@@ -335,7 +350,7 @@ namespace GameSystems.Crowd
             actor.Mode = "wander"; actor.Protected = false; actor.Crossing = null; actor.Fixture = null; actor.ReportUntil = 0; actor.FightUntil = 0;
             actor.HasPanicSource = false; actor.Escape.Clear(); actor.HasSample = false;
             actor.TravelAttempted = false; actor.GroundSpeed = 0; actor.DistanceTravelled = 0; actor.LackProgress = 0;
-            actor.HasSpot = false; actor.SpotKind = 0; actor.BodyBlocked = 0;
+            actor.HasSpot = false; actor.SpotKind = 0; actor.BodyBlocked = 0; actor.OverCap = false;
             actor.SteerX = 0; actor.SteerZ = 0; actor.PassSide = 0; actor.PassUntil = 0;
             if (Body?.Options.GroundAt != null) actor.Y = y = Body.Options.GroundAt(x, y, z);
             actor.Generation++;
@@ -358,7 +373,11 @@ namespace GameSystems.Crowd
             Expired?.Invoke(actor);
         }
 
-        private void TrimTier(double now)
+        /// <summary>With <see cref="CrowdOptions.InView"/>, how long (s) between two tries to bring the crowd down to its cap.</summary>
+        private const double TrimEvery = 0.5;
+        private double trimAt = double.NegativeInfinity;
+
+        private void TrimTier(double now, bool spareSeen)
         {
             live.Clear();
             foreach (var actor in Ambient) if (!actor.Expired) live.Add(actor);
@@ -367,7 +386,7 @@ namespace GameSystems.Crowd
             foreach (var actor in live)
             {
                 if (excess <= 0) break;
-                if (!actor.Dead && !Population.PinnedPerson(actor, now))
+                if (!actor.Dead && !Population.PinnedPerson(actor, now) && !(spareSeen && actor.Visible && Options.InView(actor.X, actor.Y, actor.Z)))
                 {
                     Expire(actor);
                     excess--;
@@ -496,7 +515,7 @@ namespace GameSystems.Crowd
                     spawnField.Build(live, ox, oz, quality.Far - 1);
                     built = true;
                 }
-                SpawnPick? spawn = spawnField.Select(Graph.Walks, JsMath.Max(10, quality.Far * 0.45), quality.Far * 0.65, Options.VisibleAt, spawnEligible, random);
+                SpawnPick? spawn = spawnField.Select(Graph.Walks, JsMath.Max(10, quality.Far * 0.45), quality.Far * 0.65, Options.InView ?? Options.VisibleAt, spawnEligible, random);
                 if (spawn == null) return;
                 var slot = Ambient[slotIndex];
                 if (slot.Expired) liveCount++;
@@ -529,7 +548,11 @@ namespace GameSystems.Crowd
                 double distance = sorted[k].Distance;
                 bool loaded = Options.Eligible == null || Options.Eligible(actor.X, actor.Y, actor.Z);
                 if (!loaded && !Population.PinnedPerson(actor, now) && !actor.Reserved) { Expire(actor); continue; }
-                actor.Visible = loaded && distance < quality.Far && (actor.Protected || civilians < cap);
+                bool inside = loaded && distance < quality.Far, shown = civilians < cap;
+                if (inside && !actor.Protected && Options.InView != null && actor.Visible != shown && (actor.Visible || actor.OverCap)
+                    && Options.InView(actor.X, actor.Y, actor.Z)) shown = actor.Visible;
+                actor.Visible = inside && (actor.Protected || shown);
+                actor.OverCap = inside && !actor.Visible;
                 if (actor.Visible && !actor.Protected) civilians++;
                 actor.Distance = distance;
                 actor.DistanceRank = rank++;

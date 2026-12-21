@@ -83,6 +83,10 @@ namespace GameSystems.Saves
         /// <summary>Where the player was, as the host names it (a district); may be null.</summary>
         public string Area;
 
+        /// <summary>The hour of the game's day, 0 to 24; null: not kept (an older save, a game without a clock). Written only when set
+        /// (same <see cref="Version"/>); a missing or malformed "hour" reads as null.</summary>
+        public double? Hour;
+
         public SavedPlace Player;
         public double Health, Armour;
         public int Cash;
@@ -159,6 +163,7 @@ namespace GameSystems.Saves
                 ["missions"] = missions,
                 ["cars"] = cars,
             };
+            if (Hour is double hour && hour >= 0 && hour < 24) tree["hour"] = Math.Round(hour, 3);
             if (Flags.Count > 0)
             {
                 var flags = new List<object>();
@@ -233,6 +238,7 @@ namespace GameSystems.Saves
                         if (d.Key.Length > 0 && d.Value is double amount && !double.IsNaN(amount) && !double.IsInfinity(amount)) car.Damage[d.Key] = amount;
                 save.Cars.Add(car);
             }
+            if (Get(root, "hour") is double hour && hour >= 0 && hour < 24) save.Hour = hour;
             if (Get(root, "flags") is List<object> marks)
                 foreach (object f in marks)
                     if (f is string id && id.Length > 0) save.Flags.Add(id);

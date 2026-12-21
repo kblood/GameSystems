@@ -298,6 +298,35 @@ namespace GameSystems.Saves.Tests
         }
     }
 
+    public class SaveHourTests
+    {
+        [Test]
+        public void TheHourRoundTripsAndIsLeftOutWhenNotSet()
+        {
+            var a = Sample.Game();
+            string plain = a.ToJson();
+            StringAssert.DoesNotContain("\"hour\"", plain);
+            Assert.IsNull(SaveGame.FromJson(plain).Hour);
+            a.Hour = 21.7512;
+            string text = a.ToJson();
+            Assert.AreEqual(21.751, SaveGame.FromJson(text).Hour.Value, 1e-9);
+            Assert.AreEqual(text, SaveGame.FromJson(text).ToJson());
+            foreach (double bad in new[] { double.NaN, -1, 24, double.PositiveInfinity })
+            {
+                a.Hour = bad;
+                Assert.AreEqual(plain, a.ToJson(), "an hour that is none is not written");
+            }
+        }
+
+        [Test]
+        public void AMalformedHourReadsAsNone()
+        {
+            string text = Sample.Game().ToJson();
+            foreach (string bad in new[] { "\"noon\"", "null", "-3", "24", "[]" })
+                Assert.IsNull(SaveGame.FromJson(text.Replace("\"cars\": [", $"\"hour\": {bad},\n  \"cars\": [")).Hour, bad);
+        }
+    }
+
     public class FirstRunTipsTests
     {
         static readonly string[] Cars = { "cars" }, Both = { "wanted", "cars" }, None = { };
