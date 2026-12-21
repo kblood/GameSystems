@@ -1,0 +1,9 @@
+{
+  "name": "com.gamesystems.signage",
+  "version": "0.1.0",
+  "displayName": "GameSystems Signage",
+  "description": "Engine-free sign lettering for an open city (OpenCityUnity BACKLOG, lane world-signs): SignFont (the metrics of a baked glyph atlas, schema gamesystems.sign-font.v1: em metrics, per-glyph quads and atlas UVs, pair kerning), SignPlacement (the lettered face of a board from the data: the face away from a point inside its building, since a board's yaw does not say which side faces the street; a face toward a known yaw; the four sides of a band), SignLayout (a name fitted to a face: cap height a fraction of the face, shrunk to the margins, wrapped to two lines when that reads bigger, centred, kerned), SignCulling (draw range per quality tier, 40 m on MINIMAL up to 160 m on HIGH for a fascia, scaled with letter size, with hysteresis), SignInk (light or dark lettering for a board colour) and SignSet (a signs file of boards, texts and inside points). Runtime/Core has no UnityEngine reference and is tested with dotnet test.",
+  "unity": "6000.3",
+  "license": "MIT",
+  "author": { "name": "GameSystems" }
+}
