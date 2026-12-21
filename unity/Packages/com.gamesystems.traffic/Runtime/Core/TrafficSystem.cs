@@ -258,6 +258,7 @@ namespace GameSystems.Traffic
             scheduler.Spatial.Remove(car.Id);
             cars.Delete(car.Id);
             if (car.CloseLane) Network.SetClosed(car.Edge, false);
+            OpenWays(car);
             if (car.Physics != PhysicsTier.None) adapter.Detach(car, reason);
             if (car.Proxy) adapter.Proxy(car, false);
             despawned++;
@@ -308,6 +309,7 @@ namespace GameSystems.Traffic
                     car.Route = path;
                     adapter.OnRoute(car.Id, from, to);
                 }
+                else if (bicycle) NoWay(car);
                 car.PathVersion = version;
             }, car.Role == "police" || car.Response != null ? 3 : 1);
         }
@@ -416,7 +418,7 @@ namespace GameSystems.Traffic
         /// lane. A protected arrow is only held (<see cref="ActuatedSignals.Held"/>) for blockers that will clear.
         /// </summary>
         private bool WillClear(TrafficCar other) =>
-            !other.Stationary && other.Role != "roadblock" && !other.Abandoning && !other.Steered && other.HaltUntil <= now && other.Response == null;
+            !other.Stationary && other.Crash == CrashState.None && other.Role != "roadblock" && !other.Abandoning && !other.Steered && other.HaltUntil <= now && other.Response == null;
 
         /// <summary>Is another car in the junction in a way that stops <paramref name="car"/> entering by <paramref name="next"/>?</summary>
         private bool JunctionBusy(TrafficIntersection intersection, TrafficCar car, TrafficEdge next)
@@ -457,6 +459,8 @@ namespace GameSystems.Traffic
                 var edge = Network.Edge(car.Edge);
                 // R7-7a-2: a bus laid over in its layby has left the travel lane
                 if (Math.Abs(car.LaybyNow) > 1.8 && edge.IsLane) continue;
+                // 0.15.0: one knocked out of its lane leads no one there
+                if (car.Crash != CrashState.None && !LeadsLane(car, edge)) continue;
                 if (!laneCars.TryGetValue(car.Edge, out var list)) laneCars.Set(car.Edge, list = new List<TrafficCar>());
                 list.Add(car);
                 if (edge.IsConnector) { crossing[edge.Intersection] = car; AddCrosser(edge.Intersection, car); }
@@ -688,6 +692,7 @@ namespace GameSystems.Traffic
 
         private void Drive(TrafficCar car, double dt)
         {
+            if (car.Crash != CrashState.None) { DriveCrashed(car, dt); return; }
             if (car.Stationary) return;
             // 0.10.1: a pass is for a body-less car on its own (TrafficSystem.Pass.cs)
             if (car.Physics != PhysicsTier.None && (car.Pass != null || car.PassWait != null)) DropPass(car);
@@ -736,12 +741,14 @@ namespace GameSystems.Traffic
                 for (int i = 1; i < car.Route.Count; i++) if (Network.IsClosed(car.Route[i])) { blocked = true; break; }
                 if (blocked)
                 {
-                    car.Route.RemoveRange(1, car.Route.Count - 1);
+                    // (0.15.0: one inside the junction keeps the lane it is bound for)
+                    int keep = bicycle && edge.IsConnector && car.Route.Count > 1 && !Network.IsClosed(car.Route[1]) ? 2 : 1;
+                    car.Route.RemoveRange(keep, car.Route.Count - keep);
                     scheduler.Paths.Cancel(car.Id);
                 }
                 car.PathVersion = Network.Version;
             }
-            if (next == null || (!string.IsNullOrEmpty(car.Goal) && car.Route[car.Route.Count - 1] != car.Goal)) RequestRoute(car, car.Goal);
+            if ((next == null || (!string.IsNullOrEmpty(car.Goal) && car.Route[car.Route.Count - 1] != car.Goal)) && now >= car.NoWayUntil) RequestRoute(car, car.Goal);
             next = NextEdge(car);
             nearby.Clear();
             scheduler.Spatial.Query(car.Pose.X, car.Pose.Z, 29, (item, _) => item != car, nearby);
@@ -755,6 +762,7 @@ namespace GameSystems.Traffic
                 if ((other.Role == "police" && !other.Stationary || other.Siren) && car.Role == "civilian") siren = true;
                 if (bicycle && car.Body) continue;
                 if (bicycle && PassingInLane(car, edge, other, ref obstacle, ref blocker)) continue;
+                if (CrashAhead(car, edge, other, ref obstacle, ref blocker)) continue;
                 if (!other.Obstacle && other.Kind != "pedestrian") continue;
                 var at = other.Pose;
                 if (Math.Abs((at.HasY ? at.Y : 0) - (car.Pose.HasY ? car.Pose.Y : 0)) > 2.6) continue;
@@ -784,10 +792,11 @@ namespace GameSystems.Traffic
                     if (g < obstacle) { obstacle = g; blocker = leader; }
                 }
             }
+            car.Blocker = blocker;
             bool standoff = Standoff(car, blocker, obstacle);
             PassCheck(car, edge, blocker, obstacle);
             // 0.10.0: it stops with room to turn out round something that stands for good in its lane
-            if (bicycle && car.Physics == PhysicsTier.None && StandsBack(car, edge, blocker)) obstacle = JsMath.Max(0, obstacle - PassRoom + car.Idm.MinGap);
+            if (bicycle && car.Physics == PhysicsTier.None && StandsBack(car, edge, blocker)) obstacle = JsMath.Max(0, obstacle - PassRoomFor(edge, blocker) + car.Idm.MinGap);
             double held = car.StandoffSince == null ? 0 : now - car.StandoffSince.Value;
             // head on, or across its lane: it will not drive round this one where it stands
             bool facing = standoff && Math.Cos(blocker.Pose.Yaw - car.Pose.Yaw) < 0.5;
@@ -914,6 +923,8 @@ namespace GameSystems.Traffic
             else
             {
                 if (car.Stuck == null) car.Stuck = now;
+                // 0.15.0: in the junction behind a crashed car that stands there: round it
+                if (now - car.Stuck.Value > 3 && Detour(car, edge, blocker)) return;
                 if (now - car.Stuck.Value > 13 && car.Criminal == null && now >= car.HeldUntil &&
                     (edge.IsConnector || adapter.Visible(car.Pose) != true))
                 {
@@ -967,8 +978,9 @@ namespace GameSystems.Traffic
             foreach (var car in civilians)
             {
                 double distance = FromObserver(car.Pose);
-                if (car.Abandoning || adapter.Held(car) || now < car.HeldUntil) continue;
-                if (distance > config.Outer + 30 || (live > cap && (adapter.Visible(car.Pose) != true || distance > config.Draw)))
+                if (car.Abandoning || car.Crash == CrashState.Loose || adapter.Held(car) || now < car.HeldUntil) continue;
+                // (0.15.0: a crashed car near by is not the one to go for the density: Tow clears it)
+                if (distance > config.Outer + 30 || (live > cap && car.Crash == CrashState.None && (adapter.Visible(car.Pose) != true || distance > config.Draw)))
                 {
                     RemoveCar(car, "density");
                     live--;
@@ -1077,7 +1089,7 @@ namespace GameSystems.Traffic
             foreach (var car in sorted)
             {
                 if (attached >= config.Bodies && !car.Priority) break;
-                if (car.Physics != PhysicsTier.None || car.Stationary || adapter.Loaded(car.Pose) == false) continue;
+                if (car.Physics != PhysicsTier.None || car.Stationary || car.Crash != CrashState.None || adapter.Loaded(car.Pose) == false) continue;
                 var target = TrafficModel.TrafficPhysicsTier(FromObserver(car.Pose), PhysicsTier.None, quality);
                 if (target != PhysicsTier.None && adapter.Attach(car, target))
                 {
@@ -1238,7 +1250,7 @@ namespace GameSystems.Traffic
             var stopped = new List<KeyValuePair<TrafficCar, double>>();
             foreach (var car in cars.Values)
             {
-                if (car.Role != "civilian" || car.Speed > 1.2 || car.Stationary || car.Priority || now < car.HeldUntil || car.Abandoning) continue;
+                if (car.Role != "civilian" || car.Speed > 1.2 || car.Stationary || car.Priority || now < car.HeldUntil || car.Abandoning || car.Crash != CrashState.None) continue;
                 double dx = car.Pose.X - x, dz = car.Pose.Z - z, along = dx * fx + dz * fz;
                 if (along > -3 && along < reach && Math.Abs(dx * fz - dz * fx) < 6) stopped.Add(new KeyValuePair<TrafficCar, double>(car, along));
             }
@@ -1357,6 +1369,8 @@ namespace GameSystems.Traffic
             if (car == null) return;
             if (car.Physics != PhysicsTier.None && adapter.Detach(car, "park")) car.Physics = PhysicsTier.None;
             scheduler.Paths.Cancel(id);
+            // 0.15.0: one that is loose or on its way back stands where it comes to rest
+            if (car.Crash != CrashState.None) { car.StoodBefore = true; if (car.Crash == CrashState.Returning) Wreck(id); return; }
             car.Stationary = true; car.Obstacle = true; car.Speed = 0;
         }
 

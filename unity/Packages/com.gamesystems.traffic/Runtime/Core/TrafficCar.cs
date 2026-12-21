@@ -49,6 +49,10 @@ namespace GameSystems.Traffic
         public SpatialAgent Obstacle;
         public List<SpatialAgent> Others;
         public double Begin, End, Side, Until, Back;
+        /// <summary>0.15.0: how far out (m) it passes: <see cref="TrafficSystem.SteerSidestep"/>, further for a wreck that lies across the lane.</summary>
+        public double Offset = TrafficSystem.SteerSidestep;
+        /// <summary>0.15.0: the room (m) it turns out in: <see cref="TrafficSystem.PassRoom"/>, more to pass further out.</summary>
+        public double Room = TrafficSystem.PassRoom;
         /// <summary>0.10.1: how far back (m) the lane it steps into is watched for traffic coming up (a lane running its way; 0: oncoming).</summary>
         public double Behind;
         /// <summary>0.10.1: counted as given up (it timed out off its line and is still steered back to it).</summary>
@@ -62,6 +66,9 @@ namespace GameSystems.Traffic
         public bool Passes(SpatialAgent agent) =>
             agent != null && agent.Stationary && agent.Obstacle && (agent == Obstacle || Others != null && Others.Contains(agent));
     }
+
+    /// <summary>0.15.0: one short arc of a car's way back onto its lane: gear (1, -1) and curvature (1/m).</summary>
+    internal struct ReturnLeg { public int Gear; public double Bend; }
 
     /// <summary>A traffic car (index.js create): where it is on the graph, its route, IDM profile and the latches of the junction logic.</summary>
     public sealed class TrafficCar : SpatialAgent
@@ -126,6 +133,29 @@ namespace GameSystems.Traffic
         public SpatialAgent PassFailed;
         public double PassFailedUntil;
 
+        /// <summary>0.15.0: what this car brakes for off its queue (null: nothing), as of its last step; for meters and tests.</summary>
+        public SpatialAgent Blocker;
+        /// <summary>
+        /// 0.15.0: knocked out of its lane (TrafficSystem.Crash.cs), since when, and whether it stood for good before it was hit
+        /// (a roadblock, an emptied police car: it is left standing, never driven back).
+        /// </summary>
+        public CrashState Crash;
+        public double CrashAt;
+        public bool StoodBefore;
+        /// <summary>0.15.0: since when no one has seen it standing there, and when its lane is looked for again.</summary>
+        internal double? UnseenSince;
+        internal double LocateAt;
+        /// <summary>0.15.0: driving back: to which lane, in which gear (1, -1; 0 none yet), and how fast (m/s). <see cref="SpatialAgent.Speed"/> is 0 in reverse.</summary>
+        public string ReturnTo;
+        public int ReturnGear;
+        public double ReturnSpeed;
+        internal double ReturnArc, ReturnBend, ReturnPlanAt, AsideAt, NoWayUntil;
+        internal int ReturnPlans, KerbSide;
+        internal readonly List<ReturnLeg> ReturnWay = new List<ReturnLeg>();
+        /// <summary>0.15.0: a wreck being rolled to the kerb, and one that stands there.</summary>
+        public bool ToKerb, AtKerb;
+        internal double? ReturnStood;
+
         public TrafficCar() { Kind = "traffic"; }
         public override bool Siren => Response != null && Response.Siren;
         public override string ToString() => $"{Id} on {Edge} s={S} v={Speed}";
@@ -156,6 +186,15 @@ namespace GameSystems.Traffic
         public virtual bool Crossing(string intersectionId, TrafficEdge way) => Crossing(intersectionId);
         /// <summary>Pull a parked car out into traffic near the observer; null: the host has no parked cars.</summary>
         public virtual bool? PullOut(double observerX, double observerZ) => null;
+
+        /// <summary>
+        /// 0.15.0: does a returning car's body fit here, clear of what the traffic does not know (a wall, a lamp post, a tree)? Asked a few
+        /// times a second at most while one drives back onto its lane (<see cref="TrafficSystem.Rejoin"/>).
+        /// </summary>
+        public virtual bool Fits(TrafficCar car, TrafficPose pose) => true;
+
+        /// <summary>0.15.0: can this wreck be rolled to the kerb (not one on its roof, or on fire)?</summary>
+        public virtual bool Rolls(TrafficCar car) => true;
 
         public virtual bool HasPhysics => false;
         public virtual bool Attach(TrafficCar car, PhysicsTier tier) => false;

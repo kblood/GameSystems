@@ -62,7 +62,7 @@ namespace GameSystems.Traffic
             if (car.StandFor == blocker && now - car.StandCheckedAt < 1) return car.StandOk;
             car.StandFor = blocker;
             car.StandCheckedAt = now;
-            car.StandOk = (LaneBeside(car, edge, 1) != null || LaneBeside(car, edge, -1) != null) &&
+            car.StandOk = (LaneBeside(car, edge, 1) != null || LaneBeside(car, edge, -1) != null || Squeeze(car, edge, blocker, out _) != 0) &&
                 (!double.IsNaN(PassPlan(car, edge, blocker, null, out _)) || !double.IsNaN(ThroughPlan(car, edge, blocker, out _, out _, out _)));
             return car.StandOk;
         }
@@ -146,18 +146,21 @@ namespace GameSystems.Traffic
         /// </summary>
         private void PassCheck(TrafficCar car, TrafficEdge edge, SpatialAgent blocker, double obstacle)
         {
-            bool waiting = Passable(blocker) && MayPass(car, edge) && obstacle < PassNear && car.Speed < 0.5 && car.HaltUntil <= now && car.BackLeft <= 0 &&
+            bool waiting = Passable(blocker) && MayPass(car, edge) && obstacle < PassNear + PassRoomFor(edge, blocker) - PassRoom && car.Speed < 0.5 && car.HaltUntil <= now && car.BackLeft <= 0 &&
                 (blocker != car.PassFailed || now >= car.PassFailedUntil);
             if (!waiting) { car.PassWait = null; car.WantsRoom = false; return; }
             if (car.PassWait == null) car.PassWait = now;
+            // 0.15.0: a wreck no one gets by is rolled aside
+            if (now - car.PassWait.Value > AsideAfter && blocker is TrafficCar wreck) MoveAside(wreck);
             if (now - car.PassWait.Value < PassDelay || now < car.PassAfter) return;
             // where the obstacle (and any nose to tail beyond it) stands along the lane, and where the car is back on its line beyond it
             double end = PassPlan(car, edge, blocker, null, out double begin);
             // 0.14.0: no room to finish on its lane: on through the junction ahead, where it goes straight on
             TrafficEdge through = null, exit = null;
             if (double.IsNaN(end)) end = ThroughPlan(car, edge, blocker, out begin, out through, out exit);
-            if (double.IsNaN(end)) { car.PassAfter = now + PassRecheck; return; }
-            double back = JsMath.Max(0, PassRoom - obstacle);
+            // (0.15.0: behind a wreck by the junction a car bound to turn goes straight on instead, where it can pass)
+            if (double.IsNaN(end)) { StraightOn(car, edge, blocker); car.PassAfter = now + PassRecheck; return; }
+            double wants = PassRoomFor(edge, blocker), back = JsMath.Max(0, wants - obstacle);
             // 0.10.1 review: it must be able to back into the room it turns out in (a car turned back close to the obstacle with one
             // queued behind it turned out anyway and stood against the obstacle's corner): it waits
             // queued behind it; the car behind backs off for it (WantsRoom: Standoff)
@@ -170,7 +173,10 @@ namespace GameSystems.Traffic
             if (through != null && !ThroughOpen(car, edge, through, exit, end, blocker, passMembers, true, back)) { car.PassAfter = now + PassRecheck; return; }
             // the side away from the obstacle (left on a tie), where there is a lane and nothing in it ahead
             double first = SignedLateral(edge, car.S, blocker.Pose.X, blocker.Pose.Z) > 0.3 ? -1 : 1;
-            double side = 0, behind = 0;
+            double side = 0, behind = 0, offset = SteerSidestep;
+            // 0.15.0: a wreck that leaves nearly room enough in the lane: over a little, no lane beside needed
+            double squeeze = Squeeze(car, edge, blocker, out double little);
+            if (squeeze != 0 && through == null && SqueezeClear(car, edge, squeeze * little, blocker, passMembers, begin, end)) { side = squeeze; offset = little; }
             for (int k = 0; k < 2 && side == 0; k++)
             {
                 double s = k == 0 ? first : -first;
@@ -178,14 +184,15 @@ namespace GameSystems.Traffic
                 if (beside == null) continue;
                 double look = PassLookFor(edge, beside, end + PassRamp - car.S + back), from = SameWayBehind(car, edge, beside);
                 if (through != null && !FeedersClear(through, beside, end + PassRamp - car.S + back)) continue;
-                if (PassClear(car, edge, car.S, s * SteerSidestep, blocker, passMembers, look, from)) { side = s; behind = from; }
+                double out_ = PassOffset(edge, s, blocker, passMembers);
+                if (PassClear(car, edge, car.S, s * out_, blocker, passMembers, look, from, end + PassRamp - car.S)) { side = s; behind = from; offset = out_; }
             }
             // (the long look runs a few times a second at most while the lane beside stays busy)
             if (side == 0) { car.PassAfter = now + PassRecheck; return; }
             car.Pass = new PassState
             {
                 Edge = edge.Id, Obstacle = blocker, Others = new List<SpatialAgent>(passMembers), Begin = begin, End = end, Side = side,
-                Until = now + PassTimeout, Back = back, Behind = behind, Through = through?.Id, Exit = exit?.Id,
+                Until = now + PassTimeout, Back = back, Behind = behind, Through = through?.Id, Exit = exit?.Id, Offset = offset, Room = wants,
             };
             if (through != null) BeginThrough(car, edge, through);
             car.PassWait = null;
@@ -291,8 +298,10 @@ namespace GameSystems.Traffic
         /// hold it back only where their box reaches into the way it steps out (one left nose to tail and standing out into it, third
         /// review round); and in a lane running its way, traffic coming up from <paramref name="behind"/> m back.
         /// </summary>
-        private bool PassClear(TrafficCar car, TrafficEdge edge, double from, double offset, SpatialAgent passed, List<SpatialAgent> run, double look, double behind = 0)
+        private bool PassClear(TrafficCar car, TrafficEdge edge, double from, double offset, SpatialAgent passed, List<SpatialAgent> run, double look, double behind = 0, double finish = double.PositiveInfinity)
         {
+            // 0.15.0: a wreck in the lane beside, beyond where this pass is over, holds up what comes behind it: only one passing it comes on
+            double shut = offset != 0 && finish < look ? WreckBeyond(car, edge, from, offset, finish, look) : double.PositiveInfinity;
             double carY = car.Pose.HasY ? car.Pose.Y : 0, length = double.IsNaN(car.Length) ? TrafficModel.CarLength : car.Length;
             double reach = HalfWidth * 2 + SteerClear + 0.2, back = length + JsMath.Max(0, behind);
             for (double a = -back; a <= look + 8; a += 16)
@@ -307,6 +316,7 @@ namespace GameSystems.Traffic
                     LaneFrame(edge, other.Pose.X, other.Pose.Z, out double along, out double left);
                     double ahead = along - from;
                     if (ahead < -back || ahead > look) continue;
+                    if (ahead >= shut && !(other is TrafficCar coming && coming.Pass != null)) continue;
                     if (other == passed || run != null && run.Contains(other))
                     {
                         Extent(edge, other, out _, out double across);
@@ -328,8 +338,9 @@ namespace GameSystems.Traffic
         private static double BoxGap(double ax, double az, double ayaw, double al, double aw, double bx, double bz, double byaw, double bl, double bw)
         {
             double worst = double.NegativeInfinity, dx = bx - ax, dz = bz - az;
-            foreach (double axisYaw in new[] { ayaw, ayaw + Math.PI / 2, byaw, byaw + Math.PI / 2 })
+            for (int axis = 0; axis < 4; axis++)
             {
+                double axisYaw = (axis < 2 ? ayaw : byaw) + (axis % 2 == 0 ? 0 : Math.PI / 2);
                 double nx = Math.Sin(axisYaw), nz = Math.Cos(axisYaw);
                 double ra = Math.Abs(Math.Sin(ayaw) * nx + Math.Cos(ayaw) * nz) * al / 2 + Math.Abs(Math.Cos(ayaw) * nx - Math.Sin(ayaw) * nz) * aw / 2;
                 double rb = Math.Abs(Math.Sin(byaw) * nx + Math.Cos(byaw) * nz) * bl / 2 + Math.Abs(Math.Cos(byaw) * nx - Math.Sin(byaw) * nz) * bw / 2;
@@ -405,7 +416,7 @@ namespace GameSystems.Traffic
             if (!done && !pass.Retreat && pass.Back <= 0 && on.S < pass.Begin - PassRamp * 0.5)
             {
                 double watch = PassLookFor(edge, null, pass.End + PassRamp - on.S) - PassLook + 20;
-                if (now > pass.Until || !PassClear(car, edge, on.S, pass.Side * SteerSidestep, pass.Obstacle, pass.Others, watch, pass.Behind) ||
+                if (now > pass.Until || !PassClear(car, edge, on.S, pass.Side * pass.Offset, pass.Obstacle, pass.Others, watch, pass.Behind, pass.End + PassRamp - on.S) ||
                     through && !ThroughStillOpen(car, edge, pass, on.S)) Retreat(car, pass);
             }
             else if (!done && !pass.Retreat && now > pass.Until)
@@ -453,7 +464,7 @@ namespace GameSystems.Traffic
                 car.WantsRoom = false;
                 // 0.10.1 fifth review: too little room behind it to turn out without standing against the obstacle's corner, out in
                 // the lane beside (a queue nose to tail behind it): it does not turn out but waits on its line, and tries again later
-                if (PassRoom - pass.Back < PassTurnGap)
+                if (pass.Room - pass.Back < PassTurnGap)
                 {
                     car.PassFailed = pass.Obstacle;
                     car.PassFailedUntil = now + PassFailedWait;
@@ -470,8 +481,10 @@ namespace GameSystems.Traffic
             // (turning back: on its own line, short of the obstacle)
             // (a through pass aims past the lane's end, along its line carried straight on)
             double look = JsMath.Max(3, car.Speed * 0.6 + 2.5), s = through ? on.S + look : JsMath.Min(edge.Length, on.S + look);
-            double out_ = s < pass.Begin ? (s - (pass.Begin - PassRamp)) / PassRamp : s <= pass.End ? 1 : 1 - (s - pass.End) / PassRamp;
-            double lateral = pass.Side * SteerSidestep * Clamp(out_, 0, 1);
+            // (0.15.0: further out needs a little more road to get there)
+            double ramp = pass.Offset > SteerSidestep ? PassRamp * pass.Offset / SteerSidestep : PassRamp;
+            double out_ = s < pass.Begin ? (s - (pass.Begin - ramp)) / ramp : s <= pass.End ? 1 : 1 - (s - pass.End) / PassRamp;
+            double lateral = pass.Side * pass.Offset * Clamp(out_, 0, 1);
             // (back to its line ahead, when what it passed went)
             if (pass.Retreat) { s = JsMath.Max(on.S + 2.5, JsMath.Min(s, pass.Begin - 1)); lateral = 0; }
             var p = LanePoint(edge, s);

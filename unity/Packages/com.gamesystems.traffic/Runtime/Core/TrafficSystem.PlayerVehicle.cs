@@ -207,7 +207,7 @@ namespace GameSystems.Traffic
             scheduler.Spatial.Query(mid.X, mid.Z, next.Length / 2 + 6, (item, _) => item != car && Ordinary(item), playerNear);
             foreach (var item in playerNear)
             {
-                if (!(item is TrafficCar other) || other.Edge == car.Edge || other.Edge == next.Id) continue;
+                if (!(item is TrafficCar other) || other.Crash == CrashState.None && (other.Edge == car.Edge || other.Edge == next.Id)) continue;
                 // (one just out onto this movement's exit lane drives on ahead of it: the queue discharging, not a blocker)
                 if (clearing && (!WillClear(other) || other.Edge == next.Outgoing || Network.Edge(other.Edge) is TrafficEdge on && on.IsConnector && on.Group == next.Group)) continue;
                 double length = double.IsNaN(other.Length) ? TrafficModel.CarLength : other.Length;

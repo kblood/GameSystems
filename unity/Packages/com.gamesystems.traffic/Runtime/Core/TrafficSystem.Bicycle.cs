@@ -69,6 +69,7 @@ namespace GameSystems.Traffic
             foreach (var other in nearby)
             {
                 if (PassingInLane(car, edge, other, ref obstacle, ref blocker)) continue;
+                if (CrashAhead(car, edge, other, ref obstacle, ref blocker)) continue;
                 if (!other.Obstacle && other.Kind != "pedestrian") continue;
                 var at = other.Pose;
                 if (Math.Abs((at.HasY ? at.Y : 0) - carY) > 2.6) continue;
