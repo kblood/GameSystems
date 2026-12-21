@@ -6,8 +6,9 @@ namespace GameSystems.Bindings
     /// <summary>
     /// One thing the player does (get in, fire, quick-save) and where it applies: its contexts ("foot", "car"; <see
     /// cref="BindingSet.Global"/> applies everywhere), its default chord on each side, whether a side is fixed (shown, never
-    /// rebound), a fixed alternate per side (the arrows beside W A S D) and the actions it may share a chord with on purpose (the
-    /// host gives one of them the press by a rule of its own, as a mission ring takes the d-pad's right from the gun).
+    /// rebound), a fixed alternate per side (the arrows beside W A S D) and the actions whose chords may meet its fixed alternate on
+    /// purpose (the host gives one of them the press by a rule of its own, as a mission ring takes the d-pad's right from the gun);
+    /// two bound chords never share.
     /// </summary>
     public sealed class BindingAction
     {
@@ -184,8 +185,8 @@ namespace GameSystems.Bindings
             alternate = a != null ? a.Alternate(side) : Chord.None;
         }
 
-        /// <summary>Every pair of actions with the same chord (bound or alternate) on a side in a context they share, but for the
-        /// pairs that may share; each pair once, in the order of the actions.</summary>
+        /// <summary>Every pair of actions with the same chord (bound or alternate) on a side in a context they share, but for a
+        /// declared share's fixed alternate; each pair once, in the order of the actions.</summary>
         public List<BindingConflict> Conflicts()
         {
             var found = new List<BindingConflict>();
@@ -211,15 +212,23 @@ namespace GameSystems.Bindings
         bool Clash(BindingAction a, BindingAction b, BindingSide side, out Chord chord)
         {
             chord = Chord.None;
-            if (!Overlap(a.Contexts, b.Contexts) || MayShare(a.Id, b.Id)) return false;
+            if (!Overlap(a.Contexts, b.Contexts)) return false;
+            bool share = MayShare(a.Id, b.Id);
             Chords(a.Id, side, out var a1, out var a2);
             Chords(b.Id, side, out var b1, out var b2);
-            foreach (var x in new[] { a1, a2 })
-            {
-                if (x.IsNone) continue;
-                if (x == b1 || x == b2) { chord = x; return true; }
-            }
-            return false;
+            if (Same(a1, b1, b2, a2, b2, share, out chord)) return true;
+            return Same(a2, b1, b2, a2, b2, share, out chord);
+        }
+
+        // x matches b1 or b2; a declared share only covers a match on a fixed alternate (the mission's plain d-pad right beside
+        // the gun's), never two bound chords (gun-next rebound to the mission's LB + d-pad right is a clash).
+        static bool Same(Chord x, Chord b1, Chord b2, Chord aAlt, Chord bAlt, bool share, out Chord chord)
+        {
+            chord = Chord.None;
+            if (x.IsNone || x != b1 && x != b2) return false;
+            if (share && (x == aAlt || x == bAlt)) return false;
+            chord = x;
+            return true;
         }
 
         /// <summary>
@@ -230,13 +239,8 @@ namespace GameSystems.Bindings
         public bool Yields(Chord plain, BindingSide side, string context, Func<string, bool> held)
         {
             if (plain.IsNone || plain.HasModifier || held == null) return false;
-            foreach (var a in actions)
-            {
-                if (!a.In(context)) continue;
-                Chords(a.Id, side, out var c1, out var c2);
-                if (c1.HasModifier && c1.Control == plain.Control && held(c1.Modifier)) return true;
-                if (c2.HasModifier && c2.Control == plain.Control && held(c2.Modifier)) return true;
-            }
+            foreach (var m in ModifierIndex(side))
+                if (m.Chord.Control == plain.Control && m.Action.In(context) && held(m.Chord.Modifier)) return true;
             return false;
         }
 
@@ -246,13 +250,41 @@ namespace GameSystems.Bindings
         public bool IsModifier(string control, BindingSide side, string context)
         {
             if (control == null) return false;
-            foreach (var a in actions)
-            {
-                if (!a.In(context)) continue;
-                Chords(a.Id, side, out var c1, out var c2);
-                if (c1.Modifier == control || c2.Modifier == control) return true;
-            }
+            foreach (var m in ModifierIndex(side))
+                if (m.Chord.Modifier == control && m.Action.In(context)) return true;
             return false;
+        }
+
+        readonly struct ModifierUse
+        {
+            public readonly BindingAction Action;
+            public readonly Chord Chord;
+            public ModifierUse(BindingAction action, Chord chord) { Action = action; Chord = chord; }
+        }
+
+        readonly List<ModifierUse>[] modifierIndex = { new List<ModifierUse>(), new List<ModifierUse>() };
+        int modifierIndexVersion = -1;
+
+        // The chords with a modifier (bound and alternate) and their actions, rebuilt on a change: a host asks Yields and
+        // IsModifier on every read, so they walk these few instead of every action.
+        List<ModifierUse> ModifierIndex(BindingSide side)
+        {
+            if (modifierIndexVersion != Version)
+            {
+                for (int s = 0; s < 2; s++)
+                {
+                    var list = modifierIndex[s];
+                    list.Clear();
+                    foreach (var a in actions)
+                    {
+                        Chords(a.Id, (BindingSide)s, out var c1, out var c2);
+                        if (c1.HasModifier) list.Add(new ModifierUse(a, c1));
+                        if (c2.HasModifier) list.Add(new ModifierUse(a, c2));
+                    }
+                }
+                modifierIndexVersion = Version;
+            }
+            return modifierIndex[(int)side];
         }
 
         /// <summary>Every chord with a modifier on a side (bound and alternate), for a host that marks the modifiers a chord used.</summary>

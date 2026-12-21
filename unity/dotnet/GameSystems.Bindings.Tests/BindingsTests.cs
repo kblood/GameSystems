@@ -140,6 +140,23 @@ namespace GameSystems.Bindings.Tests
             Assert.IsEmpty(set.ConflictsOf("gun-next", BindingSide.Pad), "the mission and the gun share the d-pad's right on purpose");
             set.Set("aim", BindingSide.Pad, new Chord("West", "LeftShoulder"));
             CollectionAssert.AreEqual(new[] { "ride" }, set.ConflictsOf("aim", BindingSide.Pad), "chords compare with their modifiers");
+            set.ResetAll();
+            set.Set("gun-next", BindingSide.Pad, Chord.Parse("LeftShoulder+DpadRight"));
+            CollectionAssert.AreEqual(new[] { "mission" }, set.ConflictsOf("gun-next", BindingSide.Pad), "a share covers the fixed alternate, not the mission's own chord");
+        }
+
+        [Test]
+        public void TheModifierIndexFollowsARebind()
+        {
+            var set = Sample.Catalog().Set;
+            var x = new Chord("West");
+            Assert.IsTrue(set.Yields(x, BindingSide.Pad, "foot", c => c == "LeftShoulder"));
+            set.Set("ride", BindingSide.Pad, Chord.Parse("RightShoulder+West"));
+            Assert.IsFalse(set.Yields(x, BindingSide.Pad, "foot", c => c == "LeftShoulder"), "LB + X is no chord any more");
+            Assert.IsTrue(set.Yields(x, BindingSide.Pad, "foot", c => c == "RightShoulder"));
+            Assert.IsTrue(set.IsModifier("RightShoulder", BindingSide.Pad, "foot"));
+            set.ResetAll();
+            Assert.IsTrue(set.Yields(x, BindingSide.Pad, "foot", c => c == "LeftShoulder"));
         }
 
         [Test]
