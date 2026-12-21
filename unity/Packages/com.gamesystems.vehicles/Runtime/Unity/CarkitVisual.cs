@@ -3,10 +3,13 @@ using UnityEngine;
 
 namespace GameSystems.Vehicles.Unity
 {
-    /// <summary>Lamp channels of a car (extensions/vehicle/visuals.js lampState).</summary>
+    /// <summary>
+    /// Lamp channels of a car (extensions/vehicle/visuals.js lampState), and (0.10.0) the daytime running lamps, which the
+    /// browser's lampState has no channel for: Lamp_DRL_* strips glow while the engine runs.
+    /// </summary>
     public struct LampChannels
     {
-        public bool Head, Tail, Brake, Reverse, Left, Right;
+        public bool Head, Tail, Brake, Reverse, Left, Right, Drl;
 
         /// <summary>lampState: head and tail follow the lights, brake the brake pedal, reverse the gear, indicators flash.</summary>
         public static LampChannels From(bool lights, double brake, int gear, bool left, bool right, double indicatorPhase) =>
@@ -15,11 +18,33 @@ namespace GameSystems.Vehicles.Unity
                 Head = lights, Tail = lights, Brake = brake > 0, Reverse = gear == -1,
                 Left = left && indicatorPhase < 0.5, Right = right && indicatorPhase < 0.5,
             };
+
+        /// <summary>As <see cref="From(bool,double,int,bool,bool,double)"/>, with the daytime running lamps lit while
+        /// <paramref name="running"/> (the engine runs, lights on or off).</summary>
+        public static LampChannels From(bool lights, double brake, int gear, bool left, bool right, double indicatorPhase, bool running)
+        {
+            var c = From(lights, brake, gear, left, right, indicatorPhase);
+            c.Drl = running;
+            return c;
+        }
+
+        /// <summary>
+        /// The channel a lamp node's kind (Lamp_&lt;kind&gt;_&lt;side&gt;) belongs to: 0 head, 1 tail, 2 brake, 3 reverse, 4 left and
+        /// 5 right indicator, 6 daytime running; -1 for none. TailLid (the boot-lid half of a split tail lamp, visuals.js
+        /// VEHICLE_LAMPS_OPTIONAL) is the tail's; DRL is its own.
+        /// </summary>
+        public static int ChannelOf(string kind, string side) =>
+            kind == "Head" ? 0 : kind == "Tail" || kind == "TailLid" ? 1 : kind == "Brake" ? 2 : kind == "Reverse" ? 3
+            : kind == "Indicator" ? (side.EndsWith("L") ? 4 : 5) : kind == "DRL" ? 6 : -1;
+
+        /// <summary>The lit channels as a bit mask (bit n is channel n of <see cref="ChannelOf"/>).</summary>
+        public int Mask => (Head ? 1 : 0) | (Tail ? 2 : 0) | (Brake ? 4 : 0) | (Reverse ? 8 : 0) | (Left ? 16 : 0) | (Right ? 32 : 0) | (Drl ? 64 : 0);
     }
 
     /// <summary>
     /// The moving parts of a GameSystems carkit model (export/vehicles: nodes Steer_FL..RR holding Wheel_FL..RR, lamp meshes
-    /// Lamp_Head_L, Lamp_Tail_R, Lamp_Brake_L, Lamp_Reverse_R, Lamp_Indicator_FL..RR): wheel spin, steer and suspension travel
+    /// Lamp_Head_L, Lamp_Tail_R, Lamp_Brake_L, Lamp_Reverse_R, Lamp_Indicator_FL..RR, and where a model has them the boot-lid
+    /// tail lamps Lamp_TailLid_L/R and the daytime running lamps Lamp_DRL_L/R): wheel spin, steer and suspension travel
     /// (extensions/vehicle/visuals.js update) and the lamp emission per channel (3 when lit, 0 when dark, as the browser's
     /// emissiveIntensity). A lamp material carries its lamp colour in _EmissionColor (intensity 1); each lit submesh gets
     /// colour x intensity through a per-material property block, so the shared materials stay batched. A lamp material with no
@@ -43,7 +68,7 @@ namespace GameSystems.Vehicles.Unity
             public Renderer Renderer;
             public int Material;
             public Color Emission;
-            public int Channel; // 0 head 1 tail 2 brake 3 reverse 4 left 5 right
+            public int Channel; // LampChannels.ChannelOf: 0 head 1 tail 2 brake 3 reverse 4 left 5 right 6 daytime running
         }
 
         readonly WheelNodes[] wheels = new WheelNodes[4];
@@ -57,7 +82,8 @@ namespace GameSystems.Vehicles.Unity
         public int DarkLampCount { get; }
         public int PaintCount => paint.Count;
         public bool HasWheels { get; }
-        /// <summary>Lamp node transforms by channel name (head/tail/brake/reverse), for placing light sources.</summary>
+        /// <summary>Lamp node transforms by kind (head/tail/brake/reverse/indicator, and taillid/drl where the model has them), for
+        /// placing light sources.</summary>
         public readonly Dictionary<string, List<Transform>> LampNodes = new Dictionary<string, List<Transform>>();
 
         public CarkitVisual(Transform modelRoot)
@@ -83,8 +109,7 @@ namespace GameSystems.Vehicles.Unity
                 if (parts.Length < 2) continue;
                 string kind = parts[1];
                 string side = parts.Length > 2 ? parts[2] : "";
-                int channel = kind == "Head" ? 0 : kind == "Tail" ? 1 : kind == "Brake" ? 2 : kind == "Reverse" ? 3
-                    : kind == "Indicator" ? (side.EndsWith("L") ? 4 : 5) : -1;
+                int channel = LampChannels.ChannelOf(kind, side);
                 if (channel < 0) continue;
                 string key = kind.ToLowerInvariant();
                 if (!LampNodes.TryGetValue(key, out var list)) LampNodes[key] = list = new List<Transform>();
@@ -194,7 +219,7 @@ namespace GameSystems.Vehicles.Unity
 
         public void SetLamps(LampChannels c)
         {
-            int mask = (c.Head ? 1 : 0) | (c.Tail ? 2 : 0) | (c.Brake ? 4 : 0) | (c.Reverse ? 8 : 0) | (c.Left ? 16 : 0) | (c.Right ? 32 : 0);
+            int mask = c.Mask;
             if (mask == litMask) return;
             litMask = mask;
             foreach (Lamp lamp in lamps)
