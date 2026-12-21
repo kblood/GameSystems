@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Hand-written SDK project over the engine-free Runtime/Core sources of com.gamesystems.melee, so they build and test
+       with `dotnet test` and no Unity editor or licence. Kept outside the package's Unity-visible folders. -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <LangVersion>9.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <RootNamespace>GameSystems.Melee</RootNamespace>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../Packages/com.gamesystems.melee/Runtime/Core/**/*.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../GameSystems.Core/GameSystems.Core.csproj" />
+    <ProjectReference Include="../GameSystems.HitReact/GameSystems.HitReact.csproj" />
+  </ItemGroup>
+</Project>
