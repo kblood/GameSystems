@@ -184,6 +184,23 @@ namespace GameSystems.Garages
             return car;
         }
 
+        /// <summary>
+        /// A car he bought (a used-car lot): his from now on, standing on the street at <paramref name="place"/> with a fresh id,
+        /// its model, paint and damage as given. It is then like any car he left in the street.
+        /// </summary>
+        public OwnedCar Add(string model, string paint, IEnumerable<KeyValuePair<string, double>> damage, SavedPlace place)
+        {
+            if (string.IsNullOrEmpty(model)) throw new ArgumentException("a car needs a model", nameof(model));
+            var car = new OwnedCar { Id = NewId(), Model = model, Paint = paint, Where = CarWhere.Street, Place = place };
+            car.SetDamage(damage);
+            cars.Add(car);
+            Revision++;
+            return car;
+        }
+
+        /// <summary>He sold it: no longer his. False when he did not own it.</summary>
+        public bool Sold(string id) => Destroyed(id);
+
         /// <summary>He drove <paramref name="id"/> off, or got out of it: it stands on the street at <paramref name="place"/>
         /// (its damage taken again when given). False when he does not own it.</summary>
         public bool Leave(string id, SavedPlace place, IEnumerable<KeyValuePair<string, double>> damage = null)

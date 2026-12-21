@@ -19,6 +19,8 @@ namespace GameSystems.Shops
         public string Swatch;
         /// <summary>The row closes the dialog (Leave); it has no price and no confirm step.</summary>
         public bool Leave;
+        /// <summary>The row pays the player <see cref="Price"/> (selling a car to a dealer): never "Can't afford", shown as "+$180".</summary>
+        public bool Payout;
 
         public ShopItem() { }
 
@@ -29,6 +31,10 @@ namespace GameSystems.Shops
 
         /// <summary>The Leave row every dialog ends with.</summary>
         public static ShopItem LeaveRow(string label = "Leave") => new ShopItem { Id = ShopDialog.LeaveId, Label = label, Leave = true };
+
+        /// <summary>A row that pays the player <paramref name="price"/> (a sale) instead of costing it.</summary>
+        public static ShopItem PayoutRow(string id, string label, int price, string note = null, string refusal = null) =>
+            new ShopItem(id, label, price, note, refusal) { Payout = true };
     }
 
     /// <summary>Where a dialog is: choosing a row, asked to confirm one, or shut.</summary>
@@ -108,7 +114,7 @@ namespace GameSystems.Shops
             if (Phase == ShopPhase.Confirming && (Selected == null || Why(Selected) != null)) Phase = ShopPhase.Browsing;
         }
 
-        public bool Affordable(ShopItem item) => item != null && (item.Leave || item.Price <= 0 || Cash == null || Cash() >= item.Price);
+        public bool Affordable(ShopItem item) => item != null && (item.Leave || item.Payout || item.Price <= 0 || Cash == null || Cash() >= item.Price);
 
         /// <summary>Why <paramref name="item"/> cannot be bought now (its refusal, or <see cref="NoCash"/>), null when it can.</summary>
         public string Why(ShopItem item)
@@ -119,8 +125,8 @@ namespace GameSystems.Shops
             return Affordable(item) ? null : NoCash;
         }
 
-        /// <summary>The row's price as the dialog shows it ("$120", "Free", "" for Leave).</summary>
-        public static string PriceText(ShopItem item) => item == null || item.Leave ? "" : item.Price <= 0 ? "Free" : Dollars(item.Price);
+        /// <summary>The row's price as the dialog shows it ("$120", "Free", "+$180" for a payout, "" for Leave).</summary>
+        public static string PriceText(ShopItem item) => item == null || item.Leave ? "" : item.Payout ? (item.Price > 0 ? "+" + Dollars(item.Price) : "Nothing") : item.Price <= 0 ? "Free" : Dollars(item.Price);
 
         public static string Dollars(int amount) => "$" + amount.ToString("N0", System.Globalization.CultureInfo.InvariantCulture);
 
@@ -168,7 +174,7 @@ namespace GameSystems.Shops
             if (refusal != null) return Refuse(refusal);
             Bought = item;
             Purchases++;
-            Message = item.Price > 0 ? item.Label + " · " + Dollars(item.Price) : item.Label;
+            Message = item.Price > 0 ? item.Label + " · " + (item.Payout ? "+" : "") + Dollars(item.Price) : item.Label;
             MessageIsRefusal = false;
             return ShopResult.Bought;
         }

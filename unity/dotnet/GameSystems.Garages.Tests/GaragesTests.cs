@@ -242,6 +242,30 @@ namespace GameSystems.Garages.Tests
         }
 
         [Test]
+        public void ABoughtCarIsHisOnTheStreetAndASoldOneIsGone()
+        {
+            var o = new OwnedCars(new[] { new GarageSpec("wren", "Wren Flat Garage", 2) });
+            var Lot = new SavedPlace(300, 0, 300, 0);
+            o.Store("wren", null, "mote_hatch", null, null, new SavedPlace(10, 0, 20, 1.5));
+            int rev = o.Revision;
+            var bought = o.Add("vireo_coupe", "#1f2326", new Dictionary<string, double> { ["body"] = 0.1 }, Lot);
+            Assert.AreEqual("car-2", bought.Id);
+            Assert.AreEqual(CarWhere.Street, bought.Where);
+            Assert.AreEqual(Lot.X, bought.Place.X);
+            Assert.AreEqual(0.1, bought.Damage["body"]);
+            Assert.Greater(o.Revision, rev);
+            Assert.IsTrue(OwnedCars.ShouldSpawn(bought, 10, false));
+            var saved = o.ToSaved();
+            var back = new OwnedCars(new[] { new GarageSpec("wren", "Wren Flat Garage", 2) });
+            back.FromSaved(saved);
+            Assert.AreEqual(CarWhere.Street, back.Find("car-2").Where, "kept by a save");
+            Assert.IsTrue(o.Sold("car-2"));
+            Assert.IsNull(o.Find("car-2"));
+            Assert.IsFalse(o.Sold("car-2"));
+            Assert.AreEqual("car-3", o.Add("mote_hatch", null, null, Lot).Id, "ids are not reused");
+        }
+
+        [Test]
         public void NonFiniteDamageIsNotWritten()
         {
             var save = new SaveGame { Player = new SavedPlace(0, 0, 0, 0), Health = 100 };
