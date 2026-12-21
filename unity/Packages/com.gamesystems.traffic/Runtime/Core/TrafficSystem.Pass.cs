@@ -167,7 +167,7 @@ namespace GameSystems.Traffic
             car.WantsRoom = back > 0.5 && room < JsMath.Min(car.S, back) - 0.5 && now - car.PassWait.Value < PassDelay + PassRoomWait &&
                 (LaneBeside(car, edge, 1) != null || LaneBeside(car, edge, -1) != null);
             if (car.WantsRoom) { car.PassAfter = now + PassRecheck; return; }
-            if (through != null && !ThroughOpen(car, edge, through, exit, end, blocker, passMembers, true)) { car.PassAfter = now + PassRecheck; return; }
+            if (through != null && !ThroughOpen(car, edge, through, exit, end, blocker, passMembers, true, back)) { car.PassAfter = now + PassRecheck; return; }
             // the side away from the obstacle (left on a tie), where there is a lane and nothing in it ahead
             double first = SignedLateral(edge, car.S, blocker.Pose.X, blocker.Pose.Z) > 0.3 ? -1 : 1;
             double side = 0, behind = 0;
@@ -426,6 +426,8 @@ namespace GameSystems.Traffic
                 car.Pass = null;
                 // out of its lane into the junction or beyond: back in traffic where it is (Drive's Reseat would pick by distance)
                 if (through && edge != null && car.Edge != edge.Id) ThroughReseat(car);
+                // (review: over on its own lane, what it passed gone or given up: it no longer holds the junction it was let into)
+                else if (through) { car.Committed = null; car.Granted = null; }
                 return false;
             }
             if (pass.Back > 0)
@@ -601,19 +603,30 @@ namespace GameSystems.Traffic
         /// May a through pass begin (<paramref name="begin"/>), or go on before it is beside what it passes: the junction lets it in
         /// (RoadAhead, on beginning), nothing in the box across its way and no walker on its crossing; at a signal a green for its movement
         /// that lasts to the line (an actuated one: or no other stage called), at a stop or yield junction no one coming or waiting on
-        /// another approach; and its own line clear through the box and the exit to where it is back on it.
+        /// another approach; and its own line clear through the box and the exit to where it is back on it. <paramref name="backing"/>:
+        /// the metres it backs first, before it drives to the line.
         /// </summary>
-        private bool ThroughOpen(TrafficCar car, TrafficEdge edge, TrafficEdge next, TrafficEdge exit, double end, SpatialAgent blocker, List<SpatialAgent> run, bool begin)
+        private bool ThroughOpen(TrafficCar car, TrafficEdge edge, TrafficEdge next, TrafficEdge exit, double end, SpatialAgent blocker, List<SpatialAgent> run, bool begin, double backing = 0)
         {
             var junction = Network.Intersections.Get(next.Intersection);
             if (junction == null || Network.IsClosed(next.Id) || Network.IsClosed(exit.Id)) return false;
-            if (begin && !RoadAhead(car, edge, next)) return false;
+            if (begin)
+            {
+                // review: at a stop junction it has stood PassDelay s behind what it passes, a full stop: counted as one at its line
+                // (Drive counts only a stop at the line, so a through pass there never got the junction's turn)
+                double? stopped = car.StoppedAt;
+                if (junction.Mode == "stop" && stopped == null && car.Speed < 0.48 && car.PassWait != null) car.StoppedAt = car.PassWait;
+                bool lets = RoadAhead(car, edge, next);
+                car.StoppedAt = stopped;
+                if (!lets) return false;
+            }
             if (JunctionBusy(junction, car, next) || adapter.Crossing(junction.Id, next)) return false;
             if (junction.Mode == "signal")
             {
                 var phase = SignalNow(junction);
                 if (phase.Green != next.Group) return false;
-                double need = JsMath.Max(0, edge.Length - car.S) / PassSpeed + ThroughGreenMargin;
+                // (review: and the time it backs first, and the metres backed)
+                double need = (JsMath.Max(0, edge.Length - car.S) + backing) / PassSpeed + backing / PassBackSpeed + ThroughGreenMargin;
                 if (begin && !(phase.Remaining >= need) && (actuated == null || actuated.ControllerOf(junction).Contested)) return false;
             }
             else if (!ApproachesQuiet(car, junction, edge, end + PassRamp - car.S)) return false;

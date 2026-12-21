@@ -249,14 +249,15 @@ namespace GameSystems.Traffic.Tests
         }
 
         /// <summary>
-        /// A yield junction with cars coming up the cross street (straight on, one every 5 s): the through pass begins only while none is
-        /// in the box or too close to stop at its line, they never meet, and every car gets through.
+        /// A yield or stop junction with cars coming up the cross street (straight on, one every 5 s): the through pass begins only while
+        /// none is in the box or too close to stop at its line, they never meet, and every car gets through.
         /// </summary>
-        [TestCase(Quality.High)]
-        [TestCase(Quality.Minimal)]
-        public void AtAYieldJunctionItNeverMeetsCrossTraffic(Quality quality)
+        [TestCase(Quality.High, "yield")]
+        [TestCase(Quality.Minimal, "yield")]
+        [TestCase(Quality.High, "stop")]
+        public void AtAStopOrYieldJunctionItNeverMeetsCrossTraffic(Quality quality, string mode)
         {
-            var (traffic, scheduler) = Make(quality, "yield");
+            var (traffic, scheduler) = Make(quality, mode);
             var left = Left(scheduler, 136);
             var car = Car(traffic, East, 100, 8, Exit);
             var cross = new List<TrafficCar>();
@@ -272,7 +273,7 @@ namespace GameSystems.Traffic.Tests
                 // (it drives on round the grid after: watched while the cross cars come through)
                 if (!double.IsNaN(through) && cross.Count == 4 && cross.All(o => o.Pose.Z > 175)) break;
             }
-            TestContext.Progress.WriteLine(Invariant($"{quality}: after {now:0.0} s, on the exit at {through:0.0} s, cross cars at z {string.Join(", ", cross.Select(o => o.Pose.Z.ToString("0", System.Globalization.CultureInfo.InvariantCulture)))}, {traffic.Passes} passes, {traffic.PassesGivenUp} given up, least {least:0.00} m, left {leastLeft:0.00} m"));
+            TestContext.Progress.WriteLine(Invariant($"{quality} {mode}: after {now:0.0} s, on the exit at {through:0.0} s, cross cars at z {string.Join(", ", cross.Select(o => o.Pose.Z.ToString("0", System.Globalization.CultureInfo.InvariantCulture)))}, {traffic.Passes} passes, {traffic.PassesGivenUp} given up, least {least:0.00} m, left {leastLeft:0.00} m"));
             Assert.That(least, Is.GreaterThan(0.5), "it never met them");
             Assert.That(leastLeft, Is.GreaterThan(0.1));
             Assert.That(through, Is.Not.NaN, "it got through onto the exit");
