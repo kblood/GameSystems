@@ -91,6 +91,32 @@ namespace GameSystems.Police.Tests
         }
 
         [Test]
+        public void HandsUpAtAnyStarsIsWalkedUpToAndCuffedWithoutAShot([Values(1, 2, 3, 5)] int stars)
+        {
+            OfficerSense Up(double t, double distance) { var s = Sense(t, stars, distance, hostile: stars >= 3); s.Surrendering = true; return s; }
+            var b = new OfficerBrain();
+            Assert.That(FiredOver(b, 15, t => Up(t, 25)), Is.Zero, "no shot, though he is far beyond the order range");
+            var far = b.Think(Up(15, 25));
+            Assert.That(far.Move && far.StopAt == 0 && !far.Cover, Is.True, "he is walked up to");
+            Assert.That(far.Aim, Is.EqualTo(stars >= 2), "at gunpoint from two stars");
+            var near = b.Think(Up(15.1, 1.1));
+            Assert.That(near.Grab && !near.Move && !near.Fire, Is.True);
+            Assert.That(new OfficerBrain().Think(Up(0, 20)).Bark, Is.EqualTo(PoliceBarks.HandsUp));
+        }
+
+        [Test]
+        public void BreakingOffASurrenderStartsTheAimAgainAndAGunOutIsNone()
+        {
+            OfficerSense Up(double t, bool up, bool armed = false) { var s = Sense(t, 4, 15, armed: armed, speed: up ? 0 : 4); s.Surrendering = up; return s; }
+            var b = new OfficerBrain();
+            FiredOver(b, 5, t => Up(t, true));
+            double first = double.NaN;
+            for (double t = 5; t < 8 && double.IsNaN(first); t += 1 / 60.0) if (b.Think(Up(t, false)).Fire) first = t;
+            Assert.That(first, Is.InRange(5 + OfficerRules.Telegraph - 0.02, 5 + OfficerRules.Telegraph + 0.1));
+            Assert.That(FiredOver(new OfficerBrain(), 5, t => Up(t, true, armed: true)), Is.GreaterThan(0), "a gun in the hand is no surrender");
+        }
+
+        [Test]
         public void AtTwoStarsACarFleeingIsShotAt()
         {
             var b = new OfficerBrain();

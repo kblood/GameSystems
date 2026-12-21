@@ -1,0 +1,9 @@
+{
+  "name": "com.gamesystems.reactions",
+  "version": "0.1.0",
+  "displayName": "GameSystems Reactions",
+  "description": "Engine-free core of how a street answers what happens on it: ReactionTable (one table of 'event -> who reacts how', with chances, a reach and a corridor: a horn, a person run down, hands up; walkers, drivers, officers), HornVoices (which of the horns traffic asks for are heard: a voice cap, a range, gaps and a budget, a short tap first and longer ones after), BodyKnock (a car meeting a person on foot: slid aside, a stumble or a fall, by the speed they close at along the contact), HardFall (what a landing costs) and ImpactFeel (one hit's camera jolt, gamepad rumble and screen arc by cause and strength, the arc's bearing, and RumbleMix, the motors over time). The host moves bodies, plays sounds and draws. Runtime/Core has no UnityEngine reference and is tested with dotnet test.",
+  "unity": "6000.3",
+  "license": "MIT",
+  "author": { "name": "GameSystems" }
+}

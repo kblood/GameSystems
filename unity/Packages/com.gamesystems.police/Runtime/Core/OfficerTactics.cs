@@ -88,6 +88,9 @@ namespace GameSystems.Police
         public bool Driving;
         /// <summary>The suspect's speed (m/s).</summary>
         public double Speed;
+        /// <summary>0.8.0: he stands with his hands up, giving himself up. At any stars no shot is fired and he is walked up to and
+        /// cuffed, at gunpoint from two stars. The host clears it when he moves off or takes a gun out.</summary>
+        public bool Surrendering;
     }
 
     /// <summary>What an officer does this frame.</summary>
@@ -135,6 +138,7 @@ namespace GameSystems.Police
             else if (double.IsNaN(seenSince)) seenSince = s.Now;
             bool ready = s.Sees && s.Now - seenSince >= OfficerRules.ReactionDelay;
             bool cuffable = !s.Fighting && !(s.Armed && s.Aiming) && (!s.Driving || Math.Abs(s.Speed) < PoliceRules.ArrestSpeed);
+            if (s.Surrendering && cuffable && !s.Armed) return Accept(s, it, ready);
             bool shoot = false;
             switch (stance)
             {
@@ -181,6 +185,23 @@ namespace GameSystems.Police
                 if (--rounds <= 0) { rounds = OfficerRules.Magazine; reloadedAt = s.Now + OfficerRules.Reload; }
             }
             if (it.Fire || it.Aim) it.Move = it.Move && !it.Fire && s.Distance > it.StopAt;
+            return it;
+        }
+
+        /// <summary>He gives himself up: the gun stays on him from two stars, no shot goes, and he is walked up to and cuffed. What he
+        /// was warned about before is forgotten, so breaking off starts a fresh order.</summary>
+        OfficerIntent Accept(in OfficerSense s, OfficerIntent it, bool ready)
+        {
+            it.StopAt = 0;
+            it.Drawn = it.Stance != OfficerStance.Arrest && (ready || Shots > 0 || !double.IsNaN(warnedSince));
+            it.Aim = it.Drawn && s.Sees;
+            it.Grab = s.Distance <= OfficerRules.GrabRange;
+            it.Move = !it.Grab;
+            if (s.Sees && s.Distance < OfficerRules.ShoutRange) it.Bark = Bark(s.Now, PoliceBarks.HandsUp);
+            warnedSince = double.NaN;
+            Shots = 0;
+            // breaking off is met by the reaction and the held aim again, not by a shot on the spot
+            if (s.Sees) seenSince = Math.Max(seenSince, s.Now - OfficerRules.ReactionDelay);
             return it;
         }
 
@@ -239,7 +260,7 @@ namespace GameSystems.Police
     public static class PoliceBarks
     {
         public const string Stop = "Police! Stop!", PullOver = "Police! Pull over!", OutOfTheCar = "Out of the car! Hands where I can see them!",
-            DropIt = "Drop it! Drop the weapon!", Ground = "Get on the ground!", OpenFire = "Shots fired! Take him down!",
+            DropIt = "Drop it! Drop the weapon!", Ground = "Get on the ground!", HandsUp = "Don't move! Keep those hands up!", OpenFire = "Shots fired! Take him down!",
             Cuffing = "Hands behind your back!", Resisting = "He's resisting!", OfficerDown = "Officer down!", Hit = "I'm hit!";
 
         /// <summary>The scanner line as the response grows to <paramref name="stars"/>, when the host cannot say what raised it. 0.5.0: it
